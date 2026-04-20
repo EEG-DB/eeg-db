@@ -1,0 +1,327 @@
+package engine
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/sstable"
+)
+
+// MemTableRecord is a single sample in memory
+type MemTableRecord struct {
+	ChannelID uint16
+	Timestamp int64 // microseconds
+	Value     int16
+}
+
+// MemTable holds in-memory data before flushing to SSTable
+type MemTable struct {
+	studyID    string
+	records    map[uint16][]MemTableRecord // channelID -> sorted records
+	mu         sync.RWMutex
+	size       int64 // approximate size in bytes
+	maxSize    int64
+	createdAt  time.Time
+	minTime    int64
+	maxTime    int64
+}
+
+// NewMemTable creates a new MemTable for a study
+func NewMemTable(studyID string, maxSize int64) *MemTable {
+	return &MemTable{
+		studyID:   studyID,
+		records:   make(map[uint16][]MemTableRecord),
+		maxSize:   maxSize,
+		createdAt: time.Now(),
+		minTime:   0,
+		maxTime:   0,
+	}
+}
+
+// Write adds a single sample to the memtable
+func (mt *MemTable) Write(channelID uint16, timestamp int64, value int16) {
+	mt.mu.Lock()
+	defer mt.mu.Unlock()
+
+	rec := MemTableRecord{
+		ChannelID: channelID,
+		Timestamp: timestamp,
+		Value:     value,
+	}
+
+	mt.records[channelID] = append(mt.records[channelID], rec)
+	mt.size += 12 // approx size: 2 + 8 + 2 = 12 bytes
+
+	if mt.minTime == 0 || timestamp < mt.minTime {
+		mt.minTime = timestamp
+	}
+	if timestamp > mt.maxTime {
+		mt.maxTime = timestamp
+	}
+}
+
+// WriteBatch adds multiple samples
+func (mt *MemTable) WriteBatch(channelID uint16, timestamps []int64, values []int16) error {
+	if len(timestamps) != len(values) {
+		return fmt.Errorf("timestamps and values length mismatch")
+	}
+
+	mt.mu.Lock()
+	defer mt.mu.Unlock()
+
+	for i := range timestamps {
+		rec := MemTableRecord{
+			ChannelID: channelID,
+			Timestamp: timestamps[i],
+			Value:     values[i],
+		}
+		mt.records[channelID] = append(mt.records[channelID], rec)
+		mt.size += 12
+
+		if mt.minTime == 0 || timestamps[i] < mt.minTime {
+			mt.minTime = timestamps[i]
+		}
+		if timestamps[i] > mt.maxTime {
+			mt.maxTime = timestamps[i]
+		}
+	}
+
+	return nil
+}
+
+// ReadChannel reads all records for a channel
+func (mt *MemTable) ReadChannel(channelID uint16) []MemTableRecord {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+
+	return mt.records[channelID]
+}
+
+// ReadChannelRange reads records for a channel in a time range
+func (mt *MemTable) ReadChannelRange(channelID uint16, start, end int64) []MemTableRecord {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+
+	all := mt.records[channelID]
+	// Binary search for start
+	left := sort.Search(len(all), func(i int) bool {
+		return all[i].Timestamp >= start
+	})
+	// Binary search for end
+	right := sort.Search(len(all), func(i int) bool {
+		return all[i].Timestamp >= end
+	})
+
+	if left >= len(all) || right <= left {
+		return nil
+	}
+	return all[left:right]
+}
+
+// Size returns approximate size in bytes
+func (mt *MemTable) Size() int64 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	return mt.size
+}
+
+// IsFull checks if memtable has reached max size
+func (mt *MemTable) IsFull() bool {
+	return mt.size >= mt.maxSize
+}
+
+// TimeRange returns the time range of data in memtable
+func (mt *MemTable) TimeRange() (int64, int64) {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	return mt.minTime, mt.maxTime
+}
+
+// Flush writes memtable data to an SSTable file
+func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32) (*sstable.Writer, error) {
+	mt.mu.Lock()
+	defer mt.mu.Unlock()
+
+	if len(mt.records) == 0 {
+		return nil, fmt.Errorf("empty memtable")
+	}
+
+	writer, err := sstable.NewWriter(outputPath, blockDurationMs)
+	if err != nil {
+		return nil, fmt.Errorf("create sstable writer: %w", err)
+	}
+
+	if err := writer.WriteChannelDirectory(channels); err != nil {
+		writer.Close()
+		return nil, fmt.Errorf("write channel directory: %w", err)
+	}
+
+	// Group records by block time window
+	blockDurationUs := int64(blockDurationMs) * 1000
+
+	// Collect all timestamps to determine block boundaries
+	blockMap := make(map[int64]map[uint16][]MemTableRecord)
+	for chID, recs := range mt.records {
+		for _, rec := range recs {
+			blockStart := (rec.Timestamp / blockDurationUs) * blockDurationUs
+			if blockMap[blockStart] == nil {
+				blockMap[blockStart] = make(map[uint16][]MemTableRecord)
+			}
+			blockMap[blockStart][chID] = append(blockMap[blockStart][chID], rec)
+		}
+	}
+
+	// Sort block starts
+	var blockStarts []int64
+	for bs := range blockMap {
+		blockStarts = append(blockStarts, bs)
+	}
+	sort.Slice(blockStarts, func(i, j int) bool {
+		return blockStarts[i] < blockStarts[j]
+	})
+
+	// Write each block
+	for _, blockStart := range blockStarts {
+		chMap := blockMap[blockStart]
+		var chunks []common.ColumnChunk
+
+		// Sort channel IDs for deterministic output
+		var chIDs []uint16
+		for chID := range chMap {
+			chIDs = append(chIDs, chID)
+		}
+		sort.Slice(chIDs, func(i, j int) bool { return chIDs[i] < chIDs[j] })
+
+		for _, chID := range chIDs {
+			recs := chMap[chID]
+			// Sort by timestamp within block
+			sort.Slice(recs, func(i, j int) bool {
+				return recs[i].Timestamp < recs[j].Timestamp
+			})
+
+			// Convert to int16 samples
+			samples := make([]int16, len(recs))
+			for i, rec := range recs {
+				samples[i] = rec.Value
+			}
+
+			chunks = append(chunks, common.ColumnChunk{
+				ChannelID: chID,
+				DataType:  common.DataTypeADC_RAW_INT16,
+				Samples:   samples,
+			})
+		}
+
+		if err := writer.WriteBlock(blockStart, chunks); err != nil {
+			writer.Close()
+			return nil, fmt.Errorf("write block: %w", err)
+		}
+	}
+
+	if err := writer.Close(); err != nil {
+		return nil, fmt.Errorf("close writer: %w", err)
+	}
+
+	return writer, nil
+}
+
+// Clear resets the memtable
+func (mt *MemTable) Clear() {
+	mt.mu.Lock()
+	defer mt.mu.Unlock()
+
+	mt.records = make(map[uint16][]MemTableRecord)
+	mt.size = 0
+	mt.minTime = 0
+	mt.maxTime = 0
+}
+
+// MemTableManager manages memtables for multiple studies
+type MemTableManager struct {
+	mu        sync.RWMutex
+	tables    map[string]*MemTable
+	wal       *WAL
+	flushDir  string
+	maxSize   int64
+}
+
+// NewMemTableManager creates a manager
+func NewMemTableManager(wal *WAL, flushDir string, maxSize int64) *MemTableManager {
+	return &MemTableManager{
+		tables:   make(map[string]*MemTable),
+		wal:      wal,
+		flushDir: flushDir,
+		maxSize:  maxSize,
+	}
+}
+
+// Write routes write to the appropriate memtable
+func (mm *MemTableManager) Write(studyID string, channelID uint16, timestamp int64, value int16) error {
+	mm.mu.Lock()
+	mt, ok := mm.tables[studyID]
+	if !ok {
+		mt = NewMemTable(studyID, mm.maxSize)
+		mm.tables[studyID] = mt
+	}
+	mm.mu.Unlock()
+
+	mt.Write(channelID, timestamp, value)
+
+	// Also write to WAL
+	if mm.wal != nil {
+		if err := mm.wal.Write(studyID, channelID, timestamp, value); err != nil {
+			return fmt.Errorf("wal write: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// Flush flushes a study's memtable to SSTable
+func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef) (string, error) {
+	mm.mu.Lock()
+	mt, ok := mm.tables[studyID]
+	mm.mu.Unlock()
+
+	if !ok || mt.Size() == 0 {
+		return "", nil
+	}
+
+	outputPath := filepath.Join(mm.flushDir, fmt.Sprintf("%s_%d.eegs", studyID, time.Now().UnixMilli()))
+	if err := os.MkdirAll(mm.flushDir, 0755); err != nil {
+		return "", fmt.Errorf("create flush dir: %w", err)
+	}
+
+	_, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs)
+	if err != nil {
+		return "", err
+	}
+
+	// Clear memtable after successful flush
+	mt.Clear()
+
+	// Sync WAL
+	if mm.wal != nil {
+		mm.wal.Sync(studyID)
+	}
+
+	return outputPath, nil
+}
+
+// GetMemTable returns a study's memtable (creating if needed)
+func (mm *MemTableManager) GetMemTable(studyID string) *MemTable {
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+
+	mt, ok := mm.tables[studyID]
+	if !ok {
+		mt = NewMemTable(studyID, mm.maxSize)
+		mm.tables[studyID] = mt
+	}
+	return mt
+}

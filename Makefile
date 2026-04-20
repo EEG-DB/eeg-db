@@ -1,0 +1,63 @@
+.PHONY: build test test-race bench clean fmt vet
+
+BINARY_NAME=eegdb
+BUILD_DIR=bin
+DATA_DIR=data
+
+# Default target
+all: build
+
+# Build the binary
+build:
+	@mkdir -p $(BUILD_DIR)
+	go build -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/eegdb
+
+# Run tests
+test:
+	go test -v ./...
+
+# Run tests with race detector
+test-race:
+	go test -race -v ./...
+
+# Run benchmarks
+bench:
+	go test -bench=. -benchmem ./pkg/compress ./pkg/sstable
+
+# Run fuzzing (short)
+fuzz:
+	go test -fuzz=FuzzSSTable -fuzztime=1m ./pkg/sstable/
+
+# Clean build artifacts
+clean:
+	rm -rf $(BUILD_DIR) $(DATA_DIR) coverage.out
+
+# Format code
+fmt:
+	go fmt ./...
+
+# Run linter
+vet:
+	go vet ./...
+
+# Generate coverage report
+coverage:
+	go test -coverprofile=coverage.out ./...
+	go tool cover -html=coverage.out -o coverage.html
+
+# Install dependencies
+deps:
+	go mod tidy
+	go mod download
+
+# Run the CLI (example)
+run-import: build
+	$(BUILD_DIR)/$(BINARY_NAME) -import-edf testdata/edf/test.edf -study test_study
+
+run-query: build
+	$(BUILD_DIR)/$(BINARY_NAME) -query -study test_study -channel EEG_F3
+
+# Development helpers
+dev-setup:
+	mkdir -p testdata/edf
+	@echo "Place EDF files in testdata/edf/ for testing"

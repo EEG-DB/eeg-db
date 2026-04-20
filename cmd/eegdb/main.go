@@ -1,0 +1,168 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb/pkg/sstable"
+)
+
+func main() {
+	var (
+		dataDir   = flag.String("data", "./data", "Data directory")
+		importEDF = flag.String("import-edf", "", "Import EDF file path")
+		studyID   = flag.String("study", "", "Study ID")
+		query     = flag.Bool("query", false, "Query mode")
+		channel   = flag.String("channel", "", "Channel to query")
+	)
+	flag.Parse()
+
+	if *importEDF != "" {
+		if *studyID == "" {
+			log.Fatal("Study ID is required for import")
+		}
+		if err := runImport(*dataDir, *importEDF, *studyID); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	if *query {
+		if *studyID == "" {
+			log.Fatal("Study ID is required for query")
+		}
+		if err := runQuery(*dataDir, *studyID, *channel); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	fmt.Println("EEGDB - EEG Database")
+	fmt.Println("Usage:")
+	fmt.Println("  Import: eegdb -import-edf file.edf -study study_001")
+	fmt.Println("  Query:  eegdb -query -study study_001 -channel EEG_F3")
+}
+
+func runImport(dataDir, edfPath, studyID string) error {
+	fmt.Printf("Importing %s as study %s...\n", edfPath, studyID)
+
+	// Create directories
+	sstableDir := filepath.Join(dataDir, "sstables")
+	metaDir := filepath.Join(dataDir, "meta")
+	for _, dir := range []string{sstableDir, metaDir} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return fmt.Errorf("create directory: %w", err)
+		}
+	}
+
+	// Import EDF
+	importer := ingest.NewEDFImporter(sstableDir)
+	result, err := importer.Import(edfPath, studyID, common.StudyAttrs{
+		Lab:  "default",
+		DeviceType: "EDF",
+	})
+	if err != nil {
+		return fmt.Errorf("import failed: %w", err)
+	}
+
+	// Save study metadata
+	store, err := meta.NewStore(metaDir)
+	if err != nil {
+		return fmt.Errorf("create store: %w", err)
+	}
+
+	study := &common.Study{
+		StudyID:    studyID,
+		Name:       studyID,
+		Attributes: common.StudyAttrs{Lab: "default", DeviceType: "EDF"},
+		Channels:   result.Channels,
+		SSTableFiles: []common.SSTableRef{{
+			FilePath:  result.SSTablePath,
+			TimeRange: common.TimeRange{}, // TODO: set proper time range
+			NumBlocks: result.NumBlocks,
+		}},
+	}
+
+	if err := store.Create(study); err != nil {
+		return fmt.Errorf("save study: %w", err)
+	}
+
+	fmt.Printf("Import complete:\n")
+	fmt.Printf("  SSTable: %s\n", result.SSTablePath)
+	fmt.Printf("  Channels: %d\n", result.NumChannels)
+	fmt.Printf("  Samples: %d\n", result.NumSamples)
+	fmt.Printf("  Blocks: %d\n", result.NumBlocks)
+	fmt.Printf("  Duration: %s\n", result.Duration)
+
+	return nil
+}
+
+func runQuery(dataDir, studyID, channelName string) error {
+	metaDir := filepath.Join(dataDir, "meta")
+
+	store, err := meta.NewStore(metaDir)
+	if err != nil {
+		return fmt.Errorf("create store: %w", err)
+	}
+
+	study, err := store.Get(studyID)
+	if err != nil {
+		return fmt.Errorf("get study: %w", err)
+	}
+
+	if len(study.SSTableFiles) == 0 {
+		return fmt.Errorf("no sstables for study %s", studyID)
+	}
+
+	// Find channel ID
+	var targetChID uint16 = 0xFFFF
+	for _, ch := range study.Channels {
+		if ch.Label == channelName {
+			targetChID = ch.ChannelID
+			break
+		}
+	}
+	if targetChID == 0xFFFF {
+		return fmt.Errorf("channel %s not found", channelName)
+	}
+
+	// Read from SSTable
+	reader, err := sstable.NewReader(study.SSTableFiles[0].FilePath)
+	if err != nil {
+		return fmt.Errorf("open sstable: %w", err)
+	}
+	defer reader.Close()
+
+	samples, err := reader.ReadChannel(targetChID)
+	if err != nil {
+		return fmt.Errorf("read channel: %w", err)
+	}
+
+	fmt.Printf("Study: %s\n", studyID)
+	fmt.Printf("Channel: %s (ID: %d)\n", channelName, targetChID)
+	fmt.Printf("Total samples: %d\n", len(samples))
+	fmt.Printf("First 10 samples: %v\n", samples[:min(10, len(samples))])
+	fmt.Printf("Last 10 samples: %v\n", samples[max(0, len(samples)-10):])
+
+	return nil
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

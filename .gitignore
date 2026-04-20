@@ -1,0 +1,58 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Output of the go coverage tool
+*.cover
+*.cov
+coverage.out
+coverage.html
+profile.out
+
+# Dependency directories
+vendor/
+
+# Go workspace file
+go.work
+go.work.sum
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific: runtime data directories
+data/
+wal/
+sstables/
+logs/
+tmp/
+temp/
+
+# Generated SSTable files
+*.eegs
+
+# Test artifacts
+testdata/tmp/
+testdata/output/
+*.log
+
+# Build artifacts
+bin/
+dist/
+build/
+
+# Environment files
+.env
+.env.local

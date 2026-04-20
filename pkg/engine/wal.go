@@ -1,0 +1,364 @@
+package engine
+
+import (
+	"bufio"
+	"encoding/binary"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/eegdb/eegdb/pkg/common"
+)
+
+// WALRecord is a single write-ahead log record
+type WALRecord struct {
+	Sequence  uint64
+	StudyID   string
+	ChannelID uint16
+	Timestamp int64  // microseconds
+	Value     int16
+}
+
+const (
+	walRecordHeaderSize = 26 // 8(seq) + 2(ch) + 8(ts) + 2(val) + 4(len) + 2(crc)
+	walMaxFileSize      = 64 * 1024 * 1024 // 64MB
+)
+
+// WAL manages write-ahead logs per study
+type WAL struct {
+	basePath string
+	mu       sync.Mutex
+	files    map[string]*walFile // studyID -> current wal file
+}
+
+// NewWAL creates a new WAL manager
+func NewWAL(basePath string) (*WAL, error) {
+	if err := os.MkdirAll(basePath, 0755); err != nil {
+		return nil, fmt.Errorf("create wal dir: %w", err)
+	}
+	return &WAL{
+		basePath: basePath,
+		files:    make(map[string]*walFile),
+	}, nil
+}
+
+// Write appends a record to the WAL for the given study
+func (w *WAL) Write(studyID string, channelID uint16, timestamp int64, value int16) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	wf, ok := w.files[studyID]
+	if !ok {
+		var err error
+		wf, err = w.openWalFile(studyID)
+		if err != nil {
+			return err
+		}
+		w.files[studyID] = wf
+	}
+
+	rec := WALRecord{
+		Sequence:  wf.nextSeq(),
+		StudyID:   studyID,
+		ChannelID: channelID,
+		Timestamp: timestamp,
+		Value:     value,
+	}
+
+	if err := wf.write(rec); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// WriteBatch writes multiple records efficiently
+func (w *WAL) WriteBatch(studyID string, channelID uint16, timestamps []int64, values []int16) error {
+	if len(timestamps) != len(values) {
+		return fmt.Errorf("timestamps and values length mismatch")
+	}
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	wf, ok := w.files[studyID]
+	if !ok {
+		var err error
+		wf, err = w.openWalFile(studyID)
+		if err != nil {
+			return err
+		}
+		w.files[studyID] = wf
+	}
+
+	for i := range timestamps {
+		rec := WALRecord{
+			Sequence:  wf.nextSeq(),
+			StudyID:   studyID,
+			ChannelID: channelID,
+			Timestamp: timestamps[i],
+			Value:     values[i],
+		}
+		if err := wf.write(rec); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// Sync forces WAL data to disk for a study
+func (w *WAL) Sync(studyID string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if wf, ok := w.files[studyID]; ok {
+		return wf.sync()
+	}
+	return nil
+}
+
+// Recover reads all WAL records for a study since the last checkpoint
+func (w *WAL) Recover(studyID string) ([]WALRecord, error) {
+	studyDir := filepath.Join(w.basePath, studyID)
+	entries, err := os.ReadDir(studyDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read wal dir: %w", err)
+	}
+
+	var records []WALRecord
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".wal" {
+			continue
+		}
+		path := filepath.Join(studyDir, entry.Name())
+		recs, err := w.readWalFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read wal file %s: %w", path, err)
+		}
+		records = append(records, recs...)
+	}
+
+	return records, nil
+}
+
+// Close closes all WAL files
+func (w *WAL) Close() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	var lastErr error
+	for _, wf := range w.files {
+		if err := wf.close(); err != nil {
+			lastErr = err
+		}
+	}
+	return lastErr
+}
+
+func (w *WAL) openWalFile(studyID string) (*walFile, error) {
+	studyDir := filepath.Join(w.basePath, studyID)
+	if err := os.MkdirAll(studyDir, 0755); err != nil {
+		return nil, fmt.Errorf("create study wal dir: %w", err)
+	}
+
+	// Find next sequence number
+	entries, _ := os.ReadDir(studyDir)
+	seq := 1
+	for _, entry := range entries {
+		if !entry.IsDir() && filepath.Ext(entry.Name()) == ".wal" {
+			seq++
+		}
+	}
+
+	filename := filepath.Join(studyDir, fmt.Sprintf("%06d.wal", seq))
+	file, err := os.Create(filename)
+	if err != nil {
+		return nil, fmt.Errorf("create wal file: %w", err)
+	}
+
+	return &walFile{
+		file:    file,
+		writer:  bufio.NewWriter(file),
+		seq:     uint64(seq),
+		recSeq:  0,
+		studyID: studyID,
+	}, nil
+}
+
+func (w *WAL) readWalFile(path string) ([]WALRecord, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	var records []WALRecord
+	reader := bufio.NewReader(file)
+
+	for {
+		// Read record length (4 bytes)
+		lenBuf := make([]byte, 4)
+		if _, err := reader.Read(lenBuf); err != nil {
+			break // EOF or error, stop reading
+		}
+		recLen := binary.LittleEndian.Uint32(lenBuf)
+		if recLen < walRecordHeaderSize || recLen > 1024 {
+			// Corrupted record, skip
+			break
+		}
+
+		// Read record data
+		data := make([]byte, recLen)
+		copy(data[0:4], lenBuf)
+		if _, err := reader.Read(data[4:]); err != nil {
+			break
+		}
+
+		// Parse record
+		rec, err := parseWALRecord(data)
+		if err != nil {
+			// Skip corrupted record but continue
+			continue
+		}
+
+		records = append(records, rec)
+	}
+
+	return records, nil
+}
+
+// walFile represents a single WAL file
+type walFile struct {
+	file    *os.File
+	writer  *bufio.Writer
+	seq     uint64
+	recSeq  uint64
+	studyID string
+	mu      sync.Mutex
+}
+
+func (wf *walFile) nextSeq() uint64 {
+	wf.recSeq++
+	return wf.seq<<32 | wf.recSeq
+}
+
+func (wf *walFile) write(rec WALRecord) error {
+	wf.mu.Lock()
+	defer wf.mu.Unlock()
+
+	data := serializeWALRecord(rec)
+
+	if _, err := wf.writer.Write(data); err != nil {
+		return fmt.Errorf("write wal record: %w", err)
+	}
+
+	return nil
+}
+
+func (wf *walFile) sync() error {
+	wf.mu.Lock()
+	defer wf.mu.Unlock()
+
+	if err := wf.writer.Flush(); err != nil {
+		return err
+	}
+	return wf.file.Sync()
+}
+
+func (wf *walFile) close() error {
+	wf.mu.Lock()
+	defer wf.mu.Unlock()
+
+	if err := wf.writer.Flush(); err != nil {
+		return err
+	}
+	if err := wf.file.Sync(); err != nil {
+		return err
+	}
+	return wf.file.Close()
+}
+
+func serializeWALRecord(rec WALRecord) []byte {
+	studyIDBytes := []byte(rec.StudyID)
+	recLen := uint32(8 + 2 + 8 + 2 + 4 + len(studyIDBytes) + 2) // seq + ch + ts + val + len + studyID + crc
+
+	buf := make([]byte, 4+recLen-4)
+	binary.LittleEndian.PutUint32(buf[0:4], recLen)
+	binary.LittleEndian.PutUint64(buf[4:12], rec.Sequence)
+	binary.LittleEndian.PutUint16(buf[12:14], rec.ChannelID)
+	binary.LittleEndian.PutUint64(buf[14:22], uint64(rec.Timestamp))
+	binary.LittleEndian.PutUint16(buf[22:24], uint16(rec.Value))
+	binary.LittleEndian.PutUint32(buf[24:28], uint32(len(studyIDBytes)))
+	copy(buf[28:28+len(studyIDBytes)], studyIDBytes)
+
+	// Simple checksum (sum of bytes)
+	var crc uint16
+	for _, b := range buf[:28+len(studyIDBytes)] {
+		crc += uint16(b)
+	}
+	binary.LittleEndian.PutUint16(buf[28+len(studyIDBytes):], crc)
+
+	return buf
+}
+
+func parseWALRecord(data []byte) (WALRecord, error) {
+	if len(data) < walRecordHeaderSize {
+		return WALRecord{}, fmt.Errorf("record too short")
+	}
+
+	recLen := binary.LittleEndian.Uint32(data[0:4])
+	if uint32(len(data)) < recLen {
+		return WALRecord{}, fmt.Errorf("incomplete record")
+	}
+
+	seq := binary.LittleEndian.Uint64(data[4:12])
+	chID := binary.LittleEndian.Uint16(data[12:14])
+	ts := int64(binary.LittleEndian.Uint64(data[14:22]))
+	val := int16(binary.LittleEndian.Uint16(data[22:24]))
+	studyLen := binary.LittleEndian.Uint32(data[24:28])
+
+	if uint32(len(data)) < 28+studyLen+2 {
+		return WALRecord{}, fmt.Errorf("incomplete study ID")
+	}
+
+	studyID := string(data[28 : 28+studyLen])
+
+	return WALRecord{
+		Sequence:  seq,
+		StudyID:   studyID,
+		ChannelID: chID,
+		Timestamp: ts,
+		Value:     val,
+	}, nil
+}
+
+// Checkpoint marks a point after which WAL records can be discarded
+func (w *WAL) Checkpoint(studyID string, upTo time.Time) error {
+	// P0: simple implementation - delete old WAL files
+	// TODO: implement proper checkpointing with sequence numbers
+	studyDir := filepath.Join(w.basePath, studyID)
+	entries, err := os.ReadDir(studyDir)
+	if err != nil {
+		return err
+	}
+
+	for _, entry := range entries {
+		if !entry.IsDir() && filepath.Ext(entry.Name()) == ".wal" {
+			path := filepath.Join(studyDir, entry.Name())
+			info, err := entry.Info()
+			if err != nil {
+				continue
+			}
+			if info.ModTime().Before(upTo) {
+				os.Remove(path)
+			}
+		}
+	}
+	return nil
+}

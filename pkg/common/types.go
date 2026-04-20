@@ -1,0 +1,136 @@
+package common
+
+import "time"
+
+// ChannelDef defines a single channel (256 bytes, EDF-compatible)
+type ChannelDef struct {
+	Label       string  `json:"label"`        // 16 bytes
+	Type        string  `json:"type"`         // 16 bytes
+	Unit        string  `json:"unit"`         // 8 bytes
+	ChannelID   uint16  `json:"channel_id"`   // 2 bytes
+	DataType    uint8   `json:"data_type"`    // 1 byte
+	Reserved1   uint8   `json:"-"`            // 1 byte
+	Reserved2   uint16  `json:"-"`            // 2 bytes
+	SampleRate  float64 `json:"sample_rate"`  // 8 bytes
+	PhysicalMin float64 `json:"physical_min"` // 8 bytes
+	PhysicalMax float64 `json:"physical_max"` // 8 bytes
+	DigitalMin  int32   `json:"digital_min"`  // 4 bytes
+	DigitalMax  int32   `json:"digital_max"`  // 4 bytes
+	ScaleFactor float64 `json:"scale_factor"` // 8 bytes
+	Offset      float64 `json:"offset"`       // 8 bytes
+	Transducer  string  `json:"transducer"`   // 80 bytes
+	Prefilter   string  `json:"prefilter"`    // 80 bytes
+}
+
+// TimeRange represents a time interval
+type TimeRange struct {
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+}
+
+// DurationMs returns duration in milliseconds
+func (tr TimeRange) DurationMs() int64 {
+	return tr.End.Sub(tr.Start).Milliseconds()
+}
+
+// SampleCount calculates expected samples for a channel
+type SampleCount struct {
+	ChannelID  uint16
+	NumSamples int
+}
+
+// ColumnChunk represents uncompressed data for a channel in a block
+type ColumnChunk struct {
+	ChannelID  uint16
+	DataType   uint8
+	Samples    []int16   // For ADC_RAW_INT16 (primary P0 type)
+	Timestamps []int64   // Optional explicit timestamps
+	Events     []Event   // For EVENT data type
+}
+
+// Event represents a discrete event
+type Event struct {
+	Onset      int64  // us since epoch
+	Duration   int64  // us, 0 = instantaneous
+	ChannelID  uint16 // 0xFFFF = global
+	Code       string
+	Description string
+}
+
+// StudyAttrs holds searchable attributes
+type StudyAttrs struct {
+	Lab                string            `json:"lab,omitempty"`
+	PrincipalInvestigator string         `json:"pi,omitempty"`
+	DeviceType         string            `json:"device_type,omitempty"`
+	DeviceSerial       string            `json:"device_serial,omitempty"`
+	SamplingRate       string            `json:"sampling_rate,omitempty"`
+	Paradigm           string            `json:"paradigm,omitempty"`
+	Population         string            `json:"population,omitempty"`
+	Condition          string            `json:"condition,omitempty"`
+	Session            string            `json:"session,omitempty"`
+	EthicsApproval     string            `json:"ethics_approval,omitempty"`
+	Custom             map[string]string `json:"custom,omitempty"`
+}
+
+// ToMap flattens StudyAttrs to a single map
+func (sa StudyAttrs) ToMap() map[string]string {
+	m := make(map[string]string)
+	if sa.Lab != "" {
+		m["lab"] = sa.Lab
+	}
+	if sa.PrincipalInvestigator != "" {
+		m["pi"] = sa.PrincipalInvestigator
+	}
+	if sa.DeviceType != "" {
+		m["device_type"] = sa.DeviceType
+	}
+	if sa.DeviceSerial != "" {
+		m["device_serial"] = sa.DeviceSerial
+	}
+	if sa.SamplingRate != "" {
+		m["sampling_rate"] = sa.SamplingRate
+	}
+	if sa.Paradigm != "" {
+		m["paradigm"] = sa.Paradigm
+	}
+	if sa.Population != "" {
+		m["population"] = sa.Population
+	}
+	if sa.Condition != "" {
+		m["condition"] = sa.Condition
+	}
+	if sa.Session != "" {
+		m["session"] = sa.Session
+	}
+	if sa.EthicsApproval != "" {
+		m["ethics_approval"] = sa.EthicsApproval
+	}
+	for k, v := range sa.Custom {
+		m[k] = v
+	}
+	return m
+}
+
+// SSTableRef references a physical SSTable file
+type SSTableRef struct {
+	FilePath  string    `json:"file_path"`
+	ShardID   string    `json:"shard_id"`
+	TimeRange TimeRange `json:"time_range"`
+	NumBlocks int       `json:"num_blocks"`
+	DataSize  int64     `json:"data_size"`
+}
+
+// Study represents a single EEG recording entity
+type Study struct {
+	StudyID      string       `json:"study_id"`
+	Name         string       `json:"name"`
+	CreatedAt    time.Time    `json:"created_at"`
+	Attributes   StudyAttrs   `json:"attributes"`
+	StartTime    time.Time    `json:"start_time"`
+	EndTime      time.Time    `json:"end_time"`
+	Duration     int64        `json:"duration_ms"`
+	SubjectID    string       `json:"subject_id"`
+	PatientID    string       `json:"patient_id"`
+	Channels     []ChannelDef `json:"channels"`
+	SSTableFiles []SSTableRef `json:"sstable_files"`
+}

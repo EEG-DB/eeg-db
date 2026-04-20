@@ -1,0 +1,39 @@
+package common
+
+// Magic numbers
+const (
+	SSTableMagic   = "EEGS"
+	SSTableVersion = 0x01
+)
+
+// DataType encodings
+const (
+	DataTypeADC_RAW_INT16 = 0x01
+	DataTypeADC_RAW_INT24 = 0x02
+	DataTypeFLOAT32       = 0x03
+	DataTypeFLOAT64       = 0x04
+	DataTypeINT64         = 0x05
+	DataTypeEVENT         = 0xFF
+)
+
+// Compression algorithms
+const (
+	CompressNone              = 0x00
+	CompressDeltaBitPack      = 0x01
+	CompressDeltaOfDeltaS8b   = 0x02
+	CompressGorillaXOR        = 0x03
+	CompressRLE               = 0x04
+	CompressLZ4               = 0x10
+	CompressZstd              = 0x11
+)
+
+// Block duration default
+const (
+	DefaultBlockDurationMs = 1000 // 1 second per block
+	MaxChannels            = 64
+)
+
+// Time precision: microseconds
+const (
+	TimePrecision = int64(1000) // 1ms = 1000us, but we store us
+)
