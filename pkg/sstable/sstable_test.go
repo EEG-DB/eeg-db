@@ -46,7 +46,7 @@ func TestSSTableWriteReadRoundTrip(t *testing.T) {
 
 	// Verify header
 	header := reader.Header()
-	assert.Equal(t, common.SSTableVersion, header.Version)
+	assert.Equal(t, uint8(common.SSTableVersion), header.Version)
 	assert.Equal(t, uint16(2), header.NumChannels)
 	assert.Equal(t, uint32(1), header.NumBlocks)
 
@@ -112,9 +112,14 @@ func TestSSTableCorruptionDetection(t *testing.T) {
 	})
 	writer.Close()
 
-	// Corrupt a byte in the middle
+	// Corrupt a byte in the data block area (after header + channel directory)
 	data, _ := os.ReadFile(path)
-	data[len(data)/2] ^= 0xFF
+	// Data blocks start after header(64) + channelDir(256) = 320
+	// Corrupt a byte inside the first data block
+	corruptOffset := 320 + 40 // inside block data
+	if corruptOffset < len(data) {
+		data[corruptOffset] ^= 0xFF
+	}
 	os.WriteFile(path, data, 0644)
 
 	// Should still be able to open (header/footer intact)

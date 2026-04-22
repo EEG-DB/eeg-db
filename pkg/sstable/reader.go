@@ -259,9 +259,10 @@ func (r *Reader) readBlockChannel(blockOffset uint64, blockSize uint32, channelI
 	}
 
 	// Find our channel's chunk
-	offset := BlockHeaderSize
+	offset := uint32(BlockHeaderSize)
+	footerSize := uint32(8)
 	for i := uint32(0); i < bh.NumChunks; i++ {
-		if offset+ChunkHeaderSize > uint32(len(blockData))-8 {
+		if offset+ChunkHeaderSize > uint32(len(blockData))-footerSize {
 			return nil, fmt.Errorf("chunk header truncated")
 		}
 
@@ -272,14 +273,18 @@ func (r *Reader) readBlockChannel(blockOffset uint64, blockSize uint32, channelI
 
 		chunkDataStart := offset + ChunkHeaderSize
 		chunkDataEnd := chunkDataStart + ch.CompressedSize
-		if chunkDataEnd > uint32(len(blockData))-8 {
+		if chunkDataEnd > uint32(len(blockData))-footerSize {
 			return nil, fmt.Errorf("chunk data truncated")
 		}
 
 		if ch.ChannelID == channelID {
-			// Verify chunk CRC16
-			chunkBytes := blockData[offset : chunkDataEnd]
-			computedCRC := uint16(crc32.ChecksumIEEE(chunkBytes) & 0xFFFF)
+			// Verify chunk CRC16: zero out CRC16 field before computing
+			// (writer computed CRC with CRC16=0 in header)
+			chunkCopy := make([]byte, chunkDataEnd-offset)
+			copy(chunkCopy, blockData[offset:chunkDataEnd])
+			chunkCopy[22] = 0 // CRC16 low byte
+			chunkCopy[23] = 0 // CRC16 high byte
+			computedCRC := uint16(crc32.ChecksumIEEE(chunkCopy) & 0xFFFF)
 			if computedCRC != ch.ChunkCRC16 {
 				return nil, fmt.Errorf("chunk CRC mismatch")
 			}
@@ -299,8 +304,7 @@ func (r *Reader) readBlockChannel(blockOffset uint64, blockSize uint32, channelI
 func (r *Reader) decompressChunk(header ChunkHeader, compressed []byte) ([]int16, error) {
 	switch header.CompressAlgo {
 	case common.CompressDeltaBitPack:
-		data := append(header.Serialize(), compressed...)
-		return compress.DeltaBitPackDecompress(data, header.NumSamples)
+		return compress.DeltaBitPackDecompress(compressed, int(header.NumSamples))
 	case common.CompressNone:
 		// Raw int16 samples
 		if len(compressed) != int(header.NumSamples)*2 {

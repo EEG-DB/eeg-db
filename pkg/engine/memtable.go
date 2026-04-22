@@ -142,23 +142,23 @@ func (mt *MemTable) TimeRange() (int64, int64) {
 	return mt.minTime, mt.maxTime
 }
 
-// Flush writes memtable data to an SSTable file
-func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32) (*sstable.Writer, error) {
+// Flush writes memtable data to an SSTable file and returns the output path
+func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32) (string, error) {
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 
 	if len(mt.records) == 0 {
-		return nil, fmt.Errorf("empty memtable")
+		return "", fmt.Errorf("empty memtable")
 	}
 
 	writer, err := sstable.NewWriter(outputPath, blockDurationMs)
 	if err != nil {
-		return nil, fmt.Errorf("create sstable writer: %w", err)
+		return "", fmt.Errorf("create sstable writer: %w", err)
 	}
 
 	if err := writer.WriteChannelDirectory(channels); err != nil {
 		writer.Close()
-		return nil, fmt.Errorf("write channel directory: %w", err)
+		return "", fmt.Errorf("write channel directory: %w", err)
 	}
 
 	// Group records by block time window
@@ -219,15 +219,15 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 
 		if err := writer.WriteBlock(blockStart, chunks); err != nil {
 			writer.Close()
-			return nil, fmt.Errorf("write block: %w", err)
+			return "", fmt.Errorf("write block: %w", err)
 		}
 	}
 
 	if err := writer.Close(); err != nil {
-		return nil, fmt.Errorf("close writer: %w", err)
+		return "", fmt.Errorf("close writer: %w", err)
 	}
 
-	return writer, nil
+	return outputPath, nil
 }
 
 // Clear resets the memtable

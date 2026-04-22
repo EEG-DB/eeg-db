@@ -173,7 +173,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 	return &ImportResult{
 		StudyID:     studyID,
 		NumChannels: header.NumSignals,
-		NumSamples:  int64(samplesPerRecord[0]), // Assuming all channels have same length
+		NumSamples:  int64(len(samplesPerRecord[0])),
 		NumBlocks:   writer.BlockCount(),
 		Duration:    duration,
 		SSTablePath: outputPath,
@@ -240,27 +240,67 @@ func parseEDFHeader(file *os.File) (*EDFHeader, error) {
 	h.NumSignals = numSignals
 
 	// Read signal headers
-	signalHeaderSize := numSignals * 256
-	signalBuf := make([]byte, signalHeaderSize)
+	// EDF signal headers are stored field-by-field (all labels first, then all transducers, etc.)
+	// Field sizes per signal: label(16), transducer(80), physdim(8), physmin(8), physmax(8),
+	//                         digmin(8), digmax(8), prefilter(80), samples_per_record(8), reserved(32)
+	fieldSizes := []int{16, 80, 8, 8, 8, 8, 8, 80, 8, 32}
+	totalSignalHeaderSize := 0
+	for _, fs := range fieldSizes {
+		totalSignalHeaderSize += numSignals * fs
+	}
+	signalBuf := make([]byte, totalSignalHeaderSize)
 	if _, err := file.Read(signalBuf); err != nil {
 		return nil, fmt.Errorf("read signal headers: %w", err)
 	}
 
 	h.Signals = make([]EDFSignal, numSignals)
+	offset := 0
+	// Labels: ns x 16 bytes
 	for i := 0; i < numSignals; i++ {
-		base := i * 256
-		h.Signals[i] = EDFSignal{
-			Label:             strings.TrimSpace(string(signalBuf[base : base+16])),
-			Transducer:        strings.TrimSpace(string(signalBuf[base+16 : base+96])),
-			PhysicalDimension: strings.TrimSpace(string(signalBuf[base+96 : base+104])),
-			PhysicalMin:       parseFloat(string(signalBuf[base+104 : base+112])),
-			PhysicalMax:       parseFloat(string(signalBuf[base+112 : base+120])),
-			DigitalMin:        parseInt(string(signalBuf[base+120 : base+128])),
-			DigitalMax:        parseInt(string(signalBuf[base+128 : base+136])),
-			Prefilter:         strings.TrimSpace(string(signalBuf[base+136 : base+216])),
-			SamplesPerRecord:  parseInt(string(signalBuf[base+216 : base+224])),
-		}
+		h.Signals[i].Label = strings.TrimSpace(string(signalBuf[offset : offset+16]))
+		offset += 16
 	}
+	// Transducers: ns x 80 bytes
+	for i := 0; i < numSignals; i++ {
+		h.Signals[i].Transducer = strings.TrimSpace(string(signalBuf[offset : offset+80]))
+		offset += 80
+	}
+	// Physical dimension: ns x 8 bytes
+	for i := 0; i < numSignals; i++ {
+		h.Signals[i].PhysicalDimension = strings.TrimSpace(string(signalBuf[offset : offset+8]))
+		offset += 8
+	}
+	// Physical min: ns x 8 bytes
+	for i := 0; i < numSignals; i++ {
+		h.Signals[i].PhysicalMin = parseFloat(string(signalBuf[offset : offset+8]))
+		offset += 8
+	}
+	// Physical max: ns x 8 bytes
+	for i := 0; i < numSignals; i++ {
+		h.Signals[i].PhysicalMax = parseFloat(string(signalBuf[offset : offset+8]))
+		offset += 8
+	}
+	// Digital min: ns x 8 bytes
+	for i := 0; i < numSignals; i++ {
+		h.Signals[i].DigitalMin = parseInt(string(signalBuf[offset : offset+8]))
+		offset += 8
+	}
+	// Digital max: ns x 8 bytes
+	for i := 0; i < numSignals; i++ {
+		h.Signals[i].DigitalMax = parseInt(string(signalBuf[offset : offset+8]))
+		offset += 8
+	}
+	// Prefiltering: ns x 80 bytes
+	for i := 0; i < numSignals; i++ {
+		h.Signals[i].Prefilter = strings.TrimSpace(string(signalBuf[offset : offset+80]))
+		offset += 80
+	}
+	// Samples per record: ns x 8 bytes
+	for i := 0; i < numSignals; i++ {
+		h.Signals[i].SamplesPerRecord = parseInt(string(signalBuf[offset : offset+8]))
+		offset += 8
+	}
+	// Reserved: ns x 32 bytes (skip)
 
 	return h, nil
 }

@@ -199,6 +199,31 @@ func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 	return allSamples, nil
 }
 
+// QueryChannelRange reads samples for a channel within a time range (P0 core query)
+func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return nil, err
+	}
+
+	var allSamples []int16
+
+	for _, ref := range study.SSTableFiles {
+		reader, err := sstable.NewReader(ref.FilePath)
+		if err != nil {
+			continue
+		}
+		samples, err := reader.ReadChannelRange(channelID, startTime, endTime)
+		reader.Close()
+		if err != nil {
+			continue
+		}
+		allSamples = append(allSamples, samples...)
+	}
+
+	return allSamples, nil
+}
+
 // FlushMemTable flushes a study's memtable to SSTable
 func (db *DB) FlushMemTable(studyID string) error {
 	study, err := db.store.Get(studyID)

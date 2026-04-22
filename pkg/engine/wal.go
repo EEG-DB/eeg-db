@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
-
-	"github.com/eegdb/eegdb/pkg/common"
 )
 
 // WALRecord is a single write-ahead log record
@@ -286,9 +284,10 @@ func (wf *walFile) close() error {
 
 func serializeWALRecord(rec WALRecord) []byte {
 	studyIDBytes := []byte(rec.StudyID)
-	recLen := uint32(8 + 2 + 8 + 2 + 4 + len(studyIDBytes) + 2) // seq + ch + ts + val + len + studyID + crc
+	// recLen = total record size including the 4-byte length prefix
+	recLen := uint32(4 + 8 + 2 + 8 + 2 + 4 + len(studyIDBytes) + 2) // len + seq + ch + ts + val + studyIDLen + studyID + crc
 
-	buf := make([]byte, 4+recLen-4)
+	buf := make([]byte, recLen)
 	binary.LittleEndian.PutUint32(buf[0:4], recLen)
 	binary.LittleEndian.PutUint64(buf[4:12], rec.Sequence)
 	binary.LittleEndian.PutUint16(buf[12:14], rec.ChannelID)

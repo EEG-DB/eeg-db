@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
+	"math"
 	"unsafe"
 
 	"github.com/eegdb/eegdb/pkg/common"
@@ -110,13 +111,13 @@ func SerializeChannelDef(ch common.ChannelDef) []byte {
 	buf[42] = ch.DataType
 	buf[43] = ch.Reserved1
 	binary.LittleEndian.PutUint16(buf[44:46], ch.Reserved2)
-	binary.LittleEndian.PutUint64(buf[46:54], uint64(ch.SampleRate))
-	binary.LittleEndian.PutUint64(buf[54:62], uint64(ch.PhysicalMin))
-	binary.LittleEndian.PutUint64(buf[62:70], uint64(ch.PhysicalMax))
+	binary.LittleEndian.PutUint64(buf[46:54], math.Float64bits(ch.SampleRate))
+	binary.LittleEndian.PutUint64(buf[54:62], math.Float64bits(ch.PhysicalMin))
+	binary.LittleEndian.PutUint64(buf[62:70], math.Float64bits(ch.PhysicalMax))
 	binary.LittleEndian.PutUint32(buf[70:74], uint32(ch.DigitalMin))
 	binary.LittleEndian.PutUint32(buf[74:78], uint32(ch.DigitalMax))
-	binary.LittleEndian.PutUint64(buf[78:86], uint64(ch.ScaleFactor))
-	binary.LittleEndian.PutUint64(buf[86:94], uint64(ch.Offset))
+	binary.LittleEndian.PutUint64(buf[78:86], math.Float64bits(ch.ScaleFactor))
+	binary.LittleEndian.PutUint64(buf[86:94], math.Float64bits(ch.Offset))
 	copy(buf[94:174], padRight(ch.Transducer, 80))
 	copy(buf[174:254], padRight(ch.Prefilter, 80))
 	return buf
@@ -135,13 +136,13 @@ func DeserializeChannelDef(data []byte) (common.ChannelDef, error) {
 		DataType:    data[42],
 		Reserved1:   data[43],
 		Reserved2:   binary.LittleEndian.Uint16(data[44:46]),
-		SampleRate:  float64(binary.LittleEndian.Uint64(data[46:54])),
-		PhysicalMin: float64(binary.LittleEndian.Uint64(data[54:62])),
-		PhysicalMax: float64(binary.LittleEndian.Uint64(data[62:70])),
+		SampleRate:  math.Float64frombits(binary.LittleEndian.Uint64(data[46:54])),
+		PhysicalMin: math.Float64frombits(binary.LittleEndian.Uint64(data[54:62])),
+		PhysicalMax: math.Float64frombits(binary.LittleEndian.Uint64(data[62:70])),
 		DigitalMin:  int32(binary.LittleEndian.Uint32(data[70:74])),
 		DigitalMax:  int32(binary.LittleEndian.Uint32(data[74:78])),
-		ScaleFactor: float64(binary.LittleEndian.Uint64(data[78:86])),
-		Offset:      float64(binary.LittleEndian.Uint64(data[86:94])),
+		ScaleFactor: math.Float64frombits(binary.LittleEndian.Uint64(data[78:86])),
+		Offset:      math.Float64frombits(binary.LittleEndian.Uint64(data[86:94])),
 		Transducer:  trimNull(data[94:174]),
 		Prefilter:   trimNull(data[174:254]),
 	}, nil
