@@ -1,0 +1,196 @@
+package engine
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestMemTableWriteAndRead(t *testing.T) {
+	mt := NewMemTable("test_study", 1024*1024)
+
+	mt.Write(0, 1000000, 100)
+	mt.Write(0, 1000001, 101)
+	mt.Write(1, 1000000, 200)
+
+	recs0 := mt.ReadChannel(0)
+	assert.Len(t, recs0, 2)
+	assert.Equal(t, int16(100), recs0[0].Value)
+	assert.Equal(t, int16(101), recs0[1].Value)
+
+	recs1 := mt.ReadChannel(1)
+	assert.Len(t, recs1, 1)
+	assert.Equal(t, int16(200), recs1[0].Value)
+}
+
+func TestMemTableWriteBatch(t *testing.T) {
+	mt := NewMemTable("test_study", 1024*1024)
+
+	timestamps := []int64{1000000, 1000001, 1000002}
+	values := []int16{10, 20, 30}
+	err := mt.WriteBatch(0, timestamps, values)
+	require.NoError(t, err)
+
+	recs := mt.ReadChannel(0)
+	assert.Len(t, recs, 3)
+	assert.Equal(t, int16(30), recs[2].Value)
+}
+
+func TestMemTableWriteBatchMismatch(t *testing.T) {
+	mt := NewMemTable("test_study", 1024*1024)
+	err := mt.WriteBatch(0, []int64{1, 2}, []int16{1})
+	assert.Error(t, err)
+}
+
+func TestMemTableReadChannelRange(t *testing.T) {
+	mt := NewMemTable("test_study", 1024*1024)
+
+	mt.Write(0, 1000, 1)
+	mt.Write(0, 2000, 2)
+	mt.Write(0, 3000, 3)
+	mt.Write(0, 4000, 4)
+	mt.Write(0, 5000, 5)
+
+	// Query [2000, 4000)
+	recs := mt.ReadChannelRange(0, 2000, 4000)
+	assert.Len(t, recs, 2)
+	assert.Equal(t, int16(2), recs[0].Value)
+	assert.Equal(t, int16(3), recs[1].Value)
+}
+
+func TestMemTableSizeTracking(t *testing.T) {
+	mt := NewMemTable("test_study", 100)
+
+	assert.Equal(t, int64(0), mt.Size())
+	assert.False(t, mt.IsFull())
+
+	mt.Write(0, 1000, 1)
+	assert.Equal(t, int64(12), mt.Size()) // 12 bytes per record
+	assert.False(t, mt.IsFull())
+
+	// Fill up
+	for i := 0; i < 10; i++ {
+		mt.Write(0, int64(2000+i), int16(i))
+	}
+	assert.True(t, mt.IsFull())
+}
+
+func TestMemTableTimeRange(t *testing.T) {
+	mt := NewMemTable("test_study", 1024*1024)
+
+	mt.Write(0, 5000, 1)
+	mt.Write(0, 3000, 2)
+	mt.Write(0, 7000, 3)
+
+	minT, maxT := mt.TimeRange()
+	assert.Equal(t, int64(3000), minT)
+	assert.Equal(t, int64(7000), maxT)
+}
+
+func TestMemTableClear(t *testing.T) {
+	mt := NewMemTable("test_study", 1024*1024)
+
+	mt.Write(0, 1000, 1)
+	mt.Write(0, 2000, 2)
+	assert.Equal(t, int64(24), mt.Size())
+
+	mt.Clear()
+	assert.Equal(t, int64(0), mt.Size())
+	assert.Nil(t, mt.ReadChannel(0))
+}
+
+func TestMemTableFlushToSSTable(t *testing.T) {
+	tmpDir := t.TempDir()
+	mt := NewMemTable("test_study", 1024*1024)
+
+	mt.Write(0, 0, 100)
+	mt.Write(0, 1000000, 101)
+	mt.Write(1, 0, 200)
+	mt.Write(1, 1000000, 201)
+
+	channels := []common.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		{ChannelID: 1, Label: "EEG_F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	}
+
+	outputPath := filepath.Join(tmpDir, "flush_test.eegs")
+	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs)
+	require.NoError(t, err)
+	assert.Equal(t, outputPath, path)
+
+	// Verify the SSTable can be read back
+	reader, err := sstable.NewReader(path)
+	require.NoError(t, err)
+	defer reader.Close()
+
+	samples0, err := reader.ReadChannel(0)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{100, 101}, samples0)
+
+	samples1, err := reader.ReadChannel(1)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{200, 201}, samples1)
+}
+
+func TestMemTableFlushEmpty(t *testing.T) {
+	tmpDir := t.TempDir()
+	mt := NewMemTable("test_study", 1024*1024)
+
+	outputPath := filepath.Join(tmpDir, "empty.eegs")
+	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs)
+	assert.Error(t, err)
+}
+
+func TestMemTableManagerWriteAndFlush(t *testing.T) {
+	tmpDir := t.TempDir()
+	walDir := filepath.Join(tmpDir, "wal")
+	flushDir := filepath.Join(tmpDir, "flush")
+
+	wal, err := NewWAL(walDir)
+	require.NoError(t, err)
+	defer wal.Close()
+
+	mm := NewMemTableManager(wal, flushDir, 1024*1024)
+
+	channels := []common.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	}
+
+	err = mm.Write("study_001", 0, 1000, 42)
+	require.NoError(t, err)
+	err = mm.Write("study_001", 0, 1001, 43)
+	require.NoError(t, err)
+
+	path, err := mm.Flush("study_001", channels)
+	require.NoError(t, err)
+	assert.NotEmpty(t, path)
+
+	// Verify SSTable content
+	reader, err := sstable.NewReader(path)
+	require.NoError(t, err)
+	defer reader.Close()
+
+	samples, err := reader.ReadChannel(0)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{42, 43}, samples)
+}
+
+func TestMemTableManagerFlushEmpty(t *testing.T) {
+	tmpDir := t.TempDir()
+	walDir := filepath.Join(tmpDir, "wal")
+	flushDir := filepath.Join(tmpDir, "flush")
+
+	wal, err := NewWAL(walDir)
+	require.NoError(t, err)
+	defer wal.Close()
+
+	mm := NewMemTableManager(wal, flushDir, 1024*1024)
+
+	path, err := mm.Flush("nonexistent", nil)
+	require.NoError(t, err)
+	assert.Empty(t, path)
+}
