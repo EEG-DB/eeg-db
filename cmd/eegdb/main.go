@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/eegdb/eegdb/pkg/sstable"
@@ -22,6 +24,8 @@ func main() {
 		query     = flag.Bool("query", false, "Query mode")
 		channel   = flag.String("channel", "", "Channel to query")
 		verbose   = flag.Bool("v", false, "Verbose logging")
+		server    = flag.Bool("server", false, "Run HTTP API server")
+		port      = flag.Int("port", 8080, "HTTP server port")
 	)
 	flag.Parse()
 
@@ -30,6 +34,13 @@ func main() {
 	}
 
 	mainLogger.Info("EEGDB starting")
+
+	if *server {
+		if err := runServer(*dataDir, *port); err != nil {
+			mainLogger.Fatalf("server failed: %v", err)
+		}
+		return
+	}
 
 	if *importEDF != "" {
 		if *studyID == "" {
@@ -55,6 +66,7 @@ func main() {
 
 	fmt.Println("EEGDB - EEG Database")
 	fmt.Println("Usage:")
+	fmt.Println("  Server: eegdb -server [-port 8080]")
 	fmt.Println("  Import: eegdb -import-edf file.edf -study study_001")
 	fmt.Println("  Query:  eegdb -query -study study_001 -channel EEG_F3")
 	fmt.Println("  Verbose: eegdb -v -import-edf file.edf -study study_001")
@@ -187,4 +199,38 @@ func max(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func runServer(dataDir string, port int) error {
+	dbInstance, err := db.Open(db.Options{DataDir: dataDir})
+	if err != nil {
+		return fmt.Errorf("open db: %w", err)
+	}
+	defer dbInstance.Close()
+
+	srv := api.NewServer(dbInstance, port)
+
+	mainLogger.Infof("starting HTTP API server on http://localhost:%d", port)
+	fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", port)
+	fmt.Println("Endpoints:")
+	fmt.Println("  GET    /health")
+	fmt.Println("  GET    /api/v1/stats")
+	fmt.Println("  GET    /api/v1/studies")
+	fmt.Println("  POST   /api/v1/studies")
+	fmt.Println("  GET    /api/v1/studies/search?lab=...")
+	fmt.Println("  GET    /api/v1/studies/{id}")
+	fmt.Println("  PUT    /api/v1/studies/{id}")
+	fmt.Println("  DELETE /api/v1/studies/{id}")
+	fmt.Println("  POST   /api/v1/studies/{id}/import")
+	fmt.Println("  POST   /api/v1/studies/{id}/export")
+	fmt.Println("  GET    /api/v1/studies/{id}/channels/{ch}/data")
+	fmt.Println("  POST   /api/v1/studies/{id}/channels/{ch}/data")
+	fmt.Println("  POST   /api/v1/studies/{id}/flush")
+	fmt.Println()
+	fmt.Println("Press Ctrl+C to stop")
+
+	if err := srv.Start(); err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+	return nil
 }

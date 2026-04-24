@@ -67,7 +67,6 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 		ingestLogger.Errorf("create sstable writer %s failed: %v", outputPath, err)
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
-	defer writer.Close()
 
 	// Convert EDF channels to our ChannelDef
 	channels := make([]common.ChannelDef, header.NumSignals)

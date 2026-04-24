@@ -298,6 +298,11 @@ func (db *DB) ListStudies() []string {
 	return db.store.List()
 }
 
+// DataDir returns the database data directory
+func (db *DB) DataDir() string {
+	return db.dataDir
+}
+
 // Stats returns database statistics
 func (db *DB) Stats() map[string]interface{} {
 	return map[string]interface{}{
