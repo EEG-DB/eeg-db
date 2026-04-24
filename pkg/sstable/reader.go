@@ -9,6 +9,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/compress"
 )
 
+var readerLogger = common.NewDefaultLogger("sstable.reader")
+
 // Reader reads SSTable files
 type Reader struct {
 	path           string
@@ -24,14 +26,17 @@ type Reader struct {
 
 // NewReader opens an SSTable file for reading
 func NewReader(path string) (*Reader, error) {
+	readerLogger.Debugf("opening sstable: %s", path)
 	file, err := os.Open(path)
 	if err != nil {
+		readerLogger.Errorf("open sstable %s failed: %v", path, err)
 		return nil, fmt.Errorf("open sstable: %w", err)
 	}
 
 	info, err := file.Stat()
 	if err != nil {
 		file.Close()
+		readerLogger.Errorf("stat sstable %s failed: %v", path, err)
 		return nil, fmt.Errorf("stat sstable: %w", err)
 	}
 
@@ -46,11 +51,13 @@ func NewReader(path string) (*Reader, error) {
 	if fileSize > 1<<30 { // 1GB
 		// For large files, we could mmap, but P0 keeps it simple
 		// TODO: implement mmap for large files
+		readerLogger.Warnf("sstable %s is large (%d bytes), consider mmap", path, fileSize)
 	}
 
 	r.data = make([]byte, fileSize)
 	if _, err := file.Read(r.data); err != nil {
 		file.Close()
+		readerLogger.Errorf("read sstable %s failed: %v", path, err)
 		return nil, fmt.Errorf("read sstable: %w", err)
 	}
 
@@ -60,6 +67,7 @@ func NewReader(path string) (*Reader, error) {
 	}
 
 	if err := r.header.Validate(); err != nil {
+		readerLogger.Errorf("validate sstable header %s failed: %v", path, err)
 		return nil, err
 	}
 
@@ -131,6 +139,8 @@ func NewReader(path string) (*Reader, error) {
 		}
 	}
 
+	readerLogger.Debugf("sstable opened: %s (channels=%d, blocks=%d, size=%d)",
+		path, r.header.NumChannels, r.header.NumBlocks, fileSize)
 	return r, nil
 }
 
@@ -154,6 +164,7 @@ func (r *Reader) TimeRange() common.TimeRange {
 
 // ReadChannel reads all samples for a channel across all blocks
 func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
+	readerLogger.Debugf("read channel %d from %s", channelID, r.path)
 	// Find channel index entry
 	var cie *ChannelIndexEntry
 	for i := range r.channelEntries {
@@ -163,6 +174,7 @@ func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
 		}
 	}
 	if cie == nil {
+		readerLogger.Warnf("channel %d not found in %s", channelID, r.path)
 		return nil, fmt.Errorf("channel %d not found", channelID)
 	}
 
@@ -181,11 +193,13 @@ func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
 		entry := r.blockEntries[blockIdx]
 		samples, err := r.readBlockChannel(entry.Offset, entry.Size, channelID)
 		if err != nil {
+			readerLogger.Errorf("read block %d for channel %d failed: %v", blockIdx, channelID, err)
 			return nil, fmt.Errorf("read block %d: %w", blockIdx, err)
 		}
 		allSamples = append(allSamples, samples...)
 	}
 
+	readerLogger.Debugf("read channel %d complete: %d samples", channelID, len(allSamples))
 	return allSamples, nil
 }
 
@@ -322,6 +336,7 @@ func (r *Reader) decompressChunk(header ChunkHeader, compressed []byte) ([]int16
 
 // Close closes the reader
 func (r *Reader) Close() error {
+	readerLogger.Debugf("closing sstable reader: %s", r.path)
 	if r.file != nil {
 		return r.file.Close()
 	}

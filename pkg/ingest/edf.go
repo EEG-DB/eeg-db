@@ -13,6 +13,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
+var ingestLogger = common.NewDefaultLogger("ingest")
+
 // EDFImporter imports EDF files into EEGDB
 type EDFImporter struct {
 	outputDir string
@@ -36,8 +38,10 @@ type ImportResult struct {
 
 // Import reads an EDF file and produces an SSTable + Study metadata
 func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.StudyAttrs) (*ImportResult, error) {
+	ingestLogger.Infof("starting EDF import: %s -> study %s", filePath, studyID)
 	file, err := os.Open(filePath)
 	if err != nil {
+		ingestLogger.Errorf("open edf file %s failed: %v", filePath, err)
 		return nil, fmt.Errorf("open edf file: %w", err)
 	}
 	defer file.Close()
@@ -45,17 +49,22 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 	// Parse EDF header
 	header, err := parseEDFHeader(file)
 	if err != nil {
+		ingestLogger.Errorf("parse edf header %s failed: %v", filePath, err)
 		return nil, fmt.Errorf("parse edf header: %w", err)
 	}
+	ingestLogger.Infof("EDF header parsed: version=%s signals=%d records=%d duration=%.3fs",
+		header.Version, header.NumSignals, header.NumDataRecords, header.DurationOfRecord)
 
 	// Create output SSTable
 	if err := os.MkdirAll(imp.outputDir, 0755); err != nil {
+		ingestLogger.Errorf("create output dir %s failed: %v", imp.outputDir, err)
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
 
 	outputPath := filepath.Join(imp.outputDir, studyID+".eegs")
 	writer, err := sstable.NewWriter(outputPath, common.DefaultBlockDurationMs)
 	if err != nil {
+		ingestLogger.Errorf("create sstable writer %s failed: %v", outputPath, err)
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
 	defer writer.Close()
@@ -87,6 +96,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 	}
 
 	if err := writer.WriteChannelDirectory(channels); err != nil {
+		ingestLogger.Errorf("write channel directory failed: %v", err)
 		return nil, fmt.Errorf("write channel directory: %w", err)
 	}
 
@@ -101,6 +111,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 			recordSize += int64(sig.SamplesPerRecord * 2) // 2 bytes per sample
 		}
 		numRecords = int(dataSize / recordSize)
+		ingestLogger.Warnf("estimated numRecords=%d from file size", numRecords)
 	}
 
 	// Read and process data records
@@ -117,6 +128,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 				// Read 2-byte little-endian integer
 				buf := make([]byte, 2)
 				if _, err := reader.Read(buf); err != nil {
+					ingestLogger.Errorf("read sample failed at record %d channel %d sample %d: %v", rec, ch, s, err)
 					return nil, fmt.Errorf("read sample at record %d channel %d sample %d: %w", rec, ch, s, err)
 				}
 				val := int16(buf[0]) | int16(buf[1])<<8

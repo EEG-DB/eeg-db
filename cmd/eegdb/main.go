@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 
@@ -13,6 +12,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
+var mainLogger = common.NewDefaultLogger("main")
+
 func main() {
 	var (
 		dataDir   = flag.String("data", "./data", "Data directory")
@@ -20,26 +21,35 @@ func main() {
 		studyID   = flag.String("study", "", "Study ID")
 		query     = flag.Bool("query", false, "Query mode")
 		channel   = flag.String("channel", "", "Channel to query")
+		verbose   = flag.Bool("v", false, "Verbose logging")
 	)
 	flag.Parse()
 
+	if *verbose {
+		common.DefaultLogger().SetLevel(common.LevelDebug)
+	}
+
+	mainLogger.Info("EEGDB starting")
+
 	if *importEDF != "" {
 		if *studyID == "" {
-			log.Fatal("Study ID is required for import")
+			mainLogger.Fatal("Study ID is required for import")
 		}
 		if err := runImport(*dataDir, *importEDF, *studyID); err != nil {
-			log.Fatal(err)
+			mainLogger.Fatalf("import failed: %v", err)
 		}
+		mainLogger.Info("import completed successfully")
 		return
 	}
 
 	if *query {
 		if *studyID == "" {
-			log.Fatal("Study ID is required for query")
+			mainLogger.Fatal("Study ID is required for query")
 		}
 		if err := runQuery(*dataDir, *studyID, *channel); err != nil {
-			log.Fatal(err)
+			mainLogger.Fatalf("query failed: %v", err)
 		}
+		mainLogger.Info("query completed successfully")
 		return
 	}
 
@@ -47,16 +57,18 @@ func main() {
 	fmt.Println("Usage:")
 	fmt.Println("  Import: eegdb -import-edf file.edf -study study_001")
 	fmt.Println("  Query:  eegdb -query -study study_001 -channel EEG_F3")
+	fmt.Println("  Verbose: eegdb -v -import-edf file.edf -study study_001")
 }
 
 func runImport(dataDir, edfPath, studyID string) error {
-	fmt.Printf("Importing %s as study %s...\n", edfPath, studyID)
+	mainLogger.Infof("importing %s as study %s", edfPath, studyID)
 
 	// Create directories
 	sstableDir := filepath.Join(dataDir, "sstables")
 	metaDir := filepath.Join(dataDir, "meta")
 	for _, dir := range []string{sstableDir, metaDir} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
+			mainLogger.Errorf("create directory %s failed: %v", dir, err)
 			return fmt.Errorf("create directory: %w", err)
 		}
 	}
@@ -68,12 +80,14 @@ func runImport(dataDir, edfPath, studyID string) error {
 		DeviceType: "EDF",
 	})
 	if err != nil {
+		mainLogger.Errorf("import EDF %s failed: %v", edfPath, err)
 		return fmt.Errorf("import failed: %w", err)
 	}
 
 	// Save study metadata
 	store, err := meta.NewStore(metaDir)
 	if err != nil {
+		mainLogger.Errorf("create meta store failed: %v", err)
 		return fmt.Errorf("create store: %w", err)
 	}
 
@@ -90,6 +104,7 @@ func runImport(dataDir, edfPath, studyID string) error {
 	}
 
 	if err := store.Create(study); err != nil {
+		mainLogger.Errorf("save study %s failed: %v", studyID, err)
 		return fmt.Errorf("save study: %w", err)
 	}
 
@@ -104,19 +119,23 @@ func runImport(dataDir, edfPath, studyID string) error {
 }
 
 func runQuery(dataDir, studyID, channelName string) error {
+	mainLogger.Infof("querying study %s channel %s", studyID, channelName)
 	metaDir := filepath.Join(dataDir, "meta")
 
 	store, err := meta.NewStore(metaDir)
 	if err != nil {
+		mainLogger.Errorf("create meta store failed: %v", err)
 		return fmt.Errorf("create store: %w", err)
 	}
 
 	study, err := store.Get(studyID)
 	if err != nil {
+		mainLogger.Errorf("get study %s failed: %v", studyID, err)
 		return fmt.Errorf("get study: %w", err)
 	}
 
 	if len(study.SSTableFiles) == 0 {
+		mainLogger.Errorf("no sstables for study %s", studyID)
 		return fmt.Errorf("no sstables for study %s", studyID)
 	}
 
@@ -129,18 +148,21 @@ func runQuery(dataDir, studyID, channelName string) error {
 		}
 	}
 	if targetChID == 0xFFFF {
+		mainLogger.Errorf("channel %s not found in study %s", channelName, studyID)
 		return fmt.Errorf("channel %s not found", channelName)
 	}
 
 	// Read from SSTable
 	reader, err := sstable.NewReader(study.SSTableFiles[0].FilePath)
 	if err != nil {
+		mainLogger.Errorf("open sstable %s failed: %v", study.SSTableFiles[0].FilePath, err)
 		return fmt.Errorf("open sstable: %w", err)
 	}
 	defer reader.Close()
 
 	samples, err := reader.ReadChannel(targetChID)
 	if err != nil {
+		mainLogger.Errorf("read channel %d failed: %v", targetChID, err)
 		return fmt.Errorf("read channel: %w", err)
 	}
 

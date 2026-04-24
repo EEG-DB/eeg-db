@@ -9,6 +9,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/compress"
 )
 
+var writerLogger = common.NewDefaultLogger("sstable.writer")
+
 // Writer writes SSTable files
 type Writer struct {
 	path           string
@@ -24,8 +26,10 @@ type Writer struct {
 
 // NewWriter creates a new SSTable writer
 func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
+	writerLogger.Debugf("creating sstable writer: %s", path)
 	file, err := os.Create(path)
 	if err != nil {
+		writerLogger.Errorf("create sstable file %s failed: %v", path, err)
 		return nil, fmt.Errorf("create sstable file: %w", err)
 	}
 
@@ -47,6 +51,7 @@ func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
 	headerBuf := w.header.Serialize()
 	if _, err := file.Write(headerBuf); err != nil {
 		file.Close()
+		writerLogger.Errorf("write header for %s failed: %v", path, err)
 		return nil, fmt.Errorf("write header: %w", err)
 	}
 	w.currentOffset = int64(len(headerBuf))
@@ -66,6 +71,7 @@ func (w *Writer) WriteChannelDirectory(channels []common.ChannelDef) error {
 	for _, ch := range channels {
 		data := SerializeChannelDef(ch)
 		if _, err := w.file.Write(data); err != nil {
+			writerLogger.Errorf("write channel def for %s failed: %v", ch.Label, err)
 			return fmt.Errorf("write channel def: %w", err)
 		}
 		w.currentOffset += int64(len(data))
@@ -85,6 +91,7 @@ func (w *Writer) WriteChannelDirectory(channels []common.ChannelDef) error {
 		})
 	}
 
+	writerLogger.Debugf("channel directory written: %d channels", len(channels))
 	return nil
 }
 
@@ -115,6 +122,7 @@ func (w *Writer) WriteBlock(startTime int64, chunks []common.ColumnChunk) error 
 	for i, chunk := range chunks {
 		header, data, err := w.encodeChunk(chunk)
 		if err != nil {
+			writerLogger.Errorf("encode chunk %d failed: %v", chunk.ChannelID, err)
 			return fmt.Errorf("encode chunk %d: %w", i, err)
 		}
 		chunkData[i] = append(header, data...)
@@ -146,6 +154,7 @@ func (w *Writer) WriteBlock(startTime int64, chunks []common.ColumnChunk) error 
 
 	// Write block
 	if _, err := w.file.Write(blockData); err != nil {
+		writerLogger.Errorf("write block at %d failed: %v", startTime, err)
 		return fmt.Errorf("write block: %w", err)
 	}
 
@@ -186,6 +195,7 @@ func (w *Writer) WriteBlock(startTime int64, chunks []common.ColumnChunk) error 
 		w.header.MaxTime = blockEnd
 	}
 
+	writerLogger.Debugf("block written: start=%d chunks=%d size=%d", startTime, numChunks, blockSize)
 	return nil
 }
 
@@ -232,10 +242,13 @@ func (w *Writer) Close() error {
 		return nil
 	}
 
+	writerLogger.Debugf("finalizing sstable: %s (blocks=%d)", w.path, w.blockCount)
+
 	// Write Block Index
 	blockIndexOffset := w.currentOffset
 	for _, entry := range w.blockEntries {
 		if _, err := w.file.Write(entry.Serialize()); err != nil {
+			writerLogger.Errorf("write block index failed: %v", err)
 			return fmt.Errorf("write block index: %w", err)
 		}
 		w.currentOffset += BlockIndexEntrySize
@@ -245,6 +258,7 @@ func (w *Writer) Close() error {
 	channelIndexOffset := w.currentOffset
 	for _, entry := range w.channelEntries {
 		if _, err := w.file.Write(entry.Serialize()); err != nil {
+			writerLogger.Errorf("write channel index failed: %v", err)
 			return fmt.Errorf("write channel index: %w", err)
 		}
 		w.currentOffset += ChannelIndexEntrySize
@@ -258,6 +272,7 @@ func (w *Writer) Close() error {
 		BloomFilterOffset:  0, // P0: no bloom filter
 	}
 	if _, err := w.file.Write(footer.Serialize()); err != nil {
+		writerLogger.Errorf("write footer failed: %v", err)
 		return fmt.Errorf("write footer: %w", err)
 	}
 
@@ -266,16 +281,21 @@ func (w *Writer) Close() error {
 	w.header.HeaderCRC32 = w.header.ComputeCRC()
 
 	if _, err := w.file.Seek(0, 0); err != nil {
+		writerLogger.Errorf("seek to header failed: %v", err)
 		return fmt.Errorf("seek to header: %w", err)
 	}
 	if _, err := w.file.Write(w.header.Serialize()); err != nil {
+		writerLogger.Errorf("rewrite header failed: %v", err)
 		return fmt.Errorf("rewrite header: %w", err)
 	}
 
 	if err := w.file.Sync(); err != nil {
+		writerLogger.Errorf("sync file %s failed: %v", w.path, err)
 		return fmt.Errorf("sync file: %w", err)
 	}
 
+	writerLogger.Infof("sstable finalized: %s (blocks=%d, channels=%d, size=%d)",
+		w.path, w.blockCount, len(w.channels), w.currentOffset)
 	return w.file.Close()
 }
 

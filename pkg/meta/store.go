@@ -11,6 +11,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
+var storeLogger = common.NewDefaultLogger("meta.store")
+
 // Store manages Study persistence using simple JSON files (P0)
 // Each study is stored as a separate JSON file: {basePath}/{studyID}.json
 type Store struct {
@@ -21,7 +23,9 @@ type Store struct {
 
 // NewStore creates a new study store
 func NewStore(basePath string) (*Store, error) {
+	storeLogger.Debugf("creating store at %s", basePath)
 	if err := os.MkdirAll(basePath, 0755); err != nil {
+		storeLogger.Errorf("create store dir %s failed: %v", basePath, err)
 		return nil, fmt.Errorf("create store dir: %w", err)
 	}
 
@@ -32,9 +36,11 @@ func NewStore(basePath string) (*Store, error) {
 
 	// Load existing studies
 	if err := s.loadAll(); err != nil {
+		storeLogger.Errorf("load studies from %s failed: %v", basePath, err)
 		return nil, fmt.Errorf("load studies: %w", err)
 	}
 
+	storeLogger.Infof("store loaded: %d studies", len(s.studies))
 	return s, nil
 }
 
@@ -48,14 +54,17 @@ func (s *Store) Create(study *common.Study) error {
 	defer s.mu.Unlock()
 
 	if _, exists := s.studies[study.StudyID]; exists {
+		storeLogger.Warnf("create study failed: %s already exists", study.StudyID)
 		return fmt.Errorf("study %s already exists", study.StudyID)
 	}
 
 	if err := s.save(study); err != nil {
+		storeLogger.Errorf("save study %s failed: %v", study.StudyID, err)
 		return err
 	}
 
 	s.studies[study.StudyID] = study
+	storeLogger.Debugf("study created in store: %s", study.StudyID)
 	return nil
 }
 
@@ -66,6 +75,7 @@ func (s *Store) Get(studyID string) (*common.Study, error) {
 
 	study, ok := s.studies[studyID]
 	if !ok {
+		storeLogger.Debugf("study not found: %s", studyID)
 		return nil, fmt.Errorf("study %s not found", studyID)
 	}
 
@@ -84,14 +94,17 @@ func (s *Store) Update(study *common.Study) error {
 	defer s.mu.Unlock()
 
 	if _, exists := s.studies[study.StudyID]; !exists {
+		storeLogger.Warnf("update study failed: %s not found", study.StudyID)
 		return fmt.Errorf("study %s not found", study.StudyID)
 	}
 
 	if err := s.save(study); err != nil {
+		storeLogger.Errorf("save study %s failed: %v", study.StudyID, err)
 		return err
 	}
 
 	s.studies[study.StudyID] = study
+	storeLogger.Debugf("study updated in store: %s", study.StudyID)
 	return nil
 }
 
@@ -102,10 +115,12 @@ func (s *Store) Delete(studyID string) error {
 
 	path := s.studyPath(studyID)
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		storeLogger.Errorf("remove study file %s failed: %v", path, err)
 		return fmt.Errorf("remove study file: %w", err)
 	}
 
 	delete(s.studies, studyID)
+	storeLogger.Debugf("study deleted from store: %s", studyID)
 	return nil
 }
 
@@ -182,6 +197,8 @@ func (s *Store) loadAll() error {
 		return err
 	}
 
+	loaded := 0
+	skipped := 0
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
@@ -190,16 +207,26 @@ func (s *Store) loadAll() error {
 		path := filepath.Join(s.basePath, entry.Name())
 		data, err := os.ReadFile(path)
 		if err != nil {
-			continue // Skip unreadable files
+			storeLogger.Warnf("skip unreadable study file: %s", path)
+			skipped++
+			continue
 		}
 
 		var study common.Study
 		if err := json.Unmarshal(data, &study); err != nil {
-			continue // Skip invalid files
+			storeLogger.Warnf("skip invalid study file: %s (%v)", path, err)
+			skipped++
+			continue
 		}
 
 		s.studies[study.StudyID] = &study
+		loaded++
 	}
 
+	if skipped > 0 {
+		storeLogger.Warnf("loaded %d studies, skipped %d files", loaded, skipped)
+	} else {
+		storeLogger.Debugf("loaded %d studies", loaded)
+	}
 	return nil
 }

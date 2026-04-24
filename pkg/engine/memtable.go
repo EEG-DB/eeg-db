@@ -12,6 +12,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
+var memtableLogger = common.NewDefaultLogger("memtable")
+
 // MemTableRecord is a single sample in memory
 type MemTableRecord struct {
 	ChannelID uint16
@@ -33,6 +35,7 @@ type MemTable struct {
 
 // NewMemTable creates a new MemTable for a study
 func NewMemTable(studyID string, maxSize int64) *MemTable {
+	memtableLogger.Debugf("creating memtable for study %s (maxSize=%d)", studyID, maxSize)
 	return &MemTable{
 		studyID:   studyID,
 		records:   make(map[uint16][]MemTableRecord),
@@ -148,16 +151,20 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 	defer mt.mu.Unlock()
 
 	if len(mt.records) == 0 {
+		memtableLogger.Debugf("flush skipped for study %s: empty memtable", mt.studyID)
 		return "", fmt.Errorf("empty memtable")
 	}
 
+	memtableLogger.Infof("flushing memtable for study %s to %s", mt.studyID, outputPath)
 	writer, err := sstable.NewWriter(outputPath, blockDurationMs)
 	if err != nil {
+		memtableLogger.Errorf("create sstable writer %s failed: %v", outputPath, err)
 		return "", fmt.Errorf("create sstable writer: %w", err)
 	}
 
 	if err := writer.WriteChannelDirectory(channels); err != nil {
 		writer.Close()
+		memtableLogger.Errorf("write channel directory failed: %v", err)
 		return "", fmt.Errorf("write channel directory: %w", err)
 	}
 
@@ -219,14 +226,17 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 
 		if err := writer.WriteBlock(blockStart, chunks); err != nil {
 			writer.Close()
+			memtableLogger.Errorf("write block at %d failed: %v", blockStart, err)
 			return "", fmt.Errorf("write block: %w", err)
 		}
 	}
 
 	if err := writer.Close(); err != nil {
+		memtableLogger.Errorf("close sstable writer failed: %v", err)
 		return "", fmt.Errorf("close writer: %w", err)
 	}
 
+	memtableLogger.Infof("memtable flushed for study %s: %d blocks -> %s", mt.studyID, writer.BlockCount(), outputPath)
 	return outputPath, nil
 }
 
@@ -235,6 +245,7 @@ func (mt *MemTable) Clear() {
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 
+	memtableLogger.Debugf("clearing memtable for study %s", mt.studyID)
 	mt.records = make(map[uint16][]MemTableRecord)
 	mt.size = 0
 	mt.minTime = 0
@@ -267,6 +278,7 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, timestamp int
 	if !ok {
 		mt = NewMemTable(studyID, mm.maxSize)
 		mm.tables[studyID] = mt
+		memtableLogger.Debugf("created new memtable for study %s", studyID)
 	}
 	mm.mu.Unlock()
 
@@ -275,6 +287,7 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, timestamp int
 	// Also write to WAL
 	if mm.wal != nil {
 		if err := mm.wal.Write(studyID, channelID, timestamp, value); err != nil {
+			memtableLogger.Errorf("wal write for study %s failed: %v", studyID, err)
 			return fmt.Errorf("wal write: %w", err)
 		}
 	}
@@ -289,16 +302,19 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef) (
 	mm.mu.Unlock()
 
 	if !ok || mt.Size() == 0 {
+		memtableLogger.Debugf("flush skipped for study %s: no memtable or empty", studyID)
 		return "", nil
 	}
 
 	outputPath := filepath.Join(mm.flushDir, fmt.Sprintf("%s_%d.eegs", studyID, time.Now().UnixMilli()))
 	if err := os.MkdirAll(mm.flushDir, 0755); err != nil {
+		memtableLogger.Errorf("create flush dir %s failed: %v", mm.flushDir, err)
 		return "", fmt.Errorf("create flush dir: %w", err)
 	}
 
 	_, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs)
 	if err != nil {
+		memtableLogger.Errorf("flush memtable for study %s failed: %v", studyID, err)
 		return "", err
 	}
 
@@ -307,9 +323,12 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef) (
 
 	// Sync WAL
 	if mm.wal != nil {
-		mm.wal.Sync(studyID)
+		if err := mm.wal.Sync(studyID); err != nil {
+			memtableLogger.Warnf("wal sync for study %s failed: %v", studyID, err)
+		}
 	}
 
+	memtableLogger.Infof("memtable flushed for study %s -> %s", studyID, outputPath)
 	return outputPath, nil
 }
 

@@ -13,6 +13,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
+var logger = common.NewDefaultLogger("db")
+
 // DB is the top-level database handle
 type DB struct {
 	dataDir   string
@@ -21,6 +23,7 @@ type DB struct {
 	wal       *engine.WAL
 	memtables *engine.MemTableManager
 	importer  *ingest.EDFImporter
+	logger    *common.Logger
 }
 
 // Options configures the database
@@ -75,16 +78,23 @@ func Open(opts Options) (*DB, error) {
 		wal:       wal,
 		memtables: engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize),
 		importer:  ingest.NewEDFImporter(sstableDir),
+		logger:    logger,
 	}
 
+	db.logger.Infof("database opened at %s", opts.DataDir)
+	db.logger.Debugf("memtable_size=%d, block_duration_ms=%d", opts.MemTableSize, opts.BlockDurationMs)
 	return db, nil
 }
 
 // Close closes the database
 func (db *DB) Close() error {
+	db.logger.Info("closing database")
 	if db.wal != nil {
-		db.wal.Close()
+		if err := db.wal.Close(); err != nil {
+			db.logger.Warnf("wal close error: %v", err)
+		}
 	}
+	db.logger.Info("database closed")
 	return nil
 }
 
@@ -98,33 +108,45 @@ func (db *DB) CreateStudy(study *common.Study) error {
 	}
 
 	if err := db.store.Create(study); err != nil {
+		db.logger.Errorf("create study %s failed: %v", study.StudyID, err)
 		return fmt.Errorf("store study: %w", err)
 	}
 
 	db.index.IndexStudy(study)
+	db.logger.Infof("study created: %s", study.StudyID)
 	return nil
 }
 
 // GetStudy retrieves a study by ID
 func (db *DB) GetStudy(studyID string) (*common.Study, error) {
-	return db.store.Get(studyID)
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		db.logger.Warnf("get study %s failed: %v", studyID, err)
+		return nil, err
+	}
+	db.logger.Debugf("study retrieved: %s", studyID)
+	return study, nil
 }
 
 // UpdateStudy updates a study
 func (db *DB) UpdateStudy(study *common.Study) error {
 	if err := db.store.Update(study); err != nil {
+		db.logger.Errorf("update study %s failed: %v", study.StudyID, err)
 		return err
 	}
 	db.index.IndexStudy(study)
+	db.logger.Infof("study updated: %s", study.StudyID)
 	return nil
 }
 
 // DeleteStudy deletes a study
 func (db *DB) DeleteStudy(studyID string) error {
 	if err := db.store.Delete(studyID); err != nil {
+		db.logger.Errorf("delete study %s failed: %v", studyID, err)
 		return err
 	}
 	db.index.RemoveStudy(studyID)
+	db.logger.Infof("study deleted: %s", studyID)
 	return nil
 }
 
@@ -144,8 +166,10 @@ func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
 
 // ImportEDF imports an EDF file as a study
 func (db *DB) ImportEDF(filePath string, studyID string, attrs common.StudyAttrs) (*common.Study, error) {
+	db.logger.Infof("importing EDF: %s -> study %s", filePath, studyID)
 	result, err := db.importer.Import(filePath, studyID, attrs)
 	if err != nil {
+		db.logger.Errorf("import EDF %s failed: %v", filePath, err)
 		return nil, fmt.Errorf("import edf: %w", err)
 	}
 
@@ -165,16 +189,24 @@ func (db *DB) ImportEDF(filePath string, studyID string, attrs common.StudyAttrs
 		return nil, fmt.Errorf("create study: %w", err)
 	}
 
+	db.logger.Infof("EDF import complete: %s (channels=%d, samples=%d, blocks=%d, duration=%s)",
+		studyID, result.NumChannels, result.NumSamples, result.NumBlocks, result.Duration)
 	return study, nil
 }
 
 // WriteSample writes a single sample (real-time path)
 func (db *DB) WriteSample(studyID string, channelID uint16, timestamp int64, value int16) error {
-	return db.memtables.Write(studyID, channelID, timestamp, value)
+	if err := db.memtables.Write(studyID, channelID, timestamp, value); err != nil {
+		db.logger.Errorf("write sample failed (study=%s, ch=%d): %v", studyID, channelID, err)
+		return err
+	}
+	db.logger.Debugf("sample written: study=%s channel=%d ts=%d", studyID, channelID, timestamp)
+	return nil
 }
 
 // QueryChannel reads all samples for a channel from a study's SSTables
 func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
+	db.logger.Debugf("query channel: study=%s channel=%d", studyID, channelID)
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -186,21 +218,25 @@ func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 	for _, ref := range study.SSTableFiles {
 		reader, err := sstable.NewReader(ref.FilePath)
 		if err != nil {
+			db.logger.Warnf("open sstable %s failed: %v", ref.FilePath, err)
 			continue
 		}
 		samples, err := reader.ReadChannel(channelID)
 		reader.Close()
 		if err != nil {
+			db.logger.Warnf("read channel %d from %s failed: %v", channelID, ref.FilePath, err)
 			continue
 		}
 		allSamples = append(allSamples, samples...)
 	}
 
+	db.logger.Debugf("query channel complete: study=%s channel=%d samples=%d", studyID, channelID, len(allSamples))
 	return allSamples, nil
 }
 
 // QueryChannelRange reads samples for a channel within a time range (P0 core query)
 func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
+	db.logger.Debugf("query channel range: study=%s channel=%d start=%d end=%d", studyID, channelID, startTime, endTime)
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -211,21 +247,25 @@ func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, end
 	for _, ref := range study.SSTableFiles {
 		reader, err := sstable.NewReader(ref.FilePath)
 		if err != nil {
+			db.logger.Warnf("open sstable %s failed: %v", ref.FilePath, err)
 			continue
 		}
 		samples, err := reader.ReadChannelRange(channelID, startTime, endTime)
 		reader.Close()
 		if err != nil {
+			db.logger.Warnf("read channel range %d from %s failed: %v", channelID, ref.FilePath, err)
 			continue
 		}
 		allSamples = append(allSamples, samples...)
 	}
 
+	db.logger.Debugf("query channel range complete: study=%s channel=%d samples=%d", studyID, channelID, len(allSamples))
 	return allSamples, nil
 }
 
 // FlushMemTable flushes a study's memtable to SSTable
 func (db *DB) FlushMemTable(studyID string) error {
+	db.logger.Infof("flushing memtable for study %s", studyID)
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return err
@@ -233,6 +273,7 @@ func (db *DB) FlushMemTable(studyID string) error {
 
 	path, err := db.memtables.Flush(studyID, study.Channels)
 	if err != nil {
+		db.logger.Errorf("flush memtable for study %s failed: %v", studyID, err)
 		return fmt.Errorf("flush memtable: %w", err)
 	}
 
@@ -244,6 +285,9 @@ func (db *DB) FlushMemTable(studyID string) error {
 		if err := db.store.Update(study); err != nil {
 			return fmt.Errorf("update study: %w", err)
 		}
+		db.logger.Infof("memtable flushed for study %s -> %s", studyID, path)
+	} else {
+		db.logger.Debugf("memtable flush skipped for study %s (empty)", studyID)
 	}
 
 	return nil

@@ -9,6 +9,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
+var indexLogger = common.NewDefaultLogger("meta.index")
+
 // Index provides inverted index for Study attributes
 type Index struct {
 	mu         sync.RWMutex
@@ -56,6 +58,8 @@ func (idx *Index) IndexStudy(study *common.Study) {
 		}
 		idx.postings[key][studyID] = struct{}{}
 	}
+
+	indexLogger.Debugf("study indexed: %s (attrs=%d)", studyID, len(attrs))
 }
 
 // RemoveStudy removes a study from the index
@@ -75,6 +79,7 @@ func (idx *Index) RemoveStudy(studyID string) {
 		}
 		delete(idx.studyAttrs, studyID)
 	}
+	indexLogger.Debugf("study removed from index: %s", studyID)
 }
 
 // FindStudies returns study IDs matching ALL given attributes (AND semantics)
@@ -169,6 +174,8 @@ func (idx *Index) Rebuild(studies []*common.Study) {
 			idx.postings[key][studyID] = struct{}{}
 		}
 	}
+
+	indexLogger.Infof("index rebuilt: %d studies, %d postings", len(idx.studyAttrs), len(idx.postings))
 }
 
 // Stats returns index statistics
