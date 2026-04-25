@@ -32,7 +32,7 @@ func TestWALWriteAndRecover(t *testing.T) {
 
 	assert.Len(t, records, 3)
 	assert.Equal(t, uint16(0), records[0].ChannelID)
-	assert.Equal(t, int64(1000000), records[0].Timestamp)
+	assert.Equal(t, uint64(1000000), records[0].SampleIndex)
 	assert.Equal(t, int16(42), records[0].Value)
 	assert.Equal(t, uint16(1), records[1].ChannelID)
 	assert.Equal(t, int16(-10), records[1].Value)
@@ -46,9 +46,9 @@ func TestWALWriteBatchAndRecover(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	timestamps := []int64{2000000, 2000001, 2000002}
+	sampleIndices := []uint64{2000, 2001, 2002}
 	values := []int16{100, 200, 300}
-	err = wal.WriteBatch("study_002", 2, timestamps, values)
+	err = wal.WriteBatch("study_002", 2, sampleIndices, values)
 	require.NoError(t, err)
 
 	err = wal.Sync("study_002")
@@ -105,7 +105,7 @@ func TestWALWriteBatchMismatch(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	err = wal.WriteBatch("study_x", 0, []int64{1, 2}, []int16{1})
+	err = wal.WriteBatch("study_x", 0, []uint64{1, 2}, []int16{1})
 	assert.Error(t, err)
 }
 

@@ -7,10 +7,10 @@ import (
 )
 
 // MarshalWriteSampleRequest encodes WriteSampleRequest to binary.
-// Format: [timestamp:8][value:4] = 12 bytes
+// Format: [sample_index:8][value:4] = 12 bytes
 func MarshalWriteSampleRequest(req *WriteSampleRequest) []byte {
 	buf := make([]byte, 12)
-	binary.LittleEndian.PutUint64(buf[0:8], uint64(req.Timestamp))
+	binary.LittleEndian.PutUint64(buf[0:8], req.SampleIndex)
 	binary.LittleEndian.PutUint32(buf[8:12], uint32(req.Value))
 	return buf
 }
@@ -21,8 +21,8 @@ func UnmarshalWriteSampleRequest(data []byte) (*WriteSampleRequest, error) {
 		return nil, fmt.Errorf("invalid data length: %d, expected >= 12", len(data))
 	}
 	return &WriteSampleRequest{
-		Timestamp: int64(binary.LittleEndian.Uint64(data[0:8])),
-		Value:     int32(binary.LittleEndian.Uint32(data[8:12])),
+		SampleIndex: binary.LittleEndian.Uint64(data[0:8]),
+		Value:       int32(binary.LittleEndian.Uint32(data[8:12])),
 	}, nil
 }
 
@@ -56,7 +56,7 @@ func UnmarshalWriteSampleResponse(data []byte) (*WriteSampleResponse, error) {
 //         ... (repeated for each non-empty array)
 func MarshalWriteBatchRequest(req *WriteBatchRequest) []byte {
 	// Calculate total size
-	totalSize := 8 + 1 + 1 // startTimestamp + dataType + arrayCount
+	totalSize := 8 + 1 + 1 // startIndex + dataType + arrayCount
 	arrayCount := uint8(0)
 
 	if len(req.Int16Data) > 0 {
@@ -83,7 +83,7 @@ func MarshalWriteBatchRequest(req *WriteBatchRequest) []byte {
 	buf := make([]byte, totalSize)
 	offset := 0
 
-	binary.LittleEndian.PutUint64(buf[offset:offset+8], uint64(req.StartTimestamp))
+	binary.LittleEndian.PutUint64(buf[offset:offset+8], req.StartIndex)
 	offset += 8
 	buf[offset] = req.DataType
 	offset++
@@ -162,7 +162,7 @@ func UnmarshalWriteBatchRequest(data []byte) (*WriteBatchRequest, error) {
 	req := &WriteBatchRequest{}
 	offset := 0
 
-	req.StartTimestamp = int64(binary.LittleEndian.Uint64(data[offset : offset+8]))
+	req.StartIndex = binary.LittleEndian.Uint64(data[offset : offset+8])
 	offset += 8
 	req.DataType = data[offset]
 	offset++

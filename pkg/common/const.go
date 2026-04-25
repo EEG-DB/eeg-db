@@ -2,8 +2,8 @@ package common
 
 // Magic numbers
 const (
-	SSTableMagic   = "EEGS"
-	SSTableVersion = 0x01
+	SSTableMagic     = "EEGS"
+	SSTableVersion = 0x02 // Index-based storage (SampleIndex replaces Timestamp)
 )
 
 // DataType encodings

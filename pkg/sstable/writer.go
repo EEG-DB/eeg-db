@@ -95,8 +95,9 @@ func (w *Writer) WriteChannelDirectory(channels []common.ChannelDef) error {
 	return nil
 }
 
-// WriteBlock writes a data block with column chunks
-func (w *Writer) WriteBlock(startTime int64, chunks []common.ColumnChunk) error {
+// WriteBlock writes a data block with column chunks.
+// For V2 files, startIndex is the starting sample index of the block.
+func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error {
 	if w.channels == nil {
 		return fmt.Errorf("channel directory must be written before blocks")
 	}
@@ -130,7 +131,7 @@ func (w *Writer) WriteBlock(startTime int64, chunks []common.ColumnChunk) error 
 	}
 
 	blockHeader := BlockHeader{
-		BlockStartTime:  startTime,
+		BlockStartIndex: startIndex,
 		BlockDurationMs: w.header.BlockDurationMs,
 		NumChunks:       numChunks,
 		ChunkMaskBitmap: chunkMask,
@@ -154,19 +155,30 @@ func (w *Writer) WriteBlock(startTime int64, chunks []common.ColumnChunk) error 
 
 	// Write block
 	if _, err := w.file.Write(blockData); err != nil {
-		writerLogger.Errorf("write block at %d failed: %v", startTime, err)
+		writerLogger.Errorf("write block at index %d failed: %v", startIndex, err)
 		return fmt.Errorf("write block: %w", err)
 	}
 
 	blockSize := len(blockData)
 	w.currentOffset += int64(blockSize)
 
+	// Compute max sample index in this block
+	var maxIndex uint64
+	for _, chunk := range chunks {
+		if len(chunk.Samples) > 0 {
+			chunkEnd := chunk.StartIndex + uint64(len(chunk.Samples))
+			if chunkEnd > maxIndex {
+				maxIndex = chunkEnd
+			}
+		}
+	}
+
 	// Record block index entry
 	w.blockEntries = append(w.blockEntries, BlockIndexEntry{
-		MinTime: startTime,
-		MaxTime: startTime + int64(w.header.BlockDurationMs)*1000,
-		Offset:  uint64(blockOffset),
-		Size:    uint32(blockSize),
+		MinIndex: uint64(startIndex),
+		MaxIndex: maxIndex,
+		Offset:   uint64(blockOffset),
+		Size:     uint32(blockSize),
 	})
 
 	// Update channel index entries
@@ -175,9 +187,14 @@ func (w *Writer) WriteBlock(startTime int64, chunks []common.ColumnChunk) error 
 			if w.channelEntries[i].ChannelID == chunk.ChannelID {
 				if w.channelEntries[i].NumBlocks == 0 {
 					w.channelEntries[i].FirstBlockIdx = uint16(w.blockCount)
+					w.channelEntries[i].MinIndex = uint32(chunk.StartIndex)
 				}
 				w.channelEntries[i].NumBlocks++
 				w.channelEntries[i].TotalSamples += uint64(len(chunk.Samples))
+				chunkEnd := uint32(chunk.StartIndex + uint64(len(chunk.Samples)))
+				if chunkEnd > w.channelEntries[i].MaxIndex {
+					w.channelEntries[i].MaxIndex = chunkEnd
+				}
 				// DataSize will be updated later with actual compressed size
 				break
 			}
@@ -186,16 +203,16 @@ func (w *Writer) WriteBlock(startTime int64, chunks []common.ColumnChunk) error 
 
 	w.blockCount++
 
-	// Update file header min/max time
-	if w.header.MinTime == 0 || startTime < w.header.MinTime {
-		w.header.MinTime = startTime
+	// Update file header min/max index
+	blockStartIdx := uint64(startIndex)
+	if w.header.MinIndex == 0 || blockStartIdx < w.header.MinIndex {
+		w.header.MinIndex = blockStartIdx
 	}
-	blockEnd := startTime + int64(w.header.BlockDurationMs)*1000
-	if blockEnd > w.header.MaxTime {
-		w.header.MaxTime = blockEnd
+	if maxIndex > w.header.MaxIndex {
+		w.header.MaxIndex = maxIndex
 	}
 
-	writerLogger.Debugf("block written: start=%d chunks=%d size=%d", startTime, numChunks, blockSize)
+	writerLogger.Debugf("block written: startIndex=%d chunks=%d size=%d", startIndex, numChunks, blockSize)
 	return nil
 }
 

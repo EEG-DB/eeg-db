@@ -14,23 +14,25 @@ import (
 
 var memtableLogger = common.NewDefaultLogger("memtable")
 
-// MemTableRecord is a single sample in memory
+// MemTableRecord is a single sample in memory.
+// Uses SampleIndex (per-channel, 0-based) instead of Timestamp for positioning.
 type MemTableRecord struct {
-	ChannelID uint16
-	Timestamp int64 // microseconds
-	Value     int16
+	ChannelID   uint16
+	SampleIndex uint64 // per-channel sample index (0-based)
+	Value       int16
 }
 
 // MemTable holds in-memory data before flushing to SSTable
 type MemTable struct {
-	studyID    string
-	records    map[uint16][]MemTableRecord // channelID -> sorted records
-	mu         sync.RWMutex
-	size       int64 // approximate size in bytes
-	maxSize    int64
-	createdAt  time.Time
-	minTime    int64
-	maxTime    int64
+	studyID      string
+	records      map[uint16][]MemTableRecord // channelID -> sorted records
+	mu           sync.RWMutex
+	size         int64 // approximate size in bytes
+	maxSize      int64
+	createdAt    time.Time
+	minIndex     uint64
+	maxIndex     uint64
+	nextIndex    map[uint16]uint64 // channelID -> next expected sample index
 }
 
 // NewMemTable creates a new MemTable for a study
@@ -41,56 +43,71 @@ func NewMemTable(studyID string, maxSize int64) *MemTable {
 		records:   make(map[uint16][]MemTableRecord),
 		maxSize:   maxSize,
 		createdAt: time.Now(),
-		minTime:   0,
-		maxTime:   0,
+		minIndex:  0,
+		maxIndex:  0,
+		nextIndex: make(map[uint16]uint64),
 	}
 }
 
-// Write adds a single sample to the memtable
-func (mt *MemTable) Write(channelID uint16, timestamp int64, value int16) {
+// Write adds a single sample to the memtable.
+// If sampleIndex is 0, it auto-assigns the next available index for this channel.
+func (mt *MemTable) Write(channelID uint16, sampleIndex uint64, value int16) {
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 
+	if sampleIndex == 0 {
+		sampleIndex = mt.nextIndex[channelID]
+	}
+	mt.nextIndex[channelID] = sampleIndex + 1
+
 	rec := MemTableRecord{
-		ChannelID: channelID,
-		Timestamp: timestamp,
-		Value:     value,
+		ChannelID:   channelID,
+		SampleIndex: sampleIndex,
+		Value:       value,
 	}
 
 	mt.records[channelID] = append(mt.records[channelID], rec)
-	mt.size += 12 // approx size: 2 + 8 + 2 = 12 bytes
+	mt.size += 14 // approx size: 2 + 8 + 4 = 14 bytes (was 12 with int64 timestamp)
 
-	if mt.minTime == 0 || timestamp < mt.minTime {
-		mt.minTime = timestamp
+	if mt.minIndex == 0 || sampleIndex < mt.minIndex {
+		mt.minIndex = sampleIndex
 	}
-	if timestamp > mt.maxTime {
-		mt.maxTime = timestamp
+	if sampleIndex > mt.maxIndex {
+		mt.maxIndex = sampleIndex
 	}
 }
 
-// WriteBatch adds multiple samples
-func (mt *MemTable) WriteBatch(channelID uint16, timestamps []int64, values []int16) error {
-	if len(timestamps) != len(values) {
-		return fmt.Errorf("timestamps and values length mismatch")
+// WriteBatch adds multiple samples with explicit indices.
+func (mt *MemTable) WriteBatch(channelID uint16, sampleIndices []uint64, values []int16) error {
+	if len(sampleIndices) != len(values) {
+		return fmt.Errorf("sampleIndices and values length mismatch")
 	}
 
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 
-	for i := range timestamps {
+	for i := range sampleIndices {
 		rec := MemTableRecord{
-			ChannelID: channelID,
-			Timestamp: timestamps[i],
-			Value:     values[i],
+			ChannelID:   channelID,
+			SampleIndex: sampleIndices[i],
+			Value:       values[i],
 		}
 		mt.records[channelID] = append(mt.records[channelID], rec)
-		mt.size += 12
+		mt.size += 14
 
-		if mt.minTime == 0 || timestamps[i] < mt.minTime {
-			mt.minTime = timestamps[i]
+		if mt.minIndex == 0 || sampleIndices[i] < mt.minIndex {
+			mt.minIndex = sampleIndices[i]
 		}
-		if timestamps[i] > mt.maxTime {
-			mt.maxTime = timestamps[i]
+		if sampleIndices[i] > mt.maxIndex {
+			mt.maxIndex = sampleIndices[i]
+		}
+	}
+
+	// Update nextIndex
+	if len(sampleIndices) > 0 {
+		lastIdx := sampleIndices[len(sampleIndices)-1]
+		if lastIdx+1 > mt.nextIndex[channelID] {
+			mt.nextIndex[channelID] = lastIdx + 1
 		}
 	}
 
@@ -105,19 +122,19 @@ func (mt *MemTable) ReadChannel(channelID uint16) []MemTableRecord {
 	return mt.records[channelID]
 }
 
-// ReadChannelRange reads records for a channel in a time range
-func (mt *MemTable) ReadChannelRange(channelID uint16, start, end int64) []MemTableRecord {
+// ReadChannelRange reads records for a channel in a sample index range [start, end).
+func (mt *MemTable) ReadChannelRange(channelID uint16, start, end uint64) []MemTableRecord {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
 
 	all := mt.records[channelID]
 	// Binary search for start
 	left := sort.Search(len(all), func(i int) bool {
-		return all[i].Timestamp >= start
+		return all[i].SampleIndex >= start
 	})
 	// Binary search for end
 	right := sort.Search(len(all), func(i int) bool {
-		return all[i].Timestamp >= end
+		return all[i].SampleIndex >= end
 	})
 
 	if left >= len(all) || right <= left {
@@ -140,14 +157,22 @@ func (mt *MemTable) IsFull() bool {
 	return mt.size >= mt.maxSize
 }
 
-// TimeRange returns the time range of data in memtable
-func (mt *MemTable) TimeRange() (int64, int64) {
+// IndexRange returns the sample index range of data in memtable
+func (mt *MemTable) IndexRange() (uint64, uint64) {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
-	return mt.minTime, mt.maxTime
+	return mt.minIndex, mt.maxIndex
 }
 
-// Flush writes memtable data to an SSTable file and returns the output path
+// NextIndex returns the next expected sample index for a channel
+func (mt *MemTable) NextIndex(channelID uint16) uint64 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	return mt.nextIndex[channelID]
+}
+
+// Flush writes memtable data to an SSTable file and returns the output path.
+// Data is grouped by fixed-size index blocks (e.g., every N samples per block).
 func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32) (string, error) {
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
@@ -170,14 +195,15 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 		return "", fmt.Errorf("write channel directory: %w", err)
 	}
 
-	// Group records by block time window
-	blockDurationUs := int64(blockDurationMs) * 1000
+	// Group records by block index window.
+	// Block size in samples: default 1 second worth of samples at the channel's sample rate.
+	// For simplicity, we use a fixed block size of samples.
+	const defaultBlockSize = 512 // samples per block (adjustable)
 
-	// Collect all timestamps to determine block boundaries
-	blockMap := make(map[int64]map[uint16][]MemTableRecord)
+	blockMap := make(map[uint64]map[uint16][]MemTableRecord)
 	for chID, recs := range mt.records {
 		for _, rec := range recs {
-			blockStart := (rec.Timestamp / blockDurationUs) * blockDurationUs
+			blockStart := (rec.SampleIndex / defaultBlockSize) * defaultBlockSize
 			if blockMap[blockStart] == nil {
 				blockMap[blockStart] = make(map[uint16][]MemTableRecord)
 			}
@@ -186,7 +212,7 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 	}
 
 	// Sort block starts
-	var blockStarts []int64
+	var blockStarts []uint64
 	for bs := range blockMap {
 		blockStarts = append(blockStarts, bs)
 	}
@@ -208,9 +234,9 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 
 		for _, chID := range chIDs {
 			recs := chMap[chID]
-			// Sort by timestamp within block
+			// Sort by sample index within block
 			sort.Slice(recs, func(i, j int) bool {
-				return recs[i].Timestamp < recs[j].Timestamp
+				return recs[i].SampleIndex < recs[j].SampleIndex
 			})
 
 			// Convert to int16 samples
@@ -220,15 +246,16 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 			}
 
 			chunks = append(chunks, common.ColumnChunk{
-				ChannelID: chID,
-				DataType:  common.DataTypeADC_RAW_INT16,
-				Samples:   samples,
+				ChannelID:  chID,
+				DataType:   common.DataTypeADC_RAW_INT16,
+				Samples:    samples,
+				StartIndex: recs[0].SampleIndex,
 			})
 		}
 
-		if err := writer.WriteBlock(blockStart, chunks); err != nil {
+		if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
 			writer.Close()
-			memtableLogger.Errorf("write block at %d failed: %v", blockStart, err)
+			memtableLogger.Errorf("write block at index %d failed: %v", blockStart, err)
 			return "", fmt.Errorf("write block: %w", err)
 		}
 	}
@@ -250,8 +277,9 @@ func (mt *MemTable) Clear() {
 	memtableLogger.Debugf("clearing memtable for study %s", mt.studyID)
 	mt.records = make(map[uint16][]MemTableRecord)
 	mt.size = 0
-	mt.minTime = 0
-	mt.maxTime = 0
+	mt.minIndex = 0
+	mt.maxIndex = 0
+	// Note: nextIndex is preserved across flushes to maintain continuity
 }
 
 // MemTableFlushFunc is called when a memtable needs to be flushed
@@ -351,8 +379,9 @@ func (mm *MemTableManager) flushAll() {
 	}
 }
 
-// Write routes write to the appropriate memtable
-func (mm *MemTableManager) Write(studyID string, channelID uint16, timestamp int64, value int16) error {
+// Write routes write to the appropriate memtable.
+// If sampleIndex is 0, auto-assigns next available index.
+func (mm *MemTableManager) Write(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
 	mm.mu.Lock()
 	mt, ok := mm.tables[studyID]
 	if !ok {
@@ -362,11 +391,11 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, timestamp int
 	}
 	mm.mu.Unlock()
 
-	mt.Write(channelID, timestamp, value)
+	mt.Write(channelID, sampleIndex, value)
 
 	// Also write to WAL
 	if mm.wal != nil {
-		if err := mm.wal.Write(studyID, channelID, timestamp, value); err != nil {
+		if err := mm.wal.Write(studyID, channelID, sampleIndex, value); err != nil {
 			memtableLogger.Errorf("wal write for study %s failed: %v", studyID, err)
 			return fmt.Errorf("wal write: %w", err)
 		}
@@ -458,7 +487,7 @@ func (mm *MemTableManager) Recover(studyID string, channels []common.ChannelDef)
 	mm.mu.Unlock()
 
 	for _, rec := range records {
-		mt.Write(rec.ChannelID, rec.Timestamp, rec.Value)
+		mt.Write(rec.ChannelID, rec.SampleIndex, rec.Value)
 	}
 
 	memtableLogger.Infof("recovered %d WAL records into memtable for study %s", len(records), studyID)

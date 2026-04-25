@@ -154,14 +154,6 @@ func (r *Reader) Header() FileHeader {
 	return r.header
 }
 
-// TimeRange returns the time range of this SSTable
-func (r *Reader) TimeRange() common.TimeRange {
-	return common.TimeRange{
-		Start: common.MicroToTime(r.header.MinTime),
-		End:   common.MicroToTime(r.header.MaxTime),
-	}
-}
-
 // ReadChannel reads all samples for a channel across all blocks
 func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
 	readerLogger.Debugf("read channel %d from %s", channelID, r.path)
@@ -203,21 +195,45 @@ func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
 	return allSamples, nil
 }
 
-// ReadChannelRange reads a channel for a specific time range
+// ReadChannelRange reads a channel for a specific time range (in microseconds).
+// Converts time to sample index using the channel's sample rate, then delegates to ReadChannelByIndex.
 func (r *Reader) ReadChannelRange(channelID uint16, startTime, endTime int64) ([]int16, error) {
+	// Find channel sample rate
+	var sampleRate float64
+	for _, ch := range r.channels {
+		if ch.ChannelID == channelID {
+			sampleRate = ch.SampleRate
+			break
+		}
+	}
+	if sampleRate <= 0 {
+		sampleRate = 512
+	}
+
+	// Convert time (microseconds) to sample index
+	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
+	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
+
+	return r.ReadChannelByIndex(channelID, startIndex, endIndex)
+}
+
+// ReadChannelByIndex reads a channel for a specific sample index range [startIndex, endIndex).
+func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint64) ([]int16, error) {
 	// Binary search for starting block
-	startIdx := r.findBlockIndex(startTime)
-	if startIdx < 0 {
-		startIdx = 0
+	startBlockIdx := r.findBlockIndexByIndex(startIndex)
+	if startBlockIdx < 0 {
+		startBlockIdx = 0
 	}
 
 	var allSamples []int16
-	for i := startIdx; i < len(r.blockEntries); i++ {
+	var blockStartOffset uint64 // track offset within the result
+
+	for i := startBlockIdx; i < len(r.blockEntries); i++ {
 		entry := r.blockEntries[i]
-		if entry.MinTime >= endTime {
+		if entry.MinIndex >= endIndex {
 			break
 		}
-		if entry.MaxTime <= startTime {
+		if entry.MaxIndex <= startIndex {
 			continue
 		}
 
@@ -226,20 +242,33 @@ func (r *Reader) ReadChannelRange(channelID uint16, startTime, endTime int64) ([
 			return nil, fmt.Errorf("read block %d: %w", i, err)
 		}
 
-		// Trim samples outside time range (if we had explicit timestamps)
-		// For P0 with implicit timestamps, we assume entire block is within query
-		// This is an approximation; precise trimming needs per-sample timestamps
-		allSamples = append(allSamples, samples...)
+		// Trim samples outside index range
+		blockStart := uint64(entry.MinIndex)
+		blockEnd := blockStart + uint64(len(samples))
+
+		trimStart := uint64(0)
+		if startIndex > blockStart {
+			trimStart = startIndex - blockStart
+		}
+		trimEnd := uint64(len(samples))
+		if endIndex < blockEnd {
+			trimEnd = endIndex - blockStart
+		}
+
+		if trimStart < trimEnd && trimEnd <= uint64(len(samples)) {
+			allSamples = append(allSamples, samples[trimStart:trimEnd]...)
+		}
+		blockStartOffset += uint64(len(samples))
 	}
 
 	return allSamples, nil
 }
 
-func (r *Reader) findBlockIndex(targetTime int64) int {
+func (r *Reader) findBlockIndexByIndex(targetIndex uint64) int {
 	left, right := 0, len(r.blockEntries)
 	for left < right {
 		mid := (left + right) / 2
-		if r.blockEntries[mid].MaxTime <= targetTime {
+		if r.blockEntries[mid].MaxIndex <= targetIndex {
 			left = mid + 1
 		} else {
 			right = mid

@@ -9,8 +9,8 @@ import (
 
 func TestMarshalUnmarshalWriteSampleRequest(t *testing.T) {
 	req := &WriteSampleRequest{
-		Timestamp: 1714012800000000,
-		Value:     1234,
+		SampleIndex: 1000,
+		Value:       1234,
 	}
 
 	data := MarshalWriteSampleRequest(req)
@@ -18,7 +18,7 @@ func TestMarshalUnmarshalWriteSampleRequest(t *testing.T) {
 
 	decoded, err := UnmarshalWriteSampleRequest(data)
 	require.NoError(t, err)
-	assert.Equal(t, req.Timestamp, decoded.Timestamp)
+	assert.Equal(t, req.SampleIndex, decoded.SampleIndex)
 	assert.Equal(t, req.Value, decoded.Value)
 }
 
@@ -33,15 +33,15 @@ func TestMarshalUnmarshalWriteSampleResponse(t *testing.T) {
 
 func TestMarshalUnmarshalWriteBatchRequestInt16(t *testing.T) {
 	req := &WriteBatchRequest{
-		StartTimestamp: 1714012800000000,
-		DataType:       DataTypeADC_RAW_INT16,
-		Int16Data:      []int16{10, 20, 30, 40, 50},
+		StartIndex: 1000,
+		DataType:   DataTypeADC_RAW_INT16,
+		Int16Data:  []int16{10, 20, 30, 40, 50},
 	}
 
 	data := MarshalWriteBatchRequest(req)
 	decoded, err := UnmarshalWriteBatchRequest(data)
 	require.NoError(t, err)
-	assert.Equal(t, req.StartTimestamp, decoded.StartTimestamp)
+	assert.Equal(t, req.StartIndex, decoded.StartIndex)
 	assert.Equal(t, req.DataType, decoded.DataType)
 	assert.Equal(t, req.Int16Data, decoded.Int16Data)
 	assert.Nil(t, decoded.FloatData)
@@ -50,24 +50,24 @@ func TestMarshalUnmarshalWriteBatchRequestInt16(t *testing.T) {
 
 func TestMarshalUnmarshalWriteBatchRequestFloat32(t *testing.T) {
 	req := &WriteBatchRequest{
-		StartTimestamp: 1714012800000000,
-		DataType:       DataTypeFLOAT32,
-		FloatData:      []float32{1.5, 2.5, 3.5},
+		StartIndex: 1000,
+		DataType:   DataTypeFLOAT32,
+		FloatData:  []float32{1.5, 2.5, 3.5},
 	}
 
 	data := MarshalWriteBatchRequest(req)
 	decoded, err := UnmarshalWriteBatchRequest(data)
 	require.NoError(t, err)
-	assert.Equal(t, req.StartTimestamp, decoded.StartTimestamp)
+	assert.Equal(t, req.StartIndex, decoded.StartIndex)
 	assert.Equal(t, req.DataType, decoded.DataType)
 	assert.Equal(t, req.FloatData, decoded.FloatData)
 }
 
 func TestMarshalUnmarshalWriteBatchRequestFloat64(t *testing.T) {
 	req := &WriteBatchRequest{
-		StartTimestamp: 1714012800000000,
-		DataType:       DataTypeFLOAT64,
-		DoubleData:     []float64{1.1, 2.2, 3.3},
+		StartIndex: 1000,
+		DataType:   DataTypeFLOAT64,
+		DoubleData: []float64{1.1, 2.2, 3.3},
 	}
 
 	data := MarshalWriteBatchRequest(req)
@@ -78,9 +78,9 @@ func TestMarshalUnmarshalWriteBatchRequestFloat64(t *testing.T) {
 
 func TestMarshalUnmarshalWriteBatchRequestInt24(t *testing.T) {
 	req := &WriteBatchRequest{
-		StartTimestamp: 1714012800000000,
-		DataType:       DataTypeADC_RAW_INT24,
-		Int24Data:      []int32{100000, 200000, 300000},
+		StartIndex: 1000,
+		DataType:   DataTypeADC_RAW_INT24,
+		Int24Data:  []int32{100000, 200000, 300000},
 	}
 
 	data := MarshalWriteBatchRequest(req)
@@ -91,9 +91,9 @@ func TestMarshalUnmarshalWriteBatchRequestInt24(t *testing.T) {
 
 func TestMarshalUnmarshalWriteBatchRequestInt64(t *testing.T) {
 	req := &WriteBatchRequest{
-		StartTimestamp: 1714012800000000,
-		DataType:       DataTypeINT64,
-		Int64Data:      []int64{1000000000, 2000000000},
+		StartIndex: 1000,
+		DataType:   DataTypeINT64,
+		Int64Data:  []int64{1000000000, 2000000000},
 	}
 
 	data := MarshalWriteBatchRequest(req)
@@ -124,14 +124,14 @@ func TestUnmarshalWriteBatchRequestTooShort(t *testing.T) {
 
 func TestEmptyBatch(t *testing.T) {
 	req := &WriteBatchRequest{
-		StartTimestamp: 1000,
-		DataType:       DataTypeADC_RAW_INT16,
+		StartIndex: 1000,
+		DataType:   DataTypeADC_RAW_INT16,
 	}
 	data := MarshalWriteBatchRequest(req)
 	decoded, err := UnmarshalWriteBatchRequest(data)
 	require.NoError(t, err)
 	assert.Len(t, decoded.Int16Data, 0)
-	assert.Equal(t, int64(1000), decoded.StartTimestamp)
+	assert.Equal(t, uint64(1000), decoded.StartIndex)
 }
 
 func TestSampleCount(t *testing.T) {

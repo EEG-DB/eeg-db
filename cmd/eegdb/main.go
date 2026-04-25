@@ -122,7 +122,7 @@ func runImport(dataDir, edfPath, studyID string) error {
 		Channels:   result.Channels,
 		SSTableFiles: []common.SSTableRef{{
 			FilePath:  result.SSTablePath,
-			TimeRange: common.TimeRange{}, // TODO: set proper time range
+			IndexRange: common.IndexRange{}, // TODO: set proper index range
 			NumBlocks: result.NumBlocks,
 		}},
 	}

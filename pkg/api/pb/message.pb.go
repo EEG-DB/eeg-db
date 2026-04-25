@@ -18,15 +18,15 @@ const (
 
 // WriteSampleRequest is a single sample write request.
 type WriteSampleRequest struct {
-	Timestamp int64 `json:"timestamp,omitempty"` // microseconds since epoch, 0 = use server time
-	Value     int32 `json:"value,omitempty"`     // int16 sample value
+	SampleIndex uint64 `json:"sample_index,omitempty"` // per-channel sample index (0-based), 0 = auto-assign
+	Value       int32  `json:"value,omitempty"`        // int16 sample value
 }
 
 func (x *WriteSampleRequest) Reset()         { *x = WriteSampleRequest{} }
-func (x *WriteSampleRequest) String() string { return fmt.Sprintf("timestamp:%d value:%d", x.Timestamp, x.Value) }
+func (x *WriteSampleRequest) String() string { return fmt.Sprintf("index:%d value:%d", x.SampleIndex, x.Value) }
 
-func (x *WriteSampleRequest) GetTimestamp() int64 { return x.Timestamp }
-func (x *WriteSampleRequest) GetValue() int32     { return x.Value }
+func (x *WriteSampleRequest) GetSampleIndex() uint64 { return x.SampleIndex }
+func (x *WriteSampleRequest) GetValue() int32        { return x.Value }
 
 // WriteSampleResponse is the response for a single sample write.
 type WriteSampleResponse struct {
@@ -39,11 +39,11 @@ func (x *WriteSampleResponse) String() string { return x.Status }
 func (x *WriteSampleResponse) GetStatus() string { return x.Status }
 
 // WriteBatchRequest is a batch write request for high-throughput ingestion.
-// For continuous EEG data with fixed sample rate, only the start timestamp is needed.
-// Subsequent sample timestamps are computed as: start_timestamp + i * (1e6 / sample_rate_us)
+// For continuous EEG data with fixed sample rate, only the start index is needed.
+// Subsequent sample indices are computed as: start_index + i
 type WriteBatchRequest struct {
-	StartTimestamp int64  `json:"start_timestamp,omitempty"` // microseconds since epoch for first sample, 0 = use server time
-	DataType       uint8  `json:"data_type,omitempty"`       // DataTypeADC_RAW_INT16, DataTypeFLOAT32, etc.
+	StartIndex uint64 `json:"start_index,omitempty"` // starting sample index (0-based), 0 = auto-assign
+	DataType   uint8  `json:"data_type,omitempty"`   // DataTypeADC_RAW_INT16, DataTypeFLOAT32, etc.
 	// Exactly one of the following data fields should be set, matching DataType:
 	Int16Data  []int16   `json:"int16_data,omitempty"`   // For DataTypeADC_RAW_INT16 (primary P0 type)
 	Int24Data  []int32   `json:"int24_data,omitempty"`   // For DataTypeADC_RAW_INT24 (stored in int32)
@@ -55,16 +55,16 @@ type WriteBatchRequest struct {
 func (x *WriteBatchRequest) Reset() { *x = WriteBatchRequest{} }
 func (x *WriteBatchRequest) String() string {
 	total := len(x.Int16Data) + len(x.Int24Data) + len(x.FloatData) + len(x.DoubleData) + len(x.Int64Data)
-	return fmt.Sprintf("start_ts:%d dtype:%d samples:%d", x.StartTimestamp, x.DataType, total)
+	return fmt.Sprintf("start_idx:%d dtype:%d samples:%d", x.StartIndex, x.DataType, total)
 }
 
-func (x *WriteBatchRequest) GetStartTimestamp() int64  { return x.StartTimestamp }
-func (x *WriteBatchRequest) GetDataType() uint8          { return x.DataType }
-func (x *WriteBatchRequest) GetInt16Data() []int16       { return x.Int16Data }
-func (x *WriteBatchRequest) GetInt24Data() []int32       { return x.Int24Data }
-func (x *WriteBatchRequest) GetFloatData() []float32     { return x.FloatData }
-func (x *WriteBatchRequest) GetDoubleData() []float64    { return x.DoubleData }
-func (x *WriteBatchRequest) GetInt64Data() []int64       { return x.Int64Data }
+func (x *WriteBatchRequest) GetStartIndex() uint64    { return x.StartIndex }
+func (x *WriteBatchRequest) GetDataType() uint8       { return x.DataType }
+func (x *WriteBatchRequest) GetInt16Data() []int16    { return x.Int16Data }
+func (x *WriteBatchRequest) GetInt24Data() []int32    { return x.Int24Data }
+func (x *WriteBatchRequest) GetFloatData() []float32  { return x.FloatData }
+func (x *WriteBatchRequest) GetDoubleData() []float64 { return x.DoubleData }
+func (x *WriteBatchRequest) GetInt64Data() []int64    { return x.Int64Data }
 
 // SampleCount returns the total number of samples across all data arrays.
 func (x *WriteBatchRequest) SampleCount() int {

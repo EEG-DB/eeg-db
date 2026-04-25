@@ -73,11 +73,12 @@ func TestSSTableMultipleBlocks(t *testing.T) {
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
 
-	// Write 3 blocks
+	// Write 3 blocks with contiguous sample indices
 	for i := 0; i < 3; i++ {
+		startIdx := int64(i) * 3
 		samples := []int16{int16(i * 10), int16(i*10 + 1), int16(i*10 + 2)}
-		err := writer.WriteBlock(int64(i)*1000000, []common.ColumnChunk{
-			{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: samples},
+		err := writer.WriteBlock(startIdx, []common.ColumnChunk{
+			{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: uint64(startIdx), Samples: samples},
 		})
 		require.NoError(t, err)
 	}

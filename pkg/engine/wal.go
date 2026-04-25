@@ -14,17 +14,18 @@ import (
 
 var walLogger = common.NewDefaultLogger("wal")
 
-// WALRecord is a single write-ahead log record
+// WALRecord is a single write-ahead log record.
+// Uses SampleIndex (per-channel, 0-based) instead of Timestamp for positioning.
 type WALRecord struct {
-	Sequence  uint64
-	StudyID   string
-	ChannelID uint16
-	Timestamp int64  // microseconds
-	Value     int16
+	Sequence    uint64
+	StudyID     string
+	ChannelID   uint16
+	SampleIndex uint64 // per-channel sample index (0-based)
+	Value       int16
 }
 
 const (
-	walRecordHeaderSize = 26 // 8(seq) + 2(ch) + 8(ts) + 2(val) + 4(len) + 2(crc)
+	walRecordHeaderSize = 28 // 8(seq) + 2(ch) + 8(idx) + 2(val) + 4(len) + 4(crc)
 	walMaxFileSize      = 64 * 1024 * 1024 // 64MB
 )
 
@@ -50,7 +51,7 @@ func NewWAL(basePath string) (*WAL, error) {
 }
 
 // Write appends a record to the WAL for the given study
-func (w *WAL) Write(studyID string, channelID uint16, timestamp int64, value int16) error {
+func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -67,11 +68,11 @@ func (w *WAL) Write(studyID string, channelID uint16, timestamp int64, value int
 	}
 
 	rec := WALRecord{
-		Sequence:  wf.nextSeq(),
-		StudyID:   studyID,
-		ChannelID: channelID,
-		Timestamp: timestamp,
-		Value:     value,
+		Sequence:    wf.nextSeq(),
+		StudyID:     studyID,
+		ChannelID:   channelID,
+		SampleIndex: sampleIndex,
+		Value:       value,
 	}
 
 	if err := wf.write(rec); err != nil {
@@ -83,9 +84,9 @@ func (w *WAL) Write(studyID string, channelID uint16, timestamp int64, value int
 }
 
 // WriteBatch writes multiple records efficiently
-func (w *WAL) WriteBatch(studyID string, channelID uint16, timestamps []int64, values []int16) error {
-	if len(timestamps) != len(values) {
-		return fmt.Errorf("timestamps and values length mismatch")
+func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint64, values []int16) error {
+	if len(sampleIndices) != len(values) {
+		return fmt.Errorf("sampleIndices and values length mismatch")
 	}
 
 	w.mu.Lock()
@@ -102,13 +103,13 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, timestamps []int64, v
 		w.files[studyID] = wf
 	}
 
-	for i := range timestamps {
+	for i := range sampleIndices {
 		rec := WALRecord{
-			Sequence:  wf.nextSeq(),
-			StudyID:   studyID,
-			ChannelID: channelID,
-			Timestamp: timestamps[i],
-			Value:     values[i],
+			Sequence:    wf.nextSeq(),
+			StudyID:     studyID,
+			ChannelID:   channelID,
+			SampleIndex: sampleIndices[i],
+			Value:       values[i],
 		}
 		if err := wf.write(rec); err != nil {
 			walLogger.Errorf("write batch wal record for study %s failed: %v", studyID, err)
@@ -116,7 +117,7 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, timestamps []int64, v
 		}
 	}
 
-	walLogger.Debugf("wrote batch of %d records for study %s", len(timestamps), studyID)
+	walLogger.Debugf("wrote batch of %d records for study %s", len(sampleIndices), studyID)
 	return nil
 }
 
@@ -306,23 +307,23 @@ func (wf *walFile) close() error {
 func serializeWALRecord(rec WALRecord) []byte {
 	studyIDBytes := []byte(rec.StudyID)
 	// recLen = total record size including the 4-byte length prefix
-	recLen := uint32(4 + 8 + 2 + 8 + 2 + 4 + len(studyIDBytes) + 2) // len + seq + ch + ts + val + studyIDLen + studyID + crc
+	recLen := uint32(4 + 8 + 2 + 8 + 2 + 4 + len(studyIDBytes) + 4) // len + seq + ch + idx + val + studyIDLen + studyID + crc
 
 	buf := make([]byte, recLen)
 	binary.LittleEndian.PutUint32(buf[0:4], recLen)
 	binary.LittleEndian.PutUint64(buf[4:12], rec.Sequence)
 	binary.LittleEndian.PutUint16(buf[12:14], rec.ChannelID)
-	binary.LittleEndian.PutUint64(buf[14:22], uint64(rec.Timestamp))
+	binary.LittleEndian.PutUint64(buf[14:22], rec.SampleIndex)
 	binary.LittleEndian.PutUint16(buf[22:24], uint16(rec.Value))
 	binary.LittleEndian.PutUint32(buf[24:28], uint32(len(studyIDBytes)))
 	copy(buf[28:28+len(studyIDBytes)], studyIDBytes)
 
 	// Simple checksum (sum of bytes)
-	var crc uint16
+	var crc uint32
 	for _, b := range buf[:28+len(studyIDBytes)] {
-		crc += uint16(b)
+		crc += uint32(b)
 	}
-	binary.LittleEndian.PutUint16(buf[28+len(studyIDBytes):], crc)
+	binary.LittleEndian.PutUint32(buf[28+len(studyIDBytes):], crc)
 
 	return buf
 }
@@ -339,22 +340,22 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 
 	seq := binary.LittleEndian.Uint64(data[4:12])
 	chID := binary.LittleEndian.Uint16(data[12:14])
-	ts := int64(binary.LittleEndian.Uint64(data[14:22]))
+	idx := binary.LittleEndian.Uint64(data[14:22])
 	val := int16(binary.LittleEndian.Uint16(data[22:24]))
 	studyLen := binary.LittleEndian.Uint32(data[24:28])
 
-	if uint32(len(data)) < 28+studyLen+2 {
+	if uint32(len(data)) < 28+studyLen+4 {
 		return WALRecord{}, fmt.Errorf("incomplete study ID")
 	}
 
 	studyID := string(data[28 : 28+studyLen])
 
 	return WALRecord{
-		Sequence:  seq,
-		StudyID:   studyID,
-		ChannelID: chID,
-		Timestamp: ts,
-		Value:     val,
+		Sequence:    seq,
+		StudyID:     studyID,
+		ChannelID:   chID,
+		SampleIndex: idx,
+		Value:       val,
 	}, nil
 }
 

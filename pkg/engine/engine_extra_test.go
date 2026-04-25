@@ -42,7 +42,7 @@ func TestGetMemTableWithWrite(t *testing.T) {
 	mt.Write(0, 1000000, 100)
 	mt.Write(0, 1000001, 101)
 
-	assert.Equal(t, int64(24), mt.Size()) // 2 records * 12 bytes
+	assert.Equal(t, int64(28), mt.Size()) // 2 records * 14 bytes
 }
 
 func TestCheckpointDeletesOldFiles(t *testing.T) {

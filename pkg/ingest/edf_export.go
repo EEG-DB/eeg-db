@@ -48,10 +48,10 @@ func (exp *EDFExporter) Export(study *common.Study, outputPath string) (*ExportR
 			return nil, fmt.Errorf("open sstable %s: %w", ref.FilePath, err)
 		}
 
-		// Track min time from header
+		// Track min sample index from header
 		hdr := reader.Header()
-		if minTime == 0 || hdr.MinTime < minTime {
-			minTime = hdr.MinTime
+		if minTime == 0 || int64(hdr.MinIndex) < minTime {
+			minTime = int64(hdr.MinIndex)
 		}
 
 		for _, ch := range study.Channels {
@@ -114,10 +114,8 @@ func (exp *EDFExporter) Export(study *common.Study, outputPath string) (*ExportR
 	defer file.Close()
 
 	// Write main header (256 bytes)
-	startTime := common.MicroToTime(minTime)
-	if startTime.IsZero() || minTime == 0 {
-		startTime = time.Now().UTC()
-	}
+	// For EDF export, use current time as start time (sample indices don't map to real time)
+	startTime := time.Now().UTC()
 
 	numSignals := len(study.Channels)
 	headerSize := 256 + numSignals*256

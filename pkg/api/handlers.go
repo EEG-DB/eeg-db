@@ -312,19 +312,32 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Parse time range
+	// Parse query parameters: support both time (us) and index-based queries
 	query := r.URL.Query()
 	var startTime, endTime int64
+	var startIndex, endIndex uint64
+	var useIndex bool
+
 	if startStr := query.Get("start"); startStr != "" {
 		startTime, _ = strconv.ParseInt(startStr, 10, 64)
 	}
 	if endStr := query.Get("end"); endStr != "" {
 		endTime, _ = strconv.ParseInt(endStr, 10, 64)
 	}
+	if idxStartStr := query.Get("idx_start"); idxStartStr != "" {
+		startIndex, _ = strconv.ParseUint(idxStartStr, 10, 64)
+		useIndex = true
+	}
+	if idxEndStr := query.Get("idx_end"); idxEndStr != "" {
+		endIndex, _ = strconv.ParseUint(idxEndStr, 10, 64)
+		useIndex = true
+	}
 
 	var samples []int16
 	var err error
-	if startTime != 0 || endTime != 0 {
+	if useIndex {
+		samples, err = s.database.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+	} else if startTime != 0 || endTime != 0 {
 		samples, err = s.database.QueryChannelRange(studyID, channelID, startTime, endTime)
 	} else {
 		samples, err = s.database.QueryChannel(studyID, channelID)
@@ -357,7 +370,7 @@ func (s *Server) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 	contentType := r.Header.Get("Content-Type")
 	isProtobuf := strings.Contains(contentType, "application/x-protobuf") || strings.Contains(contentType, "application/protobuf")
 
-	var timestamp int64
+	var sampleIndex uint64
 	var value int16
 
 	if isProtobuf {
@@ -372,27 +385,23 @@ func (s *Server) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "decode protobuf: "+err.Error())
 			return
 		}
-		timestamp = req.GetTimestamp()
+		sampleIndex = uint64(req.GetSampleIndex())
 		value = int16(req.GetValue())
 	} else {
 		// JSON encoding (default)
 		var req struct {
-			Timestamp int64 `json:"timestamp"`
-			Value     int16 `json:"value"`
+			SampleIndex uint64 `json:"sample_index"`
+			Value       int16  `json:"value"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 			return
 		}
-		timestamp = req.Timestamp
+		sampleIndex = req.SampleIndex
 		value = req.Value
 	}
 
-	if timestamp == 0 {
-		timestamp = time.Now().UnixMicro()
-	}
-
-	if err := s.database.WriteSample(studyID, channelID, timestamp, value); err != nil {
+	if err := s.database.WriteSample(studyID, channelID, sampleIndex, value); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -435,26 +444,6 @@ func (s *Server) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	channelID := uint16(chID)
 
-	// Get study to determine sample rate for timestamp computation
-	study, err := s.database.GetStudy(studyID)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "study not found: "+err.Error())
-		return
-	}
-
-	// Find channel sample rate
-	var sampleRate float64
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			sampleRate = ch.SampleRate
-			break
-		}
-	}
-	if sampleRate <= 0 {
-		sampleRate = 512 // Default fallback
-	}
-	intervalUs := int64(1e6 / sampleRate)
-
 	contentType := r.Header.Get("Content-Type")
 	isProtobuf := strings.Contains(contentType, "application/x-protobuf") || strings.Contains(contentType, "application/protobuf")
 
@@ -472,23 +461,20 @@ func (s *Server) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		startTs := req.GetStartTimestamp()
-		if startTs == 0 {
-			startTs = time.Now().UnixMicro()
-		}
+		startIdx := req.GetStartIndex()
 
 		// Route to appropriate data type
 		switch req.GetDataType() {
 		case pb.DataTypeADC_RAW_INT16:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startTs, intervalUs, req.GetDataType(), req.GetInt16Data())
+			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetInt16Data())
 		case pb.DataTypeADC_RAW_INT24:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startTs, intervalUs, req.GetDataType(), req.GetInt24Data())
+			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetInt24Data())
 		case pb.DataTypeFLOAT32:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startTs, intervalUs, req.GetDataType(), req.GetFloatData())
+			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetFloatData())
 		case pb.DataTypeFLOAT64:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startTs, intervalUs, req.GetDataType(), req.GetDoubleData())
+			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetDoubleData())
 		case pb.DataTypeINT64:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startTs, intervalUs, req.GetDataType(), req.GetInt64Data())
+			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetInt64Data())
 		default:
 			writeError(w, http.StatusBadRequest, fmt.Sprintf("unsupported data type: %d", req.GetDataType()))
 			return
@@ -500,33 +486,30 @@ func (s *Server) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 	} else {
 		// JSON: support both old explicit timestamp mode and new continuous mode
 		var req struct {
-			StartTimestamp int64   `json:"start_timestamp"`
-			Timestamps     []int64 `json:"timestamps"` // Optional: explicit timestamps (legacy)
-			Values         []int16 `json:"values"`
+			StartIndex   uint64  `json:"start_index"`
+			SampleIndices []uint64 `json:"sample_indices"` // Optional: explicit indices (legacy)
+			Values        []int16  `json:"values"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 			return
 		}
 
-		if len(req.Timestamps) > 0 {
-			// Legacy mode: explicit timestamps
-			if len(req.Timestamps) != len(req.Values) {
-				writeError(w, http.StatusBadRequest, "timestamps and values length mismatch")
+		if len(req.SampleIndices) > 0 {
+			// Legacy mode: explicit indices
+			if len(req.SampleIndices) != len(req.Values) {
+				writeError(w, http.StatusBadRequest, "sample_indices and values length mismatch")
 				return
 			}
-			written, err = s.database.WriteSampleBatch(studyID, channelID, req.Timestamps, req.Values)
+			written, err = s.database.WriteSampleBatch(studyID, channelID, req.SampleIndices, req.Values)
 		} else {
-			// Continuous mode: compute timestamps from start_timestamp
-			startTs := req.StartTimestamp
-			if startTs == 0 {
-				startTs = time.Now().UnixMicro()
-			}
-			timestamps := make([]int64, len(req.Values))
+			// Continuous mode: compute indices from start_index
+			startIdx := req.StartIndex
+			sampleIndices := make([]uint64, len(req.Values))
 			for i := range req.Values {
-				timestamps[i] = startTs + int64(i)*intervalUs
+				sampleIndices[i] = startIdx + uint64(i)
 			}
-			written, err = s.database.WriteSampleBatch(studyID, channelID, timestamps, req.Values)
+			written, err = s.database.WriteSampleBatch(studyID, channelID, sampleIndices, req.Values)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())

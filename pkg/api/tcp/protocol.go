@@ -24,12 +24,12 @@
 //	        status: 0=ok, 1=version_mismatch, 2=auth_failed
 //
 //	0x10 - WriteSample:   Client -> Server, single sample
-//	        Payload: [study_id_len:1][study_id:N][channel_id:2][timestamp:8][value:4]
+//	        Payload: [study_id_len:1][study_id:N][channel_id:2][sample_index:8][value:4]
 //	        value is int32, cast to appropriate type by server
 //
 //	0x11 - WriteBatch:    Client -> Server, batch of continuous samples
 //	        Payload: [study_id_len:1][study_id:N][channel_id:2]
-//	                 [data_type:1][start_timestamp:8][sample_count:4]
+//	                 [data_type:1][start_index:8][sample_count:4]
 //	                 [data...]
 //	        data format depends on data_type (same as pb.WriteBatchRequest)
 //
@@ -217,19 +217,19 @@ func DecodeHandshakeResp(data []byte) (status uint8, serverVersion string, err e
 }
 
 // EncodeWriteSample encodes a single sample write.
-func EncodeWriteSample(studyID string, channelID uint16, timestamp int64, value int32) []byte {
+func EncodeWriteSample(studyID string, channelID uint16, sampleIndex uint64, value int32) []byte {
 	idBytes := []byte(studyID)
 	buf := make([]byte, 1+len(idBytes)+2+8+4)
 	buf[0] = uint8(len(idBytes))
 	copy(buf[1:], idBytes)
 	binary.LittleEndian.PutUint16(buf[1+len(idBytes):], channelID)
-	binary.LittleEndian.PutUint64(buf[1+len(idBytes)+2:], uint64(timestamp))
+	binary.LittleEndian.PutUint64(buf[1+len(idBytes)+2:], sampleIndex)
 	binary.LittleEndian.PutUint32(buf[1+len(idBytes)+2+8:], uint32(value))
 	return buf
 }
 
 // DecodeWriteSample decodes a single sample write.
-func DecodeWriteSample(data []byte) (studyID string, channelID uint16, timestamp int64, value int32, err error) {
+func DecodeWriteSample(data []byte) (studyID string, channelID uint16, sampleIndex uint64, value int32, err error) {
 	if len(data) < 1+2+8+4 {
 		return "", 0, 0, 0, fmt.Errorf("write sample too short")
 	}
@@ -241,10 +241,10 @@ func DecodeWriteSample(data []byte) (studyID string, channelID uint16, timestamp
 	offset := 1 + idLen
 	channelID = binary.LittleEndian.Uint16(data[offset : offset+2])
 	offset += 2
-	timestamp = int64(binary.LittleEndian.Uint64(data[offset : offset+8]))
+	sampleIndex = binary.LittleEndian.Uint64(data[offset : offset+8])
 	offset += 8
 	value = int32(binary.LittleEndian.Uint32(data[offset : offset+4]))
-	return studyID, channelID, timestamp, value, nil
+	return studyID, channelID, sampleIndex, value, nil
 }
 
 // EncodeWriteBatch encodes a batch write request.
@@ -254,9 +254,9 @@ func DecodeWriteSample(data []byte) (studyID string, channelID uint16, timestamp
 //   - FLOAT32 (0x03): []float32, 4 bytes each
 //   - FLOAT64 (0x04): []float64, 8 bytes each
 //   - INT64 (0x05): []int64, 8 bytes each
-func EncodeWriteBatch(studyID string, channelID uint16, dataType uint8, startTimestamp int64, data interface{}) ([]byte, error) {
+func EncodeWriteBatch(studyID string, channelID uint16, dataType uint8, startIndex uint64, data interface{}) ([]byte, error) {
 	idBytes := []byte(studyID)
-	headerSize := 1 + len(idBytes) + 2 + 1 + 8 + 4 // id_len + id + ch + dtype + start_ts + count
+	headerSize := 1 + len(idBytes) + 2 + 1 + 8 + 4 // id_len + id + ch + dtype + start_idx + count
 
 	var sampleCount int
 	var dataBytes []byte
@@ -304,7 +304,7 @@ func EncodeWriteBatch(studyID string, channelID uint16, dataType uint8, startTim
 	offset += 2
 	buf[offset] = dataType
 	offset++
-	binary.LittleEndian.PutUint64(buf[offset:], uint64(startTimestamp))
+	binary.LittleEndian.PutUint64(buf[offset:], startIndex)
 	offset += 8
 	binary.LittleEndian.PutUint32(buf[offset:], uint32(sampleCount))
 	offset += 4
@@ -315,7 +315,7 @@ func EncodeWriteBatch(studyID string, channelID uint16, dataType uint8, startTim
 
 // DecodeWriteBatch decodes a batch write request.
 // Returns the data as []byte which must be interpreted according to dataType.
-func DecodeWriteBatch(data []byte) (studyID string, channelID uint16, dataType uint8, startTimestamp int64, sampleCount int, sampleData []byte, err error) {
+func DecodeWriteBatch(data []byte) (studyID string, channelID uint16, dataType uint8, startIndex uint64, sampleCount int, sampleData []byte, err error) {
 	if len(data) < 1+2+1+8+4 {
 		return "", 0, 0, 0, 0, nil, fmt.Errorf("write batch too short")
 	}
@@ -329,7 +329,7 @@ func DecodeWriteBatch(data []byte) (studyID string, channelID uint16, dataType u
 	offset += 2
 	dataType = data[offset]
 	offset++
-	startTimestamp = int64(binary.LittleEndian.Uint64(data[offset : offset+8]))
+	startIndex = binary.LittleEndian.Uint64(data[offset : offset+8])
 	offset += 8
 	sampleCount = int(binary.LittleEndian.Uint32(data[offset : offset+4]))
 	offset += 4
@@ -352,7 +352,7 @@ func DecodeWriteBatch(data []byte) (studyID string, channelID uint16, dataType u
 		return "", 0, 0, 0, 0, nil, fmt.Errorf("write batch data truncated")
 	}
 
-	return studyID, channelID, dataType, startTimestamp, sampleCount, data[offset : offset+expectedDataLen], nil
+	return studyID, channelID, dataType, startIndex, sampleCount, data[offset : offset+expectedDataLen], nil
 }
 
 // EncodeError encodes an error message.

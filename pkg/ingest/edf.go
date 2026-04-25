@@ -138,7 +138,6 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 
 	// Group into blocks (1 second each by default)
 	blockDurationSec := float64(common.DefaultBlockDurationMs) / 1000.0
-	startTime := header.StartTime
 
 	for blockStart := 0; blockStart < numRecords; blockStart += int(blockDurationSec) {
 		blockEnd := blockStart + int(blockDurationSec)
@@ -167,8 +166,9 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 		}
 
 		if len(chunks) > 0 {
-			blockStartUs := startTime.Unix()*1e6 + int64(blockStart)*int64(blockDurationSec*1e6)
-			if err := writer.WriteBlock(blockStartUs, chunks); err != nil {
+			// Calculate starting sample index for this block
+			blockStartIndex := int64(blockStart * int(blockDurationSec) * int(header.Signals[0].SamplesPerRecord))
+			if err := writer.WriteBlock(blockStartIndex, chunks); err != nil {
 				return nil, fmt.Errorf("write block: %w", err)
 			}
 		}

@@ -60,23 +60,16 @@ func TestStudyAttrsToMapAllFields(t *testing.T) {
 	assert.Equal(t, "value1", m["custom1"])
 }
 
-func TestTimeRangeDurationMs(t *testing.T) {
-	start := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	end := time.Date(2024, 1, 1, 0, 0, 5, 500000000, time.UTC) // 5.5 seconds
-	tr := TimeRange{Start: start, End: end}
-	assert.Equal(t, int64(5500), tr.DurationMs())
+func TestIndexRangeBasic(t *testing.T) {
+	ir := IndexRange{Start: 1000, End: 5000}
+	assert.Equal(t, uint64(1000), ir.Start)
+	assert.Equal(t, uint64(5000), ir.End)
 }
 
-func TestTimeRangeDurationMsZero(t *testing.T) {
-	tr := TimeRange{}
-	assert.Equal(t, int64(0), tr.DurationMs())
-}
-
-func TestTimeRangeDurationMsNegative(t *testing.T) {
-	start := time.Date(2024, 1, 1, 0, 0, 10, 0, time.UTC)
-	end := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	tr := TimeRange{Start: start, End: end}
-	assert.Equal(t, int64(-10000), tr.DurationMs())
+func TestIndexRangeZero(t *testing.T) {
+	ir := IndexRange{}
+	assert.Equal(t, uint64(0), ir.Start)
+	assert.Equal(t, uint64(0), ir.End)
 }
 
 func TestEventBasic(t *testing.T) {
@@ -169,33 +162,32 @@ func TestChannelDefBasic(t *testing.T) {
 }
 
 func TestSSTableRefBasic(t *testing.T) {
-	start := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	end := time.Date(2024, 1, 1, 1, 0, 0, 0, time.UTC)
 	ref := SSTableRef{
-		FilePath:  "/data/study1.sst",
-		ShardID:   "shard-001",
-		TimeRange: TimeRange{Start: start, End: end},
-		NumBlocks: 10,
-		DataSize:  1024000,
+		FilePath:   "/data/study1.sst",
+		ShardID:    "shard-001",
+		IndexRange: IndexRange{Start: 1000, End: 5000},
+		NumBlocks:  10,
+		DataSize:   1024000,
 	}
 	assert.Equal(t, "/data/study1.sst", ref.FilePath)
 	assert.Equal(t, "shard-001", ref.ShardID)
 	assert.Equal(t, 10, ref.NumBlocks)
 	assert.Equal(t, int64(1024000), ref.DataSize)
-	assert.Equal(t, start, ref.TimeRange.Start)
+	assert.Equal(t, uint64(1000), ref.IndexRange.Start)
+	assert.Equal(t, uint64(5000), ref.IndexRange.End)
 }
 
 func TestStudyBasic(t *testing.T) {
 	now := time.Now().UTC()
 	study := Study{
-		StudyID:   "study-001",
-		Name:      "Test Study",
-		CreatedAt: now,
-		StartTime: now,
-		EndTime:   now.Add(time.Hour),
-		Duration:  3600000,
-		SubjectID: "SUB-001",
-		PatientID: "PAT-001",
+		StudyID:    "study-001",
+		Name:       "Test Study",
+		CreatedAt:  now,
+		StartIndex: 0,
+		EndIndex:   1800000,
+		NumSamples: 1800000,
+		SubjectID:  "SUB-001",
+		PatientID:  "PAT-001",
 		Attributes: StudyAttrs{
 			Lab: "lab1",
 		},

@@ -30,9 +30,9 @@ func TestMemTableWriteAndRead(t *testing.T) {
 func TestMemTableWriteBatch(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
 
-	timestamps := []int64{1000000, 1000001, 1000002}
+	sampleIndices := []uint64{1000, 1001, 1002}
 	values := []int16{10, 20, 30}
-	err := mt.WriteBatch(0, timestamps, values)
+	err := mt.WriteBatch(0, sampleIndices, values)
 	require.NoError(t, err)
 
 	recs := mt.ReadChannel(0)
@@ -42,7 +42,7 @@ func TestMemTableWriteBatch(t *testing.T) {
 
 func TestMemTableWriteBatchMismatch(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
-	err := mt.WriteBatch(0, []int64{1, 2}, []int16{1})
+	err := mt.WriteBatch(0, []uint64{1, 2}, []int16{1})
 	assert.Error(t, err)
 }
 
@@ -69,12 +69,12 @@ func TestMemTableSizeTracking(t *testing.T) {
 	assert.False(t, mt.IsFull())
 
 	mt.Write(0, 1000, 1)
-	assert.Equal(t, int64(12), mt.Size()) // 12 bytes per record
+	assert.Equal(t, int64(14), mt.Size()) // 14 bytes per record
 	assert.False(t, mt.IsFull())
 
 	// Fill up
 	for i := 0; i < 10; i++ {
-		mt.Write(0, int64(2000+i), int16(i))
+		mt.Write(0, uint64(2000+i), int16(i))
 	}
 	assert.True(t, mt.IsFull())
 }
@@ -86,9 +86,9 @@ func TestMemTableTimeRange(t *testing.T) {
 	mt.Write(0, 3000, 2)
 	mt.Write(0, 7000, 3)
 
-	minT, maxT := mt.TimeRange()
-	assert.Equal(t, int64(3000), minT)
-	assert.Equal(t, int64(7000), maxT)
+	minIdx, maxIdx := mt.IndexRange()
+	assert.Equal(t, uint64(3000), minIdx)
+	assert.Equal(t, uint64(7000), maxIdx)
 }
 
 func TestMemTableClear(t *testing.T) {
@@ -96,7 +96,7 @@ func TestMemTableClear(t *testing.T) {
 
 	mt.Write(0, 1000, 1)
 	mt.Write(0, 2000, 2)
-	assert.Equal(t, int64(24), mt.Size())
+	assert.Equal(t, int64(28), mt.Size())
 
 	mt.Clear()
 	assert.Equal(t, int64(0), mt.Size())

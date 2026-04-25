@@ -22,15 +22,10 @@ type ChannelDef struct {
 	Prefilter   string  `json:"prefilter"`    // 80 bytes
 }
 
-// TimeRange represents a time interval
-type TimeRange struct {
-	Start time.Time `json:"start"`
-	End   time.Time `json:"end"`
-}
-
-// DurationMs returns duration in milliseconds
-func (tr TimeRange) DurationMs() int64 {
-	return tr.End.Sub(tr.Start).Milliseconds()
+// IndexRange represents a sample index interval
+type IndexRange struct {
+	Start uint64 `json:"start"`
+	End   uint64 `json:"end"`
 }
 
 // SampleCount calculates expected samples for a channel
@@ -44,7 +39,8 @@ type ColumnChunk struct {
 	ChannelID  uint16
 	DataType   uint8
 	Samples    []int16   // For ADC_RAW_INT16 (primary P0 type)
-	Timestamps []int64   // Optional explicit timestamps
+	StartIndex uint64    // Starting sample index for this chunk (first sample's index)
+	Timestamps []int64   // Deprecated: use StartIndex for implicit timestamps
 	Events     []Event   // For EVENT data type
 }
 
@@ -115,7 +111,7 @@ func (sa StudyAttrs) ToMap() map[string]string {
 type SSTableRef struct {
 	FilePath  string    `json:"file_path"`
 	ShardID   string    `json:"shard_id"`
-	TimeRange TimeRange `json:"time_range"`
+	IndexRange IndexRange `json:"index_range"`
 	NumBlocks int       `json:"num_blocks"`
 	DataSize  int64     `json:"data_size"`
 }
@@ -126,9 +122,9 @@ type Study struct {
 	Name         string       `json:"name"`
 	CreatedAt    time.Time    `json:"created_at"`
 	Attributes   StudyAttrs   `json:"attributes"`
-	StartTime    time.Time    `json:"start_time"`
-	EndTime      time.Time    `json:"end_time"`
-	Duration     int64        `json:"duration_ms"`
+	StartIndex   uint64       `json:"start_index"`
+	EndIndex     uint64       `json:"end_index"`
+	NumSamples   int64        `json:"num_samples"`
 	SubjectID    string       `json:"subject_id"`
 	PatientID    string       `json:"patient_id"`
 	Channels     []ChannelDef `json:"channels"`

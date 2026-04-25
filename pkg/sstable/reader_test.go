@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
@@ -44,7 +43,7 @@ func TestReaderChannels(t *testing.T) {
 	assert.Equal(t, "mV", chs[1].Unit)
 }
 
-func TestReaderTimeRange(t *testing.T) {
+func TestReaderIndexRange(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.eegs")
 
@@ -56,13 +55,13 @@ func TestReaderTimeRange(t *testing.T) {
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
 
-	// Block 1: minTime=1000000, maxTime=1999999
-	writer.WriteBlock(1000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+	// Block 1: startIndex=1000, samples [1000, 1003)
+	writer.WriteBlock(1000, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
 	})
-	// Block 2: minTime=2000000, maxTime=2999999
-	writer.WriteBlock(2000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{4, 5, 6}},
+	// Block 2: startIndex=2000, samples [2000, 2003)
+	writer.WriteBlock(2000, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 2000, Samples: []int16{4, 5, 6}},
 	})
 	writer.Close()
 
@@ -70,11 +69,10 @@ func TestReaderTimeRange(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	tr := reader.TimeRange()
-	// TimeRange uses MicroToTime to convert header min/max time
-	// MaxTime = 2000000 + 1000*1000 = 3000000
-	assert.Equal(t, common.MicroToTime(1000000), tr.Start)
-	assert.Equal(t, common.MicroToTime(3000000), tr.End)
+	// V2 files store sample indices, not timestamps
+	h := reader.Header()
+	assert.Equal(t, uint64(1000), h.MinIndex)
+	assert.Equal(t, uint64(2003), h.MaxIndex)
 }
 
 func TestReaderReadChannelRange(t *testing.T) {
@@ -89,17 +87,17 @@ func TestReaderReadChannelRange(t *testing.T) {
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
 
-	// Block 1 at time 1000000
-	writer.WriteBlock(1000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{10, 20, 30}},
+	// Block 1 at sample index 512 (time = 1s = 1000000us at 512Hz)
+	writer.WriteBlock(512, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 512, Samples: []int16{10, 20, 30}},
 	})
-	// Block 2 at time 2000000
-	writer.WriteBlock(2000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{40, 50, 60}},
+	// Block 2 at sample index 1024 (time = 2s = 2000000us at 512Hz)
+	writer.WriteBlock(1024, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1024, Samples: []int16{40, 50, 60}},
 	})
-	// Block 3 at time 3000000
-	writer.WriteBlock(3000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{70, 80, 90}},
+	// Block 3 at sample index 1536 (time = 3s = 3000000us at 512Hz)
+	writer.WriteBlock(1536, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1536, Samples: []int16{70, 80, 90}},
 	})
 	writer.Close()
 
@@ -107,10 +105,11 @@ func TestReaderReadChannelRange(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	// Query range covering blocks 1 and 2
+	// Query time range [1s, 2.5s) = [1000000us, 2500000us)
+	// At 512Hz: startIndex = 512, endIndex = 1280
+	// This covers block 1 (512-515) and block 2 (1024-1029)
 	samples, err := reader.ReadChannelRange(0, 1000000, 2500000)
 	require.NoError(t, err)
-	// P0 approximation: returns full blocks within range
 	assert.Contains(t, samples, int16(10))
 	assert.Contains(t, samples, int16(40))
 }
@@ -126,8 +125,8 @@ func TestReaderReadChannelRangeNoOverlap(t *testing.T) {
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(1000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(512, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 512, Samples: []int16{1, 2, 3}},
 	})
 	writer.Close()
 
@@ -135,7 +134,8 @@ func TestReaderReadChannelRangeNoOverlap(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	// Query range that doesn't overlap with any block
+	// Query time range [5s, 6s) = [5000000us, 6000000us)
+	// At 512Hz: startIndex = 2560, which is beyond block 0 (512-515)
 	samples, err := reader.ReadChannelRange(0, 5000000, 6000000)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
@@ -179,8 +179,9 @@ func TestReaderBlockCount(t *testing.T) {
 	writer.WriteChannelDirectory(channels)
 
 	for i := 0; i < 5; i++ {
-		writer.WriteBlock(int64(i)*1000000, []common.ColumnChunk{
-			{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+		startIdx := int64(i) * 512
+		writer.WriteBlock(startIdx, []common.ColumnChunk{
+			{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: uint64(startIdx), Samples: []int16{1, 2, 3}},
 		})
 	}
 	writer.Close()
@@ -211,23 +212,22 @@ func TestFindBlockIndex(t *testing.T) {
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
-	// Use blockDurationMs=1000, so each block spans 1 second (1000000 us)
-	// Create blocks with non-overlapping time ranges
+	// Create blocks with non-overlapping sample index ranges
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
 
-	// Block 0: [1000000, 2000000]
-	writer.WriteBlock(1000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+	// Block 0: sample indices [1000, 1003)
+	writer.WriteBlock(1000, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
 	})
-	// Block 1: [2000000, 3000000]
-	writer.WriteBlock(2000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{4, 5, 6}},
+	// Block 1: sample indices [2000, 2003)
+	writer.WriteBlock(2000, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 2000, Samples: []int16{4, 5, 6}},
 	})
-	// Block 2: [3000000, 4000000]
-	writer.WriteBlock(3000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{7, 8, 9}},
+	// Block 2: sample indices [3000, 3003)
+	writer.WriteBlock(3000, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 3000, Samples: []int16{7, 8, 9}},
 	})
 	writer.Close()
 
@@ -235,25 +235,21 @@ func TestFindBlockIndex(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	// findBlockIndex uses binary search: finds first block where MaxTime > targetTime
-	// targetTime=500000: all blocks have MaxTime > 500000, returns 0
-	idx := reader.findBlockIndex(500000)
+	// findBlockIndexByIndex uses binary search: finds first block where MaxIndex > targetIndex
+	// targetIndex=500: all blocks have MaxIndex > 500, returns 0
+	idx := reader.findBlockIndexByIndex(500)
 	assert.Equal(t, 0, idx)
 
-	// targetTime=1500000: block 0 MaxTime=2000000 > 1500000, returns 0
-	idx = reader.findBlockIndex(1500000)
-	assert.Equal(t, 0, idx)
-
-	// targetTime=2500000: block 0 MaxTime=2000000 <= 2500000, block 1 MaxTime=3000000 > 2500000, returns 1
-	idx = reader.findBlockIndex(2500000)
+	// targetIndex=1500: block 0 MaxIndex=1003 <= 1500, block 1 MaxIndex=2003 > 1500, returns 1
+	idx = reader.findBlockIndexByIndex(1500)
 	assert.Equal(t, 1, idx)
 
-	// targetTime=3500000: block 0,1 MaxTime <= 3500000, block 2 MaxTime=4000000 > 3500000, returns 2
-	idx = reader.findBlockIndex(3500000)
+	// targetIndex=2500: block 0,1 MaxIndex <= 2500, block 2 MaxIndex=3003 > 2500, returns 2
+	idx = reader.findBlockIndexByIndex(2500)
 	assert.Equal(t, 2, idx)
 
-	// targetTime=5000000: all blocks have MaxTime <= 5000000, returns 3
-	idx = reader.findBlockIndex(5000000)
+	// targetIndex=3500: all blocks have MaxIndex <= 3500, returns 3
+	idx = reader.findBlockIndexByIndex(3500)
 	assert.Equal(t, 3, idx)
 }
 
@@ -323,7 +319,7 @@ func TestReaderChannelsMultiple(t *testing.T) {
 	assert.Equal(t, "EOG", chs[1].Type)
 }
 
-func TestReaderTimeRangeSingleBlock(t *testing.T) {
+func TestReaderIndexRangeSingleBlock(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.eegs")
 
@@ -334,8 +330,8 @@ func TestReaderTimeRangeSingleBlock(t *testing.T) {
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(5000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(5000, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 5000, Samples: []int16{1, 2, 3}},
 	})
 	writer.Close()
 
@@ -343,13 +339,13 @@ func TestReaderTimeRangeSingleBlock(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	tr := reader.TimeRange()
-	assert.Equal(t, common.MicroToTime(5000000), tr.Start)
-	// MaxTime = 5000000 + 1000*1000 = 6000000
-	assert.Equal(t, common.MicroToTime(6000000), tr.End)
+	// V2 files store sample indices
+	h := reader.Header()
+	assert.Equal(t, uint64(5000), h.MinIndex)
+	assert.Equal(t, uint64(5003), h.MaxIndex)
 }
 
-func TestReaderTimeRangeMultipleBlocks(t *testing.T) {
+func TestReaderIndexRangeMultipleBlocks(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.eegs")
 
@@ -360,11 +356,11 @@ func TestReaderTimeRangeMultipleBlocks(t *testing.T) {
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(1000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(1000, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
 	})
-	writer.WriteBlock(9000000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{4, 5, 6}},
+	writer.WriteBlock(9000, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 9000, Samples: []int16{4, 5, 6}},
 	})
 	writer.Close()
 
@@ -372,10 +368,8 @@ func TestReaderTimeRangeMultipleBlocks(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	tr := reader.TimeRange()
-	duration := tr.End.Sub(tr.Start)
-	assert.True(t, duration > 0)
-	// Block 0: [1000000, 2000000], Block 1: [9000000, 10000000]
-	// Duration = 10000000 - 1000000 = 9000000 us = 9 seconds
-	assert.Equal(t, 9*time.Second, duration)
+	// V2 files store sample indices
+	h := reader.Header()
+	assert.Equal(t, uint64(1000), h.MinIndex)
+	assert.Equal(t, uint64(9003), h.MaxIndex)
 }

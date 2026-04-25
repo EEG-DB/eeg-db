@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/stretchr/testify/assert"
@@ -200,7 +198,7 @@ func TestAPIQueryChannel(t *testing.T) {
 
 	// Write samples via direct DB API (bypass HTTP routing issue)
 	for i := 0; i < 5; i++ {
-		err := server.database.WriteSample("query_test", 0, int64(i)*1000, int16(i*10))
+		err := server.database.WriteSample("query_test", 0, uint64(i)*1000, int16(i*10))
 		require.NoError(t, err)
 	}
 
@@ -231,7 +229,7 @@ func TestAPIQueryChannelWithRange(t *testing.T) {
 	})
 
 	for i := 0; i < 10; i++ {
-		err := server.database.WriteSample("range_test", 0, int64(i)*1000, int16(i))
+		err := server.database.WriteSample("range_test", 0, uint64(i)*1000, int16(i))
 		require.NoError(t, err)
 	}
 	makeRequest(t, server, http.MethodPost, "/api/v1/studies/range_test/flush", nil)
@@ -255,7 +253,7 @@ func TestAPIWriteSample(t *testing.T) {
 	})
 
 	// Write via direct DB API
-	err := server.database.WriteSample("write_test", 0, time.Now().UnixMicro(), 42)
+	err := server.database.WriteSample("write_test", 0, 0, 42)
 	require.NoError(t, err)
 }
 

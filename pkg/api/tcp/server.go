@@ -189,18 +189,14 @@ func (s *Server) handleConnection(conn net.Conn) {
 }
 
 func (s *Server) handleWriteSample(conn net.Conn, payload []byte) {
-	studyID, channelID, timestamp, value, err := DecodeWriteSample(payload)
+	studyID, channelID, sampleIndex, value, err := DecodeWriteSample(payload)
 	if err != nil {
 		s.logger.Warnf("decode write sample failed: %v", err)
 		WriteFrame(conn, MsgError, EncodeError(0x10, "invalid write sample"))
 		return
 	}
 
-	if timestamp == 0 {
-		timestamp = time.Now().UnixMicro()
-	}
-
-	if err := s.database.WriteSample(studyID, channelID, timestamp, int16(value)); err != nil {
+	if err := s.database.WriteSample(studyID, channelID, sampleIndex, int16(value)); err != nil {
 		s.logger.Warnf("write sample failed: %v", err)
 		WriteFrame(conn, MsgError, EncodeError(0x11, err.Error()))
 		return
@@ -212,36 +208,12 @@ func (s *Server) handleWriteSample(conn net.Conn, payload []byte) {
 }
 
 func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
-	studyID, channelID, dataType, startTimestamp, sampleCount, sampleData, err := DecodeWriteBatch(payload)
+	studyID, channelID, dataType, startIndex, sampleCount, sampleData, err := DecodeWriteBatch(payload)
 	if err != nil {
 		s.logger.Warnf("decode write batch failed: %v", err)
 		WriteFrame(conn, MsgError, EncodeError(0x20, "invalid write batch"))
 		return
 	}
-
-	if startTimestamp == 0 {
-		startTimestamp = time.Now().UnixMicro()
-	}
-
-	// Get channel sample rate for interval calculation
-	study, err := s.database.GetStudy(studyID)
-	if err != nil {
-		s.logger.Warnf("study not found: %s", studyID)
-		WriteFrame(conn, MsgError, EncodeError(0x21, "study not found"))
-		return
-	}
-
-	var sampleRate float64
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			sampleRate = ch.SampleRate
-			break
-		}
-	}
-	if sampleRate <= 0 {
-		sampleRate = 512
-	}
-	intervalUs := int64(1e6 / sampleRate)
 
 	// Convert sampleData to appropriate Go slice based on dataType
 	var data interface{}
@@ -305,7 +277,7 @@ func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
 		return
 	}
 
-	written, err := s.database.WriteContinuousBatch(studyID, channelID, startTimestamp, intervalUs, dataType, data)
+	written, err := s.database.WriteContinuousBatch(studyID, channelID, startIndex, dataType, data)
 	if err != nil {
 		s.logger.Warnf("write continuous batch failed: %v", err)
 		WriteFrame(conn, MsgError, EncodeError(0x24, err.Error()))

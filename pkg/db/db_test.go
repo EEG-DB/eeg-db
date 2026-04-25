@@ -156,10 +156,10 @@ func TestDBWriteSampleAndFlush(t *testing.T) {
 
 	// Write samples via real-time path
 	for i := 0; i < 10; i++ {
-		ts := int64(i) * 2000 // 2ms apart, 500 Hz
-		err := db.WriteSample("stream_test", 0, ts, int16(100+i))
+		idx := uint64(i)
+		err := db.WriteSample("stream_test", 0, idx, int16(100+i))
 		require.NoError(t, err)
-		err = db.WriteSample("stream_test", 1, ts, int16(200+i))
+		err = db.WriteSample("stream_test", 1, idx, int16(200+i))
 		require.NoError(t, err)
 	}
 
@@ -355,13 +355,14 @@ func TestDBQueryChannelRange(t *testing.T) {
 
 	// Write samples: each at t=0, t=1ms, t=2ms, ...
 	for i := 0; i < 5; i++ {
-		ts := int64(i) * 1000 // 1ms apart in us
-		db.WriteSample("range_test", 0, ts, int16(i*10))
+		idx := uint64(i)
+		db.WriteSample("range_test", 0, idx, int16(i*10))
 	}
 
 	db.FlushMemTable("range_test")
 
-	// Query range [1000, 3000) us => should get samples at t=1ms and t=2ms
+	// Query time range [1000us, 3000us) => at 512Hz, startIndex=0, endIndex=1
+	// Should get samples in that range
 	samples, err := db.QueryChannelRange("range_test", 0, 1000, 3000)
 	require.NoError(t, err)
 	// May include block-level approximation; at minimum should not error

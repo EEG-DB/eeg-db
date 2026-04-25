@@ -262,63 +262,59 @@ func (db *DB) ImportEDF(filePath string, studyID string, attrs common.StudyAttrs
 	return study, nil
 }
 
-// WriteSample writes a single sample (real-time path)
-func (db *DB) WriteSample(studyID string, channelID uint16, timestamp int64, value int16) error {
-	if err := db.memtables.Write(studyID, channelID, timestamp, value); err != nil {
+// WriteSample writes a single sample by sample index (real-time path).
+// If sampleIndex is 0, auto-assigns the next available index for this channel.
+func (db *DB) WriteSample(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+	if err := db.memtables.Write(studyID, channelID, sampleIndex, value); err != nil {
 		db.logger.Errorf("write sample failed (study=%s, ch=%d): %v", studyID, channelID, err)
 		return err
 	}
-	db.logger.Debugf("sample written: study=%s channel=%d ts=%d", studyID, channelID, timestamp)
+	db.logger.Debugf("sample written: study=%s channel=%d idx=%d", studyID, channelID, sampleIndex)
 	return nil
 }
 
-// WriteSampleBatch writes multiple int16 samples with explicit timestamps.
-func (db *DB) WriteSampleBatch(studyID string, channelID uint16, timestamps []int64, values []int16) (int, error) {
-	if len(timestamps) != len(values) {
-		return 0, fmt.Errorf("timestamps and values length mismatch")
+// WriteSampleBatch writes multiple int16 samples with explicit sample indices.
+func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error) {
+	if len(sampleIndices) != len(values) {
+		return 0, fmt.Errorf("sampleIndices and values length mismatch")
 	}
 
 	mt := db.memtables.GetMemTable(studyID)
-	if err := mt.WriteBatch(channelID, timestamps, values); err != nil {
+	if err := mt.WriteBatch(channelID, sampleIndices, values); err != nil {
 		db.logger.Errorf("write batch failed (study=%s, ch=%d): %v", studyID, channelID, err)
 		return 0, err
 	}
 
 	// Also write to WAL for durability
 	if db.wal != nil {
-		if err := db.wal.WriteBatch(studyID, channelID, timestamps, values); err != nil {
+		if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values); err != nil {
 			db.logger.Errorf("wal batch write failed (study=%s, ch=%d): %v", studyID, channelID, err)
 			return 0, err
 		}
 	}
 
-	db.logger.Debugf("batch written: study=%s channel=%d count=%d", studyID, channelID, len(timestamps))
-	return len(timestamps), nil
+	db.logger.Debugf("batch written: study=%s channel=%d count=%d", studyID, channelID, len(sampleIndices))
+	return len(sampleIndices), nil
 }
 
-// WriteContinuousBatch writes a contiguous block of samples starting at startTimestamp.
-// Sample timestamps are computed as: startTimestamp + i * intervalUs.
+// WriteContinuousBatch writes a contiguous block of samples starting at startIndex.
 // Supports multiple data types via the dataType parameter.
-func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startTimestamp int64, intervalUs int64, dataType uint8, data interface{}) (int, error) {
-	if startTimestamp == 0 {
-		startTimestamp = time.Now().UnixMicro()
-	}
-
+func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
 	mt := db.memtables.GetMemTable(studyID)
 	var count int
 
 	switch d := data.(type) {
 	case []int16:
 		count = len(d)
-		timestamps := make([]int64, count)
+		sampleIndices := make([]uint64, count)
 		for i := 0; i < count; i++ {
-			timestamps[i] = startTimestamp + int64(i)*intervalUs
+			sampleIndices[i] = startIndex + uint64(i)
 		}
-		if err := mt.WriteBatch(channelID, timestamps, d); err != nil {
+		if err := mt.WriteBatch(channelID, sampleIndices, d); err != nil {
 			return 0, err
 		}
 		if db.wal != nil {
-			if err := db.wal.WriteBatch(studyID, channelID, timestamps, d); err != nil {
+			if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, d); err != nil {
 				return 0, err
 			}
 		}
@@ -327,18 +323,16 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startTimest
 		if dataType == common.DataTypeADC_RAW_INT24 {
 			count = len(d)
 			for i := 0; i < count; i++ {
-				ts := startTimestamp + int64(i)*intervalUs
-				mt.Write(channelID, ts, int16(d[i]&0xFFFF)) // Store lower 16 bits in memtable
+				mt.Write(channelID, startIndex+uint64(i), int16(d[i]&0xFFFF))
 			}
-			// WAL stores full int32
 			if db.wal != nil {
-				timestamps := make([]int64, count)
+				sampleIndices := make([]uint64, count)
 				values16 := make([]int16, count)
 				for i := 0; i < count; i++ {
-					timestamps[i] = startTimestamp + int64(i)*intervalUs
+					sampleIndices[i] = startIndex + uint64(i)
 					values16[i] = int16(d[i] & 0xFFFF)
 				}
-				if err := db.wal.WriteBatch(studyID, channelID, timestamps, values16); err != nil {
+				if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values16); err != nil {
 					return 0, err
 				}
 			}
@@ -348,51 +342,48 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startTimest
 	case []float32:
 		count = len(d)
 		for i := 0; i < count; i++ {
-			ts := startTimestamp + int64(i)*intervalUs
-			mt.Write(channelID, ts, int16(d[i])) // Convert to int16 for memtable storage
+			mt.Write(channelID, startIndex+uint64(i), int16(d[i]))
 		}
 		if db.wal != nil {
-			timestamps := make([]int64, count)
+			sampleIndices := make([]uint64, count)
 			values16 := make([]int16, count)
 			for i := 0; i < count; i++ {
-				timestamps[i] = startTimestamp + int64(i)*intervalUs
+				sampleIndices[i] = startIndex + uint64(i)
 				values16[i] = int16(d[i])
 			}
-			if err := db.wal.WriteBatch(studyID, channelID, timestamps, values16); err != nil {
+			if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values16); err != nil {
 				return 0, err
 			}
 		}
 	case []float64:
 		count = len(d)
 		for i := 0; i < count; i++ {
-			ts := startTimestamp + int64(i)*intervalUs
-			mt.Write(channelID, ts, int16(d[i]))
+			mt.Write(channelID, startIndex+uint64(i), int16(d[i]))
 		}
 		if db.wal != nil {
-			timestamps := make([]int64, count)
+			sampleIndices := make([]uint64, count)
 			values16 := make([]int16, count)
 			for i := 0; i < count; i++ {
-				timestamps[i] = startTimestamp + int64(i)*intervalUs
+				sampleIndices[i] = startIndex + uint64(i)
 				values16[i] = int16(d[i])
 			}
-			if err := db.wal.WriteBatch(studyID, channelID, timestamps, values16); err != nil {
+			if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values16); err != nil {
 				return 0, err
 			}
 		}
 	case []int64:
 		count = len(d)
 		for i := 0; i < count; i++ {
-			ts := startTimestamp + int64(i)*intervalUs
-			mt.Write(channelID, ts, int16(d[i]))
+			mt.Write(channelID, startIndex+uint64(i), int16(d[i]))
 		}
 		if db.wal != nil {
-			timestamps := make([]int64, count)
+			sampleIndices := make([]uint64, count)
 			values16 := make([]int16, count)
 			for i := 0; i < count; i++ {
-				timestamps[i] = startTimestamp + int64(i)*intervalUs
+				sampleIndices[i] = startIndex + uint64(i)
 				values16[i] = int16(d[i])
 			}
-			if err := db.wal.WriteBatch(studyID, channelID, timestamps, values16); err != nil {
+			if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values16); err != nil {
 				return 0, err
 			}
 		}
@@ -445,9 +436,9 @@ func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 	return allSamples, nil
 }
 
-// QueryChannelRange reads samples for a channel within a time range (P0 core query)
-func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
-	db.logger.Debugf("query channel range: study=%s channel=%d start=%d end=%d", studyID, channelID, startTime, endTime)
+// QueryChannelByIndex reads samples for a channel within a sample index range [startIndex, endIndex).
+func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error) {
+	db.logger.Debugf("query channel by index: study=%s channel=%d start=%d end=%d", studyID, channelID, startIndex, endIndex)
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -461,10 +452,10 @@ func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, end
 			db.logger.Warnf("open sstable %s failed: %v", ref.FilePath, err)
 			continue
 		}
-		samples, err := reader.ReadChannelRange(channelID, startTime, endTime)
+		samples, err := reader.ReadChannelByIndex(channelID, startIndex, endIndex)
 		reader.Close()
 		if err != nil {
-			db.logger.Warnf("read channel range %d from %s failed: %v", channelID, ref.FilePath, err)
+			db.logger.Warnf("read channel by index %d from %s failed: %v", channelID, ref.FilePath, err)
 			continue
 		}
 		allSamples = append(allSamples, samples...)
@@ -473,15 +464,41 @@ func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, end
 	// Also read from memtable for unflushed data in range
 	mt := db.memtables.GetMemTable(studyID)
 	if mt != nil {
-		records := mt.ReadChannelRange(channelID, startTime, endTime)
+		records := mt.ReadChannelRange(channelID, startIndex, endIndex)
 		for _, rec := range records {
 			allSamples = append(allSamples, rec.Value)
 		}
-		db.logger.Debugf("query channel range: appended %d samples from memtable", len(records))
+		db.logger.Debugf("query channel by index: appended %d samples from memtable", len(records))
 	}
 
-	db.logger.Debugf("query channel range complete: study=%s channel=%d samples=%d", studyID, channelID, len(allSamples))
+	db.logger.Debugf("query channel by index complete: study=%s channel=%d samples=%d", studyID, channelID, len(allSamples))
 	return allSamples, nil
+}
+
+// QueryChannelRange reads samples for a channel within a time range (in microseconds).
+// Converts time to sample index using the channel's sample rate, then delegates to QueryChannelByIndex.
+func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
+	db.logger.Debugf("query channel range: study=%s channel=%d start=%d end=%d", studyID, channelID, startTime, endTime)
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Convert time range to index range using sample rate
+	var sampleRate float64
+	for _, ch := range study.Channels {
+		if ch.ChannelID == channelID {
+			sampleRate = ch.SampleRate
+			break
+		}
+	}
+	if sampleRate <= 0 {
+		sampleRate = 512
+	}
+	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
+	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
+
+	return db.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
 }
 
 // FlushMemTable flushes a study's memtable to SSTable

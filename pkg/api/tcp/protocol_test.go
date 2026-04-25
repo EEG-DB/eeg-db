@@ -73,26 +73,26 @@ func TestHandshakeRespRoundTrip(t *testing.T) {
 }
 
 func TestWriteSampleRoundTrip(t *testing.T) {
-	encoded := EncodeWriteSample("study_001", 5, 1714012800000000, 1234)
-	studyID, chID, ts, val, err := DecodeWriteSample(encoded)
+	encoded := EncodeWriteSample("study_001", 5, 1000, 1234)
+	studyID, chID, idx, val, err := DecodeWriteSample(encoded)
 	require.NoError(t, err)
 	assert.Equal(t, "study_001", studyID)
 	assert.Equal(t, uint16(5), chID)
-	assert.Equal(t, int64(1714012800000000), ts)
+	assert.Equal(t, uint64(1000), idx)
 	assert.Equal(t, int32(1234), val)
 }
 
 func TestWriteBatchInt16RoundTrip(t *testing.T) {
 	data := []int16{10, 20, 30, 40, 50}
-	encoded, err := EncodeWriteBatch("study_001", 3, 0x01, 1714012800000000, data)
+	encoded, err := EncodeWriteBatch("study_001", 3, 0x01, 1000, data)
 	require.NoError(t, err)
 
-	studyID, chID, dataType, startTs, count, sampleData, err := DecodeWriteBatch(encoded)
+	studyID, chID, dataType, startIdx, count, sampleData, err := DecodeWriteBatch(encoded)
 	require.NoError(t, err)
 	assert.Equal(t, "study_001", studyID)
 	assert.Equal(t, uint16(3), chID)
 	assert.Equal(t, uint8(0x01), dataType)
-	assert.Equal(t, int64(1714012800000000), startTs)
+	assert.Equal(t, uint64(1000), startIdx)
 	assert.Equal(t, 5, count)
 	assert.Len(t, sampleData, 10) // 5 samples * 2 bytes
 }
