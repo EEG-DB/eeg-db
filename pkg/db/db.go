@@ -29,8 +29,9 @@ type DB struct {
 // Options configures the database
 type Options struct {
 	DataDir         string
-	MemTableSize    int64  // max memtable size in bytes
-	BlockDurationMs uint32 // block duration in milliseconds
+	MemTableSize    int64         // max memtable size in bytes
+	BlockDurationMs uint32        // block duration in milliseconds
+	FlushInterval   time.Duration // automatic flush interval (0 = disabled)
 }
 
 // DefaultOptions returns sensible defaults
@@ -39,6 +40,7 @@ func DefaultOptions() Options {
 		DataDir:         "./data",
 		MemTableSize:    64 * 1024 * 1024, // 64MB
 		BlockDurationMs: common.DefaultBlockDurationMs,
+		FlushInterval:   5 * time.Minute, // auto-flush every 5 minutes
 	}
 }
 
@@ -81,14 +83,80 @@ func Open(opts Options) (*DB, error) {
 		logger:    logger,
 	}
 
+	// Set up flush callback to update study metadata after auto-flush
+	db.memtables.SetFlushCallback(func(studyID string, path string) error {
+		return db.onMemTableFlushed(studyID, path)
+	})
+
+	// Recover WAL data for all existing studies
+	if err := db.recoverAllStudies(); err != nil {
+		logger.Warnf("WAL recovery failed: %v", err)
+		// Don't fail open - recovery is best-effort
+	}
+
+	// Start background flush if interval is set
+	if opts.FlushInterval > 0 {
+		db.memtables.StartBackgroundFlush(opts.FlushInterval)
+	}
+
 	db.logger.Infof("database opened at %s", opts.DataDir)
-	db.logger.Debugf("memtable_size=%d, block_duration_ms=%d", opts.MemTableSize, opts.BlockDurationMs)
+	db.logger.Debugf("memtable_size=%d, block_duration_ms=%d, flush_interval=%v", opts.MemTableSize, opts.BlockDurationMs, opts.FlushInterval)
 	return db, nil
+}
+
+// recoverAllStudies recovers WAL data for all existing studies
+func (db *DB) recoverAllStudies() error {
+	studies := db.store.GetAll()
+	if len(studies) == 0 {
+		return nil
+	}
+
+	logger.Infof("recovering WAL for %d studies", len(studies))
+	for _, study := range studies {
+		if err := db.memtables.Recover(study.StudyID, study.Channels); err != nil {
+			logger.Warnf("recover study %s failed: %v", study.StudyID, err)
+			// Continue recovering other studies
+		}
+	}
+	return nil
+}
+
+// onMemTableFlushed is called after a memtable is flushed to SSTable
+func (db *DB) onMemTableFlushed(studyID string, path string) error {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		logger.Warnf("flush callback: study %s not found: %v", studyID, err)
+		return nil // Don't fail the flush
+	}
+
+	study.SSTableFiles = append(study.SSTableFiles, common.SSTableRef{
+		FilePath: path,
+	})
+	if err := db.store.Update(study); err != nil {
+		logger.Errorf("flush callback: update study %s failed: %v", studyID, err)
+		return err
+	}
+
+	logger.Infof("flush callback: updated study %s with new sstable %s", studyID, path)
+	return nil
 }
 
 // Close closes the database
 func (db *DB) Close() error {
 	db.logger.Info("closing database")
+
+	// Stop background flush
+	db.memtables.StopBackgroundFlush()
+
+	// Flush all remaining memtables
+	db.logger.Info("flushing all memtables before close")
+	studyIDs := db.memtables.GetAllStudyIDs()
+	for _, studyID := range studyIDs {
+		if err := db.FlushMemTable(studyID); err != nil {
+			db.logger.Warnf("flush on close for study %s failed: %v", studyID, err)
+		}
+	}
+
 	if db.wal != nil {
 		if err := db.wal.Close(); err != nil {
 			db.logger.Warnf("wal close error: %v", err)
@@ -204,6 +272,139 @@ func (db *DB) WriteSample(studyID string, channelID uint16, timestamp int64, val
 	return nil
 }
 
+// WriteSampleBatch writes multiple int16 samples with explicit timestamps.
+func (db *DB) WriteSampleBatch(studyID string, channelID uint16, timestamps []int64, values []int16) (int, error) {
+	if len(timestamps) != len(values) {
+		return 0, fmt.Errorf("timestamps and values length mismatch")
+	}
+
+	mt := db.memtables.GetMemTable(studyID)
+	if err := mt.WriteBatch(channelID, timestamps, values); err != nil {
+		db.logger.Errorf("write batch failed (study=%s, ch=%d): %v", studyID, channelID, err)
+		return 0, err
+	}
+
+	// Also write to WAL for durability
+	if db.wal != nil {
+		if err := db.wal.WriteBatch(studyID, channelID, timestamps, values); err != nil {
+			db.logger.Errorf("wal batch write failed (study=%s, ch=%d): %v", studyID, channelID, err)
+			return 0, err
+		}
+	}
+
+	db.logger.Debugf("batch written: study=%s channel=%d count=%d", studyID, channelID, len(timestamps))
+	return len(timestamps), nil
+}
+
+// WriteContinuousBatch writes a contiguous block of samples starting at startTimestamp.
+// Sample timestamps are computed as: startTimestamp + i * intervalUs.
+// Supports multiple data types via the dataType parameter.
+func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startTimestamp int64, intervalUs int64, dataType uint8, data interface{}) (int, error) {
+	if startTimestamp == 0 {
+		startTimestamp = time.Now().UnixMicro()
+	}
+
+	mt := db.memtables.GetMemTable(studyID)
+	var count int
+
+	switch d := data.(type) {
+	case []int16:
+		count = len(d)
+		timestamps := make([]int64, count)
+		for i := 0; i < count; i++ {
+			timestamps[i] = startTimestamp + int64(i)*intervalUs
+		}
+		if err := mt.WriteBatch(channelID, timestamps, d); err != nil {
+			return 0, err
+		}
+		if db.wal != nil {
+			if err := db.wal.WriteBatch(studyID, channelID, timestamps, d); err != nil {
+				return 0, err
+			}
+		}
+	case []int32:
+		// For int24 data stored in int32, or int64 data
+		if dataType == common.DataTypeADC_RAW_INT24 {
+			count = len(d)
+			for i := 0; i < count; i++ {
+				ts := startTimestamp + int64(i)*intervalUs
+				mt.Write(channelID, ts, int16(d[i]&0xFFFF)) // Store lower 16 bits in memtable
+			}
+			// WAL stores full int32
+			if db.wal != nil {
+				timestamps := make([]int64, count)
+				values16 := make([]int16, count)
+				for i := 0; i < count; i++ {
+					timestamps[i] = startTimestamp + int64(i)*intervalUs
+					values16[i] = int16(d[i] & 0xFFFF)
+				}
+				if err := db.wal.WriteBatch(studyID, channelID, timestamps, values16); err != nil {
+					return 0, err
+				}
+			}
+		} else {
+			return 0, fmt.Errorf("int32 data with unsupported data type: %d", dataType)
+		}
+	case []float32:
+		count = len(d)
+		for i := 0; i < count; i++ {
+			ts := startTimestamp + int64(i)*intervalUs
+			mt.Write(channelID, ts, int16(d[i])) // Convert to int16 for memtable storage
+		}
+		if db.wal != nil {
+			timestamps := make([]int64, count)
+			values16 := make([]int16, count)
+			for i := 0; i < count; i++ {
+				timestamps[i] = startTimestamp + int64(i)*intervalUs
+				values16[i] = int16(d[i])
+			}
+			if err := db.wal.WriteBatch(studyID, channelID, timestamps, values16); err != nil {
+				return 0, err
+			}
+		}
+	case []float64:
+		count = len(d)
+		for i := 0; i < count; i++ {
+			ts := startTimestamp + int64(i)*intervalUs
+			mt.Write(channelID, ts, int16(d[i]))
+		}
+		if db.wal != nil {
+			timestamps := make([]int64, count)
+			values16 := make([]int16, count)
+			for i := 0; i < count; i++ {
+				timestamps[i] = startTimestamp + int64(i)*intervalUs
+				values16[i] = int16(d[i])
+			}
+			if err := db.wal.WriteBatch(studyID, channelID, timestamps, values16); err != nil {
+				return 0, err
+			}
+		}
+	case []int64:
+		count = len(d)
+		for i := 0; i < count; i++ {
+			ts := startTimestamp + int64(i)*intervalUs
+			mt.Write(channelID, ts, int16(d[i]))
+		}
+		if db.wal != nil {
+			timestamps := make([]int64, count)
+			values16 := make([]int16, count)
+			for i := 0; i < count; i++ {
+				timestamps[i] = startTimestamp + int64(i)*intervalUs
+				values16[i] = int16(d[i])
+			}
+			if err := db.wal.WriteBatch(studyID, channelID, timestamps, values16); err != nil {
+				return 0, err
+			}
+		}
+	default:
+		return 0, fmt.Errorf("unsupported data type: %T", data)
+	}
+
+	db.logger.Debugf("continuous batch written: study=%s channel=%d count=%d dtype=%d",
+		studyID, channelID, count, dataType)
+	return count, nil
+}
+
 // QueryChannel reads all samples for a channel from a study's SSTables
 func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 	db.logger.Debugf("query channel: study=%s channel=%d", studyID, channelID)
@@ -228,6 +429,16 @@ func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 			continue
 		}
 		allSamples = append(allSamples, samples...)
+	}
+
+	// Also read from memtable (real-time data not yet flushed)
+	mt := db.memtables.GetMemTable(studyID)
+	if mt != nil {
+		records := mt.ReadChannel(channelID)
+		for _, rec := range records {
+			allSamples = append(allSamples, rec.Value)
+		}
+		db.logger.Debugf("query channel: appended %d samples from memtable", len(records))
 	}
 
 	db.logger.Debugf("query channel complete: study=%s channel=%d samples=%d", studyID, channelID, len(allSamples))
@@ -259,6 +470,16 @@ func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, end
 		allSamples = append(allSamples, samples...)
 	}
 
+	// Also read from memtable for unflushed data in range
+	mt := db.memtables.GetMemTable(studyID)
+	if mt != nil {
+		records := mt.ReadChannelRange(channelID, startTime, endTime)
+		for _, rec := range records {
+			allSamples = append(allSamples, rec.Value)
+		}
+		db.logger.Debugf("query channel range: appended %d samples from memtable", len(records))
+	}
+
 	db.logger.Debugf("query channel range complete: study=%s channel=%d samples=%d", studyID, channelID, len(allSamples))
 	return allSamples, nil
 }
@@ -271,7 +492,7 @@ func (db *DB) FlushMemTable(studyID string) error {
 		return err
 	}
 
-	path, err := db.memtables.Flush(studyID, study.Channels)
+	path, err := db.memtables.Flush(studyID, study.Channels, nil)
 	if err != nil {
 		db.logger.Errorf("flush memtable for study %s failed: %v", studyID, err)
 		return fmt.Errorf("flush memtable: %w", err)
@@ -309,5 +530,18 @@ func (db *DB) Stats() map[string]interface{} {
 		"studies":     db.store.Count(),
 		"index_stats": db.index.Stats(),
 		"data_dir":    db.dataDir,
+	}
+}
+
+// MemTableStats returns memtable statistics for all studies
+func (db *DB) MemTableStats() map[string]interface{} {
+	studyIDs := db.memtables.GetAllStudyIDs()
+	sizes := make(map[string]int64)
+	for _, id := range studyIDs {
+		sizes[id] = db.memtables.GetMemTableSize(id)
+	}
+	return map[string]interface{}{
+		"study_count": len(studyIDs),
+		"sizes":       sizes,
 	}
 }

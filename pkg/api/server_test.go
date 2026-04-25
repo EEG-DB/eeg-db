@@ -285,7 +285,9 @@ func TestAPIStats(t *testing.T) {
 
 	var resp map[string]interface{}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	assert.Equal(t, float64(1), resp["studies"])
+	dbStats, ok := resp["db"].(map[string]interface{})
+	require.True(t, ok, "expected db stats")
+	assert.Equal(t, float64(1), dbStats["studies"])
 }
 
 // --- Health Test ---

@@ -123,7 +123,7 @@ func TestMemTableManagerFlushNoData(t *testing.T) {
 	mm := NewMemTableManager(wal, filepath.Join(tmpDir, "sstables"), 64*1024*1024)
 
 	// Flush without data
-	path, err := mm.Flush("study-001", nil)
+	path, err := mm.Flush("study-001", nil, nil)
 	assert.NoError(t, err)
 	assert.Empty(t, path)
 }
@@ -157,7 +157,7 @@ func TestMemTableManagerWriteAndFlushExtra(t *testing.T) {
 		chDefs[i] = ch
 	}
 
-	path, err := mm.Flush("study-001", nil)
+	path, err := mm.Flush("study-001", nil, nil)
 	// Flush may fail with nil channels, but that's OK for this test
 	_ = path
 	_ = err

@@ -135,6 +135,8 @@ func (mt *MemTable) Size() int64 {
 
 // IsFull checks if memtable has reached max size
 func (mt *MemTable) IsFull() bool {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
 	return mt.size >= mt.maxSize
 }
 
@@ -252,13 +254,20 @@ func (mt *MemTable) Clear() {
 	mt.maxTime = 0
 }
 
+// MemTableFlushFunc is called when a memtable needs to be flushed
+type MemTableFlushFunc func(studyID string, path string) error
+
 // MemTableManager manages memtables for multiple studies
 type MemTableManager struct {
-	mu        sync.RWMutex
-	tables    map[string]*MemTable
-	wal       *WAL
-	flushDir  string
-	maxSize   int64
+	mu            sync.RWMutex
+	tables        map[string]*MemTable
+	wal           *WAL
+	flushDir      string
+	maxSize       int64
+	flushInterval time.Duration
+	onFlush       MemTableFlushFunc
+	stopCh        chan struct{}
+	wg            sync.WaitGroup
 }
 
 // NewMemTableManager creates a manager
@@ -268,6 +277,77 @@ func NewMemTableManager(wal *WAL, flushDir string, maxSize int64) *MemTableManag
 		wal:      wal,
 		flushDir: flushDir,
 		maxSize:  maxSize,
+		stopCh:   make(chan struct{}),
+	}
+}
+
+// SetFlushInterval sets the automatic flush interval (0 = disabled)
+func (mm *MemTableManager) SetFlushInterval(interval time.Duration) {
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+	mm.flushInterval = interval
+}
+
+// SetFlushCallback sets the callback invoked after a successful flush
+func (mm *MemTableManager) SetFlushCallback(fn MemTableFlushFunc) {
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+	mm.onFlush = fn
+}
+
+// StartBackgroundFlush starts a background goroutine that periodically flushes memtables
+func (mm *MemTableManager) StartBackgroundFlush(interval time.Duration) {
+	mm.SetFlushInterval(interval)
+	if interval <= 0 {
+		memtableLogger.Debug("background flush disabled (interval <= 0)")
+		return
+	}
+
+	mm.wg.Add(1)
+	go func() {
+		defer mm.wg.Done()
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+
+		memtableLogger.Infof("background flush started (interval=%v)", interval)
+		for {
+			select {
+			case <-ticker.C:
+				mm.flushAll()
+			case <-mm.stopCh:
+				memtableLogger.Info("background flush stopped")
+				return
+			}
+		}
+	}()
+}
+
+// StopBackgroundFlush stops the background flush goroutine
+func (mm *MemTableManager) StopBackgroundFlush() {
+	close(mm.stopCh)
+	mm.wg.Wait()
+}
+
+// flushAll flushes all non-empty memtables
+func (mm *MemTableManager) flushAll() {
+	mm.mu.RLock()
+	studyIDs := make([]string, 0, len(mm.tables))
+	for studyID, mt := range mm.tables {
+		if mt.Size() > 0 {
+			studyIDs = append(studyIDs, studyID)
+		}
+	}
+	mm.mu.RUnlock()
+
+	for _, studyID := range studyIDs {
+		mm.mu.RLock()
+		onFlush := mm.onFlush
+		mm.mu.RUnlock()
+
+		_, err := mm.Flush(studyID, nil, onFlush)
+		if err != nil {
+			memtableLogger.Warnf("background flush for study %s failed: %v", studyID, err)
+		}
 	}
 }
 
@@ -292,11 +372,25 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, timestamp int
 		}
 	}
 
+	// Auto-flush if memtable is full
+	if mt.IsFull() {
+		memtableLogger.Infof("memtable for study %s is full (size=%d), triggering auto-flush", studyID, mt.Size())
+		mm.mu.RLock()
+		onFlush := mm.onFlush
+		mm.mu.RUnlock()
+
+		_, err := mm.Flush(studyID, nil, onFlush)
+		if err != nil {
+			memtableLogger.Errorf("auto-flush for study %s failed: %v", studyID, err)
+			// Don't return error here - the write succeeded, flush is best-effort
+		}
+	}
+
 	return nil
 }
 
 // Flush flushes a study's memtable to SSTable
-func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef) (string, error) {
+func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, onFlush MemTableFlushFunc) (string, error) {
 	mm.mu.Lock()
 	mt, ok := mm.tables[studyID]
 	mm.mu.Unlock()
@@ -328,8 +422,61 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef) (
 		}
 	}
 
+	// Invoke callback if set
+	if onFlush != nil {
+		if err := onFlush(studyID, outputPath); err != nil {
+			memtableLogger.Warnf("flush callback for study %s failed: %v", studyID, err)
+		}
+	}
+
 	memtableLogger.Infof("memtable flushed for study %s -> %s", studyID, outputPath)
 	return outputPath, nil
+}
+
+// Recover replays WAL records into memtables
+func (mm *MemTableManager) Recover(studyID string, channels []common.ChannelDef) error {
+	if mm.wal == nil {
+		return nil
+	}
+
+	records, err := mm.wal.Recover(studyID)
+	if err != nil {
+		return fmt.Errorf("wal recover for study %s: %w", studyID, err)
+	}
+
+	if len(records) == 0 {
+		memtableLogger.Debugf("no WAL records to recover for study %s", studyID)
+		return nil
+	}
+
+	mm.mu.Lock()
+	mt, ok := mm.tables[studyID]
+	if !ok {
+		mt = NewMemTable(studyID, mm.maxSize)
+		mm.tables[studyID] = mt
+	}
+	mm.mu.Unlock()
+
+	for _, rec := range records {
+		mt.Write(rec.ChannelID, rec.Timestamp, rec.Value)
+	}
+
+	memtableLogger.Infof("recovered %d WAL records into memtable for study %s", len(records), studyID)
+
+	// After recovery, auto-flush if memtable is full
+	if mt.IsFull() {
+		memtableLogger.Infof("recovered memtable for study %s is full, triggering auto-flush", studyID)
+		mm.mu.RLock()
+		onFlush := mm.onFlush
+		mm.mu.RUnlock()
+
+		_, err := mm.Flush(studyID, channels, onFlush)
+		if err != nil {
+			memtableLogger.Errorf("auto-flush after recovery for study %s failed: %v", studyID, err)
+		}
+	}
+
+	return nil
 }
 
 // GetMemTable returns a study's memtable (creating if needed)
@@ -343,4 +490,28 @@ func (mm *MemTableManager) GetMemTable(studyID string) *MemTable {
 		mm.tables[studyID] = mt
 	}
 	return mt
+}
+
+// GetAllStudyIDs returns all study IDs with memtables
+func (mm *MemTableManager) GetAllStudyIDs() []string {
+	mm.mu.RLock()
+	defer mm.mu.RUnlock()
+
+	ids := make([]string, 0, len(mm.tables))
+	for id := range mm.tables {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// GetMemTableSize returns the size of a study's memtable
+func (mm *MemTableManager) GetMemTableSize(studyID string) int64 {
+	mm.mu.RLock()
+	mt, ok := mm.tables[studyID]
+	mm.mu.RUnlock()
+
+	if !ok {
+		return 0
+	}
+	return mt.Size()
 }

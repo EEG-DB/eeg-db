@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/eegdb/eegdb/pkg/api"
+	"github.com/eegdb/eegdb/pkg/api/tcp"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ingest"
@@ -26,6 +28,9 @@ func main() {
 		verbose   = flag.Bool("v", false, "Verbose logging")
 		server    = flag.Bool("server", false, "Run HTTP API server")
 		port      = flag.Int("port", 8080, "HTTP server port")
+		flushInt  = flag.Duration("flush-interval", 5*time.Minute, "Automatic memtable flush interval")
+		serverTCP = flag.Bool("server-tcp", false, "Run TCP binary protocol server")
+		tcpPort   = flag.Int("tcp-port", 9090, "TCP server port")
 	)
 	flag.Parse()
 
@@ -36,8 +41,15 @@ func main() {
 	mainLogger.Info("EEGDB starting")
 
 	if *server {
-		if err := runServer(*dataDir, *port); err != nil {
+		if err := runServer(*dataDir, *port, *flushInt); err != nil {
 			mainLogger.Fatalf("server failed: %v", err)
+		}
+		return
+	}
+
+	if *serverTCP {
+		if err := runTCPServer(*dataDir, *tcpPort, *flushInt); err != nil {
+			mainLogger.Fatalf("tcp server failed: %v", err)
 		}
 		return
 	}
@@ -201,8 +213,8 @@ func max(a, b int) int {
 	return b
 }
 
-func runServer(dataDir string, port int) error {
-	dbInstance, err := db.Open(db.Options{DataDir: dataDir})
+func runServer(dataDir string, port int, flushInterval time.Duration) error {
+	dbInstance, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: flushInterval})
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}
@@ -231,6 +243,28 @@ func runServer(dataDir string, port int) error {
 
 	if err := srv.Start(); err != nil {
 		return fmt.Errorf("server: %w", err)
+	}
+	return nil
+}
+
+func runTCPServer(dataDir string, port int, flushInterval time.Duration) error {
+	dbInstance, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: flushInterval})
+	if err != nil {
+		return fmt.Errorf("open db: %w", err)
+	}
+	defer dbInstance.Close()
+
+	srv := tcp.NewServer(dbInstance, port)
+
+	mainLogger.Infof("starting TCP server on port %d", port)
+	fmt.Printf("EEGDB TCP server running on port %d\n", port)
+	fmt.Println("Protocol: EEGDB binary TCP protocol")
+	fmt.Println("Frame: [Magic:EE][Length:4][MsgType:1][Payload:N][CRC32:4]")
+	fmt.Println()
+	fmt.Println("Press Ctrl+C to stop")
+
+	if err := srv.Start(port); err != nil {
+		return fmt.Errorf("tcp server: %w", err)
 	}
 	return nil
 }

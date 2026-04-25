@@ -113,6 +113,13 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 				}
 				return
 			}
+		case subPath == "/batch":
+			if r.Method == http.MethodPost {
+				s.handleWriteBatch(w, r)
+			} else {
+				writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			}
+			return
 		}
 	}
 

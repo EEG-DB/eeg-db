@@ -165,7 +165,7 @@ func TestMemTableManagerWriteAndFlush(t *testing.T) {
 	err = mm.Write("study_001", 0, 1001, 43)
 	require.NoError(t, err)
 
-	path, err := mm.Flush("study_001", channels)
+	path, err := mm.Flush("study_001", channels, nil)
 	require.NoError(t, err)
 	assert.NotEmpty(t, path)
 
@@ -190,7 +190,7 @@ func TestMemTableManagerFlushEmpty(t *testing.T) {
 
 	mm := NewMemTableManager(wal, flushDir, 1024*1024)
 
-	path, err := mm.Flush("nonexistent", nil)
+	path, err := mm.Flush("nonexistent", nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, path)
 }
