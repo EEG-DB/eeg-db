@@ -66,11 +66,7 @@ func (s *Server) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.StudyID == "" {
-		writeError(w, http.StatusBadRequest, "study_id is required")
-		return
-	}
-
+	// StudyID is optional - will be auto-generated using snowflake if not provided
 	study := &common.Study{
 		StudyID:    req.StudyID,
 		Name:       req.Name,

@@ -55,14 +55,26 @@ class EEGDBClient:
     # ------------------------------------------------------------------
     # Study 管理
     # ------------------------------------------------------------------
-    def create_study(self, study_id: str, name: str, channels: List[dict],
-                     attributes: Optional[dict] = None) -> dict:
-        """创建研究"""
+    def create_study(self, name: str, channels: List[dict],
+                     attributes: Optional[dict] = None,
+                     study_id: Optional[str] = None) -> dict:
+        """创建研究
+        
+        Args:
+            name: Study name
+            channels: List of channel definitions
+            attributes: Optional study attributes
+            study_id: Optional custom study ID. If not provided, server auto-generates one.
+        
+        Returns:
+            The created study dict (contains server-generated study_id if not provided)
+        """
         payload = {
-            "study_id": study_id,
             "name": name,
             "channels": channels,
         }
+        if study_id:
+            payload["study_id"] = study_id
         if attributes:
             payload["attributes"] = attributes
         resp = self.session.post(
@@ -316,10 +328,35 @@ def upload_edf_via_import(client: EEGDBClient, study_id: str, edf_path: str,
     return study
 
 
-def upload_edf_via_api(client: EEGDBClient, study_id: str, edf_data: dict) -> dict:
+def _convert_physical_to_digital(data: np.ndarray, sig: dict) -> np.ndarray:
+    """将浮点物理值转换为 digital int16"""
+    phys_min, phys_max = sig["physical_min"], sig["physical_max"]
+    dig_min, dig_max = sig["digital_min"], sig["digital_max"]
+    if phys_max == phys_min:
+        return np.zeros_like(data, dtype=np.int16)
+    digital = ((data - phys_min) / (phys_max - phys_min) * (dig_max - dig_min) + dig_min)
+    return np.clip(digital, dig_min, dig_max).astype(np.int16)
+
+
+def _convert_digital_to_physical(digital: np.ndarray, ch: dict) -> np.ndarray:
+    """将 digital int16 转换回物理值"""
+    phys_min = ch.get("physical_min", -32768.0)
+    phys_max = ch.get("physical_max", 32767.0)
+    dig_min = ch.get("digital_min", -32768)
+    dig_max = ch.get("digital_max", 32767)
+    if dig_max == dig_min:
+        return np.zeros_like(digital, dtype=np.float64)
+    scale = (phys_max - phys_min) / (dig_max - dig_min)
+    offset = phys_min - scale * dig_min
+    return digital.astype(np.float64) * scale + offset
+
+
+def upload_edf_via_api(client: EEGDBClient, edf_data: dict,
+                        study_name: Optional[str] = None) -> dict:
     """
-    方式二：手动创建 Study，然后通过 API 逐通道写入采样数据。
-    这种方式更灵活，可以验证 API 的 write_batch 接口。
+    手动创建 Study，然后通过 API 逐通道按 1 秒批次写入采样数据。
+    如果未提供 study_name，则使用 EDF 文件名或默认名称。
+    返回创建的 study（包含服务器生成的 study_id）。
     """
     signals = edf_data["signals"]
     header = edf_data["header"]
@@ -353,39 +390,43 @@ def upload_edf_via_api(client: EEGDBClient, study_id: str, edf_data: dict) -> di
         }
         channels.append(ch)
 
-    # 创建 Study
-    print(f"[Upload] Creating study '{study_id}' with {len(channels)} channels ...")
+    # 创建 Study（不指定 study_id，让服务器自动生成）
+    name = study_name or "edf-import"
+    print(f"[Upload] Creating study '{name}' with {len(channels)} channels ...")
     study = client.create_study(
-        study_id=study_id,
-        name=study_id,
+        name=name,
         channels=channels,
         attributes={"paradigm": "imported_via_api", "lab": "python_client"},
     )
+    study_id = study["study_id"]
+    print(f"[Upload] Study created with ID: {study_id}")
 
-    # 逐通道写入数据（分批，避免单次请求过大）
-    batch_size = 4096  # 每批写入采样点数
+    # 逐通道按 1 秒批次写入数据
     for ch_idx, sig in enumerate(signals):
+        sample_rate = sig["sample_rate"]
+        samples_per_sec = int(round(sample_rate))
         data = sig["data"]
+
         # 将浮点物理值转回 digital int16
-        phys_min, phys_max = sig["physical_min"], sig["physical_max"]
-        dig_min, dig_max = sig["digital_min"], sig["digital_max"]
-        if phys_max == phys_min:
-            digital = np.zeros_like(data, dtype=np.int16)
-        else:
-            digital = ((data - phys_min) / (phys_max - phys_min) * (dig_max - dig_min) + dig_min)
-            digital = np.clip(digital, dig_min, dig_max).astype(np.int16)
+        digital = _convert_physical_to_digital(data, sig)
 
         total = len(digital)
-        print(f"[Upload] Writing channel {ch_idx} ({sig['label']}): {total} samples ...")
+        print(f"[Upload] Writing channel {ch_idx} ({sig['label']}): {total} samples "
+              f"(sample_rate={sample_rate}, {samples_per_sec} samples/sec) ...")
+
         written = 0
         start_idx = 0
+        sec_count = 0
         while start_idx < total:
-            end_idx = min(start_idx + batch_size, total)
+            end_idx = min(start_idx + samples_per_sec, total)
             batch = digital[start_idx:end_idx].tolist()
             resp = client.write_batch(study_id, ch_idx, start_idx, batch)
             written += resp.get("written", len(batch))
             start_idx = end_idx
-        print(f"[Upload] Channel {ch_idx} written: {written}/{total}")
+            sec_count += 1
+
+        print(f"[Upload] Channel {ch_idx} written: {written}/{total} "
+              f"(in {sec_count} batches of ~{samples_per_sec} samples)")
 
     # 刷新到磁盘
     print(f"[Upload] Flushing study '{study_id}' ...")
@@ -394,9 +435,11 @@ def upload_edf_via_api(client: EEGDBClient, study_id: str, edf_data: dict) -> di
     return study
 
 
-def download_and_rebuild_edf(client: EEGDBClient, study_id: str, output_path: str):
+def download_and_rebuild_edf(client: EEGDBClient, study_id: str, output_path: str,
+                             original_header: dict = None):
     """
     从 API 下载 Study 的通道数据，并重新组合成 EDF 文件。
+    支持分块查询大样本数据，可保留原始 EDF header 信息。
     """
     print(f"[Download] Fetching study '{study_id}' ...")
     study = client.get_study(study_id)
@@ -409,44 +452,49 @@ def download_and_rebuild_edf(client: EEGDBClient, study_id: str, output_path: st
         ch_id = ch["channel_id"]
         label = ch["label"]
         print(f"[Download] Querying channel {ch_id} ({label}) ...")
+
+        # 先查询一次获取总样本数
         data_resp = client.query_channel(study_id, ch_id)
-        samples = data_resp.get("samples", [])
-        sample_count = data_resp.get("sample_count", len(samples))
-        print(f"[Download] Channel {ch_id}: {sample_count} samples received")
+        total_samples = data_resp.get("sample_count", 0)
+        all_samples = data_resp.get("samples", [])
+
+        # 如果一次没返回完，按块查询剩余数据
+        chunk_size = 10000
+        if total_samples > len(all_samples):
+            print(f"[Download] Channel {ch_id}: fetching remaining "
+                  f"{total_samples - len(all_samples)} samples in chunks ...")
+            for start in range(len(all_samples), total_samples, chunk_size):
+                end = min(start + chunk_size - 1, total_samples - 1)
+                chunk_resp = client.query_channel(study_id, ch_id, idx_start=start, idx_end=end)
+                chunk_samples = chunk_resp.get("samples", [])
+                all_samples.extend(chunk_samples)
+                print(f"[Download]   fetched [{start}:{end}] = {len(chunk_samples)} samples")
+
+        print(f"[Download] Channel {ch_id}: {len(all_samples)}/{total_samples} samples received")
 
         # 将 digital int16 转回物理值
-        digital = np.array(samples, dtype=np.int16)
-        phys_min = ch.get("physical_min", -32768.0)
-        phys_max = ch.get("physical_max", 32767.0)
-        dig_min = ch.get("digital_min", -32768)
-        dig_max = ch.get("digital_max", 32767)
-
-        if dig_max == dig_min:
-            physical = np.zeros_like(digital, dtype=np.float64)
-        else:
-            scale = (phys_max - phys_min) / (dig_max - dig_min)
-            offset = phys_min - scale * dig_min
-            physical = digital.astype(np.float64) * scale + offset
+        digital = np.array(all_samples, dtype=np.int16)
+        physical = _convert_digital_to_physical(digital, ch)
 
         sig = {
             "label": label,
             "sample_rate": ch.get("sample_rate", 256.0),
             "physical_dimension": ch.get("unit", "uV"),
-            "physical_min": phys_min,
-            "physical_max": phys_max,
-            "digital_min": dig_min,
-            "digital_max": dig_max,
+            "physical_min": ch.get("physical_min", -32768.0),
+            "physical_max": ch.get("physical_max", 32767.0),
+            "digital_min": ch.get("digital_min", -32768),
+            "digital_max": ch.get("digital_max", 32767),
             "transducer": ch.get("transducer", ""),
             "prefilter": ch.get("prefilter", ""),
             "data": physical,
         }
         signals.append(sig)
 
-    # 构建 header
+    # 构建 header：优先使用原始 header，否则从 study 中提取
     header = {
-        "patient_id": study.get("patient_id", ""),
-        "recording_id": study_id,
-        "startdate": None,
+        "patient_id": original_header.get("patient_id", "") if original_header else study.get("patient_id", ""),
+        "recording_id": original_header.get("recording_id", "") if original_header else study_id,
+        "startdate": original_header.get("startdate") if original_header else None,
     }
 
     print(f"[Download] Writing EDF to '{output_path}' ...")
@@ -492,63 +540,24 @@ def compare_edf(path1: str, path2: str, tolerance: float = 1e-3) -> bool:
         print("[Compare] Some channels differ.")
     return all_ok
 
-
-def generate_test_edf(output_path: str, n_channels: int = 4,
-                      sample_rate: float = 256.0, duration_sec: float = 2.0):
-    """
-    生成一个简单的测试 EDF 文件。
-    """
-    import pyedflib
-
-    n_samples = int(sample_rate * duration_sec)
-    record_duration = 1  # 秒
-    samples_per_record = int(sample_rate * record_duration)
-    n_records = int(np.ceil(n_samples / samples_per_record))
-
-    writer = pyedflib.EdfWriter(output_path, n_channels=n_channels, file_type=pyedflib.FILETYPE_EDFPLUS)
-    try:
-        signals = []
-        data_buffers = []
-        for ch in range(n_channels):
-            # 生成简单正弦波
-            t = np.arange(n_samples) / sample_rate
-            freq = 2.0 + ch * 0.5  # 每个通道不同频率
-            data = np.sin(2 * np.pi * freq * t) * 100.0  # uV 级别
-
-            sig = {
-                "label": f"Ch{ch:02d}",
-                "dimension": "uV",
-                "sample_frequency": samples_per_record,
-                "physical_min": -200.0,
-                "physical_max": 200.0,
-                "digital_min": -32768,
-                "digital_max": 32767,
-                "transducer": "",
-                "prefilter": "",
-            }
-            signals.append(sig)
-            data_buffers.append(data.astype(np.float64))
-
-        writer.setSignalHeaders(signals)
-        writer.writeSamples(data_buffers)
-    finally:
-        writer.close()
-
-    print(f"[Gen] Test EDF generated: {output_path}")
-    print(f"[Gen]   channels={n_channels}, sample_rate={sample_rate}, duration={duration_sec}s, samples={n_samples}")
-
-
 def main():
-    parser = argparse.ArgumentParser(description="EEGDB Python Client Demo")
-    parser.add_argument("--server", default="http://localhost:8080", help="EEGDB server URL")
-    parser.add_argument("--edf", required=True, help="Input EDF file path (or use --gen-test to generate one)")
-    parser.add_argument("--study-id", default="python-demo", help="Study ID")
-    parser.add_argument("--output", default="downloaded.edf", help="Output EDF file path")
-    parser.add_argument("--gen-test", action="store_true", help="Generate a test EDF file instead of reading --edf")
-    parser.add_argument("--method", choices=["import", "api"], default="api",
-                        help="Upload method: 'import' uses server-side EDF import, 'api' uses manual batch write")
-    parser.add_argument("--delete-after", action="store_true", help="Delete study after download")
-    parser.add_argument("--compare", action="store_true", help="Compare original and downloaded EDF")
+    parser = argparse.ArgumentParser(
+        description="EEGDB Python Client - EDF upload/download via API"
+    )
+    parser.add_argument("--server", default="http://localhost:8080",
+                        help="EEGDB server URL")
+    parser.add_argument("--edf", required=True,
+                        help="Input EDF file path")
+    parser.add_argument("--study-name", default="edf-api-demo",
+                        help="Study name (server auto-generates study_id if not provided)")
+    parser.add_argument("--output", default="downloaded.edf",
+                        help="Output EDF file path")
+    parser.add_argument("--gen-test", action="store_true",
+                        help="Generate a test EDF file instead of reading --edf")
+    parser.add_argument("--delete-after", action="store_true",
+                        help="Delete study after download")
+    parser.add_argument("--no-compare", action="store_true",
+                        help="Skip comparing original and downloaded EDF")
     args = parser.parse_args()
 
     client = EEGDBClient(args.server)
@@ -561,35 +570,33 @@ def main():
         print(f"[Error] Cannot connect to server {args.server}: {e}")
         sys.exit(1)
 
-    # 生成或读取 EDF
-    if args.gen_test:
-        generate_test_edf(args.edf)
-
     if not os.path.exists(args.edf):
         print(f"[Error] EDF file not found: {args.edf}")
         sys.exit(1)
 
     edf_data = read_edf(args.edf)
     print(f"[Info] Input EDF: {len(edf_data['signals'])} channels, "
-          f"{edf_data['header']['datarecords_in_file']} records")
+          f"{edf_data['header']['datarecords_in_file']} records, "
+          f"duration={edf_data['header']['datarecords_in_file'] * edf_data['header']['datarecord_duration']:.1f}s")
 
-    # 上传
-    if args.method == "import":
-        upload_edf_via_import(client, args.study_id, args.edf)
-    else:
-        upload_edf_via_api(client, args.study_id, edf_data)
+    # Step 1 & 2: 创建 Study 并按 1 秒分块上传数据
+    study = upload_edf_via_api(client, edf_data, study_name=args.study_name)
+    study_id = study["study_id"]
 
-    # 下载并重建 EDF
-    download_and_rebuild_edf(client, args.study_id, args.output)
+    # Step 3: 下载并重建 EDF
+    download_and_rebuild_edf(client, study_id, args.output,
+                             original_header=edf_data["header"])
 
-    # 比较
-    if args.compare:
-        compare_edf(args.edf, args.output)
+    # 比较原始和下载的 EDF
+    # 注意：由于 EDF 是 digital 格式（int16），physical 值经过
+    # physical->digital->physical 转换后会有量化误差（约 ±2 digital steps）
+    if not args.no_compare:
+        compare_edf(args.edf, args.output, tolerance=0.02)
 
     # 清理
     if args.delete_after:
-        print(f"[Cleanup] Deleting study '{args.study_id}' ...")
-        client.delete_study(args.study_id)
+        print(f"[Cleanup] Deleting study '{study_id}' ...")
+        client.delete_study(study_id)
         print("[Cleanup] Done.")
 
     print("[Done] All operations completed successfully.")

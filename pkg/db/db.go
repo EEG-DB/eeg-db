@@ -13,6 +13,12 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
+func init() {
+	// Initialize snowflake ID generator with node 1
+	// In production, nodeID should be configured per instance
+	_ = common.InitIDGenerator(1)
+}
+
 var logger = common.NewDefaultLogger("db")
 
 // DB is the top-level database handle
@@ -168,8 +174,14 @@ func (db *DB) Close() error {
 
 // CreateStudy creates a new study
 func (db *DB) CreateStudy(study *common.Study) error {
+	// Auto-generate study ID using snowflake if not provided
 	if study.StudyID == "" {
-		return fmt.Errorf("study ID is required")
+		studyID, err := common.GenerateStudyID()
+		if err != nil {
+			db.logger.Errorf("generate study ID failed: %v", err)
+			return fmt.Errorf("generate study ID: %w", err)
+		}
+		study.StudyID = studyID
 	}
 	if study.CreatedAt.IsZero() {
 		study.CreatedAt = time.Now().UTC()

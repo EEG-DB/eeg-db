@@ -7,6 +7,10 @@
 *.test
 *.out
 
+# Go build artifacts (no extension binary on Linux)
+/eegdb
+/cmd/eegdb/eegdb
+
 # Output of the go coverage tool
 *.cover
 *.cov
@@ -40,8 +44,10 @@ logs/
 tmp/
 temp/
 
-# Generated SSTable files
+# Generated data files
 *.eegs
+*.edf
+*.bdf
 
 # Test artifacts
 testdata/tmp/
@@ -52,6 +58,19 @@ testdata/output/
 bin/
 dist/
 build/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+*.egg
+.pytest_cache/
+.mypy_cache/
+
+# Jupyter
+.ipynb_checkpoints/
 
 # Environment files
 .env
