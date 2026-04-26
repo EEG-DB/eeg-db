@@ -1,0 +1,571 @@
+# EEGDB API 接口文档
+
+## 概述
+
+EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF 文件的导入导出、通道数据查询与写入等功能。
+
+默认 HTTP 服务地址：`http://localhost:8080`
+
+启动服务器：
+```bash
+eegdb -server [-port 8080] [-data ./data] [-flush-interval 5m]
+```
+
+---
+
+## 通用规范
+
+- 请求/响应格式：JSON（默认），部分接口支持 Protobuf 二进制格式
+- Content-Type: `application/json` 或 `application/x-protobuf`
+- 时间单位：微秒（us），除非另有说明
+- 采样点索引：从 0 开始的 uint64
+
+---
+
+## 数据类型定义
+
+### DataType 编码
+
+| 值 | 名称 | 说明 |
+|---|---|---|
+| `0x01` | `ADC_RAW_INT16` | 16位有符号整数 |
+| `0x02` | `ADC_RAW_INT24` | 24位有符号整数（存于int32） |
+| `0x03` | `FLOAT32` | 32位浮点数 |
+| `0x04` | `FLOAT64` | 64位浮点数 |
+| `0x05` | `INT64` | 64位有符号整数 |
+| `0xFF` | `EVENT` | 事件类型 |
+
+### ChannelDef（通道定义）
+
+```json
+{
+  "label": "Fp1",
+  "type": "EEG",
+  "unit": "uV",
+  "channel_id": 0,
+  "data_type": 1,
+  "sample_rate": 256.0,
+  "physical_min": -32768.0,
+  "physical_max": 32767.0,
+  "digital_min": -32768,
+  "digital_max": 32767,
+  "scale_factor": 1.0,
+  "offset": 0.0,
+  "transducer": "AgAgCl electrode",
+  "prefilter": "HP:0.1Hz LP:100Hz"
+}
+```
+
+### StudyAttrs（研究属性）
+
+```json
+{
+  "lab": "Lab Name",
+  "pi": "Principal Investigator",
+  "device_type": "Device Model",
+  "device_serial": "SN12345",
+  "sampling_rate": "256",
+  "paradigm": "Resting State",
+  "population": "Healthy",
+  "condition": "Eyes Closed",
+  "session": "Session 1",
+  "ethics_approval": "IRB-2024-001",
+  "custom": {
+    "key1": "value1"
+  }
+}
+```
+
+### Study（研究对象）
+
+```json
+{
+  "study_id": "study-001",
+  "name": "Study 001",
+  "created_at": "2024-01-01T00:00:00Z",
+  "attributes": { ... },
+  "start_index": 0,
+  "end_index": 100000,
+  "num_samples": 100000,
+  "subject_id": "",
+  "patient_id": "",
+  "channels": [ ... ],
+  "sstable_files": [ ... ]
+}
+```
+
+---
+
+## API 接口列表
+
+### 1. 健康检查
+
+```
+GET /health
+```
+
+**响应：**
+```json
+{"status": "ok"}
+```
+
+---
+
+### 2. 数据库统计
+
+```
+GET /api/v1/stats
+```
+
+**响应：**
+```json
+{
+  "db": {
+    "studies": 10,
+    "index_stats": { ... },
+    "data_dir": "./data"
+  },
+  "memtable": {
+    "study_count": 2,
+    "sizes": {
+      "study-001": 1048576
+    }
+  }
+}
+```
+
+---
+
+### 3. 研究管理
+
+#### 3.1 创建研究
+
+```
+POST /api/v1/studies
+Content-Type: application/json
+```
+
+**请求体：**
+```json
+{
+  "study_id": "study-001",
+  "name": "Resting State EEG",
+  "attributes": {
+    "lab": "NeuroLab",
+    "paradigm": "Resting State"
+  },
+  "channels": [
+    {
+      "label": "Fp1",
+      "type": "EEG",
+      "unit": "uV",
+      "channel_id": 0,
+      "data_type": 1,
+      "sample_rate": 256.0,
+      "physical_min": -32768.0,
+      "physical_max": 32767.0,
+      "digital_min": -32768,
+      "digital_max": 32767,
+      "scale_factor": 1.0,
+      "offset": 0.0,
+      "transducer": "",
+      "prefilter": ""
+    }
+  ]
+}
+```
+
+**响应：** `201 Created`，返回完整 Study 对象
+
+---
+
+#### 3.2 列出所有研究
+
+```
+GET /api/v1/studies
+```
+
+**响应：**
+```json
+{
+  "study_ids": ["study-001", "study-002"],
+  "count": 2
+}
+```
+
+---
+
+#### 3.3 获取研究详情
+
+```
+GET /api/v1/studies/{id}
+```
+
+**响应：** `200 OK`，返回完整 Study 对象
+
+---
+
+#### 3.4 更新研究
+
+```
+PUT /api/v1/studies/{id}
+Content-Type: application/json
+```
+
+**请求体：**
+```json
+{
+  "name": "Updated Name",
+  "attributes": {
+    "lab": "New Lab"
+  },
+  "channels": [ ... ]
+}
+```
+
+**响应：** `200 OK`，返回更新后的 Study 对象
+
+---
+
+#### 3.5 删除研究
+
+```
+DELETE /api/v1/studies/{id}
+```
+
+**响应：**
+```json
+{"status": "deleted"}
+```
+
+---
+
+#### 3.6 搜索研究
+
+```
+GET /api/v1/studies/search?lab=NeuroLab&paradigm=Resting%20State
+```
+
+**查询参数：** 任意属性键值对（至少提供一个）
+
+**响应：**
+```json
+{
+  "studies": [ ... ],
+  "count": 1
+}
+```
+
+---
+
+### 4. EDF 导入导出
+
+#### 4.1 导入 EDF 文件
+
+```
+POST /api/v1/studies/{id}/import
+Content-Type: multipart/form-data
+```
+
+**表单字段：**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `file` | File | 是 | EDF 文件 |
+| `lab` | string | 否 | 实验室名称 |
+| `device_type` | string | 否 | 设备类型 |
+| `paradigm` | string | 否 | 实验范式 |
+
+**cURL 示例：**
+```bash
+curl -X POST http://localhost:8080/api/v1/studies/study-001/import \
+  -F "file=@/path/to/data.edf" \
+  -F "lab=NeuroLab" \
+  -F "paradigm=Resting State"
+```
+
+**响应：** `201 Created`，返回完整 Study 对象
+
+---
+
+#### 4.2 导出 EDF 文件
+
+```
+POST /api/v1/studies/{id}/export
+```
+
+**响应：** `application/octet-stream`，EDF 文件下载
+
+**Content-Disposition:** `attachment; filename="{id}.edf"`
+
+---
+
+### 5. 通道数据操作
+
+#### 5.1 查询通道数据
+
+```
+GET /api/v1/studies/{id}/channels/{ch}/data
+```
+
+**查询参数（三选一）：**
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `start`, `end` | int64 | 时间范围（微秒） |
+| `idx_start`, `idx_end` | uint64 | 采样点索引范围 |
+| （无） | - | 返回该通道全部数据 |
+
+**响应：**
+```json
+{
+  "study_id": "study-001",
+  "channel_id": 0,
+  "sample_count": 2560,
+  "samples": [10, 20, 30, ...]
+}
+```
+
+---
+
+#### 5.2 写入单个采样点
+
+```
+POST /api/v1/studies/{id}/channels/{ch}/data
+Content-Type: application/json
+```
+
+**请求体（JSON）：**
+```json
+{
+  "sample_index": 0,
+  "value": 42
+}
+```
+
+- `sample_index`: 采样点索引，`0` 表示自动分配下一个可用索引
+- `value`: int16 采样值
+
+**请求体（Protobuf）：**
+
+12 字节小端序：`[sample_index:8][value:4]`
+
+Content-Type: `application/x-protobuf`
+
+**响应：**
+```json
+{"status": "ok"}
+```
+
+---
+
+#### 5.3 批量写入采样点
+
+```
+POST /api/v1/studies/{id}/batch?channel={ch_id}
+Content-Type: application/json
+```
+
+**请求体（连续模式 - 推荐）：**
+```json
+{
+  "start_index": 0,
+  "values": [10, 20, 30, 40, 50]
+}
+```
+
+**请求体（显式索引模式 - 兼容旧版）：**
+```json
+{
+  "sample_indices": [0, 1, 2, 3, 4],
+  "values": [10, 20, 30, 40, 50]
+}
+```
+
+**Protobuf 格式：**
+
+Content-Type: `application/x-protobuf`
+
+使用 `WriteBatchRequest` 消息：
+```protobuf
+message WriteBatchRequest {
+  uint64 start_index = 1;
+  uint8  data_type   = 2;
+  repeated int16  int16_data = 3;
+  repeated int32  int24_data = 4;
+  repeated float float_data = 5;
+  repeated double double_data = 6;
+  repeated int64  int64_data = 7;
+}
+```
+
+**响应：**
+```json
+{
+  "status": "ok",
+  "written": 5
+}
+```
+
+---
+
+#### 5.4 刷新 MemTable
+
+```
+POST /api/v1/studies/{id}/flush
+```
+
+将内存中的数据刷新到 SSTable 持久化存储。
+
+**响应：**
+```json
+{"status": "flushed"}
+```
+
+---
+
+## Protobuf 二进制格式详解
+
+### WriteSampleRequest
+
+```
++---------------+-------------+
+| sample_index  |    value    |
+|   8 bytes     |   4 bytes   |
+|  uint64 LE    |  int32 LE   |
++---------------+-------------+
+Total: 12 bytes
+```
+
+### WriteSampleResponse
+
+```
++-----------+----------------+
+| statusLen |  statusBytes   |
+|  4 bytes  |    N bytes     |
+| uint32 LE |     UTF-8      |
++-----------+----------------+
+```
+
+### WriteBatchRequest（二进制编码）
+
+```
++----------------+-----------+------------+--------------------------+
+|  start_index   | data_type | arrayCount |  arrays...               |
+|   8 bytes      |  1 byte   |  1 byte    |  variable                |
+|   uint64 LE    |  uint8    |  uint8     |                          |
++----------------+-----------+------------+--------------------------+
+
+数组格式（每个数组）：
++-----------+-----------+----------------+
+| arrayType | arrayLen  |    data...     |
+|  1 byte   |  4 bytes  |   variable     |
+|  uint8    | uint32 LE |                |
++-----------+-----------+----------------+
+```
+
+arrayType 对应 DataType：
+- `0x01` → int16_data（每个 2 字节）
+- `0x02` → int24_data（每个 4 字节）
+- `0x03` → float_data（每个 4 字节）
+- `0x04` → double_data（每个 8 字节）
+- `0x05` → int64_data（每个 8 字节）
+
+### WriteBatchResponse
+
+```
++-----------+----------------+-----------+
+| statusLen |  statusBytes   |  written  |
+|  4 bytes  |    N bytes     |  4 bytes  |
+| uint32 LE |     UTF-8      | int32 LE  |
++-----------+----------------+-----------+
+```
+
+---
+
+## 错误响应
+
+所有错误返回 JSON 格式：
+
+```json
+{"error": "错误描述信息"}
+```
+
+常见 HTTP 状态码：
+
+| 状态码 | 含义 |
+|---|---|
+| `400` | 请求参数错误 |
+| `404` | 研究不存在 |
+| `405` | HTTP 方法不允许 |
+| `409` | 资源冲突（如研究已存在） |
+| `500` | 服务器内部错误 |
+
+---
+
+## 完整使用示例
+
+### 场景：导入 EDF 并查询数据
+
+```bash
+# 1. 导入 EDF 文件
+curl -X POST http://localhost:8080/api/v1/studies/my-study/import \
+  -F "file=@recording.edf" \
+  -F "lab=MyLab" \
+  -F "paradigm=RestingState"
+
+# 2. 获取研究详情
+curl http://localhost:8080/api/v1/studies/my-study
+
+# 3. 查询通道 0 的全部数据
+curl http://localhost:8080/api/v1/studies/my-study/channels/0/data
+
+# 4. 查询通道 0 的索引 100~200 的数据
+curl "http://localhost:8080/api/v1/studies/my-study/channels/0/data?idx_start=100&idx_end=200"
+
+# 5. 导出为 EDF
+curl -X POST http://localhost:8080/api/v1/studies/my-study/export \
+  -o exported.edf
+
+# 6. 删除研究
+curl -X DELETE http://localhost:8080/api/v1/studies/my-study
+```
+
+### 场景：手动创建研究并写入数据
+
+```bash
+# 1. 创建研究
+curl -X POST http://localhost:8080/api/v1/studies \
+  -H "Content-Type: application/json" \
+  -d '{
+    "study_id": "realtime-001",
+    "name": "Real-time Recording",
+    "channels": [
+      {
+        "label": "Cz",
+        "type": "EEG",
+        "unit": "uV",
+        "channel_id": 0,
+        "data_type": 1,
+        "sample_rate": 256.0,
+        "physical_min": -32768.0,
+        "physical_max": 32767.0,
+        "digital_min": -32768,
+        "digital_max": 32767,
+        "scale_factor": 1.0,
+        "offset": 0.0
+      }
+    ]
+  }'
+
+# 2. 批量写入数据
+curl -X POST "http://localhost:8080/api/v1/studies/realtime-001/batch?channel=0" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "start_index": 0,
+    "values": [100, 101, 102, 103, 104]
+  }'
+
+# 3. 刷新到磁盘
+curl -X POST http://localhost:8080/api/v1/studies/realtime-001/flush
+```

@@ -1,0 +1,689 @@
+basePath: /
+definitions:
+  api.ChannelDataResponse:
+    description: Response for channel data query
+    properties:
+      channel_id:
+        example: 0
+        type: integer
+      sample_count:
+        example: 512
+        type: integer
+      samples:
+        items:
+          type: integer
+        type: array
+      study_id:
+        example: study_001
+        type: string
+    type: object
+  api.CreateStudyRequest:
+    description: Request body for creating a new study
+    properties:
+      attributes:
+        $ref: '#/definitions/common.StudyAttrs'
+      channels:
+        items:
+          $ref: '#/definitions/common.ChannelDef'
+        type: array
+      name:
+        example: Baseline Recording
+        type: string
+      study_id:
+        example: study_001
+        type: string
+    type: object
+  api.UpdateStudyRequest:
+    description: Request body for updating a study
+    properties:
+      attributes:
+        $ref: '#/definitions/common.StudyAttrs'
+      channels:
+        items:
+          $ref: '#/definitions/common.ChannelDef'
+        type: array
+      name:
+        example: Updated Name
+        type: string
+    type: object
+  api.WriteBatchRequest:
+    description: Request body for batch writing samples
+    properties:
+      sample_indices:
+        items:
+          type: integer
+        type: array
+      start_index:
+        example: 0
+        type: integer
+      values:
+        items:
+          type: integer
+        type: array
+    type: object
+  api.WriteBatchResponse:
+    description: Response for batch write
+    properties:
+      status:
+        example: ok
+        type: string
+      written:
+        example: 512
+        type: integer
+    type: object
+  api.WriteSampleRequest:
+    description: Request body for writing a single sample
+    properties:
+      sample_index:
+        example: 0
+        type: integer
+      value:
+        example: 100
+        type: integer
+    type: object
+  common.ChannelDef:
+    properties:
+      channel_id:
+        description: 2 bytes
+        type: integer
+      data_type:
+        description: 1 byte
+        type: integer
+      digital_max:
+        description: 4 bytes
+        type: integer
+      digital_min:
+        description: 4 bytes
+        type: integer
+      label:
+        description: 16 bytes
+        type: string
+      offset:
+        description: 8 bytes
+        type: number
+      physical_max:
+        description: 8 bytes
+        type: number
+      physical_min:
+        description: 8 bytes
+        type: number
+      prefilter:
+        description: 80 bytes
+        type: string
+      sample_rate:
+        description: 8 bytes
+        type: number
+      scale_factor:
+        description: 8 bytes
+        type: number
+      transducer:
+        description: 80 bytes
+        type: string
+      type:
+        description: 16 bytes
+        type: string
+      unit:
+        description: 8 bytes
+        type: string
+    type: object
+  common.IndexRange:
+    properties:
+      end:
+        type: integer
+      start:
+        type: integer
+    type: object
+  common.SSTableRef:
+    properties:
+      data_size:
+        type: integer
+      file_path:
+        type: string
+      index_range:
+        $ref: '#/definitions/common.IndexRange'
+      num_blocks:
+        type: integer
+      shard_id:
+        type: string
+    type: object
+  common.Study:
+    properties:
+      attributes:
+        $ref: '#/definitions/common.StudyAttrs'
+      channels:
+        items:
+          $ref: '#/definitions/common.ChannelDef'
+        type: array
+      created_at:
+        type: string
+      end_index:
+        type: integer
+      name:
+        type: string
+      num_samples:
+        type: integer
+      patient_id:
+        type: string
+      sstable_files:
+        items:
+          $ref: '#/definitions/common.SSTableRef'
+        type: array
+      start_index:
+        type: integer
+      study_id:
+        type: string
+      subject_id:
+        type: string
+    type: object
+  common.StudyAttrs:
+    properties:
+      condition:
+        type: string
+      custom:
+        additionalProperties:
+          type: string
+        type: object
+      device_serial:
+        type: string
+      device_type:
+        type: string
+      ethics_approval:
+        type: string
+      lab:
+        type: string
+      paradigm:
+        type: string
+      pi:
+        type: string
+      population:
+        type: string
+      sampling_rate:
+        type: string
+      session:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact:
+    email: support@eegdb.dev
+    name: EEGDB Team
+    url: https://github.com/eegdb/eegdb
+  description: EEG Database HTTP REST API - Specialized time-series database for EEG
+    data
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  termsOfService: http://swagger.io/terms/
+  title: EEGDB API
+  version: "1.0"
+paths:
+  /api/v1/stats:
+    get:
+      consumes:
+      - application/json
+      description: Get database and memtable statistics
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Get database stats
+      tags:
+      - system
+  /api/v1/studies:
+    get:
+      consumes:
+      - application/json
+      description: Get a list of all study IDs in the database
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{\"study_ids\":[],\"count\":0}'
+          schema:
+            additionalProperties: true
+            type: object
+      summary: List all studies
+      tags:
+      - studies
+    post:
+      consumes:
+      - application/json
+      description: Create a new EEG study with channels and attributes
+      parameters:
+      - description: Study creation request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.CreateStudyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/common.Study'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create a new study
+      tags:
+      - studies
+  /api/v1/studies/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Delete a study and all its associated data
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{\"status\":\"deleted\"}'
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete a study
+      tags:
+      - studies
+    get:
+      consumes:
+      - application/json
+      description: Get detailed information about a specific study
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.Study'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get a study
+      tags:
+      - studies
+    put:
+      consumes:
+      - application/json
+      description: Update study name, attributes, or channels
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Study update request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.UpdateStudyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.Study'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update a study
+      tags:
+      - studies
+  /api/v1/studies/{id}/batch:
+    post:
+      consumes:
+      - application/json
+      description: Write multiple samples to a channel in batch (supports JSON and
+        Protobuf)
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Channel ID
+        in: query
+        name: channel
+        required: true
+        type: integer
+      - description: Batch sample data
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.WriteBatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.WriteBatchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Write batch samples
+      tags:
+      - channels
+  /api/v1/studies/{id}/channels/{ch}/data:
+    get:
+      consumes:
+      - application/json
+      description: Query EEG channel data by sample index range or timestamp range
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Channel ID
+        in: path
+        name: ch
+        required: true
+        type: integer
+      - description: Start timestamp (us since epoch)
+        in: query
+        name: start
+        type: integer
+      - description: End timestamp (us since epoch)
+        in: query
+        name: end
+        type: integer
+      - description: Start sample index
+        in: query
+        name: idx_start
+        type: integer
+      - description: End sample index
+        in: query
+        name: idx_end
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.ChannelDataResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query channel data
+      tags:
+      - channels
+    post:
+      consumes:
+      - application/json
+      description: Write a single EEG sample to a specific channel
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Channel ID
+        in: path
+        name: ch
+        required: true
+        type: integer
+      - description: Sample data
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/api.WriteSampleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{\"status\":\"ok\"}'
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Write single sample
+      tags:
+      - channels
+  /api/v1/studies/{id}/export:
+    post:
+      consumes:
+      - application/json
+      description: Export a study to EDF format for download
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: EDF file
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Export EDF file
+      tags:
+      - studies
+  /api/v1/studies/{id}/flush:
+    post:
+      consumes:
+      - application/json
+      description: Force flush the in-memory data to persistent SSTable storage
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{\"status\":\"flushed\"}'
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Flush memtable
+      tags:
+      - studies
+  /api/v1/studies/{id}/import:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Upload and import an EDF file into an existing study
+      parameters:
+      - description: Study ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: EDF file to import
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: Lab name
+        in: formData
+        name: lab
+        type: string
+      - description: Device type
+        in: formData
+        name: device_type
+        type: string
+      - description: Paradigm
+        in: formData
+        name: paradigm
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/common.Study'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Import EDF file
+      tags:
+      - studies
+  /api/v1/studies/search:
+    get:
+      consumes:
+      - application/json
+      description: Search studies by attributes (lab, paradigm, device_type, etc.)
+      parameters:
+      - description: Lab name
+        in: query
+        name: lab
+        type: string
+      - description: Paradigm
+        in: query
+        name: paradigm
+        type: string
+      - description: Device type
+        in: query
+        name: device_type
+        type: string
+      - description: Population
+        in: query
+        name: population
+        type: string
+      - description: Condition
+        in: query
+        name: condition
+        type: string
+      - description: Session
+        in: query
+        name: session
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{\"studies\":[],\"count\":0}'
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Search studies
+      tags:
+      - studies
+schemes:
+- http
+swagger: "2.0"

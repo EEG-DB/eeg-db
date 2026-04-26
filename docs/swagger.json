@@ -1,0 +1,1021 @@
+{
+    "schemes": [
+        "http"
+    ],
+    "swagger": "2.0",
+    "info": {
+        "description": "EEG Database HTTP REST API - Specialized time-series database for EEG data",
+        "title": "EEGDB API",
+        "termsOfService": "http://swagger.io/terms/",
+        "contact": {
+            "name": "EEGDB Team",
+            "url": "https://github.com/eegdb/eegdb",
+            "email": "support@eegdb.dev"
+        },
+        "license": {
+            "name": "MIT",
+            "url": "https://opensource.org/licenses/MIT"
+        },
+        "version": "1.0"
+    },
+    "host": "localhost:8080",
+    "basePath": "/",
+    "paths": {
+        "/api/v1/stats": {
+            "get": {
+                "description": "Get database and memtable statistics",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "Get database stats",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies": {
+            "get": {
+                "description": "Get a list of all study IDs in the database",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "List all studies",
+                "responses": {
+                    "200": {
+                        "description": "{\\\"study_ids\\\":[],\\\"count\\\":0}",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Create a new EEG study with channels and attributes",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Create a new study",
+                "parameters": [
+                    {
+                        "description": "Study creation request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.CreateStudyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/common.Study"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/search": {
+            "get": {
+                "description": "Search studies by attributes (lab, paradigm, device_type, etc.)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Search studies",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Lab name",
+                        "name": "lab",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Paradigm",
+                        "name": "paradigm",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Device type",
+                        "name": "device_type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Population",
+                        "name": "population",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Condition",
+                        "name": "condition",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session",
+                        "name": "session",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{\\\"studies\\\":[],\\\"count\\\":0}",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{id}": {
+            "get": {
+                "description": "Get detailed information about a specific study",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Get a study",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.Study"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Update study name, attributes, or channels",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Update a study",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Study update request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.UpdateStudyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.Study"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a study and all its associated data",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Delete a study",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{\\\"status\\\":\\\"deleted\\\"}",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{id}/batch": {
+            "post": {
+                "description": "Write multiple samples to a channel in batch (supports JSON and Protobuf)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Write batch samples",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Channel ID",
+                        "name": "channel",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "description": "Batch sample data",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.WriteBatchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.WriteBatchResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{id}/channels/{ch}/data": {
+            "get": {
+                "description": "Query EEG channel data by sample index range or timestamp range",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Query channel data",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Channel ID",
+                        "name": "ch",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start timestamp (us since epoch)",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End timestamp (us since epoch)",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start sample index",
+                        "name": "idx_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End sample index",
+                        "name": "idx_end",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.ChannelDataResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Write a single EEG sample to a specific channel",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Write single sample",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Channel ID",
+                        "name": "ch",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Sample data",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.WriteSampleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{\\\"status\\\":\\\"ok\\\"}",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{id}/export": {
+            "post": {
+                "description": "Export a study to EDF format for download",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Export EDF file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "EDF file",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{id}/flush": {
+            "post": {
+                "description": "Force flush the in-memory data to persistent SSTable storage",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Flush memtable",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{\\\"status\\\":\\\"flushed\\\"}",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{id}/import": {
+            "post": {
+                "description": "Upload and import an EDF file into an existing study",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Import EDF file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "EDF file to import",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Lab name",
+                        "name": "lab",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Device type",
+                        "name": "device_type",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Paradigm",
+                        "name": "paradigm",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/common.Study"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "api.ChannelDataResponse": {
+            "description": "Response for channel data query",
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "sample_count": {
+                    "type": "integer",
+                    "example": 512
+                },
+                "samples": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "study_id": {
+                    "type": "string",
+                    "example": "study_001"
+                }
+            }
+        },
+        "api.CreateStudyRequest": {
+            "description": "Request body for creating a new study",
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/definitions/common.StudyAttrs"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.ChannelDef"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Baseline Recording"
+                },
+                "study_id": {
+                    "type": "string",
+                    "example": "study_001"
+                }
+            }
+        },
+        "api.UpdateStudyRequest": {
+            "description": "Request body for updating a study",
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/definitions/common.StudyAttrs"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.ChannelDef"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Updated Name"
+                }
+            }
+        },
+        "api.WriteBatchRequest": {
+            "description": "Request body for batch writing samples",
+            "type": "object",
+            "properties": {
+                "sample_indices": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "start_index": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "api.WriteBatchResponse": {
+            "description": "Response for batch write",
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "example": "ok"
+                },
+                "written": {
+                    "type": "integer",
+                    "example": 512
+                }
+            }
+        },
+        "api.WriteSampleRequest": {
+            "description": "Request body for writing a single sample",
+            "type": "object",
+            "properties": {
+                "sample_index": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "value": {
+                    "type": "integer",
+                    "example": 100
+                }
+            }
+        },
+        "common.ChannelDef": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "description": "2 bytes",
+                    "type": "integer"
+                },
+                "data_type": {
+                    "description": "1 byte",
+                    "type": "integer"
+                },
+                "digital_max": {
+                    "description": "4 bytes",
+                    "type": "integer"
+                },
+                "digital_min": {
+                    "description": "4 bytes",
+                    "type": "integer"
+                },
+                "label": {
+                    "description": "16 bytes",
+                    "type": "string"
+                },
+                "offset": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "physical_max": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "physical_min": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "prefilter": {
+                    "description": "80 bytes",
+                    "type": "string"
+                },
+                "sample_rate": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "scale_factor": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "transducer": {
+                    "description": "80 bytes",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "16 bytes",
+                    "type": "string"
+                },
+                "unit": {
+                    "description": "8 bytes",
+                    "type": "string"
+                }
+            }
+        },
+        "common.IndexRange": {
+            "type": "object",
+            "properties": {
+                "end": {
+                    "type": "integer"
+                },
+                "start": {
+                    "type": "integer"
+                }
+            }
+        },
+        "common.SSTableRef": {
+            "type": "object",
+            "properties": {
+                "data_size": {
+                    "type": "integer"
+                },
+                "file_path": {
+                    "type": "string"
+                },
+                "index_range": {
+                    "$ref": "#/definitions/common.IndexRange"
+                },
+                "num_blocks": {
+                    "type": "integer"
+                },
+                "shard_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "common.Study": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/definitions/common.StudyAttrs"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.ChannelDef"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "end_index": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "num_samples": {
+                    "type": "integer"
+                },
+                "patient_id": {
+                    "type": "string"
+                },
+                "sstable_files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.SSTableRef"
+                    }
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "subject_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "common.StudyAttrs": {
+            "type": "object",
+            "properties": {
+                "condition": {
+                    "type": "string"
+                },
+                "custom": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "device_serial": {
+                    "type": "string"
+                },
+                "device_type": {
+                    "type": "string"
+                },
+                "ethics_approval": {
+                    "type": "string"
+                },
+                "lab": {
+                    "type": "string"
+                },
+                "paradigm": {
+                    "type": "string"
+                },
+                "pi": {
+                    "type": "string"
+                },
+                "population": {
+                    "type": "string"
+                },
+                "sampling_rate": {
+                    "type": "string"
+                },
+                "session": {
+                    "type": "string"
+                }
+            }
+        }
+    }
+}

@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+
+	httpSwagger "github.com/swaggo/http-swagger"
 )
 
 // Server is the HTTP API server for EEGDB
@@ -42,6 +45,9 @@ func NewServer(database *db.DB, port int) *Server {
 
 // registerRoutes sets up all API routes
 func (s *Server) registerRoutes(mux *http.ServeMux) {
+	// Swagger UI
+	mux.HandleFunc("/swagger/", httpSwagger.WrapHandler)
+
 	// Studies - specific paths first
 	mux.HandleFunc("/api/v1/studies/search", s.handleSearchStudies)
 	mux.HandleFunc("/api/v1/studies/", s.handleStudyDetail)
@@ -99,7 +105,7 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 		case subPath == "/flush":
 			s.handleFlushMemTable(w, r)
 			return
-		case len(subPath) >= 11 && subPath[:11] == "/channels/":
+		case len(subPath) >= 10 && strings.HasPrefix(subPath, "/channels/"):
 			// /channels/{ch}/data
 			parts := subPath[1:] // remove leading /
 			segments := splitPath(parts)

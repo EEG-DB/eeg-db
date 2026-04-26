@@ -14,7 +14,26 @@ import (
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/eegdb/eegdb/pkg/sstable"
+
+	_ "github.com/eegdb/eegdb/docs"
 )
+
+// @title           EEGDB API
+// @version         1.0
+// @description     EEG Database HTTP REST API - Specialized time-series database for EEG data
+// @termsOfService  http://swagger.io/terms/
+
+// @contact.name   EEGDB Team
+// @contact.url    https://github.com/eegdb/eegdb
+// @contact.email  support@eegdb.dev
+
+// @license.name  MIT
+// @license.url   https://opensource.org/licenses/MIT
+
+// @host      localhost:8080
+// @BasePath  /
+
+// @schemes http
 
 var mainLogger = common.NewDefaultLogger("main")
 

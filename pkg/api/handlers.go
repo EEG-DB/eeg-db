@@ -29,6 +29,26 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 // --- Study handlers ---
 
+// CreateStudyRequest represents the request body for creating a study
+// @Description Request body for creating a new study
+type CreateStudyRequest struct {
+	StudyID    string              `json:"study_id" example:"study_001"`
+	Name       string              `json:"name" example:"Baseline Recording"`
+	Attributes common.StudyAttrs   `json:"attributes"`
+	Channels   []common.ChannelDef `json:"channels"`
+}
+
+// handleCreateStudy creates a new study
+// @Summary      Create a new study
+// @Description  Create a new EEG study with channels and attributes
+// @Tags         studies
+// @Accept       json
+// @Produce      json
+// @Param        request  body      CreateStudyRequest  true  "Study creation request"
+// @Success      201      {object}  common.Study
+// @Failure      400      {object}  map[string]string
+// @Failure      409      {object}  map[string]string
+// @Router       /api/v1/studies [post]
 func (s *Server) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -67,6 +87,14 @@ func (s *Server) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, study)
 }
 
+// handleListStudies returns a list of all study IDs
+// @Summary      List all studies
+// @Description  Get a list of all study IDs in the database
+// @Tags         studies
+// @Accept       json
+// @Produce      json
+// @Success      200  {object}  map[string]interface{}  "{\"study_ids\":[],\"count\":0}"
+// @Router       /api/v1/studies [get]
 func (s *Server) handleListStudies(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -80,6 +108,17 @@ func (s *Server) handleListStudies(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleGetStudy returns a single study by ID
+// @Summary      Get a study
+// @Description  Get detailed information about a specific study
+// @Tags         studies
+// @Accept       json
+// @Produce      json
+// @Param        id   path      string  true  "Study ID"
+// @Success      200  {object}  common.Study
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/studies/{id} [get]
 func (s *Server) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -102,6 +141,26 @@ func (s *Server) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, study)
 }
 
+// UpdateStudyRequest represents the request body for updating a study
+// @Description Request body for updating a study
+type UpdateStudyRequest struct {
+	Name       string              `json:"name" example:"Updated Name"`
+	Attributes common.StudyAttrs   `json:"attributes"`
+	Channels   []common.ChannelDef `json:"channels"`
+}
+
+// handleUpdateStudy updates a study's metadata
+// @Summary      Update a study
+// @Description  Update study name, attributes, or channels
+// @Tags         studies
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string             true  "Study ID"
+// @Param        request  body      UpdateStudyRequest  true  "Study update request"
+// @Success      200      {object}  common.Study
+// @Failure      400      {object}  map[string]string
+// @Failure      404      {object}  map[string]string
+// @Router       /api/v1/studies/{id} [put]
 func (s *Server) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -149,6 +208,17 @@ func (s *Server) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, study)
 }
 
+// handleDeleteStudy deletes a study
+// @Summary      Delete a study
+// @Description  Delete a study and all its associated data
+// @Tags         studies
+// @Accept       json
+// @Produce      json
+// @Param        id   path      string  true  "Study ID"
+// @Success      200  {object}  map[string]string  "{\"status\":\"deleted\"}"
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/studies/{id} [delete]
 func (s *Server) handleDeleteStudy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodDelete {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -170,6 +240,21 @@ func (s *Server) handleDeleteStudy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
+// handleSearchStudies searches studies by attributes
+// @Summary      Search studies
+// @Description  Search studies by attributes (lab, paradigm, device_type, etc.)
+// @Tags         studies
+// @Accept       json
+// @Produce      json
+// @Param        lab          query     string  false  "Lab name"
+// @Param        paradigm     query     string  false  "Paradigm"
+// @Param        device_type  query     string  false  "Device type"
+// @Param        population   query     string  false  "Population"
+// @Param        condition    query     string  false  "Condition"
+// @Param        session      query     string  false  "Session"
+// @Success      200  {object}  map[string]interface{}  "{\"studies\":[],\"count\":0}"
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/search [get]
 func (s *Server) handleSearchStudies(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -203,6 +288,21 @@ func (s *Server) handleSearchStudies(w http.ResponseWriter, r *http.Request) {
 
 // --- Import / Export handlers ---
 
+// handleImportEDF imports an EDF file into a study
+// @Summary      Import EDF file
+// @Description  Upload and import an EDF file into an existing study
+// @Tags         studies
+// @Accept       multipart/form-data
+// @Produce      json
+// @Param        id           path      string  true   "Study ID"
+// @Param        file         formData  file    true   "EDF file to import"
+// @Param        lab          formData  string  false  "Lab name"
+// @Param        device_type  formData  string  false  "Device type"
+// @Param        paradigm     formData  string  false  "Paradigm"
+// @Success      201          {object}  common.Study
+// @Failure      400          {object}  map[string]string
+// @Failure      404          {object}  map[string]string
+// @Router       /api/v1/studies/{id}/import [post]
 func (s *Server) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -262,6 +362,17 @@ func (s *Server) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, study)
 }
 
+// handleExportEDF exports a study to EDF format
+// @Summary      Export EDF file
+// @Description  Export a study to EDF format for download
+// @Tags         studies
+// @Accept       json
+// @Produce      octet-stream
+// @Param        id   path      string  true  "Study ID"
+// @Success      200  {file}    binary  "EDF file"
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/studies/{id}/export [post]
 func (s *Server) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -299,6 +410,31 @@ func (s *Server) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 
 // --- Data query handlers ---
 
+// ChannelDataResponse represents channel query response
+// @Description Response for channel data query
+type ChannelDataResponse struct {
+	StudyID     string  `json:"study_id" example:"study_001"`
+	ChannelID   uint16  `json:"channel_id" example:"0"`
+	SampleCount int     `json:"sample_count" example:"512"`
+	Samples     []int16 `json:"samples"`
+}
+
+// handleQueryChannel queries channel data by time or index range
+// @Summary      Query channel data
+// @Description  Query EEG channel data by sample index range or timestamp range
+// @Tags         channels
+// @Accept       json
+// @Produce      json
+// @Param        id         path      string  true   "Study ID"
+// @Param        ch         path      int     true   "Channel ID"
+// @Param        start      query     int     false  "Start timestamp (us since epoch)"
+// @Param        end        query     int     false  "End timestamp (us since epoch)"
+// @Param        idx_start  query     int     false  "Start sample index"
+// @Param        idx_end    query     int     false  "End sample index"
+// @Success      200        {object}  ChannelDataResponse
+// @Failure      400        {object}  map[string]string
+// @Failure      404        {object}  map[string]string
+// @Router       /api/v1/studies/{id}/channels/{ch}/data [get]
 func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -355,6 +491,25 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// WriteSampleRequest represents a single sample write request
+// @Description Request body for writing a single sample
+type WriteSampleRequest struct {
+	SampleIndex uint64 `json:"sample_index" example:"0"`
+	Value       int16  `json:"value" example:"100"`
+}
+
+// handleWriteSample writes a single sample to a channel
+// @Summary      Write single sample
+// @Description  Write a single EEG sample to a specific channel
+// @Tags         channels
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string              true  "Study ID"
+// @Param        ch       path      int                 true  "Channel ID"
+// @Param        request  body      WriteSampleRequest  true  "Sample data"
+// @Success      200      {object}  map[string]string   "{\"status\":\"ok\"}"
+// @Failure      400      {object}  map[string]string
+// @Router       /api/v1/studies/{id}/channels/{ch}/data [post]
 func (s *Server) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -416,9 +571,35 @@ func (s *Server) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// WriteBatchRequest represents a batch write request
+// @Description Request body for batch writing samples
+type WriteBatchRequest struct {
+	StartIndex    uint64  `json:"start_index" example:"0"`
+	SampleIndices []uint64 `json:"sample_indices"`
+	Values        []int16  `json:"values"`
+}
+
+// WriteBatchResponse represents a batch write response
+// @Description Response for batch write
+type WriteBatchResponse struct {
+	Status  string `json:"status" example:"ok"`
+	Written int    `json:"written" example:"512"`
+}
+
 // handleWriteBatch handles batch sample writes (high-throughput protobuf endpoint)
 // For continuous EEG data, only start_timestamp is needed. Timestamps are computed
 // from the channel's sample rate: timestamp[i] = start_timestamp + i * (1e6 / sample_rate)
+// @Summary      Write batch samples
+// @Description  Write multiple samples to a channel in batch (supports JSON and Protobuf)
+// @Tags         channels
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string             true  "Study ID"
+// @Param        channel  query     int                true  "Channel ID"
+// @Param        request  body      WriteBatchRequest  true  "Batch sample data"
+// @Success      200      {object}  WriteBatchResponse
+// @Failure      400      {object}  map[string]string
+// @Router       /api/v1/studies/{id}/batch [post]
 func (s *Server) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -530,6 +711,17 @@ func (s *Server) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handleFlushMemTable flushes the memtable to SSTable
+// @Summary      Flush memtable
+// @Description  Force flush the in-memory data to persistent SSTable storage
+// @Tags         studies
+// @Accept       json
+// @Produce      json
+// @Param        id   path      string  true  "Study ID"
+// @Success      200  {object}  map[string]string  "{\"status\":\"flushed\"}"
+// @Failure      400  {object}  map[string]string
+// @Failure      500  {object}  map[string]string
+// @Router       /api/v1/studies/{id}/flush [post]
 func (s *Server) handleFlushMemTable(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -552,6 +744,14 @@ func (s *Server) handleFlushMemTable(w http.ResponseWriter, r *http.Request) {
 
 // --- Stats handler ---
 
+// handleStats returns database statistics
+// @Summary      Get database stats
+// @Description  Get database and memtable statistics
+// @Tags         system
+// @Accept       json
+// @Produce      json
+// @Success      200  {object}  map[string]interface{}
+// @Router       /api/v1/stats [get]
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
