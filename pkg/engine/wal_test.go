@@ -150,6 +150,30 @@ func TestWALRecoverAfterClose(t *testing.T) {
 	assert.Equal(t, int16(99), records[0].Value)
 }
 
+func TestWALCheckpointAfterFlush(t *testing.T) {
+	basePath := t.TempDir()
+	wal, err := NewWAL(basePath)
+	require.NoError(t, err)
+
+	require.NoError(t, wal.Write("study_cp", 0, 1, 42))
+	require.NoError(t, wal.Sync("study_cp"))
+	require.NoError(t, wal.Checkpoint("study_cp"))
+
+	records, err := wal.Recover("study_cp")
+	require.NoError(t, err)
+	assert.Empty(t, records)
+
+	require.NoError(t, wal.Write("study_cp", 0, 2, 99))
+	require.NoError(t, wal.Sync("study_cp"))
+
+	records, err = wal.Recover("study_cp")
+	require.NoError(t, err)
+	require.Len(t, records, 1)
+	assert.Equal(t, int16(99), records[0].Value)
+
+	wal.Close()
+}
+
 func TestWALFileCreation(t *testing.T) {
 	basePath := t.TempDir()
 	wal, err := NewWAL(basePath)

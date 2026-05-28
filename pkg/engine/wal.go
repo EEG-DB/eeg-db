@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 )
@@ -132,7 +131,7 @@ func (w *WAL) Sync(studyID string) error {
 	return nil
 }
 
-// Recover reads all WAL records for a study since the last checkpoint
+// Recover reads WAL records for a study that are newer than the last checkpoint.
 func (w *WAL) Recover(studyID string) ([]WALRecord, error) {
 	walLogger.Infof("recovering WAL for study %s", studyID)
 	studyDir := filepath.Join(w.basePath, studyID)
@@ -146,6 +145,7 @@ func (w *WAL) Recover(studyID string) ([]WALRecord, error) {
 		return nil, fmt.Errorf("read wal dir: %w", err)
 	}
 
+	checkpointSeq := readCheckpoint(studyDir)
 	var records []WALRecord
 	for _, entry := range entries {
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".wal" {
@@ -157,10 +157,14 @@ func (w *WAL) Recover(studyID string) ([]WALRecord, error) {
 			walLogger.Warnf("read wal file %s failed: %v", path, err)
 			return nil, fmt.Errorf("read wal file %s: %w", path, err)
 		}
-		records = append(records, recs...)
+		for _, rec := range recs {
+			if rec.Sequence > checkpointSeq {
+				records = append(records, rec)
+			}
+		}
 	}
 
-	walLogger.Infof("recovered %d WAL records for study %s", len(records), studyID)
+	walLogger.Infof("recovered %d WAL records for study %s (checkpoint seq=%d)", len(records), studyID, checkpointSeq)
 	return records, nil
 }
 
@@ -359,35 +363,110 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 	}, nil
 }
 
-// Checkpoint marks a point after which WAL records can be discarded
-func (w *WAL) Checkpoint(studyID string, upTo time.Time) error {
-	// P0: simple implementation - delete old WAL files
-	// TODO: implement proper checkpointing with sequence numbers
-	walLogger.Infof("checkpointing WAL for study %s up to %v", studyID, upTo)
+// Checkpoint persists flushed data by recording the max WAL sequence and removing old WAL files.
+func (w *WAL) Checkpoint(studyID string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	walLogger.Infof("checkpointing WAL for study %s", studyID)
 	studyDir := filepath.Join(w.basePath, studyID)
+	if err := os.MkdirAll(studyDir, 0755); err != nil {
+		return fmt.Errorf("create study wal dir: %w", err)
+	}
+
+	if wf, ok := w.files[studyID]; ok {
+		if err := wf.sync(); err != nil {
+			return fmt.Errorf("sync wal before checkpoint: %w", err)
+		}
+	}
+
+	maxSeq, err := w.maxSequenceLocked(studyID)
+	if err != nil {
+		return err
+	}
+	if err := writeCheckpoint(studyDir, maxSeq); err != nil {
+		return err
+	}
+
 	entries, err := os.ReadDir(studyDir)
 	if err != nil {
-		walLogger.Warnf("read study dir for checkpoint %s failed: %v", studyID, err)
 		return err
 	}
 
 	deleted := 0
 	for _, entry := range entries {
-		if !entry.IsDir() && filepath.Ext(entry.Name()) == ".wal" {
-			path := filepath.Join(studyDir, entry.Name())
-			info, err := entry.Info()
-			if err != nil {
-				continue
-			}
-			if info.ModTime().Before(upTo) {
-				if err := os.Remove(path); err != nil {
-					walLogger.Warnf("remove old wal %s failed: %v", path, err)
-				} else {
-					deleted++
-				}
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".wal" {
+			continue
+		}
+		path := filepath.Join(studyDir, entry.Name())
+		if err := os.Remove(path); err != nil {
+			walLogger.Warnf("remove wal file %s failed: %v", path, err)
+			continue
+		}
+		deleted++
+	}
+
+	if wf, ok := w.files[studyID]; ok {
+		if err := wf.close(); err != nil {
+			walLogger.Warnf("close active wal for study %s failed: %v", studyID, err)
+		}
+		delete(w.files, studyID)
+	}
+
+	walLogger.Infof("checkpoint complete for study %s: seq=%d removed_files=%d", studyID, maxSeq, deleted)
+	return nil
+}
+
+func (w *WAL) maxSequenceLocked(studyID string) (uint64, error) {
+	studyDir := filepath.Join(w.basePath, studyID)
+	entries, err := os.ReadDir(studyDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return readCheckpoint(studyDir), nil
+		}
+		return 0, err
+	}
+
+	maxSeq := readCheckpoint(studyDir)
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".wal" {
+			continue
+		}
+		path := filepath.Join(studyDir, entry.Name())
+		recs, err := w.readWalFile(path)
+		if err != nil {
+			return 0, fmt.Errorf("read wal file %s: %w", path, err)
+		}
+		for _, rec := range recs {
+			if rec.Sequence > maxSeq {
+				maxSeq = rec.Sequence
 			}
 		}
 	}
-	walLogger.Infof("checkpoint complete for study %s: removed %d old WAL files", studyID, deleted)
+	return maxSeq, nil
+}
+
+func checkpointPath(studyDir string) string {
+	return filepath.Join(studyDir, "checkpoint")
+}
+
+func readCheckpoint(studyDir string) uint64 {
+	data, err := os.ReadFile(checkpointPath(studyDir))
+	if err != nil || len(data) < 8 {
+		return 0
+	}
+	return binary.LittleEndian.Uint64(data[:8])
+}
+
+func writeCheckpoint(studyDir string, seq uint64) error {
+	buf := make([]byte, 8)
+	binary.LittleEndian.PutUint64(buf, seq)
+	tmp := checkpointPath(studyDir) + ".tmp"
+	if err := os.WriteFile(tmp, buf, 0644); err != nil {
+		return fmt.Errorf("write checkpoint tmp: %w", err)
+	}
+	if err := os.Rename(tmp, checkpointPath(studyDir)); err != nil {
+		return fmt.Errorf("rename checkpoint: %w", err)
+	}
 	return nil
 }

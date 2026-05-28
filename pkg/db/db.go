@@ -132,12 +132,28 @@ func (db *DB) onMemTableFlushed(studyID string, path string) error {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		logger.Warnf("flush callback: study %s not found: %v", studyID, err)
-		return nil // Don't fail the flush
+		return nil
 	}
 
-	study.SSTableFiles = append(study.SSTableFiles, common.SSTableRef{
-		FilePath: path,
-	})
+	ref := common.SSTableRef{FilePath: path}
+	if reader, err := sstable.NewReader(path); err == nil {
+		header := reader.Header()
+		ref.IndexRange = common.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
+		ref.NumBlocks = reader.BlockCount()
+		reader.Close()
+	}
+	if fi, err := os.Stat(path); err == nil {
+		ref.DataSize = fi.Size()
+	}
+
+	study.SSTableFiles = append(study.SSTableFiles, ref)
+	if ref.IndexRange.End > study.EndIndex {
+		study.EndIndex = ref.IndexRange.End
+	}
+	if study.NumSamples < int64(ref.IndexRange.End) {
+		study.NumSamples = int64(ref.IndexRange.End)
+	}
+
 	if err := db.store.Update(study); err != nil {
 		logger.Errorf("flush callback: update study %s failed: %v", studyID, err)
 		return err
@@ -253,19 +269,30 @@ func (db *DB) ImportEDF(filePath string, studyID string, attrs common.StudyAttrs
 		return nil, fmt.Errorf("import edf: %w", err)
 	}
 
+	var dataSize int64
+	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
+		dataSize = fi.Size()
+	}
+
 	study := &common.Study{
 		StudyID:    studyID,
 		Name:       studyID,
 		CreatedAt:  time.Now().UTC(),
 		Attributes: attrs,
 		Channels:   result.Channels,
+		StartIndex: result.StartIndex,
+		EndIndex:   result.EndIndex,
+		NumSamples: result.NumSamples,
 		SSTableFiles: []common.SSTableRef{{
-			FilePath:  result.SSTablePath,
-			NumBlocks: result.NumBlocks,
+			FilePath:   result.SSTablePath,
+			IndexRange: common.IndexRange{Start: result.StartIndex, End: result.EndIndex},
+			NumBlocks:  result.NumBlocks,
+			DataSize:   dataSize,
 		}},
 	}
 
 	if err := db.CreateStudy(study); err != nil {
+		_ = os.Remove(result.SSTablePath)
 		return nil, fmt.Errorf("create study: %w", err)
 	}
 
@@ -408,7 +435,7 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 	return count, nil
 }
 
-// QueryChannel reads all samples for a channel from a study's SSTables
+// QueryChannel reads all samples for a channel from a study's SSTables and memtable
 func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 	db.logger.Debugf("query channel: study=%s channel=%d", studyID, channelID)
 	study, err := db.store.Get(studyID)
@@ -416,36 +443,11 @@ func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 		return nil, err
 	}
 
-	var allSamples []int16
-
-	// Read from SSTables
-	for _, ref := range study.SSTableFiles {
-		reader, err := sstable.NewReader(ref.FilePath)
-		if err != nil {
-			db.logger.Warnf("open sstable %s failed: %v", ref.FilePath, err)
-			continue
-		}
-		samples, err := reader.ReadChannel(channelID)
-		reader.Close()
-		if err != nil {
-			db.logger.Warnf("read channel %d from %s failed: %v", channelID, ref.FilePath, err)
-			continue
-		}
-		allSamples = append(allSamples, samples...)
+	endIndex := study.EndIndex
+	if endIndex == 0 {
+		endIndex = ^uint64(0)
 	}
-
-	// Also read from memtable (real-time data not yet flushed)
-	mt := db.memtables.GetMemTable(studyID)
-	if mt != nil {
-		records := mt.ReadChannel(channelID)
-		for _, rec := range records {
-			allSamples = append(allSamples, rec.Value)
-		}
-		db.logger.Debugf("query channel: appended %d samples from memtable", len(records))
-	}
-
-	db.logger.Debugf("query channel complete: study=%s channel=%d samples=%d", studyID, channelID, len(allSamples))
-	return allSamples, nil
+	return db.QueryChannelByIndex(studyID, channelID, study.StartIndex, endIndex)
 }
 
 // QueryChannelByIndex reads samples for a channel within a sample index range [startIndex, endIndex).
@@ -528,10 +530,24 @@ func (db *DB) FlushMemTable(studyID string) error {
 	}
 
 	if path != "" {
-		// Update study with new SSTable reference
-		study.SSTableFiles = append(study.SSTableFiles, common.SSTableRef{
-			FilePath: path,
-		})
+		ref := common.SSTableRef{FilePath: path}
+		if reader, err := sstable.NewReader(path); err == nil {
+			header := reader.Header()
+			ref.IndexRange = common.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
+			ref.NumBlocks = reader.BlockCount()
+			reader.Close()
+		}
+		if fi, err := os.Stat(path); err == nil {
+			ref.DataSize = fi.Size()
+		}
+
+		study.SSTableFiles = append(study.SSTableFiles, ref)
+		if ref.IndexRange.End > study.EndIndex {
+			study.EndIndex = ref.IndexRange.End
+		}
+		if study.NumSamples < int64(ref.IndexRange.End) {
+			study.NumSamples = int64(ref.IndexRange.End)
+		}
 		if err := db.store.Update(study); err != nil {
 			return fmt.Errorf("update study: %w", err)
 		}

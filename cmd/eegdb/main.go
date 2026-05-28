@@ -3,17 +3,12 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/api/tcp"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/ingest"
-	"github.com/eegdb/eegdb/pkg/meta"
-	"github.com/eegdb/eegdb/pkg/sstable"
 
 	_ "github.com/eegdb/eegdb/docs"
 )
@@ -106,20 +101,14 @@ func main() {
 func runImport(dataDir, edfPath, studyID string) error {
 	mainLogger.Infof("importing %s as study %s", edfPath, studyID)
 
-	// Create directories
-	sstableDir := filepath.Join(dataDir, "sstables")
-	metaDir := filepath.Join(dataDir, "meta")
-	for _, dir := range []string{sstableDir, metaDir} {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			mainLogger.Errorf("create directory %s failed: %v", dir, err)
-			return fmt.Errorf("create directory: %w", err)
-		}
+	d, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: 0})
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
 	}
+	defer d.Close()
 
-	// Import EDF
-	importer := ingest.NewEDFImporter(sstableDir)
-	result, err := importer.Import(edfPath, studyID, common.StudyAttrs{
-		Lab:  "default",
+	study, err := d.ImportEDF(edfPath, studyID, common.StudyAttrs{
+		Lab:        "default",
 		DeviceType: "EDF",
 	})
 	if err != nil {
@@ -127,51 +116,27 @@ func runImport(dataDir, edfPath, studyID string) error {
 		return fmt.Errorf("import failed: %w", err)
 	}
 
-	// Save study metadata
-	store, err := meta.NewStore(metaDir)
-	if err != nil {
-		mainLogger.Errorf("create meta store failed: %v", err)
-		return fmt.Errorf("create store: %w", err)
-	}
-
-	study := &common.Study{
-		StudyID:    studyID,
-		Name:       studyID,
-		Attributes: common.StudyAttrs{Lab: "default", DeviceType: "EDF"},
-		Channels:   result.Channels,
-		SSTableFiles: []common.SSTableRef{{
-			FilePath:  result.SSTablePath,
-			IndexRange: common.IndexRange{}, // TODO: set proper index range
-			NumBlocks: result.NumBlocks,
-		}},
-	}
-
-	if err := store.Create(study); err != nil {
-		mainLogger.Errorf("save study %s failed: %v", studyID, err)
-		return fmt.Errorf("save study: %w", err)
-	}
-
 	fmt.Printf("Import complete:\n")
-	fmt.Printf("  SSTable: %s\n", result.SSTablePath)
-	fmt.Printf("  Channels: %d\n", result.NumChannels)
-	fmt.Printf("  Samples: %d\n", result.NumSamples)
-	fmt.Printf("  Blocks: %d\n", result.NumBlocks)
-	fmt.Printf("  Duration: %s\n", result.Duration)
+	if len(study.SSTableFiles) > 0 {
+		fmt.Printf("  SSTable: %s\n", study.SSTableFiles[0].FilePath)
+	}
+	fmt.Printf("  Channels: %d\n", len(study.Channels))
+	fmt.Printf("  Samples: %d\n", study.NumSamples)
+	fmt.Printf("  Index range: [%d, %d)\n", study.StartIndex, study.EndIndex)
 
 	return nil
 }
 
 func runQuery(dataDir, studyID, channelName string) error {
 	mainLogger.Infof("querying study %s channel %s", studyID, channelName)
-	metaDir := filepath.Join(dataDir, "meta")
 
-	store, err := meta.NewStore(metaDir)
+	d, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: 0})
 	if err != nil {
-		mainLogger.Errorf("create meta store failed: %v", err)
-		return fmt.Errorf("create store: %w", err)
+		return fmt.Errorf("open database: %w", err)
 	}
+	defer d.Close()
 
-	study, err := store.Get(studyID)
+	study, err := d.GetStudy(studyID)
 	if err != nil {
 		mainLogger.Errorf("get study %s failed: %v", studyID, err)
 		return fmt.Errorf("get study: %w", err)
@@ -182,7 +147,6 @@ func runQuery(dataDir, studyID, channelName string) error {
 		return fmt.Errorf("no sstables for study %s", studyID)
 	}
 
-	// Find channel ID
 	var targetChID uint16 = 0xFFFF
 	for _, ch := range study.Channels {
 		if ch.Label == channelName {
@@ -195,15 +159,7 @@ func runQuery(dataDir, studyID, channelName string) error {
 		return fmt.Errorf("channel %s not found", channelName)
 	}
 
-	// Read from SSTable
-	reader, err := sstable.NewReader(study.SSTableFiles[0].FilePath)
-	if err != nil {
-		mainLogger.Errorf("open sstable %s failed: %v", study.SSTableFiles[0].FilePath, err)
-		return fmt.Errorf("open sstable: %w", err)
-	}
-	defer reader.Close()
-
-	samples, err := reader.ReadChannel(targetChID)
+	samples, err := d.QueryChannel(studyID, targetChID)
 	if err != nil {
 		mainLogger.Errorf("read channel %d failed: %v", targetChID, err)
 		return fmt.Errorf("read channel: %w", err)
@@ -212,8 +168,10 @@ func runQuery(dataDir, studyID, channelName string) error {
 	fmt.Printf("Study: %s\n", studyID)
 	fmt.Printf("Channel: %s (ID: %d)\n", channelName, targetChID)
 	fmt.Printf("Total samples: %d\n", len(samples))
-	fmt.Printf("First 10 samples: %v\n", samples[:min(10, len(samples))])
-	fmt.Printf("Last 10 samples: %v\n", samples[max(0, len(samples)-10):])
+	if len(samples) > 0 {
+		fmt.Printf("First 10 samples: %v\n", samples[:min(10, len(samples))])
+		fmt.Printf("Last 10 samples: %v\n", samples[max(0, len(samples)-10):])
+	}
 
 	return nil
 }

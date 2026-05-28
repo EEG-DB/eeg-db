@@ -3,11 +3,14 @@ package sstable
 import (
 	"fmt"
 	"hash/crc32"
+	"io"
 	"os"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/compress"
 )
+
+const mmapThresholdBytes = 64 * 1024 * 1024 // 64MB
 
 var readerLogger = common.NewDefaultLogger("sstable.reader")
 
@@ -40,25 +43,29 @@ func NewReader(path string) (*Reader, error) {
 		return nil, fmt.Errorf("stat sstable: %w", err)
 	}
 
-	r := &Reader{
-		path:    path,
-		file:    file,
-		useMmap: false, // P0: simple read, mmap can be added later
-	}
-
-	// Read entire file into memory for P0 simplicity
 	fileSize := info.Size()
-	if fileSize > 1<<30 { // 1GB
-		// For large files, we could mmap, but P0 keeps it simple
-		// TODO: implement mmap for large files
-		readerLogger.Warnf("sstable %s is large (%d bytes), consider mmap", path, fileSize)
+	r := &Reader{
+		path: path,
+		file: file,
 	}
 
-	r.data = make([]byte, fileSize)
-	if _, err := file.Read(r.data); err != nil {
-		file.Close()
-		readerLogger.Errorf("read sstable %s failed: %v", path, err)
-		return nil, fmt.Errorf("read sstable: %w", err)
+	if fileSize >= mmapThresholdBytes {
+		data, err := mapFileReadOnly(file, fileSize)
+		if err != nil {
+			file.Close()
+			readerLogger.Errorf("mmap sstable %s failed: %v", path, err)
+			return nil, fmt.Errorf("mmap sstable: %w", err)
+		}
+		r.data = data
+		r.useMmap = true
+		readerLogger.Debugf("sstable %s mapped with mmap (%d bytes)", path, fileSize)
+	} else {
+		r.data = make([]byte, fileSize)
+		if _, err := io.ReadFull(file, r.data); err != nil {
+			file.Close()
+			readerLogger.Errorf("read sstable %s failed: %v", path, err)
+			return nil, fmt.Errorf("read sstable: %w", err)
+		}
 	}
 
 	// Parse header
@@ -366,6 +373,12 @@ func (r *Reader) decompressChunk(header ChunkHeader, compressed []byte) ([]int16
 // Close closes the reader
 func (r *Reader) Close() error {
 	readerLogger.Debugf("closing sstable reader: %s", r.path)
+	if r.useMmap && len(r.data) > 0 {
+		if err := unmapFile(r.data); err != nil {
+			readerLogger.Warnf("unmap sstable %s failed: %v", r.path, err)
+		}
+		r.data = nil
+	}
 	if r.file != nil {
 		return r.file.Close()
 	}

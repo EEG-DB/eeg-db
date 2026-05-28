@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -195,15 +196,25 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 		return "", fmt.Errorf("write channel directory: %w", err)
 	}
 
-	// Group records by block index window.
-	// Block size in samples: default 1 second worth of samples at the channel's sample rate.
-	// For simplicity, we use a fixed block size of samples.
-	const defaultBlockSize = 512 // samples per block (adjustable)
+	// Group records by block index window based on each channel's sample rate.
+	blockSamplesByChannel := make(map[uint16]uint64, len(channels))
+	for _, ch := range channels {
+		rate := ch.SampleRate
+		if rate <= 0 {
+			rate = 512
+		}
+		blockSamplesByChannel[ch.ChannelID] = uint64(math.Ceil(float64(blockDurationMs) / 1000.0 * rate))
+	}
+	defaultBlockSamples := uint64(math.Ceil(float64(blockDurationMs) / 1000.0 * 512))
 
 	blockMap := make(map[uint64]map[uint16][]MemTableRecord)
 	for chID, recs := range mt.records {
+		blockSize := blockSamplesByChannel[chID]
+		if blockSize == 0 {
+			blockSize = defaultBlockSamples
+		}
 		for _, rec := range recs {
-			blockStart := (rec.SampleIndex / defaultBlockSize) * defaultBlockSize
+			blockStart := (rec.SampleIndex / blockSize) * blockSize
 			if blockMap[blockStart] == nil {
 				blockMap[blockStart] = make(map[uint16][]MemTableRecord)
 			}
@@ -444,10 +455,13 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 	// Clear memtable after successful flush
 	mt.Clear()
 
-	// Sync WAL
+	// Sync WAL and checkpoint persisted records
 	if mm.wal != nil {
 		if err := mm.wal.Sync(studyID); err != nil {
 			memtableLogger.Warnf("wal sync for study %s failed: %v", studyID, err)
+		}
+		if err := mm.wal.Checkpoint(studyID); err != nil {
+			memtableLogger.Warnf("wal checkpoint for study %s failed: %v", studyID, err)
 		}
 	}
 

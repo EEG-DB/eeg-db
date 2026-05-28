@@ -275,3 +275,97 @@ func TestEDFImportNonexistentFile(t *testing.T) {
 	_, err := importer.Import("/nonexistent/file.edf", "fail", common.StudyAttrs{})
 	assert.Error(t, err)
 }
+
+func createTestEDFFileWithDuration(t *testing.T, numSignals, numRecords, samplesPerRecord int, durationOfRecord string) string {
+	t.Helper()
+	tmpDir := t.TempDir()
+	edfPath := filepath.Join(tmpDir, "test_dur.edf")
+
+	buf := make([]byte, 256)
+	copy(buf[0:8], padEDF("0", 8))
+	copy(buf[8:88], padEDF("test_patient", 80))
+	copy(buf[88:168], padEDF("test_recording", 80))
+
+	startTime := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
+	copy(buf[168:176], padEDF(startTime.Format("02.01.06"), 8))
+	copy(buf[176:184], padEDF(startTime.Format("15.04.05"), 8))
+
+	headerSize := 256 + numSignals*256
+	copy(buf[184:192], padEDF(fmt.Sprintf("%d", headerSize), 8))
+	copy(buf[236:244], padEDF(fmt.Sprintf("%d", numRecords), 8))
+	copy(buf[244:252], padEDF(durationOfRecord, 8))
+	copy(buf[252:256], padEDF(fmt.Sprintf("%d", numSignals), 8))
+
+	sigBuf := make([]byte, 0, numSignals*256)
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF(fmt.Sprintf("CH%d", i), 16)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF("EEG", 80)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF("uV", 8)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF("-500", 8)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF("500", 8)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF("-32768", 8)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF("32767", 8)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF("", 80)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, padEDF(fmt.Sprintf("%d", samplesPerRecord), 8)...)
+	}
+	for i := 0; i < numSignals; i++ {
+		sigBuf = append(sigBuf, make([]byte, 32)...)
+	}
+
+	dataBuf := make([]byte, 0, numRecords*numSignals*samplesPerRecord*2)
+	for rec := 0; rec < numRecords; rec++ {
+		for ch := 0; ch < numSignals; ch++ {
+			for s := 0; s < samplesPerRecord; s++ {
+				val := int16((rec*100 + ch*10 + s) % 32768)
+				dataBuf = append(dataBuf, byte(val), byte(val>>8))
+			}
+		}
+	}
+
+	f, err := os.Create(edfPath)
+	require.NoError(t, err)
+	defer f.Close()
+	f.Write(buf)
+	f.Write(sigBuf)
+	f.Write(dataBuf)
+	return edfPath
+}
+
+func TestEDFImportShortRecordDuration(t *testing.T) {
+	// 0.2s per record => 5 records per 1s block; 10 records => 2 blocks
+	outputDir := t.TempDir()
+	edfPath := createTestEDFFileWithDuration(t, 1, 10, 10, "0.2")
+
+	importer := NewEDFImporter(outputDir)
+	result, err := importer.Import(edfPath, "dur_study", common.StudyAttrs{})
+	require.NoError(t, err)
+
+	assert.Equal(t, 2, result.NumBlocks)
+	assert.Equal(t, uint64(100), result.EndIndex)
+
+	reader, err := sstable.NewReader(result.SSTablePath)
+	require.NoError(t, err)
+	defer reader.Close()
+
+	samples, err := reader.ReadChannel(0)
+	require.NoError(t, err)
+	assert.Len(t, samples, 100)
+	assert.Equal(t, int16(0), samples[0])
+	assert.Equal(t, int16(4), samples[4])
+}
