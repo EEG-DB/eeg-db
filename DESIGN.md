@@ -90,7 +90,7 @@ Shard         →       Shard（按时间分片）
 ```go
 type Study struct {
     // 核心标识
-    StudyID   string    // 全局唯一，如 "sub01_baseline_20240115"
+    StudyID   string    // 全局唯一，服务端 Snowflake 数字 ID（字符串形式）
     Name      string    // 人类可读名称
     CreatedAt time.Time
     
@@ -1030,7 +1030,7 @@ Phase 4: 分布式（4-6 个月）—— "企业级"
 | 事件存储 | 独立 Event Block | 事件查询不扫信号数据 |
 | 分布式一致性 | 最终一致性 | EEG 是追加写，无更新 |
 | 元数据存储 | SQLite (WAL) | Study payload + study_attrs EAV 索引，事务一致 |
-| StudyID 生成 | 用户指定或 UUID | 医学场景需可读性 |
+| StudyID 生成 | 服务端 Snowflake | 全局唯一、单调；客户端不可指定 |
 
 ## 附录 B：文件大小估算
 

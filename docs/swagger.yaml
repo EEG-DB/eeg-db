@@ -1,87 +1,6 @@
 basePath: /
 definitions:
-  api.ChannelDataResponse:
-    description: Response for channel data query
-    properties:
-      channel_id:
-        example: 0
-        type: integer
-      sample_count:
-        example: 512
-        type: integer
-      samples:
-        items:
-          type: integer
-        type: array
-      study_id:
-        example: study_001
-        type: string
-    type: object
-  api.CreateStudyRequest:
-    description: Request body for creating a new study
-    properties:
-      attributes:
-        $ref: '#/definitions/common.StudyAttrs'
-      channels:
-        items:
-          $ref: '#/definitions/common.ChannelDef'
-        type: array
-      name:
-        example: Baseline Recording
-        type: string
-      study_id:
-        example: study_001
-        type: string
-    type: object
-  api.UpdateStudyRequest:
-    description: Request body for updating a study
-    properties:
-      attributes:
-        $ref: '#/definitions/common.StudyAttrs'
-      channels:
-        items:
-          $ref: '#/definitions/common.ChannelDef'
-        type: array
-      name:
-        example: Updated Name
-        type: string
-    type: object
-  api.WriteBatchRequest:
-    description: Request body for batch writing samples
-    properties:
-      sample_indices:
-        items:
-          type: integer
-        type: array
-      start_index:
-        example: 0
-        type: integer
-      values:
-        items:
-          type: integer
-        type: array
-    type: object
-  api.WriteBatchResponse:
-    description: Response for batch write
-    properties:
-      status:
-        example: ok
-        type: string
-      written:
-        example: 512
-        type: integer
-    type: object
-  api.WriteSampleRequest:
-    description: Request body for writing a single sample
-    properties:
-      sample_index:
-        example: 0
-        type: integer
-      value:
-        example: 100
-        type: integer
-    type: object
-  common.ChannelDef:
+  github_com_eegdb_eegdb_pkg_common.ChannelDef:
     properties:
       channel_id:
         description: 2 bytes
@@ -126,33 +45,33 @@ definitions:
         description: 8 bytes
         type: string
     type: object
-  common.IndexRange:
+  github_com_eegdb_eegdb_pkg_common.IndexRange:
     properties:
       end:
         type: integer
       start:
         type: integer
     type: object
-  common.SSTableRef:
+  github_com_eegdb_eegdb_pkg_common.SSTableRef:
     properties:
       data_size:
         type: integer
       file_path:
         type: string
       index_range:
-        $ref: '#/definitions/common.IndexRange'
+        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.IndexRange'
       num_blocks:
         type: integer
       shard_id:
         type: string
     type: object
-  common.Study:
+  github_com_eegdb_eegdb_pkg_common.Study:
     properties:
       attributes:
-        $ref: '#/definitions/common.StudyAttrs'
+        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs'
       channels:
         items:
-          $ref: '#/definitions/common.ChannelDef'
+          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef'
         type: array
       created_at:
         type: string
@@ -166,7 +85,7 @@ definitions:
         type: string
       sstable_files:
         items:
-          $ref: '#/definitions/common.SSTableRef'
+          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.SSTableRef'
         type: array
       start_index:
         type: integer
@@ -175,7 +94,7 @@ definitions:
       subject_id:
         type: string
     type: object
-  common.StudyAttrs:
+  github_com_eegdb_eegdb_pkg_common.StudyAttrs:
     properties:
       condition:
         type: string
@@ -202,6 +121,110 @@ definitions:
       session:
         type: string
     type: object
+  pkg_api.ChannelDataResponse:
+    description: Response for channel data query
+    properties:
+      channel_id:
+        example: 0
+        type: integer
+      sample_count:
+        example: 512
+        type: integer
+      samples:
+        items:
+          type: integer
+        type: array
+      study_id:
+        example: study_001
+        type: string
+    type: object
+  pkg_api.CreateStudyRequest:
+    description: Request body for creating a new study
+    properties:
+      attributes:
+        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs'
+      channels:
+        items:
+          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef'
+        type: array
+      name:
+        example: Baseline Recording
+        type: string
+    type: object
+  pkg_api.ImportEDFResponse:
+    description: Import result; study_id is always server-generated and returned in
+      the response.
+    properties:
+      attributes:
+        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs'
+      channels:
+        items:
+          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef'
+        type: array
+      end_index:
+        type: integer
+      name:
+        example: "1792181234567892992"
+        type: string
+      num_samples:
+        example: 153600
+        type: integer
+      sstable_path:
+        type: string
+      start_index:
+        type: integer
+      study_id:
+        example: "1792181234567892992"
+        type: string
+    type: object
+  pkg_api.UpdateStudyRequest:
+    description: Request body for updating a study
+    properties:
+      attributes:
+        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs'
+      channels:
+        items:
+          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef'
+        type: array
+      name:
+        example: Updated Name
+        type: string
+    type: object
+  pkg_api.WriteBatchRequest:
+    description: Request body for batch writing samples
+    properties:
+      sample_indices:
+        items:
+          type: integer
+        type: array
+      start_index:
+        example: 0
+        type: integer
+      values:
+        items:
+          type: integer
+        type: array
+    type: object
+  pkg_api.WriteBatchResponse:
+    description: Response for batch write
+    properties:
+      status:
+        example: ok
+        type: string
+      written:
+        example: 512
+        type: integer
+    type: object
+  pkg_api.WriteSampleRequest:
+    description: Request body for writing a single sample
+    properties:
+      sample_index:
+        example: 0
+        type: integer
+      value:
+        example: 100
+        type: integer
+    type: object
 host: localhost:8080
 info:
   contact:
@@ -217,6 +240,52 @@ info:
   title: EEGDB API
   version: "1.0"
 paths:
+  /api/v1/import/edf:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Upload an EDF file. Study ID is auto-generated (snowflake) and
+        returned in the response body. Only file is required.
+      parameters:
+      - description: EDF file to import
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: Lab name
+        in: formData
+        name: lab
+        type: string
+      - description: Device type
+        in: formData
+        name: device_type
+        type: string
+      - description: Paradigm
+        in: formData
+        name: paradigm
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/pkg_api.ImportEDFResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Import EDF file
+      tags:
+      - studies
   /api/v1/stats:
     get:
       consumes:
@@ -252,21 +321,23 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create a new EEG study with channels and attributes
+      description: Create a new EEG study with channels and attributes. study_id is
+        assigned by the server in the response; do not send study_id in the request
+        body.
       parameters:
       - description: Study creation request
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/api.CreateStudyRequest'
+          $ref: '#/definitions/pkg_api.CreateStudyRequest'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/common.Study'
+            $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.Study'
         "400":
           description: Bad Request
           schema:
@@ -333,7 +404,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.Study'
+            $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.Study'
         "400":
           description: Bad Request
           schema:
@@ -364,14 +435,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/api.UpdateStudyRequest'
+          $ref: '#/definitions/pkg_api.UpdateStudyRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/common.Study'
+            $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.Study'
         "400":
           description: Bad Request
           schema:
@@ -409,14 +480,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/api.WriteBatchRequest'
+          $ref: '#/definitions/pkg_api.WriteBatchRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/api.WriteBatchResponse'
+            $ref: '#/definitions/pkg_api.WriteBatchResponse'
         "400":
           description: Bad Request
           schema:
@@ -464,7 +535,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/api.ChannelDataResponse'
+            $ref: '#/definitions/pkg_api.ChannelDataResponse'
         "400":
           description: Bad Request
           schema:
@@ -500,7 +571,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/api.WriteSampleRequest'
+          $ref: '#/definitions/pkg_api.WriteSampleRequest'
       produces:
       - application/json
       responses:
@@ -585,56 +656,6 @@ paths:
               type: string
             type: object
       summary: Flush memtable
-      tags:
-      - studies
-  /api/v1/studies/{id}/import:
-    post:
-      consumes:
-      - multipart/form-data
-      description: Upload and import an EDF file into an existing study
-      parameters:
-      - description: Study ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: EDF file to import
-        in: formData
-        name: file
-        required: true
-        type: file
-      - description: Lab name
-        in: formData
-        name: lab
-        type: string
-      - description: Device type
-        in: formData
-        name: device_type
-        type: string
-      - description: Paradigm
-        in: formData
-        name: paradigm
-        type: string
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/common.Study'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Import EDF file
       tags:
       - studies
   /api/v1/studies/search:

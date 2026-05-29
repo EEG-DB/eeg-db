@@ -32,7 +32,6 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 // CreateStudyRequest represents the request body for creating a study
 // @Description Request body for creating a new study
 type CreateStudyRequest struct {
-	StudyID    string              `json:"study_id" example:"study_001"`
 	Name       string              `json:"name" example:"Baseline Recording"`
 	Attributes common.StudyAttrs   `json:"attributes"`
 	Channels   []common.ChannelDef `json:"channels"`
@@ -40,7 +39,7 @@ type CreateStudyRequest struct {
 
 // handleCreateStudy creates a new study
 // @Summary      Create a new study
-// @Description  Create a new EEG study with channels and attributes
+// @Description  Create a new EEG study with channels and attributes. study_id is assigned by the server in the response; do not send study_id in the request body.
 // @Tags         studies
 // @Accept       json
 // @Produce      json
@@ -56,22 +55,22 @@ func (s *Server) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		StudyID    string              `json:"study_id"`
-		Name       string              `json:"name"`
-		Attributes common.StudyAttrs   `json:"attributes"`
-		Channels   []common.ChannelDef `json:"channels"`
+		StudyID *string `json:"study_id"`
+		CreateStudyRequest
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
+	if req.StudyID != nil && strings.TrimSpace(*req.StudyID) != "" {
+		writeError(w, http.StatusBadRequest, "study_id must not be sent; server assigns the study ID")
+		return
+	}
 
-	// StudyID is optional - will be auto-generated using snowflake if not provided
 	study := &common.Study{
-		StudyID:    req.StudyID,
-		Name:       req.Name,
-		Attributes: req.Attributes,
-		Channels:   req.Channels,
+		Name:       req.CreateStudyRequest.Name,
+		Attributes: req.CreateStudyRequest.Attributes,
+		Channels:   req.CreateStudyRequest.Channels,
 		CreatedAt:  time.Now().UTC(),
 	}
 
@@ -284,40 +283,68 @@ func (s *Server) handleSearchStudies(w http.ResponseWriter, r *http.Request) {
 
 // --- Import / Export handlers ---
 
-// handleImportEDF imports an EDF file into a study
+// ImportEDFResponse is returned after a successful EDF import.
+// study_id is assigned by the server in the response body (not a required upload field).
+// @Description Import result; study_id is always server-generated and returned in the response.
+type ImportEDFResponse struct {
+	StudyID     string              `json:"study_id" example:"1792181234567892992"`
+	Name        string              `json:"name" example:"1792181234567892992"`
+	Channels    []common.ChannelDef `json:"channels"`
+	NumSamples  int64               `json:"num_samples" example:"153600"`
+	StartIndex  uint64              `json:"start_index"`
+	EndIndex    uint64              `json:"end_index"`
+	SSTablePath string              `json:"sstable_path,omitempty"`
+	Attributes  common.StudyAttrs   `json:"attributes"`
+}
+
+func toImportEDFResponse(study *common.Study) ImportEDFResponse {
+	resp := ImportEDFResponse{
+		StudyID:    study.StudyID,
+		Name:       study.Name,
+		Channels:   study.Channels,
+		NumSamples: study.NumSamples,
+		StartIndex: study.StartIndex,
+		EndIndex:   study.EndIndex,
+		Attributes: study.Attributes,
+	}
+	if len(study.SSTableFiles) > 0 {
+		resp.SSTablePath = study.SSTableFiles[0].FilePath
+	}
+	return resp
+}
+
+// handleImportEDF imports an EDF file; Study ID is always server-generated.
 // @Summary      Import EDF file
-// @Description  Upload and import an EDF file into an existing study
+// @Description  Upload an EDF file. Study ID is auto-generated (snowflake) and returned in the response body. Only file is required.
 // @Tags         studies
 // @Accept       multipart/form-data
 // @Produce      json
-// @Param        id           path      string  true   "Study ID"
 // @Param        file         formData  file    true   "EDF file to import"
 // @Param        lab          formData  string  false  "Lab name"
 // @Param        device_type  formData  string  false  "Device type"
 // @Param        paradigm     formData  string  false  "Paradigm"
-// @Success      201          {object}  common.Study
+// @Success      201          {object}  ImportEDFResponse
 // @Failure      400          {object}  map[string]string
-// @Failure      404          {object}  map[string]string
-// @Router       /api/v1/studies/{id}/import [post]
+// @Failure      409          {object}  map[string]string
+// @Router       /api/v1/import/edf [post]
 func (s *Server) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-
-	// Extract study ID from path: /api/v1/studies/{id}/import
-	studyID := extractStudyIDFromPath(r.URL.Path, "/import")
-	if studyID == "" {
-		writeError(w, http.StatusBadRequest, "study_id is required")
-		return
-	}
-
-	// Parse multipart form
-	if err := r.ParseMultipartForm(100 << 20); err != nil { // 100MB max
+	if err := r.ParseMultipartForm(100 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid multipart form: "+err.Error())
 		return
 	}
+	if form := strings.TrimSpace(r.FormValue("study_id")); form != "" {
+		writeError(w, http.StatusBadRequest, "study_id must not be sent; server assigns the study ID")
+		return
+	}
+	s.finishImportEDF(w, r)
+}
 
+// finishImportEDF saves the uploaded file and runs ImportEDF.
+func (s *Server) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "file is required: "+err.Error())
@@ -325,7 +352,6 @@ func (s *Server) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	// Save uploaded file temporarily
 	tmpDir := filepath.Join(s.database.DataDir(), "tmp")
 	_ = osMkdirAll(tmpDir, 0755)
 	tmpPath := filepath.Join(tmpDir, header.Filename)
@@ -342,20 +368,18 @@ func (s *Server) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Close()
 
-	// Parse attributes from form
 	attrs := common.StudyAttrs{
 		Lab:        r.FormValue("lab"),
 		DeviceType: r.FormValue("device_type"),
 		Paradigm:   r.FormValue("paradigm"),
 	}
 
-	study, err := s.database.ImportEDF(tmpPath, studyID, attrs)
+	study, err := s.database.ImportEDF(tmpPath, attrs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "import failed: "+err.Error())
 		return
 	}
-
-	writeJSON(w, http.StatusCreated, study)
+	writeJSON(w, http.StatusCreated, toImportEDFResponse(study))
 }
 
 // handleExportEDF exports a study to EDF format

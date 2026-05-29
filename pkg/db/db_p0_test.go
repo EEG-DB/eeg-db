@@ -24,14 +24,11 @@ func TestDBWALRecoveryOnReopen(t *testing.T) {
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
-	require.NoError(t, db1.CreateStudy(&common.Study{
-		StudyID:  "wal_recover",
-		Name:     "WAL Recover",
-		Channels: channels,
-	}))
+	study := &common.Study{Name: "WAL Recover", Channels: channels}
+	require.NoError(t, db1.CreateStudy(study))
 
 	for i := 0; i < 5; i++ {
-		require.NoError(t, db1.WriteSample("wal_recover", 0, uint64(i), int16(10+i)))
+		require.NoError(t, db1.WriteSample(study.StudyID, 0, uint64(i), int16(10+i)))
 	}
 	require.NoError(t, db1.Close())
 
@@ -39,7 +36,7 @@ func TestDBWALRecoveryOnReopen(t *testing.T) {
 	require.NoError(t, err)
 	defer db2.Close()
 
-	samples, err := db2.QueryChannel("wal_recover", 0)
+	samples, err := db2.QueryChannel(study.StudyID, 0)
 	require.NoError(t, err)
 	require.Len(t, samples, 5)
 	assert.Equal(t, int16(10), samples[0])
@@ -50,23 +47,22 @@ func TestDBWALRecoveryOnReopen(t *testing.T) {
 func TestDBWriteSampleBatchAndFlush(t *testing.T) {
 	db := openTestDB(t)
 
-	require.NoError(t, db.CreateStudy(&common.Study{
-		StudyID: "batch_test",
-		Name:    "Batch",
+	study := mustCreateStudy(t, db, &common.Study{
+		Name: "Batch",
 		Channels: []common.ChannelDef{
 			{ChannelID: 0, Label: "CH0", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
-	}))
+	})
 
 	indices := []uint64{0, 1, 2, 3}
 	values := []int16{11, 22, 33, 44}
-	n, err := db.WriteSampleBatch("batch_test", 0, indices, values)
+	n, err := db.WriteSampleBatch(study.StudyID, 0, indices, values)
 	require.NoError(t, err)
 	assert.Equal(t, 4, n)
 
-	require.NoError(t, db.FlushMemTable("batch_test"))
+	require.NoError(t, db.FlushMemTable(study.StudyID))
 
-	samples, err := db.QueryChannel("batch_test", 0)
+	samples, err := db.QueryChannel(study.StudyID, 0)
 	require.NoError(t, err)
 	require.Len(t, samples, 4)
 	assert.Equal(t, int16(11), samples[0])

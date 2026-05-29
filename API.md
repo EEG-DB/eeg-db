@@ -80,7 +80,7 @@ eegdb -server [-port 8080] [-data ./data] [-flush-interval 5m]
 
 ```json
 {
-  "study_id": "study-001",
+  "study_id": "1792181234567892992",
   "name": "Study 001",
   "created_at": "2024-01-01T00:00:00Z",
   "attributes": { ... },
@@ -216,10 +216,10 @@ POST /api/v1/studies
 Content-Type: application/json
 ```
 
-**请求体：**
+**请求体：**（不要包含 `study_id`，传了会返回 `400`）
+
 ```json
 {
-  "study_id": "study-001",
   "name": "Resting State EEG",
   "attributes": {
     "lab": "NeuroLab",
@@ -334,7 +334,7 @@ GET /api/v1/studies/search?lab=NeuroLab&paradigm=Resting%20State
 #### 4.1 导入 EDF 文件
 
 ```
-POST /api/v1/studies/{id}/import
+POST /api/v1/import/edf
 Content-Type: multipart/form-data
 ```
 
@@ -347,15 +347,16 @@ Content-Type: multipart/form-data
 | `device_type` | string | 否 | 设备类型 |
 | `paradigm` | string | 否 | 实验范式 |
 
+不要传 `study_id`（请求里传会 `400`）；ID 仅在**响应**中返回。
+
 **cURL 示例：**
 ```bash
-curl -X POST http://localhost:8080/api/v1/studies/study-001/import \
+curl -X POST http://localhost:8080/api/v1/import/edf \
   -F "file=@/path/to/data.edf" \
-  -F "lab=NeuroLab" \
-  -F "paradigm=Resting State"
+  -F "lab=NeuroLab"
 ```
 
-**响应：** `201 Created`，返回完整 Study 对象
+**响应：** `201 Created`，JSON 含服务端分配的 `study_id`、`channels`、`num_samples` 等
 
 ---
 
@@ -579,14 +580,14 @@ arrayType 对应 DataType：
 ### 场景：导入 EDF 并查询数据
 
 ```bash
-# 1. 导入 EDF 文件
-curl -X POST http://localhost:8080/api/v1/studies/my-study/import \
+# 1. 导入 EDF（从响应 JSON 读取 study_id）
+curl -X POST http://localhost:8080/api/v1/import/edf \
   -F "file=@recording.edf" \
   -F "lab=MyLab" \
   -F "paradigm=RestingState"
 
-# 2. 获取研究详情
-curl http://localhost:8080/api/v1/studies/my-study
+# 2. 获取研究详情（将 STUDY_ID 替换为响应中的 study_id）
+curl http://localhost:8080/api/v1/studies/STUDY_ID
 
 # 3. 查询通道 0 的全部数据
 curl http://localhost:8080/api/v1/studies/my-study/channels/0/data
@@ -605,11 +606,10 @@ curl -X DELETE http://localhost:8080/api/v1/studies/my-study
 ### 场景：手动创建研究并写入数据
 
 ```bash
-# 1. 创建研究
+# 1. 创建研究（从响应 JSON 读取 study_id）
 curl -X POST http://localhost:8080/api/v1/studies \
   -H "Content-Type: application/json" \
   -d '{
-    "study_id": "realtime-001",
     "name": "Real-time Recording",
     "channels": [
       {
@@ -630,7 +630,7 @@ curl -X POST http://localhost:8080/api/v1/studies \
   }'
 
 # 2. 批量写入数据
-curl -X POST "http://localhost:8080/api/v1/studies/realtime-001/batch?channel=0" \
+curl -X POST "http://localhost:8080/api/v1/studies/${STUDY_ID}/batch?channel=0" \
   -H "Content-Type: application/json" \
   -d '{
     "start_index": 0,

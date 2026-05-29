@@ -2,10 +2,11 @@
 # EEGDB — build, package, and run helper.
 #
 # Usage:
-#   ./scripts/eegdb.sh build
+#   ./scripts/eegdb.sh build      # runs swag init, then go build
+#   ./scripts/eegdb.sh swagger    # only regenerate docs/
 #   ./scripts/eegdb.sh package
 #   ./scripts/eegdb.sh run server
-#   ./scripts/eegdb.sh run import --edf /path/to/file.edf --study my_study
+#   ./scripts/eegdb.sh run import --edf /path/to/file.edf
 #   ./scripts/eegdb.sh run query --study my_study --channel "EEG F3-C3"
 #   ./scripts/eegdb.sh test
 #   ./scripts/eegdb.sh clean
@@ -62,7 +63,16 @@ ldflags() {
 
 # --- Commands -----------------------------------------------------------------
 
+SWAG_PKG="github.com/swaggo/swag/cmd/swag@v1.16.6"
+
+cmd_swagger() {
+  setup_go
+  echo ">> swag init (docs/)"
+  go run "$SWAG_PKG" init -g cmd/eegdb/main.go -o docs --parseDependency --parseInternal
+}
+
 cmd_build() {
+  cmd_swagger
   setup_go
   mkdir -p "$BUILD_DIR"
   echo ">> building $BINARY ($MAIN_PKG)"
@@ -115,19 +125,19 @@ cmd_run() {
       exec "$BINARY" -server-tcp -data "$DATA_DIR" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
       ;;
     import)
-      local edf="" study=""
+      local edf=""
       while [[ $# -gt 0 ]]; do
         case "$1" in
           --edf) edf="$2"; shift 2 ;;
-          --study) study="$2"; shift 2 ;;
+          --study) echo "warning: --study is ignored for import; ID is assigned by the server" >&2; shift 2 ;;
           *) echo "unknown arg: $1" >&2; exit 1 ;;
         esac
       done
-      if [[ -z "$edf" || -z "$study" ]]; then
-        echo "usage: $0 run import --edf FILE.edf --study STUDY_ID" >&2
+      if [[ -z "$edf" ]]; then
+        echo "usage: $0 run import --edf FILE.edf" >&2
         exit 1
       fi
-      exec "$BINARY" -data "$DATA_DIR" -import-edf "$edf" -study "$study" "$@"
+      exec "$BINARY" -data "$DATA_DIR" -import-edf "$edf" "$@"
       ;;
     query)
       local study="" channel=""
@@ -167,11 +177,12 @@ usage() {
 EEGDB build / package / run script
 
 Usage:
-  $0 build              Compile to $BINARY
+  $0 swagger            Regenerate docs/ (swag init)
+  $0 build              Swagger + compile to $BINARY
   $0 package            Build + dist tarball under $DIST_DIR/
   $0 run server         Start HTTP API (port \$EEGDB_PORT, default $HTTP_PORT)
   $0 run tcp            Start TCP binary server
-  $0 run import --edf F --study ID
+  $0 run import --edf F
   $0 run query --study ID --channel LABEL
   $0 test [go test args...]
   $0 clean              Remove bin/ and dist/
@@ -180,7 +191,7 @@ Examples:
   $0 build
   $0 run server
   EEGDB_PORT=9000 $0 run server
-  $0 run import --edf /data/rec.edf --study subj01
+  $0 run import --edf /data/rec.edf
   $0 package
 
 Repo: $ROOT
@@ -191,6 +202,7 @@ main() {
   local cmd="${1:-help}"
   shift || true
   case "$cmd" in
+    swagger) cmd_swagger "$@" ;;
     build) cmd_build "$@" ;;
     package|pack) cmd_package "$@" ;;
     run) cmd_run "$@" ;;

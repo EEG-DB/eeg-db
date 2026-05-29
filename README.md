@@ -16,19 +16,26 @@ A specialized time-series database for EEG (electroencephalography) data.
 ### Build
 
 ```bash
-make build
-# 或一键脚本（编译 / 打包 / 运行）
+make build          # 先 swag init 更新 docs/，再编译 bin/eegdb
+make swagger        # 仅重新生成 Swagger（docs/swagger.json 等）
+
+# 或一键脚本
 ./scripts/eegdb.sh build
 ./scripts/eegdb.sh package          # 生成 dist/eegdb-*.tar.gz
 ./scripts/eegdb.sh run server       # HTTP API，默认 :8080
 ```
+
+`make build` 会通过 `go run github.com/swaggo/swag/cmd/swag@v1.16.6 init ...` 生成文档，**无需**单独安装 `swag` 命令。注解写在 `pkg/api/handlers.go` 与 `cmd/eegdb/main.go`。
 
 详见 `./scripts/eegdb.sh help`。
 
 ### Import EDF
 
 ```bash
-./bin/eegdb -import-edf /path/to/recording.edf -study subject_001_baseline
+# Study ID 由服务端分配（snowflake），导入完成后打印
+./bin/eegdb -import-edf /path/to/recording.edf
+
+# HTTP：POST /api/v1/import/edf -F "file=@recording.edf"
 ```
 
 ### Query Data
@@ -55,9 +62,8 @@ func main() {
     }
     defer d.Close()
 
-    // Create a study
+    // Create a study (ID assigned by server)
     study := &common.Study{
-        StudyID: "test_001",
         Attributes: common.StudyAttrs{
             Lab: "PKU",
             Paradigm: "oddball",
@@ -65,11 +71,11 @@ func main() {
     }
     d.CreateStudy(study)
 
-    // Import EDF
-    d.ImportEDF("/path/to/file.edf", "test_001", study.Attributes)
+    // Import EDF (ID also server-assigned)
+    imported, _ := d.ImportEDF("/path/to/file.edf", study.Attributes)
 
     // Query channel data
-    samples, _ := d.QueryChannel("test_001", 0)
+    samples, _ := d.QueryChannel(imported.StudyID, 0)
 }
 ```
 

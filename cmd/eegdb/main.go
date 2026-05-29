@@ -76,11 +76,10 @@ func main() {
 	}
 
 	if *importEDF != "" {
-		if *studyID == "" {
-			log.Error("study ID is required for import")
-			os.Exit(1)
+		if *studyID != "" {
+			log.Warn("ignoring -study for import; study ID is assigned by the server")
 		}
-		if err := runImport(*dataDir, *importEDF, *studyID); err != nil {
+		if err := runImport(*dataDir, *importEDF); err != nil {
 			log.Error("import failed", "err", err)
 			os.Exit(1)
 		}
@@ -104,14 +103,14 @@ func main() {
 	fmt.Println("EEGDB - EEG Database")
 	fmt.Println("Usage:")
 	fmt.Println("  Server: eegdb -server [-port 8080]")
-	fmt.Println("  Import: eegdb -import-edf file.edf -study study_001")
+	fmt.Println("  Import: eegdb -import-edf file.edf   (study ID assigned by server)")
 	fmt.Println("  Query:  eegdb -query -study study_001 -channel EEG_F3")
-	fmt.Println("  Verbose: eegdb -v -import-edf file.edf -study study_001")
+	fmt.Println("  Verbose: eegdb -v -import-edf file.edf")
 }
 
-func runImport(dataDir, edfPath, studyID string) error {
+func runImport(dataDir, edfPath string) error {
 	log := common.L("main")
-	log.Info("importing EDF", "file_path", edfPath, "study_id", studyID)
+	log.Info("importing EDF", "file_path", edfPath)
 
 	d, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: 0})
 	if err != nil {
@@ -119,7 +118,7 @@ func runImport(dataDir, edfPath, studyID string) error {
 	}
 	defer d.Close()
 
-	study, err := d.ImportEDF(edfPath, studyID, common.StudyAttrs{
+	study, err := d.ImportEDF(edfPath, common.StudyAttrs{
 		Lab:        "default",
 		DeviceType: "EDF",
 	})
@@ -129,6 +128,7 @@ func runImport(dataDir, edfPath, studyID string) error {
 	}
 
 	fmt.Printf("Import complete:\n")
+	fmt.Printf("  Study ID: %s\n", study.StudyID)
 	if len(study.SSTableFiles) > 0 {
 		fmt.Printf("  SSTable: %s\n", study.SSTableFiles[0].FilePath)
 	}
@@ -225,7 +225,7 @@ func runServer(dataDir string, port int, flushInterval time.Duration) error {
 	fmt.Println("  GET    /api/v1/studies/{id}")
 	fmt.Println("  PUT    /api/v1/studies/{id}")
 	fmt.Println("  DELETE /api/v1/studies/{id}")
-	fmt.Println("  POST   /api/v1/studies/{id}/import")
+	fmt.Println("  POST   /api/v1/import/edf              (EDF import, auto study ID)")
 	fmt.Println("  POST   /api/v1/studies/{id}/export")
 	fmt.Println("  GET    /api/v1/studies/{id}/channels/{ch}/data")
 	fmt.Println("  POST   /api/v1/studies/{id}/channels/{ch}/data")

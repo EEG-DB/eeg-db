@@ -197,17 +197,14 @@ func (db *DB) Close() error {
 	return nil
 }
 
-// CreateStudy creates a new study
+// CreateStudy creates a new study. StudyID is always assigned by the server (snowflake).
 func (db *DB) CreateStudy(study *common.Study) error {
-	// Auto-generate study ID using snowflake if not provided
-	if study.StudyID == "" {
-		studyID, err := common.GenerateStudyID()
-		if err != nil {
-			db.logger.Error("generate study ID failed", "err", err)
-			return fmt.Errorf("generate study ID: %w", err)
-		}
-		study.StudyID = studyID
+	studyID, err := common.GenerateStudyID()
+	if err != nil {
+		db.logger.Error("generate study ID failed", "err", err)
+		return fmt.Errorf("generate study ID: %w", err)
 	}
+	study.StudyID = studyID
 	if study.CreatedAt.IsZero() {
 		study.CreatedAt = time.Now().UTC()
 	}
@@ -267,8 +264,13 @@ func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
 	return studies, nil
 }
 
-// ImportEDF imports an EDF file as a study
-func (db *DB) ImportEDF(filePath string, studyID string, attrs common.StudyAttrs) (*common.Study, error) {
+// ImportEDF imports an EDF file as a new study. StudyID is assigned by the server.
+func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study, error) {
+	studyID, err := common.GenerateStudyID()
+	if err != nil {
+		return nil, fmt.Errorf("generate study ID: %w", err)
+	}
+
 	defer common.StartTimer(db.logger, "import_edf", "file_path", filePath, "study_id", studyID)()
 
 	db.logger.Info("importing EDF", "file_path", filePath, "study_id", studyID)

@@ -49,6 +49,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// Swagger UI
 	mux.HandleFunc("/swagger/", httpSwagger.WrapHandler)
 
+	// EDF import — register before /studies/ prefix routes
+	mux.HandleFunc("/api/v1/import/edf", s.handleImportEDF)
+
 	// Studies - specific paths first
 	mux.HandleFunc("/api/v1/studies/search", s.handleSearchStudies)
 	mux.HandleFunc("/api/v1/studies/", s.handleStudyDetail)
@@ -84,7 +87,6 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 
 	// Determine sub-resource from path
 	// /api/v1/studies/{id}
-	// /api/v1/studies/{id}/import
 	// /api/v1/studies/{id}/export
 	// /api/v1/studies/{id}/flush
 	// /api/v1/studies/{id}/channels/{ch}/data
@@ -100,9 +102,6 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 	if idx := findSubRoute(rest); idx > 0 {
 		subPath := rest[idx:]
 		switch {
-		case subPath == "/import":
-			s.handleImportEDF(w, r)
-			return
 		case subPath == "/export":
 			s.handleExportEDF(w, r)
 			return

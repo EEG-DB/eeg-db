@@ -1,14 +1,23 @@
-.PHONY: build test test-race bench clean fmt vet script-build script-package script-server script-test script-clean
+.PHONY: all build swagger test test-race bench clean fmt vet \
+	script-build script-package script-server script-test script-clean
 
 BINARY_NAME=eegdb
 BUILD_DIR=bin
 DATA_DIR=data
 
+# swag version should match github.com/swaggo/swag in go.mod
+SWAG_PKG := github.com/swaggo/swag/cmd/swag@v1.16.6
+SWAG_INIT := go run $(SWAG_PKG) init -g cmd/eegdb/main.go -o docs --parseDependency --parseInternal
+
 # Default target
 all: build
 
-# Build the binary
-build:
+# Regenerate docs/docs.go, docs/swagger.json, docs/swagger.yaml from handler annotations
+swagger:
+	$(SWAG_INIT)
+
+# Build the binary (refreshes Swagger docs first)
+build: swagger
 	@mkdir -p $(BUILD_DIR)
 	go build -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/eegdb
 
@@ -68,7 +77,7 @@ deps:
 
 # Run the CLI (example)
 run-import: build
-	$(BUILD_DIR)/$(BINARY_NAME) -import-edf testdata/edf/test.edf -study test_study
+	@echo "Place an EDF at /path/to/file.edf and run: $(BUILD_DIR)/$(BINARY_NAME) -import-edf /path/to/file.edf"
 
 run-query: build
 	$(BUILD_DIR)/$(BINARY_NAME) -query -study test_study -channel EEG_F3

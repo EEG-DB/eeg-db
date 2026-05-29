@@ -24,13 +24,18 @@ func openTestDB(t *testing.T) *DB {
 	return db
 }
 
+func mustCreateStudy(t *testing.T, db *DB, study *common.Study) *common.Study {
+	t.Helper()
+	require.NoError(t, db.CreateStudy(study))
+	return study
+}
+
 // --- Study CRUD ---
 
 func TestDBCreateAndGetStudy(t *testing.T) {
 	db := openTestDB(t)
 
 	study := &common.Study{
-		StudyID: "sub01_baseline",
 		Name:    "Subject 1 Baseline",
 		Attributes: common.StudyAttrs{
 			Lab:      "PKU",
@@ -42,12 +47,11 @@ func TestDBCreateAndGetStudy(t *testing.T) {
 		},
 	}
 
-	err := db.CreateStudy(study)
-	require.NoError(t, err)
+	mustCreateStudy(t, db, study)
 
-	got, err := db.GetStudy("sub01_baseline")
+	got, err := db.GetStudy(study.StudyID)
 	require.NoError(t, err)
-	assert.Equal(t, "sub01_baseline", got.StudyID)
+	assert.Equal(t, study.StudyID, got.StudyID)
 	assert.Equal(t, "PKU", got.Attributes.Lab)
 	assert.Len(t, got.Channels, 2)
 	assert.False(t, got.CreatedAt.IsZero(), "CreatedAt should be auto-set")
@@ -65,47 +69,46 @@ func TestDBCreateStudyEmptyID(t *testing.T) {
 	assert.False(t, got.CreatedAt.IsZero())
 }
 
-func TestDBCreateStudyDuplicate(t *testing.T) {
+func TestDBCreateStudyAssignsDistinctIDs(t *testing.T) {
 	db := openTestDB(t)
-	s := &common.Study{StudyID: "dup", Attributes: common.StudyAttrs{Lab: "L1"}}
-	db.CreateStudy(s)
-	err := db.CreateStudy(s)
-	assert.Error(t, err)
+	s1 := &common.Study{Name: "a", Attributes: common.StudyAttrs{Lab: "L1"}}
+	s2 := &common.Study{Name: "b", Attributes: common.StudyAttrs{Lab: "L2"}}
+	require.NoError(t, db.CreateStudy(s1))
+	require.NoError(t, db.CreateStudy(s2))
+	assert.NotEqual(t, s1.StudyID, s2.StudyID)
 }
 
 func TestDBUpdateStudy(t *testing.T) {
 	db := openTestDB(t)
 
-	s := &common.Study{StudyID: "upd", Attributes: common.StudyAttrs{Lab: "old"}}
-	db.CreateStudy(s)
+	s := mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "old"}})
 
 	s.Attributes.Lab = "new"
 	err := db.UpdateStudy(s)
 	require.NoError(t, err)
 
-	got, _ := db.GetStudy("upd")
+	got, _ := db.GetStudy(s.StudyID)
 	assert.Equal(t, "new", got.Attributes.Lab)
 }
 
 func TestDBDeleteStudy(t *testing.T) {
 	db := openTestDB(t)
 
-	s := &common.Study{StudyID: "del_me", Attributes: common.StudyAttrs{Lab: "L"}}
-	db.CreateStudy(s)
+	s := mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "L"}})
 
-	err := db.DeleteStudy("del_me")
+	err := db.DeleteStudy(s.StudyID)
 	require.NoError(t, err)
 
-	_, err = db.GetStudy("del_me")
+	_, err = db.GetStudy(s.StudyID)
 	assert.Error(t, err)
 }
 
 func TestDBListStudies(t *testing.T) {
 	db := openTestDB(t)
 
-	db.CreateStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "A"}})
-	db.CreateStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "B"}})
-	db.CreateStudy(&common.Study{StudyID: "s3", Attributes: common.StudyAttrs{Lab: "C"}})
+	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "A"}})
+	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "B"}})
+	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "C"}})
 
 	ids := db.ListStudies()
 	assert.Len(t, ids, 3)
@@ -116,17 +119,17 @@ func TestDBListStudies(t *testing.T) {
 func TestDBFindStudies(t *testing.T) {
 	db := openTestDB(t)
 
-	db.CreateStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"}})
-	db.CreateStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "resting"}})
-	db.CreateStudy(&common.Study{StudyID: "s3", Attributes: common.StudyAttrs{Lab: "THU", Paradigm: "oddball"}})
+	pkuOddball := mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"}})
+	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "resting"}})
+	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "THU", Paradigm: "oddball"}})
 
-	// lab=PKU AND paradigm=oddball => s1
+	// lab=PKU AND paradigm=oddball => one study
 	results, err := db.FindStudies(map[string]string{"lab": "PKU", "paradigm": "oddball"})
 	require.NoError(t, err)
 	assert.Len(t, results, 1)
-	assert.Equal(t, "s1", results[0].StudyID)
+	assert.Equal(t, pkuOddball.StudyID, results[0].StudyID)
 
-	// lab=PKU => s1, s2
+	// lab=PKU => two studies
 	results, err = db.FindStudies(map[string]string{"lab": "PKU"})
 	require.NoError(t, err)
 	assert.Len(t, results, 2)
@@ -135,7 +138,7 @@ func TestDBFindStudies(t *testing.T) {
 func TestDBFindStudiesNoMatch(t *testing.T) {
 	db := openTestDB(t)
 
-	db.CreateStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU"}})
+	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "PKU"}})
 
 	results, err := db.FindStudies(map[string]string{"lab": "MIT"})
 	require.NoError(t, err)
@@ -152,36 +155,34 @@ func TestDBWriteSampleAndFlush(t *testing.T) {
 		{ChannelID: 1, Label: "EEG_F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
-	study := &common.Study{
-		StudyID:    "stream_test",
+	study := mustCreateStudy(t, db, &common.Study{
 		Name:       "Streaming Test",
 		Channels:   channels,
 		Attributes: common.StudyAttrs{Lab: "stream"},
-	}
-	db.CreateStudy(study)
+	})
 
 	// Write samples via real-time path
 	for i := 0; i < 10; i++ {
 		idx := uint64(i)
-		err := db.WriteSample("stream_test", 0, idx, int16(100+i))
+		err := db.WriteSample(study.StudyID, 0, idx, int16(100+i))
 		require.NoError(t, err)
-		err = db.WriteSample("stream_test", 1, idx, int16(200+i))
+		err = db.WriteSample(study.StudyID, 1, idx, int16(200+i))
 		require.NoError(t, err)
 	}
 
 	// Flush to SSTable
-	err := db.FlushMemTable("stream_test")
+	err := db.FlushMemTable(study.StudyID)
 	require.NoError(t, err)
 
 	// Query all samples for channel 0
-	samples, err := db.QueryChannel("stream_test", 0)
+	samples, err := db.QueryChannel(study.StudyID, 0)
 	require.NoError(t, err)
 	assert.Len(t, samples, 10)
 	assert.Equal(t, int16(100), samples[0])
 	assert.Equal(t, int16(109), samples[9])
 
 	// Query channel 1
-	samples1, err := db.QueryChannel("stream_test", 1)
+	samples1, err := db.QueryChannel(study.StudyID, 1)
 	require.NoError(t, err)
 	assert.Len(t, samples1, 10)
 	assert.Equal(t, int16(200), samples1[0])
@@ -295,15 +296,20 @@ func TestDBImportEDF(t *testing.T) {
 
 	edfPath := createEDFFile(t, 2, 5, 10)
 
-	study, err := db.ImportEDF(edfPath, "edf_test", common.StudyAttrs{
+	study, err := db.ImportEDF(edfPath, common.StudyAttrs{
 		Lab:        "import_lab",
 		DeviceType: "EDF",
 	})
 	require.NoError(t, err)
 
-	assert.Equal(t, "edf_test", study.StudyID)
+	assert.NotEmpty(t, study.StudyID)
+	assert.Regexp(t, `^\d+$`, study.StudyID)
 	assert.Len(t, study.Channels, 2)
 	assert.NotEmpty(t, study.SSTableFiles)
+
+	got, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	assert.Equal(t, study.StudyID, got.StudyID)
 }
 
 func TestDBImportEDFThenQuery(t *testing.T) {
@@ -311,16 +317,16 @@ func TestDBImportEDFThenQuery(t *testing.T) {
 
 	edfPath := createEDFFile(t, 2, 3, 10)
 
-	_, err := db.ImportEDF(edfPath, "edf_query", common.StudyAttrs{Lab: "query_lab"})
+	study, err := db.ImportEDF(edfPath, common.StudyAttrs{Lab: "query_lab"})
 	require.NoError(t, err)
 
 	// Query channel 0
-	samples, err := db.QueryChannel("edf_query", 0)
+	samples, err := db.QueryChannel(study.StudyID, 0)
 	require.NoError(t, err)
 	assert.Len(t, samples, 30) // 3 records * 10 samples
 
 	// Query channel 1
-	samples1, err := db.QueryChannel("edf_query", 1)
+	samples1, err := db.QueryChannel(study.StudyID, 1)
 	require.NoError(t, err)
 	assert.Len(t, samples1, 30)
 }
@@ -330,7 +336,7 @@ func TestDBImportEDFFindByAttribute(t *testing.T) {
 
 	edfPath := createEDFFile(t, 1, 2, 5)
 
-	_, err := db.ImportEDF(edfPath, "attr_test", common.StudyAttrs{
+	study, err := db.ImportEDF(edfPath, common.StudyAttrs{
 		Lab:      "special_lab",
 		Paradigm: "oddball",
 	})
@@ -340,7 +346,7 @@ func TestDBImportEDFFindByAttribute(t *testing.T) {
 	results, err := db.FindStudies(map[string]string{"lab": "special_lab"})
 	require.NoError(t, err)
 	assert.Len(t, results, 1)
-	assert.Equal(t, "attr_test", results[0].StudyID)
+	assert.Equal(t, study.StudyID, results[0].StudyID)
 }
 
 // --- 按时间范围查询 (P0) ---
@@ -352,24 +358,22 @@ func TestDBQueryChannelRange(t *testing.T) {
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
-	study := &common.Study{
-		StudyID:    "range_test",
+	study := mustCreateStudy(t, db, &common.Study{
 		Channels:   channels,
 		Attributes: common.StudyAttrs{Lab: "range"},
-	}
-	db.CreateStudy(study)
+	})
 
 	// Write samples: each at t=0, t=1ms, t=2ms, ...
 	for i := 0; i < 5; i++ {
 		idx := uint64(i)
-		db.WriteSample("range_test", 0, idx, int16(i*10))
+		db.WriteSample(study.StudyID, 0, idx, int16(i*10))
 	}
 
-	db.FlushMemTable("range_test")
+	db.FlushMemTable(study.StudyID)
 
 	// Query time range [1000us, 3000us) => at 512Hz, startIndex=0, endIndex=1
 	// Should get samples in that range
-	samples, err := db.QueryChannelRange("range_test", 0, 1000, 3000)
+	samples, err := db.QueryChannelRange(study.StudyID, 0, 1000, 3000)
 	require.NoError(t, err)
 	// May include block-level approximation; at minimum should not error
 	assert.NotEmpty(t, samples)
@@ -380,8 +384,8 @@ func TestDBQueryChannelRange(t *testing.T) {
 func TestDBStats(t *testing.T) {
 	db := openTestDB(t)
 
-	db.CreateStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "A"}})
-	db.CreateStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "B"}})
+	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "A"}})
+	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "B"}})
 
 	stats := db.Stats()
 	assert.Equal(t, 2, stats["studies"])
@@ -397,8 +401,10 @@ func TestDBPersistenceAcrossReopen(t *testing.T) {
 	// Open, create studies, close
 	db1, err := Open(opts)
 	require.NoError(t, err)
-	db1.CreateStudy(&common.Study{StudyID: "persist_1", Attributes: common.StudyAttrs{Lab: "L1"}})
-	db1.CreateStudy(&common.Study{StudyID: "persist_2", Attributes: common.StudyAttrs{Lab: "L2"}})
+	persist1 := &common.Study{Attributes: common.StudyAttrs{Lab: "L1"}}
+	persist2 := &common.Study{Attributes: common.StudyAttrs{Lab: "L2"}}
+	require.NoError(t, db1.CreateStudy(persist1))
+	require.NoError(t, db1.CreateStudy(persist2))
 	db1.Close()
 
 	// Reopen and verify
@@ -406,7 +412,7 @@ func TestDBPersistenceAcrossReopen(t *testing.T) {
 	require.NoError(t, err)
 	defer db2.Close()
 
-	got, err := db2.GetStudy("persist_1")
+	got, err := db2.GetStudy(persist1.StudyID)
 	require.NoError(t, err)
 	assert.Equal(t, "L1", got.Attributes.Lab)
 
@@ -417,7 +423,7 @@ func TestDBPersistenceAcrossReopen(t *testing.T) {
 	results, err := db2.FindStudies(map[string]string{"lab": "L2"})
 	require.NoError(t, err)
 	assert.Len(t, results, 1)
-	assert.Equal(t, "persist_2", results[0].StudyID)
+	assert.Equal(t, persist2.StudyID, results[0].StudyID)
 }
 
 // --- 端到端: EDF导入 → 属性查询 → 数据读取 ---
@@ -428,7 +434,7 @@ func TestDBEndToEndEDFWorkflow(t *testing.T) {
 	edfPath := createEDFFile(t, 3, 5, 20)
 
 	// Step 1: Import
-	study, err := db.ImportEDF(edfPath, "e2e_study", common.StudyAttrs{
+	study, err := db.ImportEDF(edfPath, common.StudyAttrs{
 		Lab:      "e2e_lab",
 		Paradigm: "e2e_paradigm",
 	})
@@ -441,7 +447,7 @@ func TestDBEndToEndEDFWorkflow(t *testing.T) {
 	assert.Len(t, results, 1)
 
 	// Step 3: Read data
-	samples, err := db.QueryChannel("e2e_study", 0)
+	samples, err := db.QueryChannel(study.StudyID, 0)
 	require.NoError(t, err)
 	assert.Len(t, samples, 100) // 5 records * 20 samples
 }

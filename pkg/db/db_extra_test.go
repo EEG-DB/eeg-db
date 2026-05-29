@@ -91,17 +91,14 @@ func TestDBListStudiesEmpty(t *testing.T) {
 func TestDBStatsExtra(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	// Create some studies
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Attributes: common.StudyAttrs{
 			Lab: "lab1",
 		},
 	})
-	db.CreateStudy(&common.Study{
-		StudyID: "s2",
-		Name:    "Study 2",
+	mustCreateStudy(t, db, &common.Study{
+		Name: "Study 2",
 		Attributes: common.StudyAttrs{
 			Lab: "lab2",
 		},
@@ -125,9 +122,8 @@ func TestDBFindStudiesEmpty(t *testing.T) {
 func TestDBFindStudiesNonExistentAttribute(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Attributes: common.StudyAttrs{
 			Lab: "lab1",
 		},
@@ -142,17 +138,15 @@ func TestDBFindStudiesNonExistentAttribute(t *testing.T) {
 func TestDBWriteSampleAndQueryNonexistentChannel(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	// Create study without SSTable files
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	s := mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Channels: []common.ChannelDef{
 			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 
 	// Query channel that doesn't exist in SSTable
-	samples, err := db.QueryChannel("s1", 99)
+	samples, err := db.QueryChannel(s.StudyID, 99)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
 }
@@ -160,12 +154,10 @@ func TestDBWriteSampleAndQueryNonexistentChannel(t *testing.T) {
 func TestDBQueryChannelWithCorruptedSSTable(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	// Use a non-existent file path - QueryChannel should handle the error gracefully
 	sstPath := "/nonexistent/path/file.eegs"
 
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	s := mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Channels: []common.ChannelDef{
 			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
@@ -174,8 +166,7 @@ func TestDBQueryChannelWithCorruptedSSTable(t *testing.T) {
 		},
 	})
 
-	// Should handle error gracefully (skip missing file)
-	samples, err := db.QueryChannel("s1", 0)
+	samples, err := db.QueryChannel(s.StudyID, 0)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
 }
@@ -185,9 +176,8 @@ func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 
 	sstPath := "/nonexistent/path/file2.eegs"
 
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	s := mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Channels: []common.ChannelDef{
 			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
@@ -196,8 +186,7 @@ func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 		},
 	})
 
-	// Should handle error gracefully
-	samples, err := db.QueryChannelRange("s1", 0, 0, 1000000)
+	samples, err := db.QueryChannelRange(s.StudyID, 0, 0, 1000000)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
 }
@@ -205,31 +194,25 @@ func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 func TestDBWriteSampleAndFlushEmptyMemtable(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	s := mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Channels: []common.ChannelDef{
 			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 
-	// Flush without writinging samples
-	err := db.FlushMemTable("s1")
+	err := db.FlushMemTable(s.StudyID)
 	require.NoError(t, err)
 }
 
 func TestDBMultipleSSTableFiles(t *testing.T) {
 	db, dir := openTestDBExtra(t)
 
-	// Create two valid SSTable files
 	sstPath1 := filepath.Join(dir, "sstables", "test1.eegs")
 	sstPath2 := filepath.Join(dir, "sstables", "test2.eegs")
 
-	// Create minimal valid SSTable files would require the writer,
-	// so we'll just test the path where files don't exist
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	s := mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Channels: []common.ChannelDef{
 			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
@@ -239,8 +222,7 @@ func TestDBMultipleSSTableFiles(t *testing.T) {
 		},
 	})
 
-	// Query should handle missing files gracefully
-	samples, err := db.QueryChannel("s1", 0)
+	samples, err := db.QueryChannel(s.StudyID, 0)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
 }
@@ -249,16 +231,10 @@ func TestDBCreateStudyWithAutoTimestamp(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
 	before := time.Now().UTC()
-	study := &common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
-	}
-	err := db.CreateStudy(study)
-	require.NoError(t, err)
+	study := mustCreateStudy(t, db, &common.Study{Name: "Study 1"})
 	after := time.Now().UTC()
 
-	// CreatedAt should be set automatically
-	got, err := db.GetStudy("s1")
+	got, err := db.GetStudy(study.StudyID)
 	require.NoError(t, err)
 	assert.True(t, !got.CreatedAt.IsZero())
 	assert.True(t, got.CreatedAt.After(before) || got.CreatedAt.Equal(before))
@@ -268,23 +244,18 @@ func TestDBCreateStudyWithAutoTimestamp(t *testing.T) {
 func TestDBDeleteStudyRemovesFromIndex(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	// Create and index a study
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	s := mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Attributes: common.StudyAttrs{
 			Lab: "lab1",
 		},
 	})
 
-	// Verify it's findable
 	results, _ := db.FindStudies(map[string]string{"lab": "lab1"})
 	assert.Len(t, results, 1)
 
-	// Delete it
-	db.DeleteStudy("s1")
+	db.DeleteStudy(s.StudyID)
 
-	// Should no longer be findable
 	results, _ = db.FindStudies(map[string]string{"lab": "lab1"})
 	assert.Empty(t, results)
 }
@@ -292,25 +263,20 @@ func TestDBDeleteStudyRemovesFromIndex(t *testing.T) {
 func TestDBUpdateStudyUpdatesIndex(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	// Create study
-	db.CreateStudy(&common.Study{
-		StudyID: "s1",
-		Name:    "Study 1",
+	s := mustCreateStudy(t, db, &common.Study{
+		Name: "Study 1",
 		Attributes: common.StudyAttrs{
 			Lab: "lab1",
 		},
 	})
 
-	// Update attributes
-	study, _ := db.GetStudy("s1")
+	study, _ := db.GetStudy(s.StudyID)
 	study.Attributes.Lab = "lab2"
 	db.UpdateStudy(study)
 
-	// Old query should return nothing
 	results, _ := db.FindStudies(map[string]string{"lab": "lab1"})
 	assert.Empty(t, results)
 
-	// New query should return the study
 	results, _ = db.FindStudies(map[string]string{"lab": "lab2"})
 	assert.Len(t, results, 1)
 }

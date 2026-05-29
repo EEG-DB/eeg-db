@@ -24,6 +24,74 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/import/edf": {
+            "post": {
+                "description": "Upload an EDF file. Study ID is auto-generated (snowflake) and returned in the response body. Only file is required.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "studies"
+                ],
+                "summary": "Import EDF file",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "EDF file to import",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Lab name",
+                        "name": "lab",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Device type",
+                        "name": "device_type",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Paradigm",
+                        "name": "paradigm",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_api.ImportEDFResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/stats": {
             "get": {
                 "description": "Get database and memtable statistics",
@@ -72,7 +140,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Create a new EEG study with channels and attributes",
+                "description": "Create a new EEG study with channels and attributes. study_id is assigned by the server in the response; do not send study_id in the request body.",
                 "consumes": [
                     "application/json"
                 ],
@@ -90,7 +158,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/api.CreateStudyRequest"
+                            "$ref": "#/definitions/pkg_api.CreateStudyRequest"
                         }
                     }
                 ],
@@ -98,7 +166,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/common.Study"
+                            "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.Study"
                         }
                     },
                     "400": {
@@ -219,7 +287,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.Study"
+                            "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.Study"
                         }
                     },
                     "400": {
@@ -268,7 +336,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/api.UpdateStudyRequest"
+                            "$ref": "#/definitions/pkg_api.UpdateStudyRequest"
                         }
                     }
                 ],
@@ -276,7 +344,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.Study"
+                            "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.Study"
                         }
                     },
                     "400": {
@@ -385,7 +453,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/api.WriteBatchRequest"
+                            "$ref": "#/definitions/pkg_api.WriteBatchRequest"
                         }
                     }
                 ],
@@ -393,7 +461,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/api.WriteBatchResponse"
+                            "$ref": "#/definitions/pkg_api.WriteBatchResponse"
                         }
                     },
                     "400": {
@@ -465,7 +533,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/api.ChannelDataResponse"
+                            "$ref": "#/definitions/pkg_api.ChannelDataResponse"
                         }
                     },
                     "400": {
@@ -521,7 +589,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/api.WriteSampleRequest"
+                            "$ref": "#/definitions/pkg_api.WriteSampleRequest"
                         }
                     }
                 ],
@@ -649,201 +717,10 @@ const docTemplate = `{
                     }
                 }
             }
-        },
-        "/api/v1/studies/{id}/import": {
-            "post": {
-                "description": "Upload and import an EDF file into an existing study",
-                "consumes": [
-                    "multipart/form-data"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "studies"
-                ],
-                "summary": "Import EDF file",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Study ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "file",
-                        "description": "EDF file to import",
-                        "name": "file",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Lab name",
-                        "name": "lab",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Device type",
-                        "name": "device_type",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Paradigm",
-                        "name": "paradigm",
-                        "in": "formData"
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/common.Study"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
         }
     },
     "definitions": {
-        "api.ChannelDataResponse": {
-            "description": "Response for channel data query",
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "type": "integer",
-                    "example": 0
-                },
-                "sample_count": {
-                    "type": "integer",
-                    "example": 512
-                },
-                "samples": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "study_id": {
-                    "type": "string",
-                    "example": "study_001"
-                }
-            }
-        },
-        "api.CreateStudyRequest": {
-            "description": "Request body for creating a new study",
-            "type": "object",
-            "properties": {
-                "attributes": {
-                    "$ref": "#/definitions/common.StudyAttrs"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/common.ChannelDef"
-                    }
-                },
-                "name": {
-                    "type": "string",
-                    "example": "Baseline Recording"
-                },
-                "study_id": {
-                    "type": "string",
-                    "example": "study_001"
-                }
-            }
-        },
-        "api.UpdateStudyRequest": {
-            "description": "Request body for updating a study",
-            "type": "object",
-            "properties": {
-                "attributes": {
-                    "$ref": "#/definitions/common.StudyAttrs"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/common.ChannelDef"
-                    }
-                },
-                "name": {
-                    "type": "string",
-                    "example": "Updated Name"
-                }
-            }
-        },
-        "api.WriteBatchRequest": {
-            "description": "Request body for batch writing samples",
-            "type": "object",
-            "properties": {
-                "sample_indices": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "start_index": {
-                    "type": "integer",
-                    "example": 0
-                },
-                "values": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                }
-            }
-        },
-        "api.WriteBatchResponse": {
-            "description": "Response for batch write",
-            "type": "object",
-            "properties": {
-                "status": {
-                    "type": "string",
-                    "example": "ok"
-                },
-                "written": {
-                    "type": "integer",
-                    "example": 512
-                }
-            }
-        },
-        "api.WriteSampleRequest": {
-            "description": "Request body for writing a single sample",
-            "type": "object",
-            "properties": {
-                "sample_index": {
-                    "type": "integer",
-                    "example": 0
-                },
-                "value": {
-                    "type": "integer",
-                    "example": 100
-                }
-            }
-        },
-        "common.ChannelDef": {
+        "github_com_eegdb_eegdb_pkg_common.ChannelDef": {
             "type": "object",
             "properties": {
                 "channel_id": {
@@ -904,7 +781,7 @@ const docTemplate = `{
                 }
             }
         },
-        "common.IndexRange": {
+        "github_com_eegdb_eegdb_pkg_common.IndexRange": {
             "type": "object",
             "properties": {
                 "end": {
@@ -915,7 +792,7 @@ const docTemplate = `{
                 }
             }
         },
-        "common.SSTableRef": {
+        "github_com_eegdb_eegdb_pkg_common.SSTableRef": {
             "type": "object",
             "properties": {
                 "data_size": {
@@ -925,7 +802,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "index_range": {
-                    "$ref": "#/definitions/common.IndexRange"
+                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.IndexRange"
                 },
                 "num_blocks": {
                     "type": "integer"
@@ -935,16 +812,16 @@ const docTemplate = `{
                 }
             }
         },
-        "common.Study": {
+        "github_com_eegdb_eegdb_pkg_common.Study": {
             "type": "object",
             "properties": {
                 "attributes": {
-                    "$ref": "#/definitions/common.StudyAttrs"
+                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs"
                 },
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.ChannelDef"
+                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef"
                     }
                 },
                 "created_at": {
@@ -965,7 +842,7 @@ const docTemplate = `{
                 "sstable_files": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.SSTableRef"
+                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.SSTableRef"
                     }
                 },
                 "start_index": {
@@ -979,7 +856,7 @@ const docTemplate = `{
                 }
             }
         },
-        "common.StudyAttrs": {
+        "github_com_eegdb_eegdb_pkg_common.StudyAttrs": {
             "type": "object",
             "properties": {
                 "condition": {
@@ -1017,6 +894,154 @@ const docTemplate = `{
                 },
                 "session": {
                     "type": "string"
+                }
+            }
+        },
+        "pkg_api.ChannelDataResponse": {
+            "description": "Response for channel data query",
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "sample_count": {
+                    "type": "integer",
+                    "example": 512
+                },
+                "samples": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "study_id": {
+                    "type": "string",
+                    "example": "study_001"
+                }
+            }
+        },
+        "pkg_api.CreateStudyRequest": {
+            "description": "Request body for creating a new study",
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Baseline Recording"
+                }
+            }
+        },
+        "pkg_api.ImportEDFResponse": {
+            "description": "Import result; study_id is always server-generated and returned in the response.",
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef"
+                    }
+                },
+                "end_index": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "1792181234567892992"
+                },
+                "num_samples": {
+                    "type": "integer",
+                    "example": 153600
+                },
+                "sstable_path": {
+                    "type": "string"
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string",
+                    "example": "1792181234567892992"
+                }
+            }
+        },
+        "pkg_api.UpdateStudyRequest": {
+            "description": "Request body for updating a study",
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Updated Name"
+                }
+            }
+        },
+        "pkg_api.WriteBatchRequest": {
+            "description": "Request body for batch writing samples",
+            "type": "object",
+            "properties": {
+                "sample_indices": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "start_index": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "pkg_api.WriteBatchResponse": {
+            "description": "Response for batch write",
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "example": "ok"
+                },
+                "written": {
+                    "type": "integer",
+                    "example": 512
+                }
+            }
+        },
+        "pkg_api.WriteSampleRequest": {
+            "description": "Request body for writing a single sample",
+            "type": "object",
+            "properties": {
+                "sample_index": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "value": {
+                    "type": "integer",
+                    "example": 100
                 }
             }
         }

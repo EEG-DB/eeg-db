@@ -32,6 +32,17 @@ func setupTestServer(t *testing.T) (*Server, string) {
 	return server, tmpDir
 }
 
+// postStudy creates a study via HTTP; study_id is assigned by the server.
+func postStudy(t *testing.T, server *Server, body map[string]interface{}) common.Study {
+	t.Helper()
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies", body)
+	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
+	var study common.Study
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
+	require.NotEmpty(t, study.StudyID)
+	return study
+}
+
 func makeRequest(t *testing.T, server *Server, method, path string, body interface{}) *httptest.ResponseRecorder {
 	t.Helper()
 	var bodyReader io.Reader
@@ -53,42 +64,47 @@ func makeRequest(t *testing.T, server *Server, method, path string, body interfa
 func TestAPICreateStudy(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	reqBody := map[string]interface{}{
-		"study_id": "test_study",
-		"name":     "Test Study",
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "Test Study",
 		"attributes": map[string]string{
 			"lab": "PKU",
 		},
 		"channels": []map[string]interface{}{
 			{"channel_id": 0, "label": "EEG_F3", "sample_rate": 512},
 		},
-	}
-
-	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies", reqBody)
-	assert.Equal(t, http.StatusCreated, rr.Code)
-
-	var study common.Study
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
-	assert.Equal(t, "test_study", study.StudyID)
+	})
+	assert.Regexp(t, `^\d+$`, study.StudyID)
 	assert.Equal(t, "PKU", study.Attributes.Lab)
 }
 
-func TestAPICreateStudyDuplicate(t *testing.T) {
+func TestAPICreateStudyRejectsClientStudyID(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	reqBody := map[string]interface{}{"study_id": "dup", "name": "Dup"}
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", reqBody)
-
+	reqBody := map[string]interface{}{"study_id": "client-id", "name": "Dup"}
 	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies", reqBody)
-	assert.Equal(t, http.StatusConflict, rr.Code)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+func TestAPICreateStudyServerAssignsID(t *testing.T) {
+	server, _ := setupTestServer(t)
+
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{"name": "A"})
+	require.Equal(t, http.StatusCreated, rr.Code)
+	var s1 common.Study
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &s1))
+
+	rr = makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{"name": "B"})
+	require.Equal(t, http.StatusCreated, rr.Code)
+	var s2 common.Study
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &s2))
+	assert.NotEqual(t, s1.StudyID, s2.StudyID)
 }
 
 func TestAPIListStudies(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	// Create two studies
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{"study_id": "s1"})
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{"study_id": "s2"})
+	postStudy(t, server, map[string]interface{}{"name": "s1"})
+	postStudy(t, server, map[string]interface{}{"name": "s2"})
 
 	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies", nil)
 	assert.Equal(t, http.StatusOK, rr.Code)
@@ -101,17 +117,16 @@ func TestAPIListStudies(t *testing.T) {
 func TestAPIGetStudy(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id": "get_me",
-		"name":     "Get Me",
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "Get Me",
 	})
 
-	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/get_me", nil)
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+created.StudyID, nil)
 	assert.Equal(t, http.StatusOK, rr.Code)
 
 	var study common.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
-	assert.Equal(t, "get_me", study.StudyID)
+	assert.Equal(t, created.StudyID, study.StudyID)
 }
 
 func TestAPIGetStudyNotFound(t *testing.T) {
@@ -124,12 +139,11 @@ func TestAPIGetStudyNotFound(t *testing.T) {
 func TestAPIUpdateStudy(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id": "upd",
-		"name":     "Old",
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "Old",
 	})
 
-	rr := makeRequest(t, server, http.MethodPut, "/api/v1/studies/upd", map[string]interface{}{
+	rr := makeRequest(t, server, http.MethodPut, "/api/v1/studies/"+created.StudyID, map[string]interface{}{
 		"name": "New",
 	})
 	assert.Equal(t, http.StatusOK, rr.Code)
@@ -142,15 +156,15 @@ func TestAPIUpdateStudy(t *testing.T) {
 func TestAPIDeleteStudy(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id": "del",
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "del",
 	})
 
-	rr := makeRequest(t, server, http.MethodDelete, "/api/v1/studies/del", nil)
+	rr := makeRequest(t, server, http.MethodDelete, "/api/v1/studies/"+created.StudyID, nil)
 	assert.Equal(t, http.StatusOK, rr.Code)
 
 	// Verify deleted
-	rr = makeRequest(t, server, http.MethodGet, "/api/v1/studies/del", nil)
+	rr = makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+created.StudyID, nil)
 	assert.Equal(t, http.StatusNotFound, rr.Code)
 }
 
@@ -159,12 +173,12 @@ func TestAPIDeleteStudy(t *testing.T) {
 func TestAPISearchStudies(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id":   "s1",
+	postStudy(t, server, map[string]interface{}{
+		"name":       "s1",
 		"attributes": map[string]string{"lab": "PKU", "paradigm": "oddball"},
 	})
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id":   "s2",
+	postStudy(t, server, map[string]interface{}{
+		"name":       "s2",
 		"attributes": map[string]string{"lab": "PKU", "paradigm": "resting"},
 	})
 
@@ -188,30 +202,26 @@ func TestAPISearchStudiesNoParams(t *testing.T) {
 func TestAPIQueryChannel(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	// Create study with channels
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id": "query_test",
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "query_test",
 		"channels": []map[string]interface{}{
 			{"channel_id": 0, "label": "CH0", "sample_rate": 100},
 		},
 	})
 
-	// Write samples via direct DB API (bypass HTTP routing issue)
 	for i := 0; i < 5; i++ {
-		err := server.database.WriteSample("query_test", 0, uint64(i)*1000, int16(i*10))
+		err := server.database.WriteSample(created.StudyID, 0, uint64(i)*1000, int16(i*10))
 		require.NoError(t, err)
 	}
 
-	// Flush
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies/query_test/flush", nil)
+	makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+created.StudyID+"/flush", nil)
 
-	// Query
-	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/query_test/channels/0/data", nil)
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+created.StudyID+"/channels/0/data", nil)
 	assert.Equal(t, http.StatusOK, rr.Code, "body: %s", rr.Body.String())
 
 	var resp map[string]interface{}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	assert.Equal(t, "query_test", resp["study_id"])
+	assert.Equal(t, created.StudyID, resp["study_id"])
 	// Response may be empty if study has no SSTable files recorded in metadata
 	// The flush creates an SSTable but the study metadata may not be updated
 	// in this test path. Just verify the response structure.
@@ -221,20 +231,20 @@ func TestAPIQueryChannel(t *testing.T) {
 func TestAPIQueryChannelWithRange(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id": "range_test",
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "range_test",
 		"channels": []map[string]interface{}{
 			{"channel_id": 0, "label": "CH0", "sample_rate": 100},
 		},
 	})
 
 	for i := 0; i < 10; i++ {
-		err := server.database.WriteSample("range_test", 0, uint64(i)*1000, int16(i))
+		err := server.database.WriteSample(created.StudyID, 0, uint64(i)*1000, int16(i))
 		require.NoError(t, err)
 	}
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies/range_test/flush", nil)
+	makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+created.StudyID+"/flush", nil)
 
-	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/range_test/channels/0/data?start=2000&end=5000", nil)
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+created.StudyID+"/channels/0/data?start=2000&end=5000", nil)
 	assert.Equal(t, http.StatusOK, rr.Code, "body: %s", rr.Body.String())
 
 	var resp map[string]interface{}
@@ -245,37 +255,36 @@ func TestAPIQueryChannelWithRange(t *testing.T) {
 func TestAPIWriteSample(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id": "write_test",
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "write_test",
 		"channels": []map[string]interface{}{
 			{"channel_id": 0, "label": "CH0"},
 		},
 	})
 
-	// Write via direct DB API
-	err := server.database.WriteSample("write_test", 0, 0, 42)
+	err := server.database.WriteSample(created.StudyID, 0, 0, 42)
 	require.NoError(t, err)
 }
 
 func TestAPIFlushMemTable(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id": "flush_test",
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "flush_test",
 		"channels": []map[string]interface{}{
 			{"channel_id": 0, "label": "CH0"},
 		},
 	})
 
-	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/flush_test/flush", nil)
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+created.StudyID+"/flush", nil)
 	assert.Equal(t, http.StatusOK, rr.Code)
 }
 
 func TestAPIWriteBatchJSON(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
-		"study_id": "batch_api",
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "batch_api",
 		"channels": []map[string]interface{}{
 			{"channel_id": 0, "label": "CH0", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 512},
 		},
@@ -285,7 +294,7 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 		"start_index": float64(0),
 		"values":      []int16{5, 6, 7, 8},
 	}
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/batch_api/batch?channel=0", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/"+created.StudyID+"/batch?channel=0", nil)
 	data, err := json.Marshal(batchBody)
 	require.NoError(t, err)
 	req.Body = io.NopCloser(bytes.NewReader(data))
@@ -299,10 +308,10 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 	assert.Equal(t, "ok", resp["status"])
 	assert.Equal(t, float64(4), resp["written"])
 
-	flushRR := makeRequest(t, server, http.MethodPost, "/api/v1/studies/batch_api/flush", nil)
+	flushRR := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+created.StudyID+"/flush", nil)
 	require.Equal(t, http.StatusOK, flushRR.Code)
 
-	samples, err := server.database.QueryChannel("batch_api", 0)
+	samples, err := server.database.QueryChannel(created.StudyID, 0)
 	require.NoError(t, err)
 	require.Len(t, samples, 4)
 	assert.Equal(t, int16(5), samples[0])
@@ -314,7 +323,7 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 func TestAPIStats(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{"study_id": "s1"})
+	postStudy(t, server, map[string]interface{}{"name": "s1"})
 
 	rr := makeRequest(t, server, http.MethodGet, "/api/v1/stats", nil)
 	assert.Equal(t, http.StatusOK, rr.Code)
@@ -420,56 +429,89 @@ func padEDF(s string, length int) []byte {
 	return buf
 }
 
-func TestAPIImportEDF(t *testing.T) {
-	server, tmpDir := setupTestServer(t)
-	edfPath := createTestEDFFile(t, tmpDir, 2, 3, 10)
+func postEDFImport(t *testing.T, server *Server, url string) common.Study {
+	t.Helper()
+	edfPath := createTestEDFFile(t, t.TempDir(), 2, 3, 10)
 
-	// Build multipart form
 	var b bytes.Buffer
 	writer := multipart.NewWriter(&b)
 	fileWriter, err := writer.CreateFormFile("file", "test.edf")
 	require.NoError(t, err)
 	data, err := os.ReadFile(edfPath)
 	require.NoError(t, err)
-	fileWriter.Write(data)
-	writer.Close()
+	_, err = fileWriter.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/import_test/import", &b)
+	req := httptest.NewRequest(http.MethodPost, url, &b)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rr := httptest.NewRecorder()
 	server.http.Handler.ServeHTTP(rr, req)
-
-	assert.Equal(t, http.StatusCreated, rr.Code)
+	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
 
 	var study common.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
-	assert.Equal(t, "import_test", study.StudyID)
-	assert.Len(t, study.Channels, 2)
+	return study
 }
 
-func TestAPIExportEDF(t *testing.T) {
-	server, tmpDir := setupTestServer(t)
+func TestAPIImportEDF(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postEDFImport(t, server, "/api/v1/import/edf")
+	assert.NotEmpty(t, study.StudyID)
+	assert.Regexp(t, `^\d+$`, study.StudyID)
+	assert.Len(t, study.Channels, 2)
 
-	// Import first
-	edfPath := createTestEDFFile(t, tmpDir, 1, 2, 5)
+	got, err := server.database.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	assert.Equal(t, study.StudyID, got.StudyID)
+}
+
+func TestAPIImportEDFRejectsClientStudyID(t *testing.T) {
+	server, _ := setupTestServer(t)
+	edfPath := createTestEDFFile(t, t.TempDir(), 1, 2, 5)
+
 	var b bytes.Buffer
 	writer := multipart.NewWriter(&b)
-	fileWriter, _ := writer.CreateFormFile("file", "test.edf")
+	fw, _ := writer.CreateFormFile("file", "test.edf")
 	data, _ := os.ReadFile(edfPath)
-	fileWriter.Write(data)
+	_, _ = fw.Write(data)
+	_ = writer.WriteField("study_id", "client-id")
 	writer.Close()
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/export_test/import", &b)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/import/edf", &b)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rr := httptest.NewRecorder()
 	server.http.Handler.ServeHTTP(rr, req)
-	require.Equal(t, http.StatusCreated, rr.Code)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+func TestAPIImportEDFPathRouteRemoved(t *testing.T) {
+	server, _ := setupTestServer(t)
+	edfPath := createTestEDFFile(t, t.TempDir(), 1, 2, 5)
+
+	var b bytes.Buffer
+	writer := multipart.NewWriter(&b)
+	fw, _ := writer.CreateFormFile("file", "test.edf")
+	data, _ := os.ReadFile(edfPath)
+	_, _ = fw.Write(data)
+	writer.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/legacy/import", &b)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	rr := httptest.NewRecorder()
+	server.http.Handler.ServeHTTP(rr, req)
+	assert.Equal(t, http.StatusMethodNotAllowed, rr.Code)
+}
+
+func TestAPIExportEDF(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postEDFImport(t, server, "/api/v1/import/edf")
 
 	// Now export
-	rr = makeRequest(t, server, http.MethodPost, "/api/v1/studies/export_test/export", nil)
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/export", nil)
 	assert.Equal(t, http.StatusOK, rr.Code)
 	assert.Equal(t, "application/octet-stream", rr.Header().Get("Content-Type"))
-	assert.True(t, strings.Contains(rr.Header().Get("Content-Disposition"), "export_test.edf"))
+	assert.True(t, strings.Contains(rr.Header().Get("Content-Disposition"), study.StudyID+".edf"))
 	assert.Greater(t, rr.Body.Len(), 256+256) // At least header + 1 signal header
 }
 
