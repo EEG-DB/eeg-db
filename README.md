@@ -17,7 +17,13 @@ A specialized time-series database for EEG (electroencephalography) data.
 
 ```bash
 make build
+# 或一键脚本（编译 / 打包 / 运行）
+./scripts/eegdb.sh build
+./scripts/eegdb.sh package          # 生成 dist/eegdb-*.tar.gz
+./scripts/eegdb.sh run server       # HTTP API，默认 :8080
 ```
+
+详见 `./scripts/eegdb.sh help`。
 
 ### Import EDF
 

@@ -33,6 +33,7 @@ type WAL struct {
 	basePath string
 	mu       sync.Mutex
 	files    map[string]*walFile // studyID -> current wal file
+	lastSeq  map[string]uint64   // studyID -> last assigned record sequence
 }
 
 // NewWAL creates a new WAL manager
@@ -46,6 +47,7 @@ func NewWAL(basePath string) (*WAL, error) {
 	return &WAL{
 		basePath: basePath,
 		files:    make(map[string]*walFile),
+		lastSeq:  make(map[string]uint64),
 	}, nil
 }
 
@@ -67,7 +69,7 @@ func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value 
 	}
 
 	rec := WALRecord{
-		Sequence:    wf.nextSeq(),
+		Sequence:    w.bumpSequenceLocked(studyID),
 		StudyID:     studyID,
 		ChannelID:   channelID,
 		SampleIndex: sampleIndex,
@@ -104,7 +106,7 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint6
 
 	for i := range sampleIndices {
 		rec := WALRecord{
-			Sequence:    wf.nextSeq(),
+			Sequence:    w.bumpSequenceLocked(studyID),
 			StudyID:     studyID,
 			ChannelID:   channelID,
 			SampleIndex: sampleIndices[i],
@@ -210,8 +212,6 @@ func (w *WAL) openWalFile(studyID string) (*walFile, error) {
 	return &walFile{
 		file:    file,
 		writer:  bufio.NewWriter(file),
-		seq:     uint64(seq),
-		recSeq:  0,
 		studyID: studyID,
 	}, nil
 }
@@ -262,15 +262,8 @@ func (w *WAL) readWalFile(path string) ([]WALRecord, error) {
 type walFile struct {
 	file    *os.File
 	writer  *bufio.Writer
-	seq     uint64
-	recSeq  uint64
 	studyID string
 	mu      sync.Mutex
-}
-
-func (wf *walFile) nextSeq() uint64 {
-	wf.recSeq++
-	return wf.seq<<32 | wf.recSeq
 }
 
 func (wf *walFile) write(rec WALRecord) error {
@@ -415,8 +408,24 @@ func (w *WAL) Checkpoint(studyID string) error {
 		delete(w.files, studyID)
 	}
 
+	w.lastSeq[studyID] = maxSeq
+
 	walLogger.Info("checkpoint complete", "study_id", studyID, "seq", maxSeq, "removed_files", deleted)
 	return nil
+}
+
+// bumpSequenceLocked returns the next monotonic WAL sequence for a study.
+// Must be called with w.mu held.
+func (w *WAL) bumpSequenceLocked(studyID string) uint64 {
+	if _, ok := w.lastSeq[studyID]; !ok {
+		maxSeq, err := w.maxSequenceLocked(studyID)
+		if err != nil {
+			maxSeq = readCheckpoint(filepath.Join(w.basePath, studyID))
+		}
+		w.lastSeq[studyID] = maxSeq
+	}
+	w.lastSeq[studyID]++
+	return w.lastSeq[studyID]
 }
 
 func (w *WAL) maxSequenceLocked(studyID string) (uint64, error) {

@@ -271,6 +271,44 @@ func TestAPIFlushMemTable(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rr.Code)
 }
 
+func TestAPIWriteBatchJSON(t *testing.T) {
+	server, _ := setupTestServer(t)
+
+	makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
+		"study_id": "batch_api",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "CH0", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 512},
+		},
+	})
+
+	batchBody := map[string]interface{}{
+		"start_index": float64(0),
+		"values":      []int16{5, 6, 7, 8},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/batch_api/batch?channel=0", nil)
+	data, err := json.Marshal(batchBody)
+	require.NoError(t, err)
+	req.Body = io.NopCloser(bytes.NewReader(data))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	server.http.Handler.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, "ok", resp["status"])
+	assert.Equal(t, float64(4), resp["written"])
+
+	flushRR := makeRequest(t, server, http.MethodPost, "/api/v1/studies/batch_api/flush", nil)
+	require.Equal(t, http.StatusOK, flushRR.Code)
+
+	samples, err := server.database.QueryChannel("batch_api", 0)
+	require.NoError(t, err)
+	require.Len(t, samples, 4)
+	assert.Equal(t, int16(5), samples[0])
+	assert.Equal(t, int16(8), samples[3])
+}
+
 // --- Stats Test ---
 
 func TestAPIStats(t *testing.T) {

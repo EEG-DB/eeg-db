@@ -1,4 +1,4 @@
-.PHONY: build test test-race bench clean fmt vet
+.PHONY: build test test-race bench clean fmt vet script-build script-package script-server script-test script-clean
 
 BINARY_NAME=eegdb
 BUILD_DIR=bin
@@ -11,6 +11,22 @@ all: build
 build:
 	@mkdir -p $(BUILD_DIR)
 	go build -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/eegdb
+
+# Build / package / run via scripts/eegdb.sh
+script-build:
+	./scripts/eegdb.sh build
+
+script-package:
+	./scripts/eegdb.sh package
+
+script-server:
+	./scripts/eegdb.sh run server
+
+script-test:
+	./scripts/eegdb.sh test
+
+script-clean:
+	./scripts/eegdb.sh clean
 
 # Run tests
 test:

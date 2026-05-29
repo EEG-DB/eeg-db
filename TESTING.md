@@ -7,6 +7,8 @@
 ## 目录
 
 - [1. 总体测试原则](#1-总体测试原则)
+  - [1.3 测试数据](#13-测试数据)
+  - [1.4 Phase 1 已实现测试](#14-phase-1-已实现测试快速索引)
 - [2. Meta / Study 模块](#2-meta--study-模块)
 - [3. SSTable 存储引擎](#3-sstable-存储引擎)
 - [4. 压缩模块](#4-压缩模块)
@@ -53,34 +55,81 @@
 
 ### 1.3 测试数据
 
+#### 元数据（SQLite，无 JSON testdata）
+
+Phase 1 起，Study 元数据与属性索引持久化在 **`{dataDir}/meta/meta.db`**（SQLite），**不再**使用：
+
+- `test_data/meta/*.json` 或任意预置 Study JSON
+- 启动时扫描目录、自动 JSON 导入
+- 基于 JSON 文件 + 内存倒排索引的测试夹具
+
+`pkg/meta` 测试统一用 **`t.TempDir()`** 建库，`migrate()` 创建 `studies` / `study_attrs` / `meta_kv` / `schema_migrations` 表。参见 `pkg/meta/migrate_test.go`、`store_test.go`。
+
+#### 单测数据目录布局
+
+每个 DB/API 测试用例在临时目录中自包含，典型结构：
+
 ```
-testdata/
-├── edf/
-│   ├── test_1ch_100hz_60s.edf          # 单通道小文件
-│   ├── test_32ch_512hz_1h.edf          # 标准 EEG 规模
-│   ├── test_256ch_2048hz_10s.edf       # 高密度短时
-│   ├── test_edfplus_annotations.edf    # EDF+ 带事件
-│   ├── test_mixed_rates.edf            # 多采样率
-│   └── corrupted/
-│       ├── bad_checksum.edf            # CRC 错误
-│       ├── truncated.edf               # 截断文件
-│       └── invalid_header.edf          # 非法头部
-├── fif/
-│   ├── sample_audvis_raw.fif           # MNE 样本数据
-│   └── empty.fif
-├── vectors/                            # 已知输入输出的测试向量
-│   ├── delta_bitpack_input.bin
-│   ├── delta_bitpack_expected.bin
-│   ├── gorilla_input.bin
-│   └── gorilla_expected.bin
-└── golden/                             # 金标准输出
-    ├── study_xxx_query_t1_t2.json
-    └── study_xxx_export.edf
+{tmpdir}/
+├── meta/meta.db          # SQLite 元数据 + 属性索引
+├── wal/{study_id}/       # WAL 段文件（.wal）
+└── sstables/*.eegs       # MemTable flush 或 EDF 导入产物
+```
+
+`pkg/db` 使用 `openTestDB(t)` 或显式 `db.Open(db.Options{DataDir: t.TempDir(), ...})`。需要验证 **WAL 重开恢复** 时，设置 `SkipFlushOnClose: true`（仅测试钩子），避免 `Close()` 时 flush 清空 WAL 场景。
+
+#### EDF 与二进制向量（可选，当前未入库）
+
+仓库 **尚未** 提交根目录 `testdata/`。EDF 相关用例在 `pkg/db/db_test.go`、`pkg/ingest/edf_test.go` 中通过 **helper 动态生成** 最小合法 EDF（如 `createEDFFile`），不依赖外部大文件。
+
+后续若做大规模/损坏文件压测，可再引入（建议 `git-lfs` 管理大 EDF）：
+
+```
+testdata/                 # 可选
+├── edf/                  # 标准规模、EDF+、多采样率、corrupted/
+├── vectors/              # 压缩算法固定输入/期望输出
+└── golden/               # 查询或导出金标准（.eegs / 二进制快照）
+```
+
+> **说明**：旧文档中的 `golden/study_xxx_query_t1_t2.json` 指「查询结果 JSON 快照」；元数据层已改为 SQLite，**不应**再为 Study 元数据维护 JSON golden 文件。
+
+### 1.4 Phase 1 已实现测试（快速索引）
+
+| 包 | 测试文件 | 覆盖要点 |
+|----|----------|----------|
+| `pkg/meta` | `store_test.go`, `store_extra_test.go`, `index_test.go`, `migrate_test.go` | CRUD、持久化、`FindStudies` AND 语义、schema 迁移 |
+| `pkg/db` | `db_test.go`, `db_extra_test.go`, `db_p0_test.go` | 实时写入/flush/查询、EDF 导入、重开持久化、**WAL 恢复**、**WriteSampleBatch** |
+| `pkg/engine` | `wal_test.go`, `memtable_test.go`, `engine_extra_test.go` | WAL 读写恢复、**Checkpoint 后序列号单调**、MemTable flush |
+| `pkg/sstable` | `sstable_test.go`, `reader_test.go` | 布局往返、多 Block、CRC、按 index 读取 |
+| `pkg/compress` | `deltabp_test.go`, `deltabp_util_test.go` | Delta+BP 往返与边界 |
+| `pkg/ingest` | `edf_test.go`, `edf_export_test.go` | EDF 导入/导出、动态 EDF fixture |
+| `pkg/api` | `server_test.go`, `admin_logging_test.go` | HTTP Study CRUD、查询、**batch**、EDF、admin logging |
+| `pkg/api/pb`, `pkg/api/tcp` | `codec_test.go`, `protocol_test.go` | Protobuf / TCP 帧编解码 |
+| `pkg/common` | `types_test.go`, `logger_test.go`, `perf_test.go`, `logconfig_test.go` | 类型、slog、性能日志配置 |
+
+运行全部单元测试：
+
+```bash
+export GOROOT="$HOME/go" GOPATH="$HOME/gopath"
+export PATH="$GOROOT/bin:$GOPATH/bin:$PATH"
+
+cd /path/to/EEGDB
+go test ./... -count=1
 ```
 
 ---
 
 ## 2. Meta / Study 模块
+
+### 2.0 当前实现（Phase 1）
+
+| 项 | 实现 |
+|----|------|
+| 存储 | SQLite 单文件 `{metaDir}/meta.db`（`modernc.org/sqlite`） |
+| Study 行 | `studies` 表（JSON 列存 channels / sstable_refs 等结构化字段） |
+| 属性检索 | `study_attrs` EAV + `pkg/meta/index.go` SQL 倒排（AND 语义） |
+| 测试夹具 | `t.TempDir()` + `NewStore(dir)`，**无** JSON 文件导入 |
+| 事务写索引 | `CreateWithIndex` / `UpdateWithIndex` / `DeleteWithIndex` |
 
 ### 2.1 测试目标
 
@@ -188,8 +237,8 @@ func TestAttrIndexEmptyResult(t *testing.T) {
 }
 
 func TestAttrIndexUpdate(t *testing.T) {
-    // 属性更新后，旧倒排索引应清理，新索引应生效
-    // 验证 Roaring Bitmap 的正确性
+    // 属性更新后，旧 study_attrs 行应删除/替换，新条件应能命中
+    // 见 pkg/meta/index_test.go TestIndexUpdateStudy
 }
 ```
 
@@ -759,7 +808,19 @@ func TestWALRecovery(t *testing.T) {
     assert.Equal(t, int64(1000), recovered[0].Timestamp)
     assert.Equal(t, int64(2000), recovered[1].Timestamp)
 }
+```
 
+### 8.3 Phase 1 已覆盖（代码库）
+
+| 层级 | 测试 | 说明 |
+|------|------|------|
+| `pkg/engine` | `TestWALWriteAndRecover`, `TestWALCheckpointAfterFlush`, `TestCheckpointAllowsNewWritesAfterFlush` | WAL 恢复与 checkpoint 后仍可写、序列号不重复 |
+| `pkg/db` | `TestDBWALRecoveryOnReopen` | 关库不 flush（`SkipFlushOnClose`）→ 重开从 WAL 恢复到 MemTable 并可查询 |
+| `pkg/db` | `TestDBWriteSampleAndFlush`, `TestDBWriteSampleBatchAndFlush` | 单点/批量写入 → flush → 查询 |
+
+以下为规划用示例（接口名可能与实现略有差异）：
+
+```go
 func TestMemTableFlush(t *testing.T) {
     mt := NewMemTable()
     
@@ -1166,7 +1227,7 @@ jobs:
       
       - uses: actions/setup-go@v4
         with:
-          go-version: '1.21'
+          go-version: '1.23'
       
       - name: Unit Tests
         run: go test -v -race -coverprofile=coverage.out ./...
@@ -1198,10 +1259,10 @@ jobs:
       - uses: actions/checkout@v3
       
       - name: Integration Tests
-        run: go test -v -tags=integration ./integration/...
+        run: go test -v -tags=integration ./...   # 待 integration 包落地后启用
       
       - name: EDF Round-trip Test
-        run: go test -v -run=TestEDFImportRoundTrip ./ingest/...
+        run: go test -v -run=TestEDFExportRoundTrip ./pkg/ingest/...
 
   fuzz-test:
     runs-on: ubuntu-latest
@@ -1219,11 +1280,11 @@ jobs:
 
 | 环境 | Go 版本 | OS | 用途 |
 |------|---------|-----|------|
-| CI | 1.21 | Ubuntu 22.04 | 单元测试、覆盖率 |
-| CI | 1.21 | macOS 13 | 兼容性测试 |
-| CI | 1.21 | Windows 2022 | 兼容性测试 |
-| Nightly | 1.21 | Ubuntu 22.04 | 模糊测试（1 小时） |
-| Nightly | 1.21 | Ubuntu 22.04 | 基准测试对比 |
+| CI | 1.23 | Ubuntu 22.04 | 单元测试、覆盖率 |
+| CI | 1.23 | macOS 13 | 兼容性测试 |
+| CI | 1.23 | Windows 2022 | 兼容性测试 |
+| Nightly | 1.23 | Ubuntu 22.04 | 模糊测试（1 小时） |
+| Nightly | 1.23 | Ubuntu 22.04 | 基准测试对比 |
 | Manual | - | 本地开发机 | 大文件性能测试 |
 
 ---
@@ -1239,13 +1300,16 @@ go test -race ./...
 # 2. 覆盖率检查
 go test -cover ./...
 
-# 3. 核心模块基准测试
-go test -bench=BenchmarkWrite -bench=BenchmarkQuery ./engine/...
+# 3. 核心模块（可按包筛选）
+go test ./pkg/engine/... ./pkg/db/... ./pkg/meta/... ./pkg/sstable/... -count=1
 
-# 4. EDF 往返测试
-go test -run=TestEDFImportRoundTrip ./ingest/...
+# 4. EDF 导入/导出
+go test ./pkg/ingest/... -count=1
 
-# 5. 静态检查
+# 5. HTTP API
+go test ./pkg/api/... -count=1
+
+# 6. 静态检查（若已配置）
 golangci-lint run
 ```
 

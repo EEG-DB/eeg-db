@@ -25,6 +25,7 @@ var dbLog = common.L("db")
 // DB is the top-level database handle
 type DB struct {
 	dataDir   string
+	opts      Options
 	store     *meta.Store
 	index     *meta.Index
 	wal       *engine.WAL
@@ -35,10 +36,11 @@ type DB struct {
 
 // Options configures the database
 type Options struct {
-	DataDir         string
-	MemTableSize    int64         // max memtable size in bytes
-	BlockDurationMs uint32        // block duration in milliseconds
-	FlushInterval   time.Duration // automatic flush interval (0 = disabled)
+	DataDir           string
+	MemTableSize      int64         // max memtable size in bytes
+	BlockDurationMs   uint32        // block duration in milliseconds
+	FlushInterval     time.Duration // automatic flush interval (0 = disabled)
+	SkipFlushOnClose  bool          // test hook: leave WAL data for recovery on next open
 }
 
 // DefaultOptions returns sensible defaults
@@ -83,6 +85,7 @@ func Open(opts Options) (*DB, error) {
 
 	db := &DB{
 		dataDir:   opts.DataDir,
+		opts:      opts,
 		store:     store,
 		index:     index,
 		wal:       wal,
@@ -175,12 +178,13 @@ func (db *DB) Close() error {
 	// Stop background flush
 	db.memtables.StopBackgroundFlush()
 
-	// Flush all remaining memtables
-	db.logger.Info("flushing all memtables before close")
-	studyIDs := db.memtables.GetAllStudyIDs()
-	for _, studyID := range studyIDs {
-		if err := db.FlushMemTable(studyID); err != nil {
-			db.logger.Warn("flush on close failed", "study_id", studyID, "err", err)
+	if !db.opts.SkipFlushOnClose {
+		db.logger.Info("flushing all memtables before close")
+		studyIDs := db.memtables.GetAllStudyIDs()
+		for _, studyID := range studyIDs {
+			if err := db.FlushMemTable(studyID); err != nil {
+				db.logger.Warn("flush on close failed", "study_id", studyID, "err", err)
+			}
 		}
 	}
 
