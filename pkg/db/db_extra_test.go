@@ -54,8 +54,10 @@ func TestDBGetStudyNotFound(t *testing.T) {
 func TestDBCreateStudyEmptyIDExtra(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	err := db.CreateStudy(&common.Study{})
-	assert.Error(t, err)
+	study := &common.Study{}
+	err := db.CreateStudy(study)
+	require.NoError(t, err)
+	assert.NotEmpty(t, study.StudyID)
 }
 
 func TestDBQueryChannelFromNonexistentStudy(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
-var walLogger = common.NewDefaultLogger("wal")
+var walLogger = common.L("wal")
 
 // WALRecord is a single write-ahead log record.
 // Uses SampleIndex (per-channel, 0-based) instead of Timestamp for positioning.
@@ -37,12 +37,12 @@ type WAL struct {
 
 // NewWAL creates a new WAL manager
 func NewWAL(basePath string) (*WAL, error) {
-	walLogger.Debugf("creating WAL at %s", basePath)
+	walLogger.Debug("creating WAL", "base_path", basePath)
 	if err := os.MkdirAll(basePath, 0755); err != nil {
-		walLogger.Errorf("create wal dir %s failed: %v", basePath, err)
+		walLogger.Error("create wal dir failed", "base_path", basePath, "err", err)
 		return nil, fmt.Errorf("create wal dir: %w", err)
 	}
-	walLogger.Infof("WAL initialized at %s", basePath)
+	walLogger.Info("WAL initialized", "base_path", basePath)
 	return &WAL{
 		basePath: basePath,
 		files:    make(map[string]*walFile),
@@ -59,11 +59,11 @@ func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value 
 		var err error
 		wf, err = w.openWalFile(studyID)
 		if err != nil {
-			walLogger.Errorf("open wal file for study %s failed: %v", studyID, err)
+			walLogger.Error("open wal file failed", "study_id", studyID, "err", err)
 			return err
 		}
 		w.files[studyID] = wf
-		walLogger.Debugf("opened new wal file for study %s", studyID)
+		walLogger.Debug("opened new wal file", "study_id", studyID)
 	}
 
 	rec := WALRecord{
@@ -75,7 +75,7 @@ func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value 
 	}
 
 	if err := wf.write(rec); err != nil {
-		walLogger.Errorf("write wal record for study %s failed: %v", studyID, err)
+		walLogger.Error("write wal record failed", "study_id", studyID, "err", err)
 		return err
 	}
 
@@ -96,7 +96,7 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint6
 		var err error
 		wf, err = w.openWalFile(studyID)
 		if err != nil {
-			walLogger.Errorf("open wal file for study %s failed: %v", studyID, err)
+			walLogger.Error("open wal file failed", "study_id", studyID, "err", err)
 			return err
 		}
 		w.files[studyID] = wf
@@ -111,12 +111,12 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint6
 			Value:       values[i],
 		}
 		if err := wf.write(rec); err != nil {
-			walLogger.Errorf("write batch wal record for study %s failed: %v", studyID, err)
+			walLogger.Error("write batch wal record failed", "study_id", studyID, "err", err)
 			return err
 		}
 	}
 
-	walLogger.Debugf("wrote batch of %d records for study %s", len(sampleIndices), studyID)
+	walLogger.Debug("wrote batch records", "count", len(sampleIndices), "study_id", studyID)
 	return nil
 }
 
@@ -133,15 +133,16 @@ func (w *WAL) Sync(studyID string) error {
 
 // Recover reads WAL records for a study that are newer than the last checkpoint.
 func (w *WAL) Recover(studyID string) ([]WALRecord, error) {
-	walLogger.Infof("recovering WAL for study %s", studyID)
+	defer common.StartTimer(walLogger, "recover", "study_id", studyID)()
+	walLogger.Info("recovering WAL", "study_id", studyID)
 	studyDir := filepath.Join(w.basePath, studyID)
 	entries, err := os.ReadDir(studyDir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			walLogger.Debugf("no wal dir for study %s", studyID)
+			walLogger.Debug("no wal dir", "study_id", studyID)
 			return nil, nil
 		}
-		walLogger.Errorf("read wal dir for study %s failed: %v", studyID, err)
+		walLogger.Error("read wal dir failed", "study_id", studyID, "err", err)
 		return nil, fmt.Errorf("read wal dir: %w", err)
 	}
 
@@ -154,7 +155,7 @@ func (w *WAL) Recover(studyID string) ([]WALRecord, error) {
 		path := filepath.Join(studyDir, entry.Name())
 		recs, err := w.readWalFile(path)
 		if err != nil {
-			walLogger.Warnf("read wal file %s failed: %v", path, err)
+			walLogger.Warn("read wal file failed", "path", path, "err", err)
 			return nil, fmt.Errorf("read wal file %s: %w", path, err)
 		}
 		for _, rec := range recs {
@@ -164,7 +165,7 @@ func (w *WAL) Recover(studyID string) ([]WALRecord, error) {
 		}
 	}
 
-	walLogger.Infof("recovered %d WAL records for study %s (checkpoint seq=%d)", len(records), studyID, checkpointSeq)
+	walLogger.Info("recovered WAL records", "records", len(records), "study_id", studyID, "checkpoint_seq", checkpointSeq)
 	return records, nil
 }
 
@@ -177,11 +178,11 @@ func (w *WAL) Close() error {
 	var lastErr error
 	for studyID, wf := range w.files {
 		if err := wf.close(); err != nil {
-			walLogger.Warnf("close wal file for study %s failed: %v", studyID, err)
+			walLogger.Warn("close wal file failed", "study_id", studyID, "err", err)
 			lastErr = err
 		}
 	}
-	walLogger.Infof("WAL closed (%d files)", len(w.files))
+	walLogger.Info("WAL closed", "files", len(w.files))
 	return lastErr
 }
 
@@ -365,10 +366,11 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 
 // Checkpoint persists flushed data by recording the max WAL sequence and removing old WAL files.
 func (w *WAL) Checkpoint(studyID string) error {
+	defer common.StartTimer(walLogger, "checkpoint", "study_id", studyID)()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	walLogger.Infof("checkpointing WAL for study %s", studyID)
+	walLogger.Info("checkpointing WAL", "study_id", studyID)
 	studyDir := filepath.Join(w.basePath, studyID)
 	if err := os.MkdirAll(studyDir, 0755); err != nil {
 		return fmt.Errorf("create study wal dir: %w", err)
@@ -400,7 +402,7 @@ func (w *WAL) Checkpoint(studyID string) error {
 		}
 		path := filepath.Join(studyDir, entry.Name())
 		if err := os.Remove(path); err != nil {
-			walLogger.Warnf("remove wal file %s failed: %v", path, err)
+			walLogger.Warn("remove wal file failed", "path", path, "err", err)
 			continue
 		}
 		deleted++
@@ -408,12 +410,12 @@ func (w *WAL) Checkpoint(studyID string) error {
 
 	if wf, ok := w.files[studyID]; ok {
 		if err := wf.close(); err != nil {
-			walLogger.Warnf("close active wal for study %s failed: %v", studyID, err)
+			walLogger.Warn("close active wal failed", "study_id", studyID, "err", err)
 		}
 		delete(w.files, studyID)
 	}
 
-	walLogger.Infof("checkpoint complete for study %s: seq=%d removed_files=%d", studyID, maxSeq, deleted)
+	walLogger.Info("checkpoint complete", "study_id", studyID, "seq", maxSeq, "removed_files", deleted)
 	return nil
 }
 

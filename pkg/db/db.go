@@ -2,6 +2,7 @@ package db
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -19,7 +20,7 @@ func init() {
 	_ = common.InitIDGenerator(1)
 }
 
-var logger = common.NewDefaultLogger("db")
+var dbLog = common.L("db")
 
 // DB is the top-level database handle
 type DB struct {
@@ -29,7 +30,7 @@ type DB struct {
 	wal       *engine.WAL
 	memtables *engine.MemTableManager
 	importer  *ingest.EDFImporter
-	logger    *common.Logger
+	logger    *slog.Logger
 }
 
 // Options configures the database
@@ -52,6 +53,8 @@ func DefaultOptions() Options {
 
 // Open opens or creates a database at the given path
 func Open(opts Options) (*DB, error) {
+	defer common.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
+
 	if err := os.MkdirAll(opts.DataDir, 0755); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
@@ -71,8 +74,7 @@ func Open(opts Options) (*DB, error) {
 		return nil, fmt.Errorf("open meta store: %w", err)
 	}
 
-	index := meta.NewIndex()
-	index.Rebuild(store.GetAll())
+	index := meta.NewIndex(store.DB())
 
 	wal, err := engine.NewWAL(walDir)
 	if err != nil {
@@ -86,7 +88,7 @@ func Open(opts Options) (*DB, error) {
 		wal:       wal,
 		memtables: engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize),
 		importer:  ingest.NewEDFImporter(sstableDir),
-		logger:    logger,
+		logger:    dbLog,
 	}
 
 	// Set up flush callback to update study metadata after auto-flush
@@ -96,7 +98,7 @@ func Open(opts Options) (*DB, error) {
 
 	// Recover WAL data for all existing studies
 	if err := db.recoverAllStudies(); err != nil {
-		logger.Warnf("WAL recovery failed: %v", err)
+		dbLog.Warn("WAL recovery failed", "err", err)
 		// Don't fail open - recovery is best-effort
 	}
 
@@ -105,8 +107,11 @@ func Open(opts Options) (*DB, error) {
 		db.memtables.StartBackgroundFlush(opts.FlushInterval)
 	}
 
-	db.logger.Infof("database opened at %s", opts.DataDir)
-	db.logger.Debugf("memtable_size=%d, block_duration_ms=%d, flush_interval=%v", opts.MemTableSize, opts.BlockDurationMs, opts.FlushInterval)
+	db.logger.Info("database opened", "data_dir", opts.DataDir)
+	db.logger.Debug("database config",
+		"memtable_size", opts.MemTableSize,
+		"block_duration_ms", opts.BlockDurationMs,
+		"flush_interval", opts.FlushInterval)
 	return db, nil
 }
 
@@ -117,10 +122,10 @@ func (db *DB) recoverAllStudies() error {
 		return nil
 	}
 
-	logger.Infof("recovering WAL for %d studies", len(studies))
+	dbLog.Info("recovering WAL", "study_count", len(studies))
 	for _, study := range studies {
 		if err := db.memtables.Recover(study.StudyID, study.Channels); err != nil {
-			logger.Warnf("recover study %s failed: %v", study.StudyID, err)
+			dbLog.Warn("recover study failed", "study_id", study.StudyID, "err", err)
 			// Continue recovering other studies
 		}
 	}
@@ -131,7 +136,7 @@ func (db *DB) recoverAllStudies() error {
 func (db *DB) onMemTableFlushed(studyID string, path string) error {
 	study, err := db.store.Get(studyID)
 	if err != nil {
-		logger.Warnf("flush callback: study %s not found: %v", studyID, err)
+		dbLog.Warn("flush callback: study not found", "study_id", studyID, "err", err)
 		return nil
 	}
 
@@ -155,11 +160,11 @@ func (db *DB) onMemTableFlushed(studyID string, path string) error {
 	}
 
 	if err := db.store.Update(study); err != nil {
-		logger.Errorf("flush callback: update study %s failed: %v", studyID, err)
+		dbLog.Error("flush callback: update study failed", "study_id", studyID, "err", err)
 		return err
 	}
 
-	logger.Infof("flush callback: updated study %s with new sstable %s", studyID, path)
+	dbLog.Info("flush callback: updated study", "study_id", studyID, "sstable_path", path)
 	return nil
 }
 
@@ -175,13 +180,13 @@ func (db *DB) Close() error {
 	studyIDs := db.memtables.GetAllStudyIDs()
 	for _, studyID := range studyIDs {
 		if err := db.FlushMemTable(studyID); err != nil {
-			db.logger.Warnf("flush on close for study %s failed: %v", studyID, err)
+			db.logger.Warn("flush on close failed", "study_id", studyID, "err", err)
 		}
 	}
 
 	if db.wal != nil {
 		if err := db.wal.Close(); err != nil {
-			db.logger.Warnf("wal close error: %v", err)
+			db.logger.Warn("wal close error", "err", err)
 		}
 	}
 	db.logger.Info("database closed")
@@ -194,7 +199,7 @@ func (db *DB) CreateStudy(study *common.Study) error {
 	if study.StudyID == "" {
 		studyID, err := common.GenerateStudyID()
 		if err != nil {
-			db.logger.Errorf("generate study ID failed: %v", err)
+			db.logger.Error("generate study ID failed", "err", err)
 			return fmt.Errorf("generate study ID: %w", err)
 		}
 		study.StudyID = studyID
@@ -203,13 +208,11 @@ func (db *DB) CreateStudy(study *common.Study) error {
 		study.CreatedAt = time.Now().UTC()
 	}
 
-	if err := db.store.Create(study); err != nil {
-		db.logger.Errorf("create study %s failed: %v", study.StudyID, err)
+	if err := db.store.CreateWithIndex(study, db.index); err != nil {
+		db.logger.Error("create study failed", "study_id", study.StudyID, "err", err)
 		return fmt.Errorf("store study: %w", err)
 	}
-
-	db.index.IndexStudy(study)
-	db.logger.Infof("study created: %s", study.StudyID)
+	db.logger.Info("study created", "study_id", study.StudyID)
 	return nil
 }
 
@@ -217,37 +220,37 @@ func (db *DB) CreateStudy(study *common.Study) error {
 func (db *DB) GetStudy(studyID string) (*common.Study, error) {
 	study, err := db.store.Get(studyID)
 	if err != nil {
-		db.logger.Warnf("get study %s failed: %v", studyID, err)
+		db.logger.Warn("get study failed", "study_id", studyID, "err", err)
 		return nil, err
 	}
-	db.logger.Debugf("study retrieved: %s", studyID)
+	db.logger.Debug("study retrieved", "study_id", studyID)
 	return study, nil
 }
 
 // UpdateStudy updates a study
 func (db *DB) UpdateStudy(study *common.Study) error {
-	if err := db.store.Update(study); err != nil {
-		db.logger.Errorf("update study %s failed: %v", study.StudyID, err)
+	if err := db.store.UpdateWithIndex(study, db.index); err != nil {
+		db.logger.Error("update study failed", "study_id", study.StudyID, "err", err)
 		return err
 	}
-	db.index.IndexStudy(study)
-	db.logger.Infof("study updated: %s", study.StudyID)
+	db.logger.Info("study updated", "study_id", study.StudyID)
 	return nil
 }
 
 // DeleteStudy deletes a study
 func (db *DB) DeleteStudy(studyID string) error {
-	if err := db.store.Delete(studyID); err != nil {
-		db.logger.Errorf("delete study %s failed: %v", studyID, err)
+	if err := db.store.DeleteWithIndex(studyID, db.index); err != nil {
+		db.logger.Error("delete study failed", "study_id", studyID, "err", err)
 		return err
 	}
-	db.index.RemoveStudy(studyID)
-	db.logger.Infof("study deleted: %s", studyID)
+	db.logger.Info("study deleted", "study_id", studyID)
 	return nil
 }
 
 // FindStudies finds studies by attributes
 func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
+	defer common.StartTimer(db.logger, "find_studies", "attrs", attrs)()
+
 	ids := db.index.FindStudies(attrs)
 	var studies []*common.Study
 	for _, id := range ids {
@@ -262,10 +265,12 @@ func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
 
 // ImportEDF imports an EDF file as a study
 func (db *DB) ImportEDF(filePath string, studyID string, attrs common.StudyAttrs) (*common.Study, error) {
-	db.logger.Infof("importing EDF: %s -> study %s", filePath, studyID)
+	defer common.StartTimer(db.logger, "import_edf", "file_path", filePath, "study_id", studyID)()
+
+	db.logger.Info("importing EDF", "file_path", filePath, "study_id", studyID)
 	result, err := db.importer.Import(filePath, studyID, attrs)
 	if err != nil {
-		db.logger.Errorf("import EDF %s failed: %v", filePath, err)
+		db.logger.Error("import EDF failed", "file_path", filePath, "err", err)
 		return nil, fmt.Errorf("import edf: %w", err)
 	}
 
@@ -296,8 +301,12 @@ func (db *DB) ImportEDF(filePath string, studyID string, attrs common.StudyAttrs
 		return nil, fmt.Errorf("create study: %w", err)
 	}
 
-	db.logger.Infof("EDF import complete: %s (channels=%d, samples=%d, blocks=%d, duration=%s)",
-		studyID, result.NumChannels, result.NumSamples, result.NumBlocks, result.Duration)
+	db.logger.Info("EDF import complete",
+		"study_id", studyID,
+		"channels", result.NumChannels,
+		"samples", result.NumSamples,
+		"blocks", result.NumBlocks,
+		"duration", result.Duration)
 	return study, nil
 }
 
@@ -305,10 +314,10 @@ func (db *DB) ImportEDF(filePath string, studyID string, attrs common.StudyAttrs
 // If sampleIndex is 0, auto-assigns the next available index for this channel.
 func (db *DB) WriteSample(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
 	if err := db.memtables.Write(studyID, channelID, sampleIndex, value); err != nil {
-		db.logger.Errorf("write sample failed (study=%s, ch=%d): %v", studyID, channelID, err)
+		db.logger.Error("write sample failed", "study_id", studyID, "channel_id", channelID, "err", err)
 		return err
 	}
-	db.logger.Debugf("sample written: study=%s channel=%d idx=%d", studyID, channelID, sampleIndex)
+	db.logger.Debug("sample written", "study_id", studyID, "channel_id", channelID, "sample_index", sampleIndex)
 	return nil
 }
 
@@ -320,19 +329,19 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 
 	mt := db.memtables.GetMemTable(studyID)
 	if err := mt.WriteBatch(channelID, sampleIndices, values); err != nil {
-		db.logger.Errorf("write batch failed (study=%s, ch=%d): %v", studyID, channelID, err)
+		db.logger.Error("write batch failed", "study_id", studyID, "channel_id", channelID, "err", err)
 		return 0, err
 	}
 
 	// Also write to WAL for durability
 	if db.wal != nil {
 		if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values); err != nil {
-			db.logger.Errorf("wal batch write failed (study=%s, ch=%d): %v", studyID, channelID, err)
+			db.logger.Error("wal batch write failed", "study_id", studyID, "channel_id", channelID, "err", err)
 			return 0, err
 		}
 	}
 
-	db.logger.Debugf("batch written: study=%s channel=%d count=%d", studyID, channelID, len(sampleIndices))
+	db.logger.Debug("batch written", "study_id", studyID, "channel_id", channelID, "count", len(sampleIndices))
 	return len(sampleIndices), nil
 }
 
@@ -430,14 +439,17 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 		return 0, fmt.Errorf("unsupported data type: %T", data)
 	}
 
-	db.logger.Debugf("continuous batch written: study=%s channel=%d count=%d dtype=%d",
-		studyID, channelID, count, dataType)
+	db.logger.Debug("continuous batch written",
+		"study_id", studyID,
+		"channel_id", channelID,
+		"count", count,
+		"data_type", dataType)
 	return count, nil
 }
 
 // QueryChannel reads all samples for a channel from a study's SSTables and memtable
 func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
-	db.logger.Debugf("query channel: study=%s channel=%d", studyID, channelID)
+	db.logger.Debug("query channel", "study_id", studyID, "channel_id", channelID)
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -452,7 +464,17 @@ func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 
 // QueryChannelByIndex reads samples for a channel within a sample index range [startIndex, endIndex).
 func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error) {
-	db.logger.Debugf("query channel by index: study=%s channel=%d start=%d end=%d", studyID, channelID, startIndex, endIndex)
+	defer common.StartTimer(db.logger, "query_channel_by_index",
+		"study_id", studyID,
+		"channel_id", channelID,
+		"start_index", startIndex,
+		"end_index", endIndex)()
+
+	db.logger.Debug("query channel by index",
+		"study_id", studyID,
+		"channel_id", channelID,
+		"start_index", startIndex,
+		"end_index", endIndex)
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -463,13 +485,16 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 	for _, ref := range study.SSTableFiles {
 		reader, err := sstable.NewReader(ref.FilePath)
 		if err != nil {
-			db.logger.Warnf("open sstable %s failed: %v", ref.FilePath, err)
+			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
 			continue
 		}
 		samples, err := reader.ReadChannelByIndex(channelID, startIndex, endIndex)
 		reader.Close()
 		if err != nil {
-			db.logger.Warnf("read channel by index %d from %s failed: %v", channelID, ref.FilePath, err)
+			db.logger.Warn("read channel by index failed",
+				"channel_id", channelID,
+				"path", ref.FilePath,
+				"err", err)
 			continue
 		}
 		allSamples = append(allSamples, samples...)
@@ -482,17 +507,24 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 		for _, rec := range records {
 			allSamples = append(allSamples, rec.Value)
 		}
-		db.logger.Debugf("query channel by index: appended %d samples from memtable", len(records))
+		db.logger.Debug("query channel by index: appended memtable samples", "count", len(records))
 	}
 
-	db.logger.Debugf("query channel by index complete: study=%s channel=%d samples=%d", studyID, channelID, len(allSamples))
+	db.logger.Debug("query channel by index complete",
+		"study_id", studyID,
+		"channel_id", channelID,
+		"sample_count", len(allSamples))
 	return allSamples, nil
 }
 
 // QueryChannelRange reads samples for a channel within a time range (in microseconds).
 // Converts time to sample index using the channel's sample rate, then delegates to QueryChannelByIndex.
 func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
-	db.logger.Debugf("query channel range: study=%s channel=%d start=%d end=%d", studyID, channelID, startTime, endTime)
+	db.logger.Debug("query channel range",
+		"study_id", studyID,
+		"channel_id", channelID,
+		"start_time", startTime,
+		"end_time", endTime)
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -517,7 +549,9 @@ func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, end
 
 // FlushMemTable flushes a study's memtable to SSTable
 func (db *DB) FlushMemTable(studyID string) error {
-	db.logger.Infof("flushing memtable for study %s", studyID)
+	defer common.StartTimer(db.logger, "flush_memtable", "study_id", studyID)()
+
+	db.logger.Info("flushing memtable", "study_id", studyID)
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return err
@@ -525,7 +559,7 @@ func (db *DB) FlushMemTable(studyID string) error {
 
 	path, err := db.memtables.Flush(studyID, study.Channels, nil)
 	if err != nil {
-		db.logger.Errorf("flush memtable for study %s failed: %v", studyID, err)
+		db.logger.Error("flush memtable failed", "study_id", studyID, "err", err)
 		return fmt.Errorf("flush memtable: %w", err)
 	}
 
@@ -551,9 +585,9 @@ func (db *DB) FlushMemTable(studyID string) error {
 		if err := db.store.Update(study); err != nil {
 			return fmt.Errorf("update study: %w", err)
 		}
-		db.logger.Infof("memtable flushed for study %s -> %s", studyID, path)
+		db.logger.Info("memtable flushed", "study_id", studyID, "path", path)
 	} else {
-		db.logger.Debugf("memtable flush skipped for study %s (empty)", studyID)
+		db.logger.Debug("memtable flush skipped (empty)", "study_id", studyID)
 	}
 
 	return nil

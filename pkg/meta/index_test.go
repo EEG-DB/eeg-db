@@ -5,10 +5,19 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
+func newTestIndex(t *testing.T) *Index {
+	t.Helper()
+	dir := t.TempDir()
+	store, err := NewStore(dir)
+	require.NoError(t, err)
+	return NewIndex(store.DB())
+}
+
 func TestIndexSingleAttribute(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{
 		StudyID: "s1",
@@ -34,7 +43,7 @@ func TestIndexSingleAttribute(t *testing.T) {
 }
 
 func TestIndexANDSemantics(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{
 		StudyID: "s1",
@@ -59,13 +68,13 @@ func TestIndexANDSemantics(t *testing.T) {
 }
 
 func TestIndexFindStudiesEmpty(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 	results := idx.FindStudies(map[string]string{})
 	assert.Nil(t, results)
 }
 
 func TestIndexRemoveStudy(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU"}})
 	idx.IndexStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "PKU"}})
@@ -79,7 +88,7 @@ func TestIndexRemoveStudy(t *testing.T) {
 }
 
 func TestIndexUpdateStudy(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU"}})
 	results := idx.FindStudies(map[string]string{"lab": "PKU"})
@@ -96,7 +105,7 @@ func TestIndexUpdateStudy(t *testing.T) {
 }
 
 func TestIndexFindStudiesByAttr(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Paradigm: "oddball"}})
 
@@ -105,7 +114,7 @@ func TestIndexFindStudiesByAttr(t *testing.T) {
 }
 
 func TestIndexGetStudyAttrs(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{
 		StudyID:    "s1",
@@ -122,7 +131,7 @@ func TestIndexGetStudyAttrs(t *testing.T) {
 }
 
 func TestIndexRebuild(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU"}})
 	idx.IndexStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "THU"}})
@@ -142,7 +151,7 @@ func TestIndexRebuild(t *testing.T) {
 }
 
 func TestIndexStats(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"}})
 	idx.IndexStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "PKU", Condition: "baseline"}})
@@ -154,7 +163,7 @@ func TestIndexStats(t *testing.T) {
 }
 
 func TestIndexCustomAttributes(t *testing.T) {
-	idx := NewIndex()
+	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{
 		StudyID: "s1",

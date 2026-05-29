@@ -3,6 +3,7 @@ package tcp
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
@@ -11,13 +12,11 @@ import (
 	"github.com/eegdb/eegdb/pkg/db"
 )
 
-var tcpLogger = common.NewDefaultLogger("tcp")
-
 // Server is a TCP server for high-throughput EEG data ingestion.
 type Server struct {
 	database   *db.DB
 	listener   net.Listener
-	logger     *common.Logger
+	logger     *slog.Logger
 	stopCh     chan struct{}
 	wg         sync.WaitGroup
 	connCount  int64
@@ -30,7 +29,7 @@ type Server struct {
 func NewServer(database *db.DB, port int) *Server {
 	return &Server{
 		database: database,
-		logger:   common.NewDefaultLogger("tcp"),
+		logger:   common.L("tcp"),
 		stopCh:   make(chan struct{}),
 	}
 }
@@ -44,7 +43,7 @@ func (s *Server) Start(port int) error {
 	}
 	s.listener = ln
 
-	s.logger.Infof("TCP server listening on %s", addr)
+	s.logger.Info("TCP server listening", "addr", addr)
 
 	for {
 		conn, err := ln.Accept()
@@ -53,7 +52,7 @@ func (s *Server) Start(port int) error {
 			case <-s.stopCh:
 				return nil
 			default:
-				s.logger.Warnf("accept error: %v", err)
+				s.logger.Warn("accept error", "err", err)
 				continue
 			}
 		}
@@ -106,7 +105,7 @@ func (s *Server) Stats() map[string]interface{} {
 
 func (s *Server) handleConnection(conn net.Conn) {
 	remoteAddr := conn.RemoteAddr().String()
-	s.logger.Debugf("new TCP connection from %s", remoteAddr)
+	s.logger.Debug("new TCP connection", "remote", remoteAddr)
 
 	// Set read timeout for initial handshake
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -114,35 +113,41 @@ func (s *Server) handleConnection(conn net.Conn) {
 	// Expect handshake
 	frame, err := ReadFrame(conn)
 	if err != nil {
-		s.logger.Warnf("handshake read failed from %s: %v", remoteAddr, err)
+		s.logger.Warn("handshake read failed", "remote", remoteAddr, "err", err)
 		return
 	}
 
 	if frame.MsgType != MsgHandshakeReq {
-		s.logger.Warnf("expected handshake from %s, got %02x", remoteAddr, frame.MsgType)
+		s.logger.Warn("expected handshake", "remote", remoteAddr, "msg_type", frame.MsgType)
 		WriteFrame(conn, MsgError, EncodeError(0x01, "expected handshake"))
 		return
 	}
 
 	version, clientName, err := DecodeHandshakeReq(frame.Payload)
 	if err != nil {
-		s.logger.Warnf("handshake decode failed from %s: %v", remoteAddr, err)
+		s.logger.Warn("handshake decode failed", "remote", remoteAddr, "err", err)
 		WriteFrame(conn, MsgError, EncodeError(0x02, "invalid handshake"))
 		return
 	}
 
-	s.logger.Infof("handshake from %s: client=%s version=%d", remoteAddr, clientName, version)
+	s.logger.Info("handshake complete",
+		"remote", remoteAddr,
+		"client", clientName,
+		"version", version)
 
 	// Check protocol version
 	if version != ProtocolVersion {
-		s.logger.Warnf("version mismatch from %s: client=%d server=%d", remoteAddr, version, ProtocolVersion)
+		s.logger.Warn("version mismatch",
+			"remote", remoteAddr,
+			"client_version", version,
+			"server_version", ProtocolVersion)
 		WriteFrame(conn, MsgHandshakeResp, EncodeHandshakeResp(HandshakeVersionMismatch, "eegdb-1.0"))
 		return
 	}
 
 	// Send handshake response
 	if err := WriteFrame(conn, MsgHandshakeResp, EncodeHandshakeResp(HandshakeOK, "eegdb-1.0")); err != nil {
-		s.logger.Warnf("handshake response failed to %s: %v", remoteAddr, err)
+		s.logger.Warn("handshake response failed", "remote", remoteAddr, "err", err)
 		return
 	}
 
@@ -161,9 +166,9 @@ func (s *Server) handleConnection(conn net.Conn) {
 		frame, err := ReadFrame(conn)
 		if err != nil {
 			if err == io.EOF {
-				s.logger.Debugf("connection closed by %s", remoteAddr)
+				s.logger.Debug("connection closed by client", "remote", remoteAddr)
 			} else {
-				s.logger.Warnf("read error from %s: %v", remoteAddr, err)
+				s.logger.Warn("read error", "remote", remoteAddr, "err", err)
 			}
 			return
 		}
@@ -175,14 +180,14 @@ func (s *Server) handleConnection(conn net.Conn) {
 			s.handleWriteBatch(conn, frame.Payload)
 		case MsgHeartbeatReq:
 			if err := WriteFrame(conn, MsgHeartbeatResp, nil); err != nil {
-				s.logger.Warnf("heartbeat response failed to %s: %v", remoteAddr, err)
+				s.logger.Warn("heartbeat response failed", "remote", remoteAddr, "err", err)
 				return
 			}
 		case MsgClose:
-			s.logger.Debugf("close received from %s", remoteAddr)
+			s.logger.Debug("close received", "remote", remoteAddr)
 			return
 		default:
-			s.logger.Warnf("unknown message type %02x from %s", frame.MsgType, remoteAddr)
+			s.logger.Warn("unknown message type", "remote", remoteAddr, "msg_type", frame.MsgType)
 			WriteFrame(conn, MsgError, EncodeError(0x03, fmt.Sprintf("unknown msg type: %02x", frame.MsgType)))
 		}
 	}
@@ -191,13 +196,13 @@ func (s *Server) handleConnection(conn net.Conn) {
 func (s *Server) handleWriteSample(conn net.Conn, payload []byte) {
 	studyID, channelID, sampleIndex, value, err := DecodeWriteSample(payload)
 	if err != nil {
-		s.logger.Warnf("decode write sample failed: %v", err)
+		s.logger.Warn("decode write sample failed", "err", err)
 		WriteFrame(conn, MsgError, EncodeError(0x10, "invalid write sample"))
 		return
 	}
 
 	if err := s.database.WriteSample(studyID, channelID, sampleIndex, int16(value)); err != nil {
-		s.logger.Warnf("write sample failed: %v", err)
+		s.logger.Warn("write sample failed", "err", err)
 		WriteFrame(conn, MsgError, EncodeError(0x11, err.Error()))
 		return
 	}
@@ -210,10 +215,12 @@ func (s *Server) handleWriteSample(conn net.Conn, payload []byte) {
 func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
 	studyID, channelID, dataType, startIndex, sampleCount, sampleData, err := DecodeWriteBatch(payload)
 	if err != nil {
-		s.logger.Warnf("decode write batch failed: %v", err)
+		s.logger.Warn("decode write batch failed", "err", err)
 		WriteFrame(conn, MsgError, EncodeError(0x20, "invalid write batch"))
 		return
 	}
+
+	defer common.StartTimer(s.logger, "write_batch", "sample_count", sampleCount)()
 
 	// Convert sampleData to appropriate Go slice based on dataType
 	var data interface{}
@@ -279,7 +286,7 @@ func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
 
 	written, err := s.database.WriteContinuousBatch(studyID, channelID, startIndex, dataType, data)
 	if err != nil {
-		s.logger.Warnf("write continuous batch failed: %v", err)
+		s.logger.Warn("write continuous batch failed", "err", err)
 		WriteFrame(conn, MsgError, EncodeError(0x24, err.Error()))
 		return
 	}

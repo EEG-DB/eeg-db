@@ -1,50 +1,56 @@
 package meta
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
+	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
-var storeLogger = common.NewDefaultLogger("meta.store")
+var storeLog = common.L("meta.store")
 
-// Store manages Study persistence using simple JSON files (P0)
-// Each study is stored as a separate JSON file: {basePath}/{studyID}.json
+// Store manages Study persistence in SQLite (meta.db).
 type Store struct {
 	basePath string
+	db       *sql.DB
 	mu       sync.RWMutex
-	studies  map[string]*common.Study // in-memory cache
 }
 
-// NewStore creates a new study store
+// NewStore creates a new study store at basePath/meta.db.
 func NewStore(basePath string) (*Store, error) {
-	storeLogger.Debugf("creating store at %s", basePath)
+	storeLog.Debug("creating store", "base_path", basePath)
 	if err := os.MkdirAll(basePath, 0755); err != nil {
-		storeLogger.Errorf("create store dir %s failed: %v", basePath, err)
+		storeLog.Error("create store dir failed", "base_path", basePath, "err", err)
 		return nil, fmt.Errorf("create store dir: %w", err)
 	}
 
-	s := &Store{
-		basePath: basePath,
-		studies:  make(map[string]*common.Study),
+	db, err := openMetaDB(basePath)
+	if err != nil {
+		storeLog.Error("open meta db failed", "base_path", basePath, "err", err)
+		return nil, err
 	}
 
-	// Load existing studies
-	if err := s.loadAll(); err != nil {
-		storeLogger.Errorf("load studies from %s failed: %v", basePath, err)
-		return nil, fmt.Errorf("load studies: %w", err)
-	}
+	s := &Store{basePath: basePath, db: db}
 
-	storeLogger.Infof("store loaded: %d studies", len(s.studies))
+	count, err := studyCount(db)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("count studies: %w", err)
+	}
+	storeLog.Info("store loaded", "study_count", count)
 	return s, nil
 }
 
-// Create creates a new study
+// DB returns the underlying SQLite handle for sharing with Index.
+func (s *Store) DB() *sql.DB {
+	return s.db
+}
+
+// Create creates a new study.
 func (s *Store) Create(study *common.Study) error {
 	if study.StudyID == "" {
 		return fmt.Errorf("study ID is required")
@@ -53,38 +59,88 @@ func (s *Store) Create(study *common.Study) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, exists := s.studies[study.StudyID]; exists {
-		storeLogger.Warnf("create study failed: %s already exists", study.StudyID)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	var exists int
+	if err := tx.QueryRow(`SELECT 1 FROM studies WHERE study_id = ?`, study.StudyID).Scan(&exists); err == nil {
+		storeLog.Warn("create study failed: already exists", "study_id", study.StudyID)
 		return fmt.Errorf("study %s already exists", study.StudyID)
+	} else if err != sql.ErrNoRows {
+		return fmt.Errorf("check study exists: %w", err)
 	}
 
-	if err := s.save(study); err != nil {
-		storeLogger.Errorf("save study %s failed: %v", study.StudyID, err)
+	if err := insertStudyTx(tx, study); err != nil {
+		storeLog.Error("save study failed", "study_id", study.StudyID, "err", err)
 		return err
 	}
 
-	s.studies[study.StudyID] = study
-	storeLogger.Debugf("study created in store: %s", study.StudyID)
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit create: %w", err)
+	}
+
+	storeLog.Debug("study created in store", "study_id", study.StudyID)
 	return nil
 }
 
-// Get retrieves a study by ID
+// CreateWithIndex creates a study and indexes its attributes atomically.
+func (s *Store) CreateWithIndex(study *common.Study, idx *Index) error {
+	if study.StudyID == "" {
+		return fmt.Errorf("study ID is required")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	var exists int
+	if err := tx.QueryRow(`SELECT 1 FROM studies WHERE study_id = ?`, study.StudyID).Scan(&exists); err == nil {
+		storeLog.Warn("create study failed: already exists", "study_id", study.StudyID)
+		return fmt.Errorf("study %s already exists", study.StudyID)
+	} else if err != sql.ErrNoRows {
+		return fmt.Errorf("check study exists: %w", err)
+	}
+
+	if err := insertStudyTx(tx, study); err != nil {
+		return err
+	}
+	if err := idx.indexStudyTx(tx, study); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit create: %w", err)
+	}
+
+	storeLog.Debug("study created in store", "study_id", study.StudyID)
+	return nil
+}
+
+// Get retrieves a study by ID.
 func (s *Store) Get(studyID string) (*common.Study, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	study, ok := s.studies[studyID]
-	if !ok {
-		storeLogger.Debugf("study not found: %s", studyID)
-		return nil, fmt.Errorf("study %s not found", studyID)
+	study, err := loadStudy(s.db, studyID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			storeLog.Debug("study not found", "study_id", studyID)
+			return nil, fmt.Errorf("study %s not found", studyID)
+		}
+		return nil, err
 	}
-
-	// Return a copy to prevent external mutation
-	copy := *study
-	return &copy, nil
+	return study, nil
 }
 
-// Update updates an existing study
+// Update updates an existing study (payload only; does not update attribute index).
 func (s *Store) Update(study *common.Study) error {
 	if study.StudyID == "" {
 		return fmt.Errorf("study ID is required")
@@ -93,140 +149,295 @@ func (s *Store) Update(study *common.Study) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, exists := s.studies[study.StudyID]; !exists {
-		storeLogger.Warnf("update study failed: %s not found", study.StudyID)
-		return fmt.Errorf("study %s not found", study.StudyID)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
 	}
+	defer tx.Rollback()
 
-	if err := s.save(study); err != nil {
-		storeLogger.Errorf("save study %s failed: %v", study.StudyID, err)
+	if err := updateStudyTx(tx, study); err != nil {
+		if err == errStudyNotFound {
+			storeLog.Warn("update study failed: not found", "study_id", study.StudyID)
+			return fmt.Errorf("study %s not found", study.StudyID)
+		}
+		storeLog.Error("save study failed", "study_id", study.StudyID, "err", err)
 		return err
 	}
 
-	s.studies[study.StudyID] = study
-	storeLogger.Debugf("study updated in store: %s", study.StudyID)
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit update: %w", err)
+	}
+
+	storeLog.Debug("study updated in store", "study_id", study.StudyID)
 	return nil
 }
 
-// Delete removes a study
+// UpdateWithIndex updates a study and its attribute index atomically.
+func (s *Store) UpdateWithIndex(study *common.Study, idx *Index) error {
+	if study.StudyID == "" {
+		return fmt.Errorf("study ID is required")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := updateStudyTx(tx, study); err != nil {
+		if err == errStudyNotFound {
+			storeLog.Warn("update study failed: not found", "study_id", study.StudyID)
+			return fmt.Errorf("study %s not found", study.StudyID)
+		}
+		return err
+	}
+	if err := idx.indexStudyTx(tx, study); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit update: %w", err)
+	}
+
+	storeLog.Debug("study updated in store", "study_id", study.StudyID)
+	return nil
+}
+
+// Delete removes a study and its attribute rows.
 func (s *Store) Delete(studyID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	path := s.studyPath(studyID)
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		storeLogger.Errorf("remove study file %s failed: %v", path, err)
-		return fmt.Errorf("remove study file: %w", err)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := deleteStudyTx(tx, studyID); err != nil {
+		return err
+	}
+	if err := deleteStudyAttrsTx(tx, studyID); err != nil {
+		return err
 	}
 
-	delete(s.studies, studyID)
-	storeLogger.Debugf("study deleted from store: %s", studyID)
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delete: %w", err)
+	}
+
+	storeLog.Debug("study deleted from store", "study_id", studyID)
 	return nil
 }
 
-// List returns all study IDs
+// DeleteWithIndex removes a study and its index entries atomically.
+func (s *Store) DeleteWithIndex(studyID string, idx *Index) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := deleteStudyTx(tx, studyID); err != nil {
+		return err
+	}
+	if err := idx.removeStudyTx(tx, studyID); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delete: %w", err)
+	}
+
+	storeLog.Debug("study deleted from store", "study_id", studyID)
+	return nil
+}
+
+// List returns all study IDs.
 func (s *Store) List() []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	ids := make([]string, 0, len(s.studies))
-	for id := range s.studies {
+	rows, err := s.db.Query(`SELECT study_id FROM studies`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return ids
+		}
 		ids = append(ids, id)
 	}
 	return ids
 }
 
-// AddSSTableRef adds an SSTable reference to a study
+// AddSSTableRef adds an SSTable reference to a study.
 func (s *Store) AddSSTableRef(studyID string, ref common.SSTableRef) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	study, ok := s.studies[studyID]
-	if !ok {
-		return fmt.Errorf("study %s not found", studyID)
+	study, err := loadStudy(s.db, studyID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("study %s not found", studyID)
+		}
+		return err
 	}
 
 	study.SSTableFiles = append(study.SSTableFiles, ref)
-	return s.save(study)
+	return updateStudyPayload(s.db, study)
 }
 
-// GetAll returns a copy of all studies
+// GetAll returns a copy of all studies.
 func (s *Store) GetAll() []*common.Study {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	result := make([]*common.Study, 0, len(s.studies))
-	for _, study := range s.studies {
-		copy := *study
-		result = append(result, &copy)
+	rows, err := s.db.Query(`SELECT payload FROM studies`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var result []*common.Study
+	for rows.Next() {
+		var payload []byte
+		if err := rows.Scan(&payload); err != nil {
+			continue
+		}
+		study, err := decodeStudy(payload)
+		if err != nil {
+			continue
+		}
+		result = append(result, study)
 	}
 	return result
 }
 
-// Count returns number of studies
+// Count returns number of studies.
 func (s *Store) Count() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return len(s.studies)
-}
 
-func (s *Store) studyPath(studyID string) string {
-	// Sanitize study ID for filesystem
-	safeID := strings.ReplaceAll(studyID, "/", "_")
-	safeID = strings.ReplaceAll(safeID, "\\", "_")
-	return filepath.Join(s.basePath, safeID+".json")
-}
-
-func (s *Store) save(study *common.Study) error {
-	path := s.studyPath(study.StudyID)
-	data, err := json.MarshalIndent(study, "", "  ")
+	count, err := studyCount(s.db)
 	if err != nil {
-		return fmt.Errorf("marshal study: %w", err)
+		return 0
 	}
-
-	if err := os.WriteFile(path, data, 0644); err != nil {
-		return fmt.Errorf("write study file: %w", err)
-	}
-
-	return nil
+	return count
 }
 
-func (s *Store) loadAll() error {
-	entries, err := os.ReadDir(s.basePath)
+var errStudyNotFound = fmt.Errorf("study not found")
+
+func insertStudyTx(tx *sql.Tx, study *common.Study) error {
+	payload, err := encodeStudy(study)
 	if err != nil {
 		return err
 	}
-
-	loaded := 0
-	skipped := 0
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-
-		path := filepath.Join(s.basePath, entry.Name())
-		data, err := os.ReadFile(path)
-		if err != nil {
-			storeLogger.Warnf("skip unreadable study file: %s", path)
-			skipped++
-			continue
-		}
-
-		var study common.Study
-		if err := json.Unmarshal(data, &study); err != nil {
-			storeLogger.Warnf("skip invalid study file: %s (%v)", path, err)
-			skipped++
-			continue
-		}
-
-		s.studies[study.StudyID] = &study
-		loaded++
+	createdAt := study.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
 	}
-
-	if skipped > 0 {
-		storeLogger.Warnf("loaded %d studies, skipped %d files", loaded, skipped)
-	} else {
-		storeLogger.Debugf("loaded %d studies", loaded)
+	_, err = tx.Exec(
+		`INSERT INTO studies(study_id, payload, created_at, updated_at) VALUES (?, ?, ?, datetime('now'))`,
+		study.StudyID, payload, createdAt.UTC().Format(time.RFC3339),
+	)
+	if err != nil {
+		return fmt.Errorf("insert study: %w", err)
 	}
 	return nil
+}
+
+func updateStudyTx(tx *sql.Tx, study *common.Study) error {
+	payload, err := encodeStudy(study)
+	if err != nil {
+		return err
+	}
+	res, err := tx.Exec(
+		`UPDATE studies SET payload = ?, updated_at = datetime('now') WHERE study_id = ?`,
+		payload, study.StudyID,
+	)
+	if err != nil {
+		return fmt.Errorf("update study: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected: %w", err)
+	}
+	if n == 0 {
+		return errStudyNotFound
+	}
+	return nil
+}
+
+func deleteStudyTx(tx *sql.Tx, studyID string) error {
+	res, err := tx.Exec(`DELETE FROM studies WHERE study_id = ?`, studyID)
+	if err != nil {
+		return fmt.Errorf("delete study: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil // idempotent: deleting a missing study is not an error
+	}
+	return nil
+}
+
+func updateStudyPayload(db sqlExecutor, study *common.Study) error {
+	payload, err := encodeStudy(study)
+	if err != nil {
+		return err
+	}
+	res, err := db.Exec(
+		`UPDATE studies SET payload = ?, updated_at = datetime('now') WHERE study_id = ?`,
+		payload, study.StudyID,
+	)
+	if err != nil {
+		return fmt.Errorf("update study: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected: %w", err)
+	}
+	if n == 0 {
+		return fmt.Errorf("study %s not found", study.StudyID)
+	}
+	return nil
+}
+
+func loadStudy(db sqlExecutor, studyID string) (*common.Study, error) {
+	var payload []byte
+	err := db.QueryRow(`SELECT payload FROM studies WHERE study_id = ?`, studyID).Scan(&payload)
+	if err != nil {
+		return nil, err
+	}
+	return decodeStudy(payload)
+}
+
+func encodeStudy(study *common.Study) ([]byte, error) {
+	data, err := json.Marshal(study)
+	if err != nil {
+		return nil, fmt.Errorf("marshal study: %w", err)
+	}
+	return data, nil
+}
+
+func decodeStudy(payload []byte) (*common.Study, error) {
+	var study common.Study
+	if err := json.Unmarshal(payload, &study); err != nil {
+		return nil, fmt.Errorf("unmarshal study: %w", err)
+	}
+	copy := study
+	return &copy, nil
+}
+
+type sqlExecutor interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	QueryRow(query string, args ...any) *sql.Row
 }

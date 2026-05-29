@@ -784,8 +784,8 @@ eegdb/
 │
 ├── meta/                   # 元数据管理层
 │   ├── study.go            # Study 实体定义
-│   ├── store.go            # Study CRUD（BoltDB）
-│   └── index.go            # 属性倒排索引（Roaring Bitmap）
+│   ├── store.go            # Study CRUD（SQLite meta.db）
+│   └── index.go            # 属性倒排索引（study_attrs 表）
 │
 ├── engine/                 # 存储引擎核心
 │   ├── wal/                # Write-Ahead Log
@@ -1029,7 +1029,7 @@ Phase 4: 分布式（4-6 个月）—— "企业级"
 | 通道不同采样率 | 独立 Column Chunk | 避免插值失真 |
 | 事件存储 | 独立 Event Block | 事件查询不扫信号数据 |
 | 分布式一致性 | 最终一致性 | EEG 是追加写，无更新 |
-| 元数据存储 | BoltDB | 需随机读写和事务，不适合 SSTable |
+| 元数据存储 | SQLite (WAL) | Study payload + study_attrs EAV 索引，事务一致 |
 | StudyID 生成 | 用户指定或 UUID | 医学场景需可读性 |
 
 ## 附录 B：文件大小估算

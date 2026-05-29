@@ -9,7 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/compress"
 )
 
-var writerLogger = common.NewDefaultLogger("sstable.writer")
+var writerLogger = common.L("sstable.writer")
 
 // Writer writes SSTable files
 type Writer struct {
@@ -26,10 +26,10 @@ type Writer struct {
 
 // NewWriter creates a new SSTable writer
 func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
-	writerLogger.Debugf("creating sstable writer: %s", path)
+	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
-		writerLogger.Errorf("create sstable file %s failed: %v", path, err)
+		writerLogger.Error("create sstable file failed", "path", path, "err", err)
 		return nil, fmt.Errorf("create sstable file: %w", err)
 	}
 
@@ -51,7 +51,7 @@ func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
 	headerBuf := w.header.Serialize()
 	if _, err := file.Write(headerBuf); err != nil {
 		file.Close()
-		writerLogger.Errorf("write header for %s failed: %v", path, err)
+		writerLogger.Error("write header failed", "path", path, "err", err)
 		return nil, fmt.Errorf("write header: %w", err)
 	}
 	w.currentOffset = int64(len(headerBuf))
@@ -71,7 +71,7 @@ func (w *Writer) WriteChannelDirectory(channels []common.ChannelDef) error {
 	for _, ch := range channels {
 		data := SerializeChannelDef(ch)
 		if _, err := w.file.Write(data); err != nil {
-			writerLogger.Errorf("write channel def for %s failed: %v", ch.Label, err)
+			writerLogger.Error("write channel def failed", "label", ch.Label, "err", err)
 			return fmt.Errorf("write channel def: %w", err)
 		}
 		w.currentOffset += int64(len(data))
@@ -91,7 +91,7 @@ func (w *Writer) WriteChannelDirectory(channels []common.ChannelDef) error {
 		})
 	}
 
-	writerLogger.Debugf("channel directory written: %d channels", len(channels))
+	writerLogger.Debug("channel directory written", "channels", len(channels))
 	return nil
 }
 
@@ -123,7 +123,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 	for i, chunk := range chunks {
 		header, data, err := w.encodeChunk(chunk)
 		if err != nil {
-			writerLogger.Errorf("encode chunk %d failed: %v", chunk.ChannelID, err)
+			writerLogger.Error("encode chunk failed", "channel_id", chunk.ChannelID, "err", err)
 			return fmt.Errorf("encode chunk %d: %w", i, err)
 		}
 		chunkData[i] = append(header, data...)
@@ -155,7 +155,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 
 	// Write block
 	if _, err := w.file.Write(blockData); err != nil {
-		writerLogger.Errorf("write block at index %d failed: %v", startIndex, err)
+		writerLogger.Error("write block failed", "start_index", startIndex, "err", err)
 		return fmt.Errorf("write block: %w", err)
 	}
 
@@ -212,7 +212,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 		w.header.MaxIndex = maxIndex
 	}
 
-	writerLogger.Debugf("block written: startIndex=%d chunks=%d size=%d", startIndex, numChunks, blockSize)
+	writerLogger.Debug("block written", "start_index", startIndex, "chunks", numChunks, "size", blockSize)
 	return nil
 }
 
@@ -255,17 +255,18 @@ func (w *Writer) encodeChunk(chunk common.ColumnChunk) ([]byte, []byte, error) {
 
 // Close finalizes the SSTable file by writing indexes and footer
 func (w *Writer) Close() error {
+	defer common.StartTimer(writerLogger, "finalize", "path", w.path)()
 	if w.file == nil {
 		return nil
 	}
 
-	writerLogger.Debugf("finalizing sstable: %s (blocks=%d)", w.path, w.blockCount)
+	writerLogger.Debug("finalizing sstable", "path", w.path, "blocks", w.blockCount)
 
 	// Write Block Index
 	blockIndexOffset := w.currentOffset
 	for _, entry := range w.blockEntries {
 		if _, err := w.file.Write(entry.Serialize()); err != nil {
-			writerLogger.Errorf("write block index failed: %v", err)
+			writerLogger.Error("write block index failed", "err", err)
 			return fmt.Errorf("write block index: %w", err)
 		}
 		w.currentOffset += BlockIndexEntrySize
@@ -275,7 +276,7 @@ func (w *Writer) Close() error {
 	channelIndexOffset := w.currentOffset
 	for _, entry := range w.channelEntries {
 		if _, err := w.file.Write(entry.Serialize()); err != nil {
-			writerLogger.Errorf("write channel index failed: %v", err)
+			writerLogger.Error("write channel index failed", "err", err)
 			return fmt.Errorf("write channel index: %w", err)
 		}
 		w.currentOffset += ChannelIndexEntrySize
@@ -289,7 +290,7 @@ func (w *Writer) Close() error {
 		BloomFilterOffset:  0, // P0: no bloom filter
 	}
 	if _, err := w.file.Write(footer.Serialize()); err != nil {
-		writerLogger.Errorf("write footer failed: %v", err)
+		writerLogger.Error("write footer failed", "err", err)
 		return fmt.Errorf("write footer: %w", err)
 	}
 
@@ -298,21 +299,20 @@ func (w *Writer) Close() error {
 	w.header.HeaderCRC32 = w.header.ComputeCRC()
 
 	if _, err := w.file.Seek(0, 0); err != nil {
-		writerLogger.Errorf("seek to header failed: %v", err)
+		writerLogger.Error("seek to header failed", "err", err)
 		return fmt.Errorf("seek to header: %w", err)
 	}
 	if _, err := w.file.Write(w.header.Serialize()); err != nil {
-		writerLogger.Errorf("rewrite header failed: %v", err)
+		writerLogger.Error("rewrite header failed", "err", err)
 		return fmt.Errorf("rewrite header: %w", err)
 	}
 
 	if err := w.file.Sync(); err != nil {
-		writerLogger.Errorf("sync file %s failed: %v", w.path, err)
+		writerLogger.Error("sync file failed", "path", w.path, "err", err)
 		return fmt.Errorf("sync file: %w", err)
 	}
 
-	writerLogger.Infof("sstable finalized: %s (blocks=%d, channels=%d, size=%d)",
-		w.path, w.blockCount, len(w.channels), w.currentOffset)
+	writerLogger.Info("sstable finalized", "path", w.path, "blocks", w.blockCount, "channels", len(w.channels), "size", w.currentOffset)
 	return w.file.Close()
 }
 

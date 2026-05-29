@@ -136,7 +136,78 @@ GET /api/v1/stats
 
 ---
 
-### 3. 研究管理
+### 3. 运行时日志配置（Debug / 性能）
+
+无需重启即可调整日志，便于线上排查。
+
+```
+GET  /api/v1/admin/logging
+PUT  /api/v1/admin/logging
+PATCH /api/v1/admin/logging
+```
+
+**GET 响应示例：**
+```json
+{
+  "level": "info",
+  "debug_enabled": false,
+  "perf_enabled": true,
+  "perf_verbose": false,
+  "slow_threshold_ms": 100
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `level` | 全局级别：`debug` / `info` / `warn` / `error` |
+| `debug_enabled` | 只读，等价于 `level=debug` |
+| `perf_enabled` | 是否记录 `category=perf` 性能日志 |
+| `perf_verbose` | 为 `true` 时记录每次操作耗时；为 `false` 时仅记录超过阈值的慢操作 |
+| `slow_threshold_ms` | 慢操作阈值（毫秒），超时记为 `slow` 并用 Warn |
+
+**PUT 请求体（字段均可选，未传则保持原值）：**
+```json
+{
+  "level": "debug",
+  "perf_enabled": true,
+  "perf_verbose": true,
+  "slow_threshold_ms": 50
+}
+```
+
+**启动时环境变量（与 PUT 等效，启动后仍可用 API 覆盖）：**
+
+| 变量 | 说明 |
+|------|------|
+| `EEGDB_LOG_LEVEL` | 同 `level` |
+| `EEGDB_LOG_FORMAT` | `text` 或 `json` |
+| `EEGDB_PERF_ENABLED` | `true` / `false` |
+| `EEGDB_PERF_VERBOSE` | `true` / `false` |
+| `EEGDB_SLOW_MS` | 同 `slow_threshold_ms` |
+
+**命令行：** `eegdb -v` 等价于启动时 `level=debug`。
+
+**典型线上排查：**
+```bash
+# 只看慢请求 / 慢操作
+curl -X PUT http://localhost:8080/api/v1/admin/logging \
+  -H 'Content-Type: application/json' \
+  -d '{"perf_enabled":true,"perf_verbose":false,"slow_threshold_ms":200}'
+
+# 打开完整 Debug + 全量性能日志
+curl -X PUT http://localhost:8080/api/v1/admin/logging \
+  -H 'Content-Type: application/json' \
+  -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
+
+# 恢复安静模式
+curl -X PUT http://localhost:8080/api/v1/admin/logging \
+  -H 'Content-Type: application/json' \
+  -d '{"level":"info","perf_enabled":true,"perf_verbose":false}'
+```
+
+---
+
+### 4. 研究管理
 
 #### 3.1 创建研究
 
@@ -258,7 +329,7 @@ GET /api/v1/studies/search?lab=NeuroLab&paradigm=Resting%20State
 
 ---
 
-### 4. EDF 导入导出
+### 5. EDF 导入导出
 
 #### 4.1 导入 EDF 文件
 
@@ -300,7 +371,7 @@ POST /api/v1/studies/{id}/export
 
 ---
 
-### 5. 通道数据操作
+### 6. 通道数据操作
 
 #### 5.1 查询通道数据
 

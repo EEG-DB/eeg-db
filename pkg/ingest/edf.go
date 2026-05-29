@@ -14,7 +14,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-var ingestLogger = common.NewDefaultLogger("ingest")
+var ingestLogger = common.L("ingest")
 
 // EDFImporter imports EDF files into EEGDB
 type EDFImporter struct {
@@ -42,31 +42,31 @@ type ImportResult struct {
 // Import reads an EDF file and produces an SSTable + Study metadata.
 // Data is streamed record-by-record to avoid loading entire files into memory.
 func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.StudyAttrs) (*ImportResult, error) {
-	ingestLogger.Infof("starting EDF import: %s -> study %s", filePath, studyID)
+	defer common.StartTimer(ingestLogger, "import", "file_path", filePath, "study_id", studyID)()
+	ingestLogger.Info("starting EDF import", "file_path", filePath, "study_id", studyID)
 	file, err := os.Open(filePath)
 	if err != nil {
-		ingestLogger.Errorf("open edf file %s failed: %v", filePath, err)
+		ingestLogger.Error("open edf file failed", "file_path", filePath, "err", err)
 		return nil, fmt.Errorf("open edf file: %w", err)
 	}
 	defer file.Close()
 
 	header, err := parseEDFHeader(file)
 	if err != nil {
-		ingestLogger.Errorf("parse edf header %s failed: %v", filePath, err)
+		ingestLogger.Error("parse edf header failed", "file_path", filePath, "err", err)
 		return nil, fmt.Errorf("parse edf header: %w", err)
 	}
-	ingestLogger.Infof("EDF header parsed: version=%s signals=%d records=%d duration=%.3fs",
-		header.Version, header.NumSignals, header.NumDataRecords, header.DurationOfRecord)
+	ingestLogger.Info("EDF header parsed", "version", header.Version, "signals", header.NumSignals, "records", header.NumDataRecords, "duration_sec", header.DurationOfRecord)
 
 	if err := os.MkdirAll(imp.outputDir, 0755); err != nil {
-		ingestLogger.Errorf("create output dir %s failed: %v", imp.outputDir, err)
+		ingestLogger.Error("create output dir failed", "output_dir", imp.outputDir, "err", err)
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
 
 	outputPath := filepath.Join(imp.outputDir, studyID+".eegs")
 	writer, err := sstable.NewWriter(outputPath, common.DefaultBlockDurationMs)
 	if err != nil {
-		ingestLogger.Errorf("create sstable writer %s failed: %v", outputPath, err)
+		ingestLogger.Error("create sstable writer failed", "output_path", outputPath, "err", err)
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
 
@@ -109,7 +109,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 			return nil, fmt.Errorf("invalid EDF record size")
 		}
 		numRecords = int(dataSize / recordSize)
-		ingestLogger.Warnf("estimated numRecords=%d from file size", numRecords)
+		ingestLogger.Warn("estimated numRecords from file size", "num_records", numRecords)
 	}
 
 	durRec := header.DurationOfRecord
@@ -132,7 +132,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 			for s := 0; s < nSamples; s++ {
 				buf := make([]byte, 2)
 				if _, err := reader.Read(buf); err != nil {
-					ingestLogger.Errorf("read sample failed at record %d channel %d sample %d: %v", rec, ch, s, err)
+					ingestLogger.Error("read sample failed", "record", rec, "channel", ch, "sample", s, "err", err)
 					writer.Close()
 					return nil, fmt.Errorf("read sample at record %d channel %d sample %d: %w", rec, ch, s, err)
 				}

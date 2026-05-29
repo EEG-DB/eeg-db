@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -17,13 +18,13 @@ import (
 // Server is the HTTP API server for EEGDB
 type Server struct {
 	database *db.DB
-	logger   *common.Logger
+	logger   *slog.Logger
 	http     *http.Server
 }
 
 // NewServer creates a new API server
 func NewServer(database *db.DB, port int) *Server {
-	logger := common.NewDefaultLogger("api")
+	logger := common.L("api")
 
 	s := &Server{
 		database: database,
@@ -35,7 +36,7 @@ func NewServer(database *db.DB, port int) *Server {
 
 	s.http = &http.Server{
 		Addr:         fmt.Sprintf(":%d", port),
-		Handler:      mux,
+		Handler:      loggingMiddleware(s.logger, mux),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
@@ -55,6 +56,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 
 	// Stats
 	mux.HandleFunc("/api/v1/stats", s.handleStats)
+
+	// Runtime logging (debug / perf)
+	mux.HandleFunc("/api/v1/admin/logging", s.handleAdminLogging)
 
 	// Health check
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +181,7 @@ func splitString(s, sep string) []string {
 
 // Start starts the HTTP server (blocking)
 func (s *Server) Start() error {
-	s.logger.Infof("API server starting on %s", s.http.Addr)
+	s.logger.Info("API server starting", "addr", s.http.Addr)
 	return s.http.ListenAndServe()
 }
 

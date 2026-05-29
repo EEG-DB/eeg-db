@@ -3,6 +3,8 @@ package main
 import (
 	"flag"
 	"fmt"
+	"log/slog"
+	"os"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/api"
@@ -30,9 +32,10 @@ import (
 
 // @schemes http
 
-var mainLogger = common.NewDefaultLogger("main")
-
 func main() {
+	common.InitFromEnv()
+	log := common.L("main")
+
 	var (
 		dataDir   = flag.String("data", "./data", "Data directory")
 		importEDF = flag.String("import-edf", "", "Import EDF file path")
@@ -49,44 +52,52 @@ func main() {
 	flag.Parse()
 
 	if *verbose {
-		common.DefaultLogger().SetLevel(common.LevelDebug)
+		s := common.GetLogSettings()
+		s.Level = slog.LevelDebug
+		common.ApplyLogSettings(s)
 	}
 
-	mainLogger.Info("EEGDB starting")
+	log.Info("EEGDB starting")
 
 	if *server {
 		if err := runServer(*dataDir, *port, *flushInt); err != nil {
-			mainLogger.Fatalf("server failed: %v", err)
+			log.Error("server failed", "err", err)
+			os.Exit(1)
 		}
 		return
 	}
 
 	if *serverTCP {
 		if err := runTCPServer(*dataDir, *tcpPort, *flushInt); err != nil {
-			mainLogger.Fatalf("tcp server failed: %v", err)
+			log.Error("tcp server failed", "err", err)
+			os.Exit(1)
 		}
 		return
 	}
 
 	if *importEDF != "" {
 		if *studyID == "" {
-			mainLogger.Fatal("Study ID is required for import")
+			log.Error("study ID is required for import")
+			os.Exit(1)
 		}
 		if err := runImport(*dataDir, *importEDF, *studyID); err != nil {
-			mainLogger.Fatalf("import failed: %v", err)
+			log.Error("import failed", "err", err)
+			os.Exit(1)
 		}
-		mainLogger.Info("import completed successfully")
+		log.Info("import completed successfully")
 		return
 	}
 
 	if *query {
 		if *studyID == "" {
-			mainLogger.Fatal("Study ID is required for query")
+			log.Error("study ID is required for query")
+			os.Exit(1)
 		}
 		if err := runQuery(*dataDir, *studyID, *channel); err != nil {
-			mainLogger.Fatalf("query failed: %v", err)
+			log.Error("query failed", "err", err)
+			os.Exit(1)
 		}
-		mainLogger.Info("query completed successfully")
+		log.Info("query completed successfully")
 		return
 	}
 
@@ -99,7 +110,8 @@ func main() {
 }
 
 func runImport(dataDir, edfPath, studyID string) error {
-	mainLogger.Infof("importing %s as study %s", edfPath, studyID)
+	log := common.L("main")
+	log.Info("importing EDF", "file_path", edfPath, "study_id", studyID)
 
 	d, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: 0})
 	if err != nil {
@@ -112,7 +124,7 @@ func runImport(dataDir, edfPath, studyID string) error {
 		DeviceType: "EDF",
 	})
 	if err != nil {
-		mainLogger.Errorf("import EDF %s failed: %v", edfPath, err)
+		log.Error("import EDF failed", "file_path", edfPath, "err", err)
 		return fmt.Errorf("import failed: %w", err)
 	}
 
@@ -128,7 +140,8 @@ func runImport(dataDir, edfPath, studyID string) error {
 }
 
 func runQuery(dataDir, studyID, channelName string) error {
-	mainLogger.Infof("querying study %s channel %s", studyID, channelName)
+	log := common.L("main")
+	log.Info("querying study", "study_id", studyID, "channel", channelName)
 
 	d, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: 0})
 	if err != nil {
@@ -138,12 +151,12 @@ func runQuery(dataDir, studyID, channelName string) error {
 
 	study, err := d.GetStudy(studyID)
 	if err != nil {
-		mainLogger.Errorf("get study %s failed: %v", studyID, err)
+		log.Error("get study failed", "study_id", studyID, "err", err)
 		return fmt.Errorf("get study: %w", err)
 	}
 
 	if len(study.SSTableFiles) == 0 {
-		mainLogger.Errorf("no sstables for study %s", studyID)
+		log.Error("no sstables for study", "study_id", studyID)
 		return fmt.Errorf("no sstables for study %s", studyID)
 	}
 
@@ -155,13 +168,13 @@ func runQuery(dataDir, studyID, channelName string) error {
 		}
 	}
 	if targetChID == 0xFFFF {
-		mainLogger.Errorf("channel %s not found in study %s", channelName, studyID)
+		log.Error("channel not found", "channel", channelName, "study_id", studyID)
 		return fmt.Errorf("channel %s not found", channelName)
 	}
 
 	samples, err := d.QueryChannel(studyID, targetChID)
 	if err != nil {
-		mainLogger.Errorf("read channel %d failed: %v", targetChID, err)
+		log.Error("read channel failed", "channel_id", targetChID, "err", err)
 		return fmt.Errorf("read channel: %w", err)
 	}
 
@@ -191,6 +204,8 @@ func max(a, b int) int {
 }
 
 func runServer(dataDir string, port int, flushInterval time.Duration) error {
+	log := common.L("main")
+
 	dbInstance, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: flushInterval})
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
@@ -199,7 +214,7 @@ func runServer(dataDir string, port int, flushInterval time.Duration) error {
 
 	srv := api.NewServer(dbInstance, port)
 
-	mainLogger.Infof("starting HTTP API server on http://localhost:%d", port)
+	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", port))
 	fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", port)
 	fmt.Println("Endpoints:")
 	fmt.Println("  GET    /health")
@@ -215,6 +230,7 @@ func runServer(dataDir string, port int, flushInterval time.Duration) error {
 	fmt.Println("  GET    /api/v1/studies/{id}/channels/{ch}/data")
 	fmt.Println("  POST   /api/v1/studies/{id}/channels/{ch}/data")
 	fmt.Println("  POST   /api/v1/studies/{id}/flush")
+	fmt.Println("  GET/PUT /api/v1/admin/logging  (runtime debug/perf settings)")
 	fmt.Println()
 	fmt.Println("Press Ctrl+C to stop")
 
@@ -225,6 +241,8 @@ func runServer(dataDir string, port int, flushInterval time.Duration) error {
 }
 
 func runTCPServer(dataDir string, port int, flushInterval time.Duration) error {
+	log := common.L("main")
+
 	dbInstance, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: flushInterval})
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
@@ -233,7 +251,7 @@ func runTCPServer(dataDir string, port int, flushInterval time.Duration) error {
 
 	srv := tcp.NewServer(dbInstance, port)
 
-	mainLogger.Infof("starting TCP server on port %d", port)
+	log.Info("starting TCP server", "port", port)
 	fmt.Printf("EEGDB TCP server running on port %d\n", port)
 	fmt.Println("Protocol: EEGDB binary TCP protocol")
 	fmt.Println("Frame: [Magic:EE][Length:4][MsgType:1][Payload:N][CRC32:4]")

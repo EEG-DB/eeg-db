@@ -13,7 +13,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-var memtableLogger = common.NewDefaultLogger("memtable")
+var memtableLogger = common.L("memtable")
 
 // MemTableRecord is a single sample in memory.
 // Uses SampleIndex (per-channel, 0-based) instead of Timestamp for positioning.
@@ -38,7 +38,7 @@ type MemTable struct {
 
 // NewMemTable creates a new MemTable for a study
 func NewMemTable(studyID string, maxSize int64) *MemTable {
-	memtableLogger.Debugf("creating memtable for study %s (maxSize=%d)", studyID, maxSize)
+	memtableLogger.Debug("creating memtable", "study_id", studyID, "max_size", maxSize)
 	return &MemTable{
 		studyID:   studyID,
 		records:   make(map[uint16][]MemTableRecord),
@@ -175,24 +175,25 @@ func (mt *MemTable) NextIndex(channelID uint16) uint64 {
 // Flush writes memtable data to an SSTable file and returns the output path.
 // Data is grouped by fixed-size index blocks (e.g., every N samples per block).
 func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32) (string, error) {
+	defer common.StartTimer(memtableLogger, "flush", "study_id", mt.studyID, "output_path", outputPath)()
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 
 	if len(mt.records) == 0 {
-		memtableLogger.Debugf("flush skipped for study %s: empty memtable", mt.studyID)
+		memtableLogger.Debug("flush skipped: empty memtable", "study_id", mt.studyID)
 		return "", fmt.Errorf("empty memtable")
 	}
 
-	memtableLogger.Infof("flushing memtable for study %s to %s", mt.studyID, outputPath)
+	memtableLogger.Info("flushing memtable", "study_id", mt.studyID, "output_path", outputPath)
 	writer, err := sstable.NewWriter(outputPath, blockDurationMs)
 	if err != nil {
-		memtableLogger.Errorf("create sstable writer %s failed: %v", outputPath, err)
+		memtableLogger.Error("create sstable writer failed", "output_path", outputPath, "err", err)
 		return "", fmt.Errorf("create sstable writer: %w", err)
 	}
 
 	if err := writer.WriteChannelDirectory(channels); err != nil {
 		writer.Close()
-		memtableLogger.Errorf("write channel directory failed: %v", err)
+		memtableLogger.Error("write channel directory failed", "err", err)
 		return "", fmt.Errorf("write channel directory: %w", err)
 	}
 
@@ -266,17 +267,17 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 
 		if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
 			writer.Close()
-			memtableLogger.Errorf("write block at index %d failed: %v", blockStart, err)
+			memtableLogger.Error("write block failed", "block_start", blockStart, "err", err)
 			return "", fmt.Errorf("write block: %w", err)
 		}
 	}
 
 	if err := writer.Close(); err != nil {
-		memtableLogger.Errorf("close sstable writer failed: %v", err)
+		memtableLogger.Error("close sstable writer failed", "err", err)
 		return "", fmt.Errorf("close writer: %w", err)
 	}
 
-	memtableLogger.Infof("memtable flushed for study %s: %d blocks -> %s", mt.studyID, writer.BlockCount(), outputPath)
+	memtableLogger.Info("memtable flushed", "study_id", mt.studyID, "blocks", writer.BlockCount(), "output_path", outputPath)
 	return outputPath, nil
 }
 
@@ -285,7 +286,7 @@ func (mt *MemTable) Clear() {
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 
-	memtableLogger.Debugf("clearing memtable for study %s", mt.studyID)
+	memtableLogger.Debug("clearing memtable", "study_id", mt.studyID)
 	mt.records = make(map[uint16][]MemTableRecord)
 	mt.size = 0
 	mt.minIndex = 0
@@ -348,7 +349,7 @@ func (mm *MemTableManager) StartBackgroundFlush(interval time.Duration) {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 
-		memtableLogger.Infof("background flush started (interval=%v)", interval)
+		memtableLogger.Info("background flush started", "interval", interval)
 		for {
 			select {
 			case <-ticker.C:
@@ -385,7 +386,7 @@ func (mm *MemTableManager) flushAll() {
 
 		_, err := mm.Flush(studyID, nil, onFlush)
 		if err != nil {
-			memtableLogger.Warnf("background flush for study %s failed: %v", studyID, err)
+			memtableLogger.Warn("background flush failed", "study_id", studyID, "err", err)
 		}
 	}
 }
@@ -398,7 +399,7 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, sampleIndex u
 	if !ok {
 		mt = NewMemTable(studyID, mm.maxSize)
 		mm.tables[studyID] = mt
-		memtableLogger.Debugf("created new memtable for study %s", studyID)
+		memtableLogger.Debug("created new memtable", "study_id", studyID)
 	}
 	mm.mu.Unlock()
 
@@ -407,21 +408,21 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, sampleIndex u
 	// Also write to WAL
 	if mm.wal != nil {
 		if err := mm.wal.Write(studyID, channelID, sampleIndex, value); err != nil {
-			memtableLogger.Errorf("wal write for study %s failed: %v", studyID, err)
+			memtableLogger.Error("wal write failed", "study_id", studyID, "err", err)
 			return fmt.Errorf("wal write: %w", err)
 		}
 	}
 
 	// Auto-flush if memtable is full
 	if mt.IsFull() {
-		memtableLogger.Infof("memtable for study %s is full (size=%d), triggering auto-flush", studyID, mt.Size())
+		memtableLogger.Info("memtable full, triggering auto-flush", "study_id", studyID, "size", mt.Size())
 		mm.mu.RLock()
 		onFlush := mm.onFlush
 		mm.mu.RUnlock()
 
 		_, err := mm.Flush(studyID, nil, onFlush)
 		if err != nil {
-			memtableLogger.Errorf("auto-flush for study %s failed: %v", studyID, err)
+			memtableLogger.Error("auto-flush failed", "study_id", studyID, "err", err)
 			// Don't return error here - the write succeeded, flush is best-effort
 		}
 	}
@@ -436,19 +437,19 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 	mm.mu.Unlock()
 
 	if !ok || mt.Size() == 0 {
-		memtableLogger.Debugf("flush skipped for study %s: no memtable or empty", studyID)
+		memtableLogger.Debug("flush skipped: no memtable or empty", "study_id", studyID)
 		return "", nil
 	}
 
 	outputPath := filepath.Join(mm.flushDir, fmt.Sprintf("%s_%d.eegs", studyID, time.Now().UnixMilli()))
 	if err := os.MkdirAll(mm.flushDir, 0755); err != nil {
-		memtableLogger.Errorf("create flush dir %s failed: %v", mm.flushDir, err)
+		memtableLogger.Error("create flush dir failed", "flush_dir", mm.flushDir, "err", err)
 		return "", fmt.Errorf("create flush dir: %w", err)
 	}
 
 	_, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs)
 	if err != nil {
-		memtableLogger.Errorf("flush memtable for study %s failed: %v", studyID, err)
+		memtableLogger.Error("flush memtable failed", "study_id", studyID, "err", err)
 		return "", err
 	}
 
@@ -458,21 +459,21 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 	// Sync WAL and checkpoint persisted records
 	if mm.wal != nil {
 		if err := mm.wal.Sync(studyID); err != nil {
-			memtableLogger.Warnf("wal sync for study %s failed: %v", studyID, err)
+			memtableLogger.Warn("wal sync failed", "study_id", studyID, "err", err)
 		}
 		if err := mm.wal.Checkpoint(studyID); err != nil {
-			memtableLogger.Warnf("wal checkpoint for study %s failed: %v", studyID, err)
+			memtableLogger.Warn("wal checkpoint failed", "study_id", studyID, "err", err)
 		}
 	}
 
 	// Invoke callback if set
 	if onFlush != nil {
 		if err := onFlush(studyID, outputPath); err != nil {
-			memtableLogger.Warnf("flush callback for study %s failed: %v", studyID, err)
+			memtableLogger.Warn("flush callback failed", "study_id", studyID, "err", err)
 		}
 	}
 
-	memtableLogger.Infof("memtable flushed for study %s -> %s", studyID, outputPath)
+	memtableLogger.Info("memtable flushed", "study_id", studyID, "output_path", outputPath)
 	return outputPath, nil
 }
 
@@ -488,7 +489,7 @@ func (mm *MemTableManager) Recover(studyID string, channels []common.ChannelDef)
 	}
 
 	if len(records) == 0 {
-		memtableLogger.Debugf("no WAL records to recover for study %s", studyID)
+		memtableLogger.Debug("no WAL records to recover", "study_id", studyID)
 		return nil
 	}
 
@@ -504,18 +505,18 @@ func (mm *MemTableManager) Recover(studyID string, channels []common.ChannelDef)
 		mt.Write(rec.ChannelID, rec.SampleIndex, rec.Value)
 	}
 
-	memtableLogger.Infof("recovered %d WAL records into memtable for study %s", len(records), studyID)
+	memtableLogger.Info("recovered WAL records into memtable", "records", len(records), "study_id", studyID)
 
 	// After recovery, auto-flush if memtable is full
 	if mt.IsFull() {
-		memtableLogger.Infof("recovered memtable for study %s is full, triggering auto-flush", studyID)
+		memtableLogger.Info("recovered memtable full, triggering auto-flush", "study_id", studyID)
 		mm.mu.RLock()
 		onFlush := mm.onFlush
 		mm.mu.RUnlock()
 
 		_, err := mm.Flush(studyID, channels, onFlush)
 		if err != nil {
-			memtableLogger.Errorf("auto-flush after recovery for study %s failed: %v", studyID, err)
+			memtableLogger.Error("auto-flush after recovery failed", "study_id", studyID, "err", err)
 		}
 	}
 

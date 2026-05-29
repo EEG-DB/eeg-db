@@ -55,8 +55,14 @@ func TestDBCreateAndGetStudy(t *testing.T) {
 
 func TestDBCreateStudyEmptyID(t *testing.T) {
 	db := openTestDB(t)
-	err := db.CreateStudy(&common.Study{})
-	assert.Error(t, err)
+	study := &common.Study{}
+	err := db.CreateStudy(study)
+	require.NoError(t, err)
+	assert.NotEmpty(t, study.StudyID)
+
+	got, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	assert.False(t, got.CreatedAt.IsZero())
 }
 
 func TestDBCreateStudyDuplicate(t *testing.T) {
