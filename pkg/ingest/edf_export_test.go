@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/go-edflib"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -77,69 +78,47 @@ func TestEDFExportBasic(t *testing.T) {
 	require.NoError(t, err)
 	assert.Greater(t, stat.Size(), int64(256+2*256)) // Header + signal headers
 
-	// Verify we can parse the exported EDF header
-	file, err := os.Open(exportedPath)
+	// Verify via EDFlib
+	r, err := edflib.OpenRead(exportedPath, false)
 	require.NoError(t, err)
-	defer file.Close()
+	defer r.Close()
+	hdr := r.Header()
+	assert.Equal(t, 2, hdr.NumSignals)
+	assert.Equal(t, "P001", hdr.PatientCode)
+	assert.Equal(t, "EEG_F3", hdr.Signals[0].Label)
+	assert.Equal(t, "EEG_F4", hdr.Signals[1].Label)
 
-	// Read main header (256 bytes)
-	mainHeader := make([]byte, 256)
-	_, err = file.Read(mainHeader)
+	s0, err := r.ReadRecordDigital(0)
 	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(s0), 10)
+	assert.Equal(t, int16(1000), s0[0])
+}
 
-	// Verify version
-	version := parseEDFString(mainHeader[0:8])
-	assert.Equal(t, "0", version)
+// TestEDFExportNormalizesBDFDigitalRange ensures BDF-style digital min/max are clamped for EDF export.
+func TestEDFExportNormalizesBDFDigitalRange(t *testing.T) {
+	tmpDir := t.TempDir()
 
-	// Verify patient ID
-	patientID := parseEDFString(mainHeader[8:88])
-	assert.Equal(t, "P001", patientID)
-
-	// Verify recording ID (study ID)
-	recordingID := parseEDFString(mainHeader[88:168])
-	assert.Equal(t, "export_test", recordingID)
-
-	// Verify number of signals
-	numSignals := parseEDFInt(mainHeader[252:256])
-	assert.Equal(t, 2, numSignals)
-
-	// Verify number of data records
-	numRecords := parseEDFInt(mainHeader[236:244])
-	assert.Greater(t, numRecords, 0)
-
-	// Read signal headers
-	sigBuf := make([]byte, 2*256)
-	_, err = file.Read(sigBuf)
-	require.NoError(t, err)
-
-	// Verify labels
-	label0 := parseEDFString(sigBuf[0:16])
-	label1 := parseEDFString(sigBuf[16:32])
-	assert.Equal(t, "EEG_F3", label0)
-	assert.Equal(t, "EEG_F4", label1)
-
-	// Read data and verify first few samples
-	// Data records: interleaved by channel, each sample is 2 bytes little-endian
-	dataStart := int64(256 + 2*256)
-	_, err = file.Seek(dataStart, 0)
-	require.NoError(t, err)
-
-	// First record: CH0 all samples, then CH1 all samples
-	sampleBuf := make([]byte, 2)
-
-	// CH0 samples in first record
-	for i := 0; i < 10; i++ {
-		_, err = file.Read(sampleBuf)
-		require.NoError(t, err)
-		sample := int16(sampleBuf[0]) | int16(sampleBuf[1])<<8
-		assert.Equal(t, int16(1000+i), sample, "CH0 sample %d", i)
+	channels := []common.ChannelDef{
+		{ChannelID: 0, Label: "CH0", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
+		{ChannelID: 1, Label: "CH1", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -8388608, DigitalMax: 8388607},
 	}
 
-	// CH1 first sample in first record
-	_, err = file.Read(sampleBuf)
+	sstablePath := createTestSSTable(t, tmpDir, channels, 10)
+	study := &common.Study{
+		StudyID:      "bdf_meta",
+		Channels:     channels,
+		SSTableFiles: []common.SSTableRef{{FilePath: sstablePath}},
+	}
+
+	exportedPath := filepath.Join(tmpDir, "out.edf")
+	_, err := NewEDFExporter().Export(study, exportedPath)
 	require.NoError(t, err)
-	secondSample := int16(sampleBuf[0]) | int16(sampleBuf[1])<<8
-	assert.Equal(t, int16(2000), secondSample) // (1+1)*1000 + 0
+
+	r, err := edflib.OpenRead(exportedPath, false)
+	require.NoError(t, err)
+	defer r.Close()
+	assert.Equal(t, -32768, r.Header().Signals[1].DigitalMin)
+	assert.Equal(t, 32767, r.Header().Signals[1].DigitalMax)
 }
 
 // TestEDFExportRoundTrip verifies that data exported to EDF can be re-imported

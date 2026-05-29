@@ -129,4 +129,5 @@ type Study struct {
 	PatientID    string       `json:"patient_id"`
 	Channels     []ChannelDef `json:"channels"`
 	SSTableFiles []SSTableRef `json:"sstable_files"`
+	Events       []Event      `json:"events,omitempty"`
 }

@@ -288,9 +288,11 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 	study := &common.Study{
 		StudyID:    studyID,
 		Name:       studyID,
+		PatientID:  result.PatientID,
 		CreatedAt:  time.Now().UTC(),
 		Attributes: attrs,
 		Channels:   result.Channels,
+		Events:     result.Events,
 		StartIndex: result.StartIndex,
 		EndIndex:   result.EndIndex,
 		NumSamples: result.NumSamples,

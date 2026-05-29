@@ -6,7 +6,7 @@ A specialized time-series database for EEG (electroencephalography) data.
 
 - **Study-centric data model**: Each EEG recording is a Study with searchable attributes
 - **SSTable storage engine**: Log-structured merge tree optimized for dense time-series
-- **EDF import/export**: Native support for European Data Format
+- **EDF/BDF import/export**: Via [go-edflib](https://github.com/eegdb/go-edflib) (EDF, EDF+, BDF, BDF+, annotations)
 - **Delta+BitPack compression**: 5-10x compression for typical EEG data
 - **Strong time alignment**: Fixed-duration blocks with implicit timestamps
 - **Attribute indexing**: Fast lookup of studies by lab, paradigm, device, etc.
@@ -14,6 +14,15 @@ A specialized time-series database for EEG (electroencephalography) data.
 ## Quick Start
 
 ### Build
+
+Requires **gcc** and **CGO** (`CGO_ENABLED=1`) for [go-edflib](https://github.com/eegdb/go-edflib).
+
+Clone with the sibling library (or set your own `replace` in `go.mod`):
+
+```bash
+git clone https://github.com/eegdb/eegdb.git
+git clone https://github.com/eegdb/go-edflib.git ../go-edflib
+```
 
 ```bash
 make build          # 先 swag init 更新 docs/，再编译 bin/eegdb

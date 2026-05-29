@@ -16,10 +16,10 @@ all: build
 swagger:
 	$(SWAG_INIT)
 
-# Build the binary (refreshes Swagger docs first)
+# Build the binary (refreshes Swagger docs first; requires gcc for EDFlib/cgo)
 build: swagger
 	@mkdir -p $(BUILD_DIR)
-	go build -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/eegdb
+	CGO_ENABLED=1 go build -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/eegdb
 
 # Build / package / run via scripts/eegdb.sh
 script-build:
@@ -37,13 +37,13 @@ script-test:
 script-clean:
 	./scripts/eegdb.sh clean
 
-# Run tests
+# Run tests (requires gcc for EDFlib/cgo)
 test:
-	go test -v ./...
+	CGO_ENABLED=1 go test -v ./...
 
 # Run tests with race detector
 test-race:
-	go test -race -v ./...
+	CGO_ENABLED=1 go test -race -v ./...
 
 # Run benchmarks
 bench:

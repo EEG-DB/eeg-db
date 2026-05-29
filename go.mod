@@ -4,6 +4,7 @@ go 1.23
 
 require (
 	github.com/bwmarrin/snowflake v0.3.0
+	github.com/eegdb/go-edflib v0.1.0
 	github.com/stretchr/testify v1.9.0
 	github.com/swaggo/http-swagger v1.3.4
 	github.com/swaggo/swag v1.16.6
@@ -36,3 +37,5 @@ require (
 	modernc.org/mathutil v1.6.0 // indirect
 	modernc.org/memory v1.8.0 // indirect
 )
+
+replace github.com/eegdb/go-edflib => ../go-edflib
