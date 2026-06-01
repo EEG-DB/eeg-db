@@ -3,6 +3,7 @@ package ingest
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/common"
@@ -85,8 +86,8 @@ func TestEDFExportBasic(t *testing.T) {
 	hdr := r.Header()
 	assert.Equal(t, 2, hdr.NumSignals)
 	assert.Equal(t, "P001", hdr.PatientCode)
-	assert.Equal(t, "EEG_F3", hdr.Signals[0].Label)
-	assert.Equal(t, "EEG_F4", hdr.Signals[1].Label)
+	assert.Equal(t, "EEG_F3", strings.TrimSpace(hdr.Signals[0].Label))
+	assert.Equal(t, "EEG_F4", strings.TrimSpace(hdr.Signals[1].Label))
 
 	s0, err := r.ReadRecordDigital(0)
 	require.NoError(t, err)

@@ -3,17 +3,16 @@ package api
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -352,81 +351,9 @@ func TestAPIHealth(t *testing.T) {
 
 func createTestEDFFile(t *testing.T, dir string, numSignals, numRecords, samplesPerRecord int) string {
 	t.Helper()
-	edfPath := filepath.Join(dir, "test.edf")
-
-	buf := make([]byte, 256)
-	copy(buf[0:8], padEDF("0", 8))
-	copy(buf[8:88], padEDF("patient", 80))
-	copy(buf[88:168], padEDF("recording", 80))
-	startTime := "15.01.24"
-	startTimeStr := "10.30.00"
-	copy(buf[168:176], padEDF(startTime, 8))
-	copy(buf[176:184], padEDF(startTimeStr, 8))
-	headerSize := 256 + numSignals*256
-	copy(buf[184:192], padEDF(fmt.Sprintf("%d", headerSize), 8))
-	copy(buf[236:244], padEDF(fmt.Sprintf("%d", numRecords), 8))
-	copy(buf[244:252], padEDF("1", 8))
-	copy(buf[252:256], padEDF(fmt.Sprintf("%d", numSignals), 4))
-
-	sigBuf := make([]byte, 0, numSignals*256)
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF(fmt.Sprintf("CH%d", i), 16)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("EEG", 80)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("uV", 8)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("-500", 8)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("500", 8)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("-32768", 8)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("32767", 8)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("", 80)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF(fmt.Sprintf("%d", samplesPerRecord), 8)...)
-	}
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, make([]byte, 32)...)
-	}
-
-	dataBuf := make([]byte, 0, numRecords*numSignals*samplesPerRecord*2)
-	for rec := 0; rec < numRecords; rec++ {
-		for ch := 0; ch < numSignals; ch++ {
-			for s := 0; s < samplesPerRecord; s++ {
-				val := int16((rec*100 + ch*10 + s) % 32768)
-				dataBuf = append(dataBuf, byte(val), byte(val>>8))
-			}
-		}
-	}
-
-	f, err := os.Create(edfPath)
+	path, err := ingest.CreateEDFFileForTest(dir, numSignals, numRecords, samplesPerRecord)
 	require.NoError(t, err)
-	f.Write(buf)
-	f.Write(sigBuf)
-	f.Write(dataBuf)
-	f.Close()
-
-	return edfPath
-}
-
-func padEDF(s string, length int) []byte {
-	buf := make([]byte, length)
-	copy(buf, s)
-	for i := len(s); i < length; i++ {
-		buf[i] = ' '
-	}
-	return buf
+	return path
 }
 
 func postEDFImport(t *testing.T, server *Server, url string) common.Study {

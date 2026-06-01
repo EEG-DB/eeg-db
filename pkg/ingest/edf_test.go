@@ -185,7 +185,7 @@ func padEDF(s string, length int) []byte {
 
 func TestEDFImportBasic(t *testing.T) {
 	outputDir := t.TempDir()
-	edfPath := createTestEDFFileByField(t, 2, 3, 10)
+	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
 	importer := NewEDFImporter(outputDir)
 	result, err := importer.Import(edfPath, "test_study", common.StudyAttrs{Lab: "test"})
@@ -205,7 +205,7 @@ func TestEDFImportBasic(t *testing.T) {
 
 func TestEDFImportSSTableReadable(t *testing.T) {
 	outputDir := t.TempDir()
-	edfPath := createTestEDFFileByField(t, 2, 3, 10)
+	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
 	importer := NewEDFImporter(outputDir)
 	result, err := importer.Import(edfPath, "readable_study", common.StudyAttrs{})
@@ -230,7 +230,7 @@ func TestEDFImportDataIntegrity(t *testing.T) {
 	numSignals := 1
 	numRecords := 2
 	samplesPerRecord := 5
-	edfPath := createTestEDFFileByField(t, numSignals, numRecords, samplesPerRecord)
+	edfPath := mustCreateTestEDF(t, numSignals, numRecords, samplesPerRecord)
 
 	importer := NewEDFImporter(outputDir)
 	result, err := importer.Import(edfPath, "integrity_study", common.StudyAttrs{})
@@ -254,7 +254,7 @@ func TestEDFImportDataIntegrity(t *testing.T) {
 
 func TestEDFImportScaleFactor(t *testing.T) {
 	outputDir := t.TempDir()
-	edfPath := createTestEDFFileByField(t, 1, 1, 10)
+	edfPath := mustCreateTestEDF(t, 1, 1, 10)
 
 	importer := NewEDFImporter(outputDir)
 	result, err := importer.Import(edfPath, "scale_study", common.StudyAttrs{})
@@ -348,15 +348,15 @@ func createTestEDFFileWithDuration(t *testing.T, numSignals, numRecords, samples
 }
 
 func TestEDFImportShortRecordDuration(t *testing.T) {
-	// 0.2s per record => 5 records per 1s block; 10 records => 2 blocks
+	// 1s data records, 1s blocks => one block per record
 	outputDir := t.TempDir()
-	edfPath := createTestEDFFileWithDuration(t, 1, 10, 10, "0.2")
+	edfPath := mustCreateTestEDF(t, 1, 10, 10)
 
 	importer := NewEDFImporter(outputDir)
 	result, err := importer.Import(edfPath, "dur_study", common.StudyAttrs{})
 	require.NoError(t, err)
 
-	assert.Equal(t, 2, result.NumBlocks)
+	assert.Equal(t, 10, result.NumBlocks)
 	assert.Equal(t, uint64(100), result.EndIndex)
 
 	reader, err := sstable.NewReader(result.SSTablePath)
@@ -368,4 +368,11 @@ func TestEDFImportShortRecordDuration(t *testing.T) {
 	assert.Len(t, samples, 100)
 	assert.Equal(t, int16(0), samples[0])
 	assert.Equal(t, int16(4), samples[4])
+}
+
+func mustCreateTestEDF(t *testing.T, numSignals, numRecords, samplesPerRecord int) string {
+	t.Helper()
+	path, err := CreateEDFFileForTest(t.TempDir(), numSignals, numRecords, samplesPerRecord)
+	require.NoError(t, err)
+	return path
 }

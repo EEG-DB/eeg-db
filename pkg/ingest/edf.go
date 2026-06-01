@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
@@ -180,9 +181,9 @@ func edfHeaderToChannels(hdr edflib.Header) []common.ChannelDef {
 			digMin, digMax = edflib.EDF16DigitalRange(sig.DigitalMin, sig.DigitalMax)
 		}
 		ch := common.ChannelDef{
-			Label:       sig.Label,
+			Label:       strings.TrimSpace(sig.Label),
 			Type:        "EEG",
-			Unit:        sig.PhysicalDim,
+			Unit:        strings.TrimSpace(sig.PhysicalDim),
 			ChannelID:   uint16(i),
 			DataType:    common.DataTypeADC_RAW_INT16,
 			SampleRate:  sig.SampleRate,
@@ -190,8 +191,8 @@ func edfHeaderToChannels(hdr edflib.Header) []common.ChannelDef {
 			PhysicalMax: sig.PhysicalMax,
 			DigitalMin:  int32(digMin),
 			DigitalMax:  int32(digMax),
-			Transducer:  sig.Transducer,
-			Prefilter:   sig.Prefilter,
+			Transducer:  strings.TrimSpace(sig.Transducer),
+			Prefilter:   strings.TrimSpace(sig.Prefilter),
 		}
 		if digMax != digMin {
 			ch.ScaleFactor = (sig.PhysicalMax - sig.PhysicalMin) / float64(digMax-digMin)

@@ -15,14 +15,7 @@ A specialized time-series database for EEG (electroencephalography) data.
 
 ### Build
 
-Requires **gcc** and **CGO** (`CGO_ENABLED=1`) for [go-edflib](https://github.com/eegdb/go-edflib).
-
-Clone with the sibling library (or set your own `replace` in `go.mod`):
-
-```bash
-git clone https://github.com/eegdb/eegdb.git
-git clone https://github.com/eegdb/go-edflib.git ../go-edflib
-```
+Requires **gcc** and **CGO** (`CGO_ENABLED=1`) for the [go-edflib](https://github.com/eegdb/go-edflib) module (pulled via `go mod`).
 
 ```bash
 make build          # 先 swag init 更新 docs/，再编译 bin/eegdb

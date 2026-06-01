@@ -1,13 +1,10 @@
 package db
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -197,98 +194,12 @@ func TestDBQueryChannelNonexistent(t *testing.T) {
 
 // --- EDF 导入 + 查询 ---
 
-// Helper: create a minimal EDF file with field-by-field signal header layout
+// createEDFFile writes a valid EDF via github.com/eegdb/go-edflib (requires CGO).
 func createEDFFile(t *testing.T, numSignals, numRecords, samplesPerRecord int) string {
 	t.Helper()
-	tmpDir := t.TempDir()
-	edfPath := filepath.Join(tmpDir, "test.edf")
-
-	buf := make([]byte, 256)
-	copy(buf[0:8], padEDF("0", 8))
-	copy(buf[8:88], padEDF("test_patient", 80))
-	copy(buf[88:168], padEDF("test_recording", 80))
-
-	startTime := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
-	copy(buf[168:176], padEDF(startTime.Format("02.01.06"), 8))
-	copy(buf[176:184], padEDF(startTime.Format("15.04.05"), 8))
-
-	headerSize := 256 + numSignals*256
-	copy(buf[184:192], padEDF(fmt.Sprintf("%d", headerSize), 8))
-	copy(buf[236:244], padEDF(fmt.Sprintf("%d", numRecords), 8))
-	copy(buf[244:252], padEDF("1", 8))
-	copy(buf[252:256], padEDF(fmt.Sprintf("%d", numSignals), 8))
-
-	// Signal headers: field-by-field layout
-	sigBuf := make([]byte, 0, numSignals*256)
-	// Labels
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF(fmt.Sprintf("CH%d", i), 16)...)
-	}
-	// Transducers
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("EEG", 80)...)
-	}
-	// Physical dimension
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("uV", 8)...)
-	}
-	// Physical min
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("-500", 8)...)
-	}
-	// Physical max
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("500", 8)...)
-	}
-	// Digital min
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("-32768", 8)...)
-	}
-	// Digital max
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("32767", 8)...)
-	}
-	// Prefilter
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF("", 80)...)
-	}
-	// Samples per record
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, padEDF(fmt.Sprintf("%d", samplesPerRecord), 8)...)
-	}
-	// Reserved
-	for i := 0; i < numSignals; i++ {
-		sigBuf = append(sigBuf, make([]byte, 32)...)
-	}
-
-	// Data records
-	dataBuf := make([]byte, 0, numRecords*numSignals*samplesPerRecord*2)
-	for rec := 0; rec < numRecords; rec++ {
-		for ch := 0; ch < numSignals; ch++ {
-			for s := 0; s < samplesPerRecord; s++ {
-				val := int16((rec*100 + ch*10 + s) % 32768)
-				dataBuf = append(dataBuf, byte(val), byte(val>>8))
-			}
-		}
-	}
-
-	f, err := os.Create(edfPath)
+	path, err := ingest.CreateEDFFileForTest(t.TempDir(), numSignals, numRecords, samplesPerRecord)
 	require.NoError(t, err)
-	f.Write(buf)
-	f.Write(sigBuf)
-	f.Write(dataBuf)
-	f.Close()
-
-	return edfPath
-}
-
-func padEDF(s string, length int) []byte {
-	buf := make([]byte, length)
-	copy(buf, s)
-	for i := len(s); i < length; i++ {
-		buf[i] = ' '
-	}
-	return buf
+	return path
 }
 
 func TestDBImportEDF(t *testing.T) {
