@@ -1,0 +1,185 @@
+package sstable
+
+import (
+	"fmt"
+
+	"github.com/eegdb/eegdb/pkg/common"
+)
+
+func (r *Reader) readAllChunks(channelID uint16) ([]common.ColumnChunk, error) {
+	var cie *ChannelIndexEntry
+	for i := range r.channelEntries {
+		if r.channelEntries[i].ChannelID == channelID {
+			cie = &r.channelEntries[i]
+			break
+		}
+	}
+	if cie == nil {
+		return nil, fmt.Errorf("channel %d not found", channelID)
+	}
+	if cie.NumBlocks == 0 {
+		return nil, nil
+	}
+
+	var chunks []common.ColumnChunk
+	firstIdx := int(cie.FirstBlockIdx)
+	for i := 0; i < int(cie.NumBlocks); i++ {
+		blockIdx := firstIdx + i
+		if blockIdx >= len(r.blockEntries) {
+			return nil, fmt.Errorf("block index out of range: %d", blockIdx)
+		}
+		entry := r.blockEntries[blockIdx]
+		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID)
+		if err != nil {
+			return nil, fmt.Errorf("read block %d: %w", blockIdx, err)
+		}
+		if chunk != nil {
+			chunks = append(chunks, *chunk)
+		}
+	}
+	return chunks, nil
+}
+
+func appendChunksInt16(chunks []common.ColumnChunk) ([]int16, error) {
+	var out []int16
+	for _, c := range chunks {
+		out = append(out, c.Samples...)
+	}
+	return out, nil
+}
+
+func appendChunksInt24(chunks []common.ColumnChunk) ([]int32, error) {
+	var out []int32
+	for _, c := range chunks {
+		out = append(out, c.Samples24...)
+	}
+	return out, nil
+}
+
+func appendChunksFloat32(chunks []common.ColumnChunk) ([]float32, error) {
+	var out []float32
+	for _, c := range chunks {
+		out = append(out, c.Float32...)
+	}
+	return out, nil
+}
+
+func appendChunksFloat64(chunks []common.ColumnChunk) ([]float64, error) {
+	var out []float64
+	for _, c := range chunks {
+		out = append(out, c.Float64...)
+	}
+	return out, nil
+}
+
+func appendChunksInt64(chunks []common.ColumnChunk) ([]int64, error) {
+	var out []int64
+	for _, c := range chunks {
+		out = append(out, c.Int64...)
+	}
+	return out, nil
+}
+
+func appendChunksEvents(chunks []common.ColumnChunk) ([]common.Event, error) {
+	var out []common.Event
+	for _, c := range chunks {
+		out = append(out, c.Events...)
+	}
+	return out, nil
+}
+
+func sampleRateForChannel(channels []common.ChannelDef, channelID uint16) float64 {
+	for _, ch := range channels {
+		if ch.ChannelID == channelID {
+			return ch.SampleRate
+		}
+	}
+	return 0
+}
+
+// ReadChannelInt24 reads all 24-bit ADC samples for a channel.
+func (r *Reader) ReadChannelInt24(channelID uint16) ([]int32, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	return appendChunksInt24(chunks)
+}
+
+// ReadChannelFloat32 reads all float32 samples for a channel.
+func (r *Reader) ReadChannelFloat32(channelID uint16) ([]float32, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	return appendChunksFloat32(chunks)
+}
+
+// ReadChannelFloat64 reads all float64 samples for a channel.
+func (r *Reader) ReadChannelFloat64(channelID uint16) ([]float64, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	return appendChunksFloat64(chunks)
+}
+
+// ReadChannelInt64 reads all int64 samples for a channel.
+func (r *Reader) ReadChannelInt64(channelID uint16) ([]int64, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	return appendChunksInt64(chunks)
+}
+
+// ReadChannelEvents reads all events stored in channel chunks.
+func (r *Reader) ReadChannelEvents(channelID uint16) ([]common.Event, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	return appendChunksEvents(chunks)
+}
+
+// ReadChannelInt24ByIndex reads int24 samples in sample index range [startIndex, endIndex).
+func (r *Reader) ReadChannelInt24ByIndex(channelID uint16, startIndex, endIndex uint64) ([]int32, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	var out []int32
+	for _, chunk := range chunks {
+		if len(chunk.Samples24) == 0 {
+			continue
+		}
+		blockStart := chunk.StartIndex
+		blockEnd := blockStart + uint64(len(chunk.Samples24))
+		if blockEnd <= startIndex || blockStart >= endIndex {
+			continue
+		}
+		from := uint64(0)
+		if startIndex > blockStart {
+			from = startIndex - blockStart
+		}
+		to := uint64(len(chunk.Samples24))
+		if endIndex < blockEnd {
+			to = endIndex - blockStart
+		}
+		if from < to {
+			out = append(out, chunk.Samples24[from:to]...)
+		}
+	}
+	return out, nil
+}
+
+// ReadChannelInt24Range reads int24 samples in a time range (microseconds).
+func (r *Reader) ReadChannelInt24Range(channelID uint16, startTime, endTime int64) ([]int32, error) {
+	sampleRate := sampleRateForChannel(r.channels, channelID)
+	if sampleRate <= 0 {
+		sampleRate = 512
+	}
+	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
+	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
+	return r.ReadChannelInt24ByIndex(channelID, startIndex, endIndex)
+}

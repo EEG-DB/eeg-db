@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 )
 
 const mmapThresholdBytes = 64 * 1024 * 1024 // 64MB
@@ -37,11 +36,19 @@ func NewReader(path string) (*Reader, error) {
 		return nil, fmt.Errorf("open sstable: %w", err)
 	}
 
+	// Ensure the fd is closed on any parse/validation error.
+	var parseErr error
+	defer func() {
+		if parseErr != nil {
+			file.Close()
+		}
+	}()
+
 	info, err := file.Stat()
 	if err != nil {
-		file.Close()
+		parseErr = fmt.Errorf("stat sstable: %w", err)
 		readerLogger.Error("stat sstable failed", "path", path, "err", err)
-		return nil, fmt.Errorf("stat sstable: %w", err)
+		return nil, parseErr
 	}
 
 	fileSize := info.Size()
@@ -53,9 +60,9 @@ func NewReader(path string) (*Reader, error) {
 	if fileSize >= mmapThresholdBytes {
 		data, err := mapFileReadOnly(file, fileSize)
 		if err != nil {
-			file.Close()
+			parseErr = fmt.Errorf("mmap sstable: %w", err)
 			readerLogger.Error("mmap sstable failed", "path", path, "err", err)
-			return nil, fmt.Errorf("mmap sstable: %w", err)
+			return nil, parseErr
 		}
 		r.data = data
 		r.useMmap = true
@@ -63,20 +70,22 @@ func NewReader(path string) (*Reader, error) {
 	} else {
 		r.data = make([]byte, fileSize)
 		if _, err := io.ReadFull(file, r.data); err != nil {
-			file.Close()
+			parseErr = fmt.Errorf("read sstable: %w", err)
 			readerLogger.Error("read sstable failed", "path", path, "err", err)
-			return nil, fmt.Errorf("read sstable: %w", err)
+			return nil, parseErr
 		}
 	}
 
 	// Parse header
 	if err := r.header.Deserialize(r.data[0:64]); err != nil {
-		return nil, fmt.Errorf("parse header: %w", err)
+		parseErr = fmt.Errorf("parse header: %w", err)
+		return nil, parseErr
 	}
 
 	if err := r.header.Validate(); err != nil {
 		readerLogger.Error("validate sstable header failed", "path", path, "err", err)
-		return nil, err
+		parseErr = err
+		return nil, parseErr
 	}
 
 	// Verify header CRC
@@ -84,7 +93,8 @@ func NewReader(path string) (*Reader, error) {
 	r.header.HeaderCRC32 = 0
 	computedCRC := r.header.ComputeCRC()
 	if computedCRC != expectedCRC {
-		return nil, fmt.Errorf("header CRC mismatch: expected %x, got %x", expectedCRC, computedCRC)
+		parseErr = fmt.Errorf("header CRC mismatch: expected %x, got %x", expectedCRC, computedCRC)
+		return nil, parseErr
 	}
 	r.header.HeaderCRC32 = expectedCRC // restore
 
@@ -95,11 +105,13 @@ func NewReader(path string) (*Reader, error) {
 			start := offset + uint64(i*ChannelDirectoryEntrySize)
 			end := start + uint64(ChannelDirectoryEntrySize)
 			if end > uint64(len(r.data)) {
-				return nil, fmt.Errorf("channel directory truncated")
+				parseErr = fmt.Errorf("channel directory truncated")
+				return nil, parseErr
 			}
 			ch, err := DeserializeChannelDef(r.data[start:end])
 			if err != nil {
-				return nil, fmt.Errorf("parse channel %d: %w", i, err)
+				parseErr = fmt.Errorf("parse channel %d: %w", i, err)
+				return nil, parseErr
 			}
 			r.channels = append(r.channels, ch)
 		}
@@ -109,7 +121,8 @@ func NewReader(path string) (*Reader, error) {
 	if len(r.data) >= FileFooterSize {
 		footerStart := len(r.data) - FileFooterSize
 		if err := r.footer.Deserialize(r.data[footerStart:]); err != nil {
-			return nil, fmt.Errorf("parse footer: %w", err)
+			parseErr = fmt.Errorf("parse footer: %w", err)
+			return nil, parseErr
 		}
 	}
 
@@ -120,11 +133,13 @@ func NewReader(path string) (*Reader, error) {
 			start := offset + uint64(i*BlockIndexEntrySize)
 			end := start + uint64(BlockIndexEntrySize)
 			if end > uint64(len(r.data)) {
-				return nil, fmt.Errorf("block index truncated")
+				parseErr = fmt.Errorf("block index truncated")
+				return nil, parseErr
 			}
 			var entry BlockIndexEntry
 			if err := entry.Deserialize(r.data[start:end]); err != nil {
-				return nil, fmt.Errorf("parse block index %d: %w", i, err)
+				parseErr = fmt.Errorf("parse block index %d: %w", i, err)
+				return nil, parseErr
 			}
 			r.blockEntries = append(r.blockEntries, entry)
 		}
@@ -137,11 +152,13 @@ func NewReader(path string) (*Reader, error) {
 			start := offset + uint64(i*ChannelIndexEntrySize)
 			end := start + uint64(ChannelIndexEntrySize)
 			if end > uint64(len(r.data)) {
-				return nil, fmt.Errorf("channel index truncated")
+				parseErr = fmt.Errorf("channel index truncated")
+				return nil, parseErr
 			}
 			var entry ChannelIndexEntry
 			if err := entry.Deserialize(r.data[start:end]); err != nil {
-				return nil, fmt.Errorf("parse channel index %d: %w", i, err)
+				parseErr = fmt.Errorf("parse channel index %d: %w", i, err)
+				return nil, parseErr
 			}
 			r.channelEntries = append(r.channelEntries, entry)
 		}
@@ -161,44 +178,19 @@ func (r *Reader) Header() FileHeader {
 	return r.header
 }
 
-// ReadChannel reads all samples for a channel across all blocks
+// ReadChannel reads all int16 ADC samples for a channel across all blocks.
 func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
 	defer common.StartTimer(readerLogger, "read_channel", "channel_id", channelID, "path", r.path)()
 	readerLogger.Debug("read channel", "channel_id", channelID, "path", r.path)
-	// Find channel index entry
-	var cie *ChannelIndexEntry
-	for i := range r.channelEntries {
-		if r.channelEntries[i].ChannelID == channelID {
-			cie = &r.channelEntries[i]
-			break
-		}
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		readerLogger.Warn("read channel failed", "channel_id", channelID, "path", r.path, "err", err)
+		return nil, err
 	}
-	if cie == nil {
-		readerLogger.Warn("channel not found", "channel_id", channelID, "path", r.path)
-		return nil, fmt.Errorf("channel %d not found", channelID)
+	allSamples, err := appendChunksInt16(chunks)
+	if err != nil {
+		return nil, err
 	}
-
-	if cie.NumBlocks == 0 {
-		return []int16{}, nil
-	}
-
-	// Read blocks
-	var allSamples []int16
-	firstIdx := int(cie.FirstBlockIdx)
-	for i := 0; i < int(cie.NumBlocks); i++ {
-		blockIdx := firstIdx + i
-		if blockIdx >= len(r.blockEntries) {
-			return nil, fmt.Errorf("block index out of range: %d", blockIdx)
-		}
-		entry := r.blockEntries[blockIdx]
-		samples, err := r.readBlockChannel(entry.Offset, entry.Size, channelID)
-		if err != nil {
-			readerLogger.Error("read block for channel failed", "block_idx", blockIdx, "channel_id", channelID, "err", err)
-			return nil, fmt.Errorf("read block %d: %w", blockIdx, err)
-		}
-		allSamples = append(allSamples, samples...)
-	}
-
 	readerLogger.Debug("read channel complete", "channel_id", channelID, "samples", len(allSamples))
 	return allSamples, nil
 }
@@ -207,13 +199,7 @@ func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
 // Converts time to sample index using the channel's sample rate, then delegates to ReadChannelByIndex.
 func (r *Reader) ReadChannelRange(channelID uint16, startTime, endTime int64) ([]int16, error) {
 	// Find channel sample rate
-	var sampleRate float64
-	for _, ch := range r.channels {
-		if ch.ChannelID == channelID {
-			sampleRate = ch.SampleRate
-			break
-		}
-	}
+	sampleRate := sampleRateForChannel(r.channels, channelID)
 	if sampleRate <= 0 {
 		sampleRate = 512
 	}
@@ -234,7 +220,6 @@ func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint6
 	}
 
 	var allSamples []int16
-	var blockStartOffset uint64 // track offset within the result
 
 	for i := startBlockIdx; i < len(r.blockEntries); i++ {
 		entry := r.blockEntries[i]
@@ -245,13 +230,21 @@ func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint6
 			continue
 		}
 
-		samples, err := r.readBlockChannel(entry.Offset, entry.Size, channelID)
+		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID)
 		if err != nil {
 			return nil, fmt.Errorf("read block %d: %w", i, err)
 		}
+		if chunk == nil {
+			continue
+		}
+		samples := chunk.Samples
+		if len(samples) == 0 {
+			continue
+		}
 
-		// Trim samples outside index range
-		blockStart := uint64(entry.MinIndex)
+		// chunk.StartIndex is set from ChunkHeader.TimestampSize (offset from block start),
+		// so it accurately reflects the first sample's index.
+		blockStart := chunk.StartIndex
 		blockEnd := blockStart + uint64(len(samples))
 
 		trimStart := uint64(0)
@@ -266,7 +259,6 @@ func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint6
 		if trimStart < trimEnd && trimEnd <= uint64(len(samples)) {
 			allSamples = append(allSamples, samples[trimStart:trimEnd]...)
 		}
-		blockStartOffset += uint64(len(samples))
 	}
 
 	return allSamples, nil
@@ -285,19 +277,17 @@ func (r *Reader) findBlockIndexByIndex(targetIndex uint64) int {
 	return left
 }
 
-func (r *Reader) readBlockChannel(blockOffset uint64, blockSize uint32, channelID uint16) ([]int16, error) {
+func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, channelID uint16) (*common.ColumnChunk, error) {
 	if blockOffset+uint64(blockSize) > uint64(len(r.data)) {
 		return nil, fmt.Errorf("block out of bounds: offset=%d size=%d", blockOffset, blockSize)
 	}
 	blockData := r.data[blockOffset : blockOffset+uint64(blockSize)]
 
-	// Parse block header
 	var bh BlockHeader
 	if err := bh.Deserialize(blockData[0:BlockHeaderSize]); err != nil {
 		return nil, fmt.Errorf("parse block header: %w", err)
 	}
 
-	// Verify block CRC (header + chunks, excluding footer)
 	footerStart := len(blockData) - 8
 	blockBody := blockData[0:footerStart]
 	blockCRC := crc32.ChecksumIEEE(blockBody)
@@ -309,7 +299,6 @@ func (r *Reader) readBlockChannel(blockOffset uint64, blockSize uint32, channelI
 		return nil, fmt.Errorf("block CRC mismatch")
 	}
 
-	// Find our channel's chunk
 	offset := uint32(BlockHeaderSize)
 	footerSize := uint32(8)
 	for i := uint32(0); i < bh.NumChunks; i++ {
@@ -329,46 +318,29 @@ func (r *Reader) readBlockChannel(blockOffset uint64, blockSize uint32, channelI
 		}
 
 		if ch.ChannelID == channelID {
-			// Verify chunk CRC16: zero out CRC16 field before computing
-			// (writer computed CRC with CRC16=0 in header)
 			chunkCopy := make([]byte, chunkDataEnd-offset)
 			copy(chunkCopy, blockData[offset:chunkDataEnd])
-			chunkCopy[22] = 0 // CRC16 low byte
-			chunkCopy[23] = 0 // CRC16 high byte
+			chunkCopy[22] = 0
+			chunkCopy[23] = 0
 			computedCRC := uint16(crc32.ChecksumIEEE(chunkCopy) & 0xFFFF)
 			if computedCRC != ch.ChunkCRC16 {
 				return nil, fmt.Errorf("chunk CRC mismatch")
 			}
 
-			// Decompress
 			compressed := blockData[chunkDataStart:chunkDataEnd]
-			return r.decompressChunk(ch, compressed)
+			chunk, err := decodeChunkPayload(ch, compressed)
+			if err != nil {
+				return nil, err
+			}
+			// TimestampSize stores the chunk's start offset relative to block start.
+			chunk.StartIndex = uint64(bh.BlockStartIndex) + uint64(ch.TimestampSize)
+			return &chunk, nil
 		}
 
 		offset = chunkDataEnd
 	}
 
-	// Channel not in this block
-	return []int16{}, nil
-}
-
-func (r *Reader) decompressChunk(header ChunkHeader, compressed []byte) ([]int16, error) {
-	switch header.CompressAlgo {
-	case common.CompressDeltaBitPack:
-		return compress.DeltaBitPackDecompress(compressed, int(header.NumSamples))
-	case common.CompressNone:
-		// Raw int16 samples
-		if len(compressed) != int(header.NumSamples)*2 {
-			return nil, fmt.Errorf("raw size mismatch: expected %d, got %d", header.NumSamples*2, len(compressed))
-		}
-		samples := make([]int16, header.NumSamples)
-		for i := 0; i < int(header.NumSamples); i++ {
-			samples[i] = int16(compressed[i*2]) | int16(compressed[i*2+1])<<8
-		}
-		return samples, nil
-	default:
-		return nil, fmt.Errorf("unsupported compression algo: %d", header.CompressAlgo)
-	}
+	return nil, nil
 }
 
 // Close closes the reader

@@ -177,7 +177,7 @@ func DeltaBitPackDecompress(data []byte, numSamples int) ([]int16, error) {
 			}
 		}
 
-		result[i+1] = result[i] + int16(delta)
+		result[i+1] = int16(int32(result[i]) + delta)
 		bitOffset += uint64(bitWidth)
 	}
 

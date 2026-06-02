@@ -251,17 +251,20 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 				return recs[i].SampleIndex < recs[j].SampleIndex
 			})
 
-			// Convert to int16 samples
-			samples := make([]int16, len(recs))
-			for i, rec := range recs {
-				samples[i] = rec.Value
+			// Fill gaps between sparse records with zeros so the samples slice
+			// covers a contiguous range [firstIdx, lastIdx+1) and StartIndex is exact.
+			firstIdx := recs[0].SampleIndex
+			lastIdx := recs[len(recs)-1].SampleIndex
+			samples := make([]int16, lastIdx-firstIdx+1)
+			for _, rec := range recs {
+				samples[rec.SampleIndex-firstIdx] = rec.Value
 			}
 
 			chunks = append(chunks, common.ColumnChunk{
 				ChannelID:  chID,
 				DataType:   common.DataTypeADC_RAW_INT16,
 				Samples:    samples,
-				StartIndex: recs[0].SampleIndex,
+				StartIndex: firstIdx,
 			})
 		}
 
@@ -299,26 +302,37 @@ type MemTableFlushFunc func(studyID string, path string) error
 
 // MemTableManager manages memtables for multiple studies
 type MemTableManager struct {
-	mu            sync.RWMutex
-	tables        map[string]*MemTable
-	wal           *WAL
-	flushDir      string
-	maxSize       int64
-	flushInterval time.Duration
-	onFlush       MemTableFlushFunc
-	stopCh        chan struct{}
-	wg            sync.WaitGroup
+	mu             sync.RWMutex
+	tables         map[string]*MemTable
+	studyChannels  map[string][]common.ChannelDef // cached channel defs per study
+	wal            *WAL
+	flushDir       string
+	maxSize        int64
+	flushInterval  time.Duration
+	onFlush        MemTableFlushFunc
+	stopCh         chan struct{}
+	stopOnce       sync.Once
+	wg             sync.WaitGroup
 }
 
 // NewMemTableManager creates a manager
 func NewMemTableManager(wal *WAL, flushDir string, maxSize int64) *MemTableManager {
 	return &MemTableManager{
-		tables:   make(map[string]*MemTable),
-		wal:      wal,
-		flushDir: flushDir,
-		maxSize:  maxSize,
-		stopCh:   make(chan struct{}),
+		tables:        make(map[string]*MemTable),
+		studyChannels: make(map[string][]common.ChannelDef),
+		wal:           wal,
+		flushDir:      flushDir,
+		maxSize:       maxSize,
+		stopCh:        make(chan struct{}),
 	}
+}
+
+// SetStudyChannels caches channel definitions so auto-flush can write a valid
+// SSTable channel directory without a round-trip to the meta store.
+func (mm *MemTableManager) SetStudyChannels(studyID string, channels []common.ChannelDef) {
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+	mm.studyChannels[studyID] = channels
 }
 
 // SetFlushInterval sets the automatic flush interval (0 = disabled)
@@ -362,9 +376,9 @@ func (mm *MemTableManager) StartBackgroundFlush(interval time.Duration) {
 	}()
 }
 
-// StopBackgroundFlush stops the background flush goroutine
+// StopBackgroundFlush stops the background flush goroutine. Safe to call multiple times.
 func (mm *MemTableManager) StopBackgroundFlush() {
-	close(mm.stopCh)
+	mm.stopOnce.Do(func() { close(mm.stopCh) })
 	mm.wg.Wait()
 }
 
@@ -430,15 +444,26 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, sampleIndex u
 	return nil
 }
 
-// Flush flushes a study's memtable to SSTable
+// Flush flushes a study's memtable to SSTable.
+// If channels is nil, the manager falls back to its cached channel definitions
+// (set via SetStudyChannels). An empty channel list results in an error to
+// prevent writing SSTables with no channel directory.
 func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, onFlush MemTableFlushFunc) (string, error) {
 	mm.mu.Lock()
 	mt, ok := mm.tables[studyID]
+	if channels == nil {
+		if cached, found := mm.studyChannels[studyID]; found {
+			channels = cached
+		}
+	}
 	mm.mu.Unlock()
 
 	if !ok || mt.Size() == 0 {
 		memtableLogger.Debug("flush skipped: no memtable or empty", "study_id", studyID)
 		return "", nil
+	}
+	if len(channels) == 0 {
+		return "", fmt.Errorf("flush aborted: channel definitions not available for study %s", studyID)
 	}
 
 	outputPath := filepath.Join(mm.flushDir, fmt.Sprintf("%s_%d.eegs", studyID, time.Now().UnixMilli()))

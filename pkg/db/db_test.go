@@ -1,10 +1,13 @@
 package db
 
 import (
+	"math"
+	"path/filepath"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +36,7 @@ func TestDBCreateAndGetStudy(t *testing.T) {
 	db := openTestDB(t)
 
 	study := &common.Study{
-		Name:    "Subject 1 Baseline",
+		Name: "Subject 1 Baseline",
 		Attributes: common.StudyAttrs{
 			Lab:      "PKU",
 			Paradigm: "oddball",
@@ -361,4 +364,70 @@ func TestDBEndToEndEDFWorkflow(t *testing.T) {
 	samples, err := db.QueryChannel(study.StudyID, 0)
 	require.NoError(t, err)
 	assert.Len(t, samples, 100) // 5 records * 20 samples
+}
+
+func TestDBImportBDFThenQueryInt24(t *testing.T) {
+	db := openTestDB(t)
+
+	dir := t.TempDir()
+	bdfPath, err := ingest.CreateSampleBDF(dir)
+	require.NoError(t, err)
+
+	study, err := db.ImportEDF(bdfPath, common.StudyAttrs{Lab: "bdf_lab"})
+	require.NoError(t, err)
+	require.NotEmpty(t, study.Channels)
+	assert.EqualValues(t, common.DataTypeADC_RAW_INT24, study.Channels[0].DataType)
+
+	all, err := db.QueryChannelInt24(study.StudyID, study.Channels[0].ChannelID)
+	require.NoError(t, err)
+	require.NotEmpty(t, all)
+
+	sub, err := db.QueryChannelInt24ByIndex(study.StudyID, study.Channels[0].ChannelID, 0, 200)
+	require.NoError(t, err)
+	require.Len(t, sub, 200)
+	assert.Equal(t, all[:200], sub)
+}
+
+// TestDBBDFTestdataImportGetExportRoundtrip simulates the full API path:
+// import testdata/sample.bdf → store in SQLite → load back → export → verify amplitude.
+func TestDBBDFTestdataImportGetExportRoundtrip(t *testing.T) {
+	db := openTestDB(t)
+
+	bdfPath := "../../testdata/sample.bdf"
+
+	// 1. Import (same as POST /api/v1/import/edf)
+	study, err := db.ImportEDF(bdfPath, common.StudyAttrs{Lab: "bdf_api_test"})
+	require.NoError(t, err)
+	require.NotEmpty(t, study.Channels)
+
+	// 2. Load back from store (same as db.GetStudy inside export handler)
+	got, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+
+	// Verify DataType survived JSON encode→decode round-trip
+	require.EqualValues(t, common.DataTypeADC_RAW_INT24, got.Channels[0].DataType,
+		"DataType must be INT24 after store round-trip")
+	require.Equal(t, study.SourceFileFormat, got.SourceFileFormat)
+
+	// 3. Export
+	exportPath := filepath.Join(t.TempDir(), "out.bdf")
+	exp := ingest.NewEDFExporter()
+	_, err = exp.Export(got, exportPath)
+	require.NoError(t, err)
+
+	// 4. Re-read exported file and check peak amplitude
+	r, err := edflib.OpenRead(exportPath, false)
+	require.NoError(t, err)
+	defer r.Close()
+	phys, err := r.ReadPhysical(0, 2000)
+	require.NoError(t, err)
+
+	var peak float64
+	for _, v := range phys {
+		if a := math.Abs(v); a > peak {
+			peak = a
+		}
+	}
+	require.InDelta(t, 100.0, peak, 5.0,
+		"exported BDF peak should be ~100 µV (got %.2f)", peak)
 }

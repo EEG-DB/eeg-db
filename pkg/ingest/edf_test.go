@@ -370,6 +370,59 @@ func TestEDFImportShortRecordDuration(t *testing.T) {
 	assert.Equal(t, int16(4), samples[4])
 }
 
+// writeHandBuiltEDF writes a minimal valid EDF with configurable physical min/max strings.
+func writeHandBuiltEDF(path string, numSignals, numRecords, samplesPerRecord int, physMin, physMax string) error {
+	buf := make([]byte, 256)
+	copy(buf[0:8], padEDF("0", 8))
+	copy(buf[8:88], padEDF("test_patient", 80))
+	copy(buf[88:168], padEDF("test_recording", 80))
+	startTime := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
+	copy(buf[168:176], padEDF(startTime.Format("02.01.06"), 8))
+	copy(buf[176:184], padEDF(startTime.Format("15.04.05"), 8))
+	headerSize := 256 + numSignals*256
+	copy(buf[184:192], padEDF(fmt.Sprintf("%d", headerSize), 8))
+	copy(buf[236:244], padEDF(fmt.Sprintf("%d", numRecords), 8))
+	copy(buf[244:252], padEDF("1", 8))
+	copy(buf[252:256], padEDF(fmt.Sprintf("%d", numSignals), 8))
+
+	sigBuf := make([]byte, numSignals*256)
+	for i := 0; i < numSignals; i++ {
+		base := i * 256
+		copy(sigBuf[base:base+16], padEDF(fmt.Sprintf("CH%d", i), 16))
+		copy(sigBuf[base+16:base+96], padEDF("EEG", 80))
+		copy(sigBuf[base+96:base+104], padEDF("uV", 8))
+		copy(sigBuf[base+104:base+112], padEDF(physMin, 8))
+		copy(sigBuf[base+112:base+120], padEDF(physMax, 8))
+		copy(sigBuf[base+120:base+128], padEDF("-32768", 8))
+		copy(sigBuf[base+128:base+136], padEDF("32767", 8))
+		copy(sigBuf[base+216:base+224], padEDF(fmt.Sprintf("%d", samplesPerRecord), 8))
+	}
+
+	dataLen := numRecords * numSignals * samplesPerRecord * 2
+	dataBuf := make([]byte, 0, dataLen)
+	for rec := 0; rec < numRecords; rec++ {
+		for ch := 0; ch < numSignals; ch++ {
+			for s := 0; s < samplesPerRecord; s++ {
+				val := int16(rec*100 + ch*10 + s)
+				dataBuf = append(dataBuf, byte(val), byte(val>>8))
+			}
+		}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Write(buf); err != nil {
+		return err
+	}
+	if _, err := f.Write(sigBuf); err != nil {
+		return err
+	}
+	_, err = f.Write(dataBuf)
+	return err
+}
+
 func mustCreateTestEDF(t *testing.T, numSignals, numRecords, samplesPerRecord int) string {
 	t.Helper()
 	path, err := CreateEDFFileForTest(t.TempDir(), numSignals, numRecords, samplesPerRecord)

@@ -11,7 +11,8 @@ type ChannelDef struct {
 	DataType    uint8   `json:"data_type"`    // 1 byte
 	Reserved1   uint8   `json:"-"`            // 1 byte
 	Reserved2   uint16  `json:"-"`            // 2 bytes
-	SampleRate  float64 `json:"sample_rate"`  // 8 bytes
+	SampleRate         float64 `json:"sample_rate"`                    // Hz
+	SamplesPerRecord   int     `json:"samples_per_record,omitempty"`   // EDF samples per data record
 	PhysicalMin float64 `json:"physical_min"` // 8 bytes
 	PhysicalMax float64 `json:"physical_max"` // 8 bytes
 	DigitalMin  int32   `json:"digital_min"`  // 4 bytes
@@ -34,14 +35,40 @@ type SampleCount struct {
 	NumSamples int
 }
 
-// ColumnChunk represents uncompressed data for a channel in a block
+// ColumnChunk represents uncompressed data for a channel in a block.
+// Set the slice field that matches DataType.
 type ColumnChunk struct {
 	ChannelID  uint16
 	DataType   uint8
-	Samples    []int16   // For ADC_RAW_INT16 (primary P0 type)
-	StartIndex uint64    // Starting sample index for this chunk (first sample's index)
-	Timestamps []int64   // Deprecated: use StartIndex for implicit timestamps
-	Events     []Event   // For EVENT data type
+	StartIndex uint64 // Starting sample index for this chunk (first sample's index)
+	Timestamps []int64 // Deprecated: use StartIndex for implicit timestamps
+
+	Samples   []int16   // DataTypeADC_RAW_INT16
+	Samples24 []int32   // DataTypeADC_RAW_INT24 (24-bit values, sign-extended in int32)
+	Float32   []float32 // DataTypeFLOAT32
+	Float64   []float64 // DataTypeFLOAT64
+	Int64     []int64   // DataTypeINT64
+	Events    []Event   // DataTypeEVENT
+}
+
+// ColumnChunkCount returns the number of elements in the chunk for index accounting.
+func ColumnChunkCount(chunk ColumnChunk) int {
+	switch chunk.DataType {
+	case DataTypeADC_RAW_INT16:
+		return len(chunk.Samples)
+	case DataTypeADC_RAW_INT24:
+		return len(chunk.Samples24)
+	case DataTypeFLOAT32:
+		return len(chunk.Float32)
+	case DataTypeFLOAT64:
+		return len(chunk.Float64)
+	case DataTypeINT64:
+		return len(chunk.Int64)
+	case DataTypeEVENT:
+		return len(chunk.Events)
+	default:
+		return 0
+	}
 }
 
 // Event represents a discrete event
@@ -129,5 +156,9 @@ type Study struct {
 	PatientID    string       `json:"patient_id"`
 	Channels     []ChannelDef `json:"channels"`
 	SSTableFiles []SSTableRef `json:"sstable_files"`
-	Events       []Event      `json:"events,omitempty"`
+	Events            []Event   `json:"events,omitempty"`
+	DataRecordDurSec   float64   `json:"data_record_dur_sec,omitempty"`  // EDF data record duration (seconds)
+	RecordStartTime    time.Time `json:"record_start_time,omitempty"`    // EDF recording start (UTC)
+	SourceFileFormat   string    `json:"source_file_format,omitempty"`   // edf|edfplus|bdf|bdfplus (from EDFlib, not extension)
+	SourceFormatWarning string   `json:"source_format_warning,omitempty"` // set when extension mismatches content
 }

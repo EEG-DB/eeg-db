@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 )
 
 var writerLogger = common.L("sstable.writer")
@@ -121,7 +120,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 	var totalChunkSize int
 
 	for i, chunk := range chunks {
-		header, data, err := w.encodeChunk(chunk)
+		header, data, err := w.encodeChunk(chunk, startIndex)
 		if err != nil {
 			writerLogger.Error("encode chunk failed", "channel_id", chunk.ChannelID, "err", err)
 			return fmt.Errorf("encode chunk %d: %w", i, err)
@@ -165,8 +164,8 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 	// Compute max sample index in this block
 	var maxIndex uint64
 	for _, chunk := range chunks {
-		if len(chunk.Samples) > 0 {
-			chunkEnd := chunk.StartIndex + uint64(len(chunk.Samples))
+		if n := common.ColumnChunkCount(chunk); n > 0 {
+			chunkEnd := chunk.StartIndex + uint64(n)
 			if chunkEnd > maxIndex {
 				maxIndex = chunkEnd
 			}
@@ -190,8 +189,8 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 					w.channelEntries[i].MinIndex = uint32(chunk.StartIndex)
 				}
 				w.channelEntries[i].NumBlocks++
-				w.channelEntries[i].TotalSamples += uint64(len(chunk.Samples))
-				chunkEnd := uint32(chunk.StartIndex + uint64(len(chunk.Samples)))
+				w.channelEntries[i].TotalSamples += uint64(common.ColumnChunkCount(chunk))
+				chunkEnd := uint32(chunk.StartIndex + uint64(common.ColumnChunkCount(chunk)))
 				if chunkEnd > w.channelEntries[i].MaxIndex {
 					w.channelEntries[i].MaxIndex = chunkEnd
 				}
@@ -216,33 +215,27 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 	return nil
 }
 
-func (w *Writer) encodeChunk(chunk common.ColumnChunk) ([]byte, []byte, error) {
-	var compressed []byte
-	var algo uint8
-	var err error
+func (w *Writer) encodeChunk(chunk common.ColumnChunk, blockStartIndex int64) ([]byte, []byte, error) {
+	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(chunk)
+	if err != nil {
+		return nil, nil, err
+	}
 
-	switch chunk.DataType {
-	case common.DataTypeADC_RAW_INT16:
-		if len(chunk.Samples) == 0 {
-			return nil, nil, fmt.Errorf("empty samples for chunk %d", chunk.ChannelID)
-		}
-		compressed, err = compress.DeltaBitPackCompress(chunk.Samples)
-		if err != nil {
-			return nil, nil, fmt.Errorf("compress chunk: %w", err)
-		}
-		algo = common.CompressDeltaBitPack
-	default:
-		return nil, nil, fmt.Errorf("unsupported data type: %d", chunk.DataType)
+	// Store the chunk's start offset relative to the block start so multi-rate
+	// or sparse-index files can reconstruct the per-chunk StartIndex on read.
+	var chunkStartOffset uint32
+	if chunk.StartIndex >= uint64(blockStartIndex) {
+		chunkStartOffset = uint32(chunk.StartIndex - uint64(blockStartIndex))
 	}
 
 	header := ChunkHeader{
 		ChannelID:        chunk.ChannelID,
 		DataType:         chunk.DataType,
 		CompressAlgo:     algo,
-		NumSamples:       uint32(len(chunk.Samples)),
+		NumSamples:       numSamples,
 		CompressedSize:   uint32(len(compressed)),
-		UncompressedSize: uint32(len(chunk.Samples) * 2), // int16 = 2 bytes
-		TimestampSize:    0,
+		UncompressedSize: uncompressedSize,
+		TimestampSize:    chunkStartOffset,
 		Reserved:         0,
 	}
 

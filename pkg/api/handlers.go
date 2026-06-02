@@ -287,25 +287,29 @@ func (s *Server) handleSearchStudies(w http.ResponseWriter, r *http.Request) {
 // study_id is assigned by the server in the response body (not a required upload field).
 // @Description Import result; study_id is always server-generated and returned in the response.
 type ImportEDFResponse struct {
-	StudyID     string              `json:"study_id" example:"1792181234567892992"`
-	Name        string              `json:"name" example:"1792181234567892992"`
-	Channels    []common.ChannelDef `json:"channels"`
-	NumSamples  int64               `json:"num_samples" example:"153600"`
-	StartIndex  uint64              `json:"start_index"`
-	EndIndex    uint64              `json:"end_index"`
-	SSTablePath string              `json:"sstable_path,omitempty"`
-	Attributes  common.StudyAttrs   `json:"attributes"`
+	StudyID             string              `json:"study_id" example:"1792181234567892992"`
+	Name                string              `json:"name" example:"1792181234567892992"`
+	Channels            []common.ChannelDef `json:"channels"`
+	NumSamples          int64               `json:"num_samples" example:"153600"`
+	StartIndex          uint64              `json:"start_index"`
+	EndIndex            uint64              `json:"end_index"`
+	SSTablePath         string              `json:"sstable_path,omitempty"`
+	Attributes          common.StudyAttrs   `json:"attributes"`
+	SourceFileFormat    string              `json:"source_file_format" example:"bdfplus"` // from EDFlib content, not filename
+	SourceFormatWarning string              `json:"source_format_warning,omitempty"`
 }
 
 func toImportEDFResponse(study *common.Study) ImportEDFResponse {
 	resp := ImportEDFResponse{
-		StudyID:    study.StudyID,
-		Name:       study.Name,
-		Channels:   study.Channels,
-		NumSamples: study.NumSamples,
-		StartIndex: study.StartIndex,
-		EndIndex:   study.EndIndex,
-		Attributes: study.Attributes,
+		StudyID:             study.StudyID,
+		Name:                study.Name,
+		Channels:            study.Channels,
+		NumSamples:          study.NumSamples,
+		StartIndex:          study.StartIndex,
+		EndIndex:            study.EndIndex,
+		Attributes:          study.Attributes,
+		SourceFileFormat:    study.SourceFileFormat,
+		SourceFormatWarning: study.SourceFormatWarning,
 	}
 	if len(study.SSTableFiles) > 0 {
 		resp.SSTablePath = study.SSTableFiles[0].FilePath
@@ -354,7 +358,8 @@ func (s *Server) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 
 	tmpDir := filepath.Join(s.database.DataDir(), "tmp")
 	_ = osMkdirAll(tmpDir, 0755)
-	tmpPath := filepath.Join(tmpDir, header.Filename)
+	// Use Base to strip any directory components and prevent path traversal.
+	tmpPath := filepath.Join(tmpDir, filepath.Base(header.Filename))
 
 	out, err := osCreate(tmpPath)
 	if err != nil {
@@ -413,18 +418,25 @@ func (s *Server) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 
 	tmpDir := filepath.Join(s.database.DataDir(), "tmp")
 	_ = osMkdirAll(tmpDir, 0755)
-	outputPath := filepath.Join(tmpDir, studyID+".edf")
+
+	source, err := ingest.RequireSourceFileType(study)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ext := ingest.ExportFileExtension(source)
+	outputPath := filepath.Join(tmpDir, studyID+ext)
 
 	exporter := ingest.NewEDFExporter()
-	_, err = exporter.Export(study, outputPath)
+	result, err := exporter.Export(study, outputPath)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "export failed: "+err.Error())
 		return
 	}
 
-	// Serve file for download
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.edf\"", studyID))
+	w.Header().Set("X-EEGDB-Source-File-Format", result.SourceFileFormat)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s%s\"", studyID, ext))
 	http.ServeFile(w, r, outputPath)
 }
 
@@ -475,18 +487,69 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	var useIndex bool
 
 	if startStr := query.Get("start"); startStr != "" {
-		startTime, _ = strconv.ParseInt(startStr, 10, 64)
+		var parseErr error
+		startTime, parseErr = strconv.ParseInt(startStr, 10, 64)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid start param: "+parseErr.Error())
+			return
+		}
 	}
 	if endStr := query.Get("end"); endStr != "" {
-		endTime, _ = strconv.ParseInt(endStr, 10, 64)
+		var parseErr error
+		endTime, parseErr = strconv.ParseInt(endStr, 10, 64)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid end param: "+parseErr.Error())
+			return
+		}
 	}
 	if idxStartStr := query.Get("idx_start"); idxStartStr != "" {
-		startIndex, _ = strconv.ParseUint(idxStartStr, 10, 64)
+		var parseErr error
+		startIndex, parseErr = strconv.ParseUint(idxStartStr, 10, 64)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid idx_start param: "+parseErr.Error())
+			return
+		}
 		useIndex = true
 	}
 	if idxEndStr := query.Get("idx_end"); idxEndStr != "" {
-		endIndex, _ = strconv.ParseUint(idxEndStr, 10, 64)
+		var parseErr error
+		endIndex, parseErr = strconv.ParseUint(idxEndStr, 10, 64)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid idx_end param: "+parseErr.Error())
+			return
+		}
 		useIndex = true
+	}
+
+	// Detect the channel's native data type and route accordingly.
+	dataType, dtErr := s.database.GetChannelDataType(studyID, channelID)
+	if dtErr != nil {
+		writeError(w, http.StatusNotFound, dtErr.Error())
+		return
+	}
+
+	if dataType == common.DataTypeADC_RAW_INT24 {
+		var samples []int32
+		var err error
+		if useIndex {
+			samples, err = s.database.QueryChannelInt24ByIndex(studyID, channelID, startIndex, endIndex)
+		} else if startTime != 0 || endTime != 0 {
+			samples, err = s.database.QueryChannelInt24Range(studyID, channelID, startTime, endTime)
+		} else {
+			samples, err = s.database.QueryChannelInt24(studyID, channelID)
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"study_id":     studyID,
+			"channel_id":   channelID,
+			"sample_count": len(samples),
+			"data_type":    "int24",
+			"samples":      samples,
+		})
+		return
 	}
 
 	var samples []int16
@@ -507,6 +570,7 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		"study_id":     studyID,
 		"channel_id":   channelID,
 		"sample_count": len(samples),
+		"data_type":    "int16",
 		"samples":      samples,
 	})
 }

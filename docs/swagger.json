@@ -757,8 +757,12 @@
                     "type": "string"
                 },
                 "sample_rate": {
-                    "description": "8 bytes",
+                    "description": "Hz",
                     "type": "number"
+                },
+                "samples_per_record": {
+                    "description": "EDF samples per data record",
+                    "type": "integer"
                 },
                 "scale_factor": {
                     "description": "8 bytes",
@@ -775,6 +779,32 @@
                 "unit": {
                     "description": "8 bytes",
                     "type": "string"
+                }
+            }
+        },
+        "github_com_eegdb_eegdb_pkg_common.Event": {
+            "type": "object",
+            "properties": {
+                "channelID": {
+                    "description": "0xFFFF = global",
+                    "type": "integer",
+                    "format": "int32"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "duration": {
+                    "description": "us, 0 = instantaneous",
+                    "type": "integer",
+                    "format": "int64"
+                },
+                "onset": {
+                    "description": "us since epoch",
+                    "type": "integer",
+                    "format": "int64"
                 }
             }
         },
@@ -824,8 +854,18 @@
                 "created_at": {
                     "type": "string"
                 },
+                "data_record_dur_sec": {
+                    "description": "EDF data record duration (seconds)",
+                    "type": "number"
+                },
                 "end_index": {
                     "type": "integer"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.Event"
+                    }
                 },
                 "name": {
                     "type": "string"
@@ -834,6 +874,18 @@
                     "type": "integer"
                 },
                 "patient_id": {
+                    "type": "string"
+                },
+                "record_start_time": {
+                    "description": "EDF recording start (UTC)",
+                    "type": "string"
+                },
+                "source_file_format": {
+                    "description": "edf|edfplus|bdf|bdfplus (from EDFlib, not extension)",
+                    "type": "string"
+                },
+                "source_format_warning": {
+                    "description": "set when extension mismatches content",
                     "type": "string"
                 },
                 "sstable_files": {
@@ -960,6 +1012,14 @@
                 "num_samples": {
                     "type": "integer",
                     "example": 153600
+                },
+                "source_file_format": {
+                    "description": "from EDFlib content, not filename",
+                    "type": "string",
+                    "example": "bdfplus"
+                },
+                "source_format_warning": {
+                    "type": "string"
                 },
                 "sstable_path": {
                     "type": "string"

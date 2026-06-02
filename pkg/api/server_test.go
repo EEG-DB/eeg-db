@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -440,6 +443,71 @@ func TestAPIExportEDF(t *testing.T) {
 	assert.Equal(t, "application/octet-stream", rr.Header().Get("Content-Type"))
 	assert.True(t, strings.Contains(rr.Header().Get("Content-Disposition"), study.StudyID+".edf"))
 	assert.Greater(t, rr.Body.Len(), 256+256) // At least header + 1 signal header
+}
+
+// TestAPIBDFImportExportRoundtrip uploads sample.bdf via the HTTP API, exports
+// it, and verifies the peak physical amplitude is still ~100 µV.
+func TestAPIBDFImportExportRoundtrip(t *testing.T) {
+	server, _ := setupTestServer(t)
+
+	// Build a multipart upload from testdata/sample.bdf
+	bdfData, err := os.ReadFile("../../testdata/sample.bdf")
+	require.NoError(t, err)
+
+	var body bytes.Buffer
+	mpw := multipart.NewWriter(&body)
+	fw, err := mpw.CreateFormFile("file", "sample.bdf")
+	require.NoError(t, err)
+	_, err = fw.Write(bdfData)
+	require.NoError(t, err)
+	require.NoError(t, mpw.Close())
+
+	// POST /api/v1/import/edf
+	importReq := httptest.NewRequest(http.MethodPost, "/api/v1/import/edf", &body)
+	importReq.Header.Set("Content-Type", mpw.FormDataContentType())
+	importRR := httptest.NewRecorder()
+	server.http.Handler.ServeHTTP(importRR, importReq)
+	require.Equal(t, http.StatusCreated, importRR.Code, importRR.Body.String())
+
+	var importResp ImportEDFResponse
+	require.NoError(t, json.Unmarshal(importRR.Body.Bytes(), &importResp))
+	require.NotEmpty(t, importResp.StudyID)
+	require.NotEmpty(t, importResp.Channels)
+	assert.EqualValues(t, common.DataTypeADC_RAW_INT24, importResp.Channels[0].DataType,
+		"channel DataType in import response should be INT24 for BDF")
+
+	// POST /api/v1/studies/{id}/export
+	exportRR := makeRequest(t, server, http.MethodPost,
+		"/api/v1/studies/"+importResp.StudyID+"/export", nil)
+	require.Equal(t, http.StatusOK, exportRR.Code, exportRR.Body.String())
+	assert.Contains(t, exportRR.Header().Get("Content-Disposition"), ".bdf",
+		"exported file should have .bdf extension")
+
+	// Write exported bytes to a temp file and re-read with go-edflib
+	exportedBytes := exportRR.Body.Bytes()
+	require.NotEmpty(t, exportedBytes)
+
+	tmpFile, err := os.CreateTemp(t.TempDir(), "exported-*.bdf")
+	require.NoError(t, err)
+	_, err = tmpFile.Write(exportedBytes)
+	require.NoError(t, err)
+	require.NoError(t, tmpFile.Close())
+
+	r, err := edflib.OpenRead(tmpFile.Name(), false)
+	require.NoError(t, err)
+	defer r.Close()
+
+	phys, err := r.ReadPhysical(0, 2000)
+	require.NoError(t, err)
+
+	var peak float64
+	for _, v := range phys {
+		if a := math.Abs(v); a > peak {
+			peak = a
+		}
+	}
+	require.InDelta(t, 100.0, peak, 5.0,
+		"exported BDF peak amplitude should be ~100 µV (got %.2f µV)", peak)
 }
 
 // --- Method Not Allowed Tests ---

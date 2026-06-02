@@ -36,11 +36,11 @@ type DB struct {
 
 // Options configures the database
 type Options struct {
-	DataDir           string
-	MemTableSize      int64         // max memtable size in bytes
-	BlockDurationMs   uint32        // block duration in milliseconds
-	FlushInterval     time.Duration // automatic flush interval (0 = disabled)
-	SkipFlushOnClose  bool          // test hook: leave WAL data for recovery on next open
+	DataDir          string
+	MemTableSize     int64         // max memtable size in bytes
+	BlockDurationMs  uint32        // block duration in milliseconds
+	FlushInterval    time.Duration // automatic flush interval (0 = disabled)
+	SkipFlushOnClose bool          // test hook: leave WAL data for recovery on next open
 }
 
 // DefaultOptions returns sensible defaults
@@ -127,6 +127,10 @@ func (db *DB) recoverAllStudies() error {
 
 	dbLog.Info("recovering WAL", "study_count", len(studies))
 	for _, study := range studies {
+		// Cache channel defs so auto-flush during/after recovery writes valid SSTables.
+		if len(study.Channels) > 0 {
+			db.memtables.SetStudyChannels(study.StudyID, study.Channels)
+		}
 		if err := db.memtables.Recover(study.StudyID, study.Channels); err != nil {
 			dbLog.Warn("recover study failed", "study_id", study.StudyID, "err", err)
 			// Continue recovering other studies
@@ -139,8 +143,8 @@ func (db *DB) recoverAllStudies() error {
 func (db *DB) onMemTableFlushed(studyID string, path string) error {
 	study, err := db.store.Get(studyID)
 	if err != nil {
-		dbLog.Warn("flush callback: study not found", "study_id", studyID, "err", err)
-		return nil
+		dbLog.Error("flush callback: study not found, SSTable metadata not updated", "study_id", studyID, "path", path, "err", err)
+		return err
 	}
 
 	ref := common.SSTableRef{FilePath: path}
@@ -197,14 +201,17 @@ func (db *DB) Close() error {
 	return nil
 }
 
-// CreateStudy creates a new study. StudyID is always assigned by the server (snowflake).
+// CreateStudy creates a new study. If study.StudyID is empty the server assigns
+// a snowflake ID; otherwise the caller-supplied ID is used as-is (internal use only).
 func (db *DB) CreateStudy(study *common.Study) error {
-	studyID, err := common.GenerateStudyID()
-	if err != nil {
-		db.logger.Error("generate study ID failed", "err", err)
-		return fmt.Errorf("generate study ID: %w", err)
+	if study.StudyID == "" {
+		studyID, err := common.GenerateStudyID()
+		if err != nil {
+			db.logger.Error("generate study ID failed", "err", err)
+			return fmt.Errorf("generate study ID: %w", err)
+		}
+		study.StudyID = studyID
 	}
-	study.StudyID = studyID
 	if study.CreatedAt.IsZero() {
 		study.CreatedAt = time.Now().UTC()
 	}
@@ -212,6 +219,11 @@ func (db *DB) CreateStudy(study *common.Study) error {
 	if err := db.store.CreateWithIndex(study, db.index); err != nil {
 		db.logger.Error("create study failed", "study_id", study.StudyID, "err", err)
 		return fmt.Errorf("store study: %w", err)
+	}
+
+	// Cache channels so auto-flush can write a valid SSTable channel directory.
+	if len(study.Channels) > 0 {
+		db.memtables.SetStudyChannels(study.StudyID, study.Channels)
 	}
 	db.logger.Info("study created", "study_id", study.StudyID)
 	return nil
@@ -286,16 +298,20 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 	}
 
 	study := &common.Study{
-		StudyID:    studyID,
-		Name:       studyID,
-		PatientID:  result.PatientID,
-		CreatedAt:  time.Now().UTC(),
-		Attributes: attrs,
-		Channels:   result.Channels,
-		Events:     result.Events,
-		StartIndex: result.StartIndex,
-		EndIndex:   result.EndIndex,
-		NumSamples: result.NumSamples,
+		StudyID:             studyID,
+		Name:                studyID,
+		PatientID:           result.PatientID,
+		CreatedAt:           time.Now().UTC(),
+		Attributes:          attrs,
+		Channels:            result.Channels,
+		Events:              result.Events,
+		DataRecordDurSec:    result.DataRecordDurSec,
+		RecordStartTime:     result.StartTime,
+		SourceFileFormat:    result.SourceFileFormat,
+		SourceFormatWarning: result.SourceFormatWarning,
+		StartIndex:          result.StartIndex,
+		EndIndex:            result.EndIndex,
+		NumSamples:          result.NumSamples,
 		SSTableFiles: []common.SSTableRef{{
 			FilePath:   result.SSTablePath,
 			IndexRange: common.IndexRange{Start: result.StartIndex, End: result.EndIndex},
@@ -307,6 +323,11 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 	if err := db.CreateStudy(study); err != nil {
 		_ = os.Remove(result.SSTablePath)
 		return nil, fmt.Errorf("create study: %w", err)
+	}
+
+	// Cache channels so any subsequent auto-flush writes a valid SSTable channel directory.
+	if len(study.Channels) > 0 {
+		db.memtables.SetStudyChannels(studyID, study.Channels)
 	}
 
 	db.logger.Info("EDF import complete",
@@ -349,6 +370,14 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 		}
 	}
 
+	// Batch writes bypass MemTableManager.Write so we trigger the size check here.
+	if mt.IsFull() {
+		db.logger.Info("memtable full after batch write, triggering flush", "study_id", studyID, "size", mt.Size())
+		if err := db.FlushMemTable(studyID); err != nil {
+			db.logger.Warn("auto-flush after batch write failed", "study_id", studyID, "err", err)
+		}
+	}
+
 	db.logger.Debug("batch written", "study_id", studyID, "channel_id", channelID, "count", len(sampleIndices))
 	return len(sampleIndices), nil
 }
@@ -375,26 +404,13 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 			}
 		}
 	case []int32:
-		// For int24 data stored in int32, or int64 data
+		// The memtable stores only int16; writing int24/int32 here would silently
+		// truncate the upper bits.  Reject it early with a clear message.
+		// BDF/INT24 data should come in via ImportEDF, not real-time streaming.
 		if dataType == common.DataTypeADC_RAW_INT24 {
-			count = len(d)
-			for i := 0; i < count; i++ {
-				mt.Write(channelID, startIndex+uint64(i), int16(d[i]&0xFFFF))
-			}
-			if db.wal != nil {
-				sampleIndices := make([]uint64, count)
-				values16 := make([]int16, count)
-				for i := 0; i < count; i++ {
-					sampleIndices[i] = startIndex + uint64(i)
-					values16[i] = int16(d[i] & 0xFFFF)
-				}
-				if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values16); err != nil {
-					return 0, err
-				}
-			}
-		} else {
-			return 0, fmt.Errorf("int32 data with unsupported data type: %d", dataType)
+			return 0, fmt.Errorf("INT24 real-time streaming is not supported (memtable is int16 only); use ImportEDF for BDF data")
 		}
+		return 0, fmt.Errorf("int32 data with unsupported data type: %d", dataType)
 	case []float32:
 		count = len(d)
 		for i := 0; i < count; i++ {
@@ -490,13 +506,28 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 
 	var allSamples []int16
 
-	for _, ref := range study.SSTableFiles {
+	// Sort SSTable files by their start index so high-water mark de-dup works
+	// correctly when a recovery produces overlapping files.
+	files := make([]common.SSTableRef, len(study.SSTableFiles))
+	copy(files, study.SSTableFiles)
+	sortSSTableRefs(files)
+
+	highWater := startIndex
+	for _, ref := range files {
+		// Skip files whose entire range lies before what we have already read.
+		if ref.IndexRange.End > 0 && ref.IndexRange.End <= highWater {
+			continue
+		}
+		effectiveStart := highWater
+		if effectiveStart < startIndex {
+			effectiveStart = startIndex
+		}
 		reader, err := sstable.NewReader(ref.FilePath)
 		if err != nil {
 			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
 			continue
 		}
-		samples, err := reader.ReadChannelByIndex(channelID, startIndex, endIndex)
+		samples, err := reader.ReadChannelByIndex(channelID, effectiveStart, endIndex)
 		reader.Close()
 		if err != nil {
 			db.logger.Warn("read channel by index failed",
@@ -506,12 +537,19 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 			continue
 		}
 		allSamples = append(allSamples, samples...)
+		if ref.IndexRange.End > highWater {
+			highWater = ref.IndexRange.End
+		}
 	}
 
 	// Also read from memtable for unflushed data in range
 	mt := db.memtables.GetMemTable(studyID)
 	if mt != nil {
-		records := mt.ReadChannelRange(channelID, startIndex, endIndex)
+		memStart := highWater
+		if memStart < startIndex {
+			memStart = startIndex
+		}
+		records := mt.ReadChannelRange(channelID, memStart, endIndex)
 		for _, rec := range records {
 			allSamples = append(allSamples, rec.Value)
 		}
@@ -553,6 +591,77 @@ func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, end
 	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
 
 	return db.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+}
+
+// QueryChannelInt24 reads all int24 samples for a channel.
+func (db *DB) QueryChannelInt24(studyID string, channelID uint16) ([]int32, error) {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return nil, err
+	}
+	endIndex := study.EndIndex
+	if endIndex == 0 {
+		endIndex = ^uint64(0)
+	}
+	return db.QueryChannelInt24ByIndex(studyID, channelID, study.StartIndex, endIndex)
+}
+
+// QueryChannelInt24ByIndex reads int24 samples in sample index range [startIndex, endIndex).
+func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int32, error) {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return nil, err
+	}
+
+	var allSamples []int32
+	for _, ref := range study.SSTableFiles {
+		reader, err := sstable.NewReader(ref.FilePath)
+		if err != nil {
+			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
+			continue
+		}
+		samples, err := reader.ReadChannelInt24ByIndex(channelID, startIndex, endIndex)
+		reader.Close()
+		if err != nil {
+			db.logger.Warn("read int24 channel by index failed",
+				"channel_id", channelID,
+				"path", ref.FilePath,
+				"err", err)
+			continue
+		}
+		allSamples = append(allSamples, samples...)
+	}
+
+	// Memtable stores int16; widen to int32 for parity in mixed pipelines.
+	mt := db.memtables.GetMemTable(studyID)
+	if mt != nil {
+		records := mt.ReadChannelRange(channelID, startIndex, endIndex)
+		for _, rec := range records {
+			allSamples = append(allSamples, int32(rec.Value))
+		}
+	}
+	return allSamples, nil
+}
+
+// QueryChannelInt24Range reads int24 samples in a time range (microseconds).
+func (db *DB) QueryChannelInt24Range(studyID string, channelID uint16, startTime, endTime int64) ([]int32, error) {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return nil, err
+	}
+	sampleRate := 0.0
+	for _, ch := range study.Channels {
+		if ch.ChannelID == channelID {
+			sampleRate = ch.SampleRate
+			break
+		}
+	}
+	if sampleRate <= 0 {
+		sampleRate = 512
+	}
+	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
+	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
+	return db.QueryChannelInt24ByIndex(studyID, channelID, startIndex, endIndex)
 }
 
 // FlushMemTable flushes a study's memtable to SSTable
@@ -630,5 +739,28 @@ func (db *DB) MemTableStats() map[string]interface{} {
 	return map[string]interface{}{
 		"study_count": len(studyIDs),
 		"sizes":       sizes,
+	}
+}
+
+// GetChannelDataType returns the DataType for a channel in a study.
+func (db *DB) GetChannelDataType(studyID string, channelID uint16) (uint8, error) {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return 0, err
+	}
+	for _, ch := range study.Channels {
+		if ch.ChannelID == channelID {
+			return ch.DataType, nil
+		}
+	}
+	return common.DataTypeADC_RAW_INT16, nil
+}
+
+// sortSSTableRefs sorts SSTable refs by their start index in ascending order.
+func sortSSTableRefs(refs []common.SSTableRef) {
+	for i := 1; i < len(refs); i++ {
+		for j := i; j > 0 && refs[j].IndexRange.Start < refs[j-1].IndexRange.Start; j-- {
+			refs[j], refs[j-1] = refs[j-1], refs[j]
+		}
 	}
 }

@@ -37,8 +37,11 @@ type ImportResult struct {
 	Events      []common.Event
 	StartIndex  uint64
 	EndIndex    uint64
-	StartTime   time.Time
-	PatientID   string
+	StartTime            time.Time
+	DataRecordDurSec     float64
+	SourceFileFormat     string
+	SourceFormatWarning  string
+	PatientID            string
 }
 
 // Import reads an EDF/BDF file and produces an SSTable + Study metadata.
@@ -54,15 +57,25 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 	defer reader.Close()
 
 	hdr := reader.Header()
+	sourceFormat := FileTypeName(hdr.FileType)
+	formatWarning := ExtensionMismatchMessage(filePath, hdr.FileType)
 	ingestLogger.Info("EDF header parsed",
 		"file_type", hdr.FileType,
+		"source_file_format", sourceFormat,
 		"signals", hdr.NumSignals,
 		"records", hdr.DataRecords,
 		"duration_sec", hdr.DataRecordDurSec,
 		"annotations", len(hdr.Annotations))
+	if formatWarning != "" {
+		ingestLogger.Warn("filename extension does not match file content",
+			"file_path", filePath,
+			"detected_format", sourceFormat,
+			"warning", formatWarning)
+	}
 
-	if hdr.NumSignals == 0 {
-		return nil, fmt.Errorf("edf file has no signals")
+	if err := validateEDFFileHeader(hdr); err != nil {
+		ingestLogger.Error("edf header validation failed", "file_path", filePath, "err", err)
+		return nil, fmt.Errorf("invalid edf parameters: %w", err)
 	}
 
 	if err := os.MkdirAll(imp.outputDir, 0755); err != nil {
@@ -97,17 +110,28 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 		return nil, fmt.Errorf("edf file has no data records")
 	}
 
-	blockBuffers := make([][]int16, hdr.NumSignals)
+	bdf := edflib.IsBDF(hdr.FileType)
+	blockBuffers16 := make([][]int16, hdr.NumSignals)
+	blockBuffers24 := make([][]int32, hdr.NumSignals)
 	var blockRecordStart int
 
 	for rec := 0; rec < numRecords; rec++ {
 		for sig := 0; sig < hdr.NumSignals; sig++ {
-			samples, err := reader.ReadRecordDigital(sig)
+			if bdf {
+				samples24, err := readRecordSamplesInt24(reader, hdr, sig)
+				if err != nil {
+					writer.Close()
+					return nil, fmt.Errorf("read record %d signal %d: %w", rec, sig, err)
+				}
+				blockBuffers24[sig] = append(blockBuffers24[sig], samples24...)
+				continue
+			}
+			samples16, err := readRecordSamples(reader, hdr, sig)
 			if err != nil {
 				writer.Close()
 				return nil, fmt.Errorf("read record %d signal %d: %w", rec, sig, err)
 			}
-			blockBuffers[sig] = append(blockBuffers[sig], samples...)
+			blockBuffers16[sig] = append(blockBuffers16[sig], samples16...)
 		}
 
 		blockRecordCount := (rec - blockRecordStart) + 1
@@ -118,14 +142,26 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 
 		var chunks []common.ColumnChunk
 		for sig := 0; sig < hdr.NumSignals; sig++ {
-			if len(blockBuffers[sig]) == 0 {
+			startIndex := uint64(blockRecordStart * hdr.Signals[sig].SamplesPerRecord)
+			if bdf {
+				if len(blockBuffers24[sig]) == 0 {
+					continue
+				}
+				chunks = append(chunks, common.ColumnChunk{
+					ChannelID:  uint16(sig),
+					DataType:   common.DataTypeADC_RAW_INT24,
+					Samples24:  append([]int32(nil), blockBuffers24[sig]...),
+					StartIndex: startIndex,
+				})
 				continue
 			}
-			startIndex := uint64(blockRecordStart * hdr.Signals[sig].SamplesPerRecord)
+			if len(blockBuffers16[sig]) == 0 {
+				continue
+			}
 			chunks = append(chunks, common.ColumnChunk{
 				ChannelID:  uint16(sig),
 				DataType:   common.DataTypeADC_RAW_INT16,
-				Samples:    append([]int16(nil), blockBuffers[sig]...),
+				Samples:    append([]int16(nil), blockBuffers16[sig]...),
 				StartIndex: startIndex,
 			})
 		}
@@ -136,8 +172,9 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 				return nil, fmt.Errorf("write block: %w", err)
 			}
 		}
-		for sig := range blockBuffers {
-			blockBuffers[sig] = blockBuffers[sig][:0]
+		for sig := 0; sig < hdr.NumSignals; sig++ {
+			blockBuffers16[sig] = blockBuffers16[sig][:0]
+			blockBuffers24[sig] = blockBuffers24[sig][:0]
 		}
 		blockRecordStart = rec + 1
 	}
@@ -169,34 +206,47 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 		Events:      events,
 		StartIndex:  0,
 		EndIndex:    endIndex,
-		StartTime:   hdr.StartTime,
+		StartTime:           hdr.StartTime,
+		DataRecordDurSec:    durRec,
+		SourceFileFormat:    sourceFormat,
+		SourceFormatWarning: formatWarning,
 	}, nil
+}
+
+// readRecordSamples reads one data record for a signal. BDF 24-bit samples are normalized to SSTable int16 storage.
+func readRecordSamples(reader *edflib.Reader, hdr edflib.Header, sig int) ([]int16, error) {
+	return reader.ReadRecordDigital(sig)
+}
+
+// readRecordSamplesInt24 reads one BDF data record as full-width digital int32 values.
+func readRecordSamplesInt24(reader *edflib.Reader, hdr edflib.Header, sig int) ([]int32, error) {
+	sh := hdr.Signals[sig]
+	return reader.ReadDigital(sig, sh.SamplesPerRecord)
 }
 
 func edfHeaderToChannels(hdr edflib.Header) []common.ChannelDef {
 	channels := make([]common.ChannelDef, hdr.NumSignals)
 	for i, sig := range hdr.Signals {
-		digMin, digMax := sig.DigitalMin, sig.DigitalMax
-		if !edflib.IsBDF(hdr.FileType) {
-			digMin, digMax = edflib.EDF16DigitalRange(sig.DigitalMin, sig.DigitalMax)
-		}
 		ch := common.ChannelDef{
-			Label:       strings.TrimSpace(sig.Label),
-			Type:        "EEG",
-			Unit:        strings.TrimSpace(sig.PhysicalDim),
-			ChannelID:   uint16(i),
-			DataType:    common.DataTypeADC_RAW_INT16,
-			SampleRate:  sig.SampleRate,
+			Label:            strings.TrimSpace(sig.Label),
+			Type:             "EEG",
+			Unit:             strings.TrimSpace(sig.PhysicalDim),
+			ChannelID:        uint16(i),
+			DataType:         common.DataTypeADC_RAW_INT16,
+			SampleRate:       sig.SampleRate,
+			SamplesPerRecord: sig.SamplesPerRecord,
 			PhysicalMin: sig.PhysicalMin,
 			PhysicalMax: sig.PhysicalMax,
-			DigitalMin:  int32(digMin),
-			DigitalMax:  int32(digMax),
+			DigitalMin:  int32(sig.DigitalMin),
+			DigitalMax:  int32(sig.DigitalMax),
 			Transducer:  strings.TrimSpace(sig.Transducer),
 			Prefilter:   strings.TrimSpace(sig.Prefilter),
 		}
-		if digMax != digMin {
-			ch.ScaleFactor = (sig.PhysicalMax - sig.PhysicalMin) / float64(digMax-digMin)
-			ch.Offset = sig.PhysicalMin - ch.ScaleFactor*float64(digMin)
+		digSpan := sig.DigitalMax - sig.DigitalMin
+		ch.ScaleFactor = (sig.PhysicalMax - sig.PhysicalMin) / float64(digSpan)
+		ch.Offset = sig.PhysicalMin - ch.ScaleFactor*float64(sig.DigitalMin)
+		if edflib.IsBDF(hdr.FileType) {
+			ch.DataType = common.DataTypeADC_RAW_INT24
 		}
 		channels[i] = ch
 	}
