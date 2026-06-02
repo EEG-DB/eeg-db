@@ -114,6 +114,28 @@ func CreateSampleBDF(dir string) (string, error) {
 	return writeFixtureFile(spec)
 }
 
+// CreateScaleEDFFile writes an EDF+ with numSignals at sampleRateHz for durationSec seconds.
+// Each data record is 1 s (samplesPerRecord = sampleRateHz). Uses the same 10 Hz sine as sample.edf.
+func CreateScaleEDFFile(dir string, numSignals, sampleRateHz, durationSec int) (string, error) {
+	if numSignals <= 0 || sampleRateHz <= 0 || durationSec <= 0 {
+		return "", fmt.Errorf("invalid scale EDF dimensions: signals=%d rate=%d duration=%d", numSignals, sampleRateHz, durationSec)
+	}
+	return writeFixtureFile(fixtureSpec{
+		path:             filepath.Join(dir, fmt.Sprintf("scale_%dch_%dhz_%ds.edf", numSignals, sampleRateHz, durationSec)),
+		fileType:         edflib.FileTypeEDFPlus,
+		numSignals:       numSignals,
+		numRecords:       durationSec,
+		samplesPerRecord: sampleRateHz,
+		digitalMin:       -32768,
+		digitalMax:       32767,
+		physicalMin:      SamplePhysMinU,
+		physicalMax:      SamplePhysMaxU,
+		sineHz:           SampleSineFreqHz,
+		sineAmplitudeUv:  SampleSineAmplitudeU,
+		sampleRateHz:     float64(sampleRateHz),
+	})
+}
+
 // CreateMisnamedBDFAsEDF writes sample_misnamed.edf (BDF+ content, .edf extension).
 func CreateMisnamedBDFAsEDF(dir string) (string, error) {
 	spec := defaultSampleSpec(filepath.Join(dir, "sample_misnamed.edf"), edflib.FileTypeBDFPlus, -8388608, 8388607, "P_MISNAMED")

@@ -16,8 +16,18 @@ jobs:
         with:
           go-version: '1.23'
 
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc
+
+      - name: Generate test fixtures
+        env:
+          CGO_ENABLED: '1'
+        run: go run ./cmd/gentestfixtures
+
       - name: Unit tests
-        run: go test -race -coverprofile=coverage.out ./...
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -short -coverprofile=coverage.out ./...
 
       - name: Coverage summary
         run: go tool cover -func=coverage.out

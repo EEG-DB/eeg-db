@@ -163,8 +163,10 @@ cmd_run() {
 
 cmd_test() {
   setup_go
+  echo ">> generate test fixtures (testdata/)"
+  CGO_ENABLED=1 go run ./cmd/gentestfixtures
   echo ">> go test ./..."
-  go test ./... -count=1 "$@"
+  CGO_ENABLED=1 go test ./... -count=1 "$@"
 }
 
 cmd_clean() {

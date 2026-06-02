@@ -37,17 +37,21 @@ script-test:
 script-clean:
 	./scripts/eegdb.sh clean
 
+# Generate testdata/*.edf and testdata/*.bdf (gitignored; required before test)
+test-fixtures:
+	CGO_ENABLED=1 go run ./cmd/gentestfixtures
+
 # Run tests (requires gcc for EDFlib/cgo)
-test:
+test: test-fixtures
 	CGO_ENABLED=1 go test -v ./...
 
 # Run tests with race detector
-test-race:
+test-race: test-fixtures
 	CGO_ENABLED=1 go test -race -v ./...
 
 # Run benchmarks
 bench:
-	go test -bench=. -benchmem ./pkg/compress ./pkg/sstable
+	CGO_ENABLED=1 go test -bench=. -benchmem ./pkg/compress ./pkg/sstable ./pkg/db
 
 # Run fuzzing (short)
 fuzz:
