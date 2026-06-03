@@ -3,13 +3,12 @@ package main
 import (
 	"flag"
 	"fmt"
-	"log/slog"
 	"os"
-	"time"
 
 	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/api/tcp"
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 
 	_ "github.com/eegdb/eegdb/docs"
@@ -33,34 +32,53 @@ import (
 // @schemes http
 
 func main() {
-	common.InitFromEnv()
-	log := common.L("main")
-
 	var (
-		dataDir   = flag.String("data", "./data", "Data directory")
-		importEDF = flag.String("import-edf", "", "Import EDF file path")
-		studyID   = flag.String("study", "", "Study ID")
-		query     = flag.Bool("query", false, "Query mode")
-		channel   = flag.String("channel", "", "Channel to query")
-		verbose   = flag.Bool("v", false, "Verbose logging")
-		server    = flag.Bool("server", false, "Run HTTP API server")
-		port      = flag.Int("port", 8080, "HTTP server port")
-		flushInt  = flag.Duration("flush-interval", 5*time.Minute, "Automatic memtable flush interval")
-		serverTCP = flag.Bool("server-tcp", false, "Run TCP binary protocol server")
-		tcpPort   = flag.Int("tcp-port", 9090, "TCP server port")
+		configPath = flag.String("config", "", "YAML config file path")
+		dataDir    = flag.String("data", "", "Data directory (overrides config)")
+		importEDF  = flag.String("import-edf", "", "Import EDF file path")
+		studyID    = flag.String("study", "", "Study ID")
+		query      = flag.Bool("query", false, "Query mode")
+		channel    = flag.String("channel", "", "Channel to query")
+		verbose    = flag.Bool("v", false, "Verbose logging")
+		server     = flag.Bool("server", false, "Run HTTP API server")
+		port       = flag.Int("port", 0, "HTTP server port (0 = use config)")
+		flushInt   = flag.Duration("flush-interval", -1, "Memtable flush interval (overrides config; 0 disables)")
+		serverTCP  = flag.Bool("server-tcp", false, "Run TCP binary protocol server")
+		tcpPort    = flag.Int("tcp-port", 0, "TCP server port (0 = use config)")
 	)
 	flag.Parse()
 
-	if *verbose {
-		s := common.GetLogSettings()
-		s.Level = slog.LevelDebug
-		common.ApplyLogSettings(s)
+	cfg, err := loadConfig(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		os.Exit(1)
 	}
 
+	o := config.Overrides{DataDir: *dataDir, FlushInterval: *flushInt}
+	if *port != 0 {
+		o.HTTPPort = *port
+	}
+	if *tcpPort != 0 {
+		o.TCPPort = *tcpPort
+	}
+	if err := cfg.ApplyOverrides(o); err != nil {
+		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		os.Exit(1)
+	}
+
+	cfg.ApplyLogging()
+	cfg.SetVerbose(*verbose)
+
+	if err := cfg.InitCluster(); err != nil {
+		fmt.Fprintf(os.Stderr, "cluster: %v\n", err)
+		os.Exit(1)
+	}
+
+	log := common.L("main")
 	log.Info("EEGDB starting")
 
 	if *server {
-		if err := runServer(*dataDir, *port, *flushInt); err != nil {
+		if err := runServer(cfg); err != nil {
 			log.Error("server failed", "err", err)
 			os.Exit(1)
 		}
@@ -68,18 +86,27 @@ func main() {
 	}
 
 	if *serverTCP {
-		if err := runTCPServer(*dataDir, *tcpPort, *flushInt); err != nil {
+		if err := runTCPServer(cfg); err != nil {
 			log.Error("tcp server failed", "err", err)
 			os.Exit(1)
 		}
 		return
 	}
 
+	dbOpts, err := cfg.DBOptions()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		os.Exit(1)
+	}
+	// One-shot CLI modes: no background flush/GC.
+	dbOpts.FlushInterval = 0
+	dbOpts.GCInterval = 0
+
 	if *importEDF != "" {
 		if *studyID != "" {
 			log.Warn("ignoring -study for import; study ID is assigned by the server")
 		}
-		if err := runImport(*dataDir, *importEDF); err != nil {
+		if err := runImport(dbOpts, *importEDF); err != nil {
 			log.Error("import failed", "err", err)
 			os.Exit(1)
 		}
@@ -92,7 +119,7 @@ func main() {
 			log.Error("study ID is required for query")
 			os.Exit(1)
 		}
-		if err := runQuery(*dataDir, *studyID, *channel); err != nil {
+		if err := runQuery(dbOpts, *studyID, *channel); err != nil {
 			log.Error("query failed", "err", err)
 			os.Exit(1)
 		}
@@ -102,17 +129,25 @@ func main() {
 
 	fmt.Println("EEGDB - EEG Database")
 	fmt.Println("Usage:")
-	fmt.Println("  Server: eegdb -server [-port 8080]")
+	fmt.Println("  Server: eegdb -config eegdb.yaml -server")
+	fmt.Println("  Server: eegdb -server [-port 8080] [-data ./data]")
 	fmt.Println("  Import: eegdb -import-edf file.edf   (study ID assigned by server)")
 	fmt.Println("  Query:  eegdb -query -study study_001 -channel EEG_F3")
 	fmt.Println("  Verbose: eegdb -v -import-edf file.edf")
 }
 
-func runImport(dataDir, edfPath string) error {
+func loadConfig(path string) (config.Config, error) {
+	if path == "" {
+		return config.Default(), nil
+	}
+	return config.Load(path)
+}
+
+func runImport(dbOpts db.Options, edfPath string) error {
 	log := common.L("main")
 	log.Info("importing EDF", "file_path", edfPath)
 
-	d, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: 0})
+	d, err := db.Open(dbOpts)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
@@ -139,11 +174,11 @@ func runImport(dataDir, edfPath string) error {
 	return nil
 }
 
-func runQuery(dataDir, studyID, channelName string) error {
+func runQuery(dbOpts db.Options, studyID, channelName string) error {
 	log := common.L("main")
 	log.Info("querying study", "study_id", studyID, "channel", channelName)
 
-	d, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: 0})
+	d, err := db.Open(dbOpts)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
@@ -203,19 +238,31 @@ func max(a, b int) int {
 	return b
 }
 
-func runServer(dataDir string, port int, flushInterval time.Duration) error {
+func runServer(cfg config.Config) error {
 	log := common.L("main")
 
-	dbInstance, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: flushInterval})
+	dbOpts, err := cfg.DBOptions()
+	if err != nil {
+		return err
+	}
+	dbInstance, err := db.Open(dbOpts)
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}
 	defer dbInstance.Close()
 
-	srv := api.NewServer(dbInstance, port)
+	httpCfg, err := cfg.HTTPServerSettings(cfg.Server.HTTPPort)
+	if err != nil {
+		return err
+	}
+	srv := api.NewServer(dbInstance, api.HTTPServerConfig{
+		Port:         httpCfg.Port,
+		ReadTimeout:  httpCfg.ReadTimeout,
+		WriteTimeout: httpCfg.WriteTimeout,
+	})
 
-	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", port))
-	fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", port)
+	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
+	fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", httpCfg.Port)
 	fmt.Println("Endpoints:")
 	fmt.Println("  GET    /health")
 	fmt.Println("  GET    /api/v1/stats")
@@ -240,15 +287,20 @@ func runServer(dataDir string, port int, flushInterval time.Duration) error {
 	return nil
 }
 
-func runTCPServer(dataDir string, port int, flushInterval time.Duration) error {
+func runTCPServer(cfg config.Config) error {
 	log := common.L("main")
 
-	dbInstance, err := db.Open(db.Options{DataDir: dataDir, FlushInterval: flushInterval})
+	dbOpts, err := cfg.DBOptions()
+	if err != nil {
+		return err
+	}
+	dbInstance, err := db.Open(dbOpts)
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}
 	defer dbInstance.Close()
 
+	port := cfg.Server.TCPPort
 	srv := tcp.NewServer(dbInstance, port)
 
 	log.Info("starting TCP server", "port", port)

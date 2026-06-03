@@ -16,12 +16,6 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-func init() {
-	// Initialize snowflake ID generator with node 1
-	// In production, nodeID should be configured per instance
-	_ = common.InitIDGenerator(1)
-}
-
 var dbLog = common.L("db")
 
 // DB is the top-level database handle
@@ -98,8 +92,8 @@ func Open(opts Options) (*DB, error) {
 		store:     store,
 		index:     index,
 		wal:       wal,
-		memtables: engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize),
-		importer:  ingest.NewEDFImporter(sstableDir),
+		memtables: engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs),
+		importer:  ingest.NewEDFImporter(sstableDir, opts.BlockDurationMs),
 		logger:    dbLog,
 		gcStop:    make(chan struct{}),
 	}

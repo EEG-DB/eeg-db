@@ -307,23 +307,28 @@ type MemTableManager struct {
 	studyChannels  map[string][]common.ChannelDef // cached channel defs per study
 	wal            *WAL
 	flushDir       string
-	maxSize        int64
-	flushInterval  time.Duration
+	maxSize         int64
+	blockDurationMs uint32
+	flushInterval   time.Duration
 	onFlush        MemTableFlushFunc
 	stopCh         chan struct{}
 	stopOnce       sync.Once
 	wg             sync.WaitGroup
 }
 
-// NewMemTableManager creates a manager
-func NewMemTableManager(wal *WAL, flushDir string, maxSize int64) *MemTableManager {
+// NewMemTableManager creates a manager. blockDurationMs 0 uses common.DefaultBlockDurationMs.
+func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32) *MemTableManager {
+	if blockDurationMs == 0 {
+		blockDurationMs = common.DefaultBlockDurationMs
+	}
 	return &MemTableManager{
-		tables:        make(map[string]*MemTable),
-		studyChannels: make(map[string][]common.ChannelDef),
-		wal:           wal,
-		flushDir:      flushDir,
-		maxSize:       maxSize,
-		stopCh:        make(chan struct{}),
+		tables:          make(map[string]*MemTable),
+		studyChannels:   make(map[string][]common.ChannelDef),
+		wal:             wal,
+		flushDir:        flushDir,
+		maxSize:         maxSize,
+		blockDurationMs: blockDurationMs,
+		stopCh:          make(chan struct{}),
 	}
 }
 
@@ -480,7 +485,7 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 		return "", fmt.Errorf("create flush dir: %w", err)
 	}
 
-	_, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs)
+	_, err := mt.Flush(outputPath, channels, mm.blockDurationMs)
 	if err != nil {
 		memtableLogger.Error("flush memtable failed", "study_id", studyID, "err", err)
 		return "", err

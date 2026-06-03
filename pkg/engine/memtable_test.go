@@ -154,7 +154,7 @@ func TestMemTableManagerWriteAndFlush(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, flushDir, 1024*1024)
+	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0)
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -188,7 +188,7 @@ func TestMemTableManagerFlushEmpty(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, flushDir, 1024*1024)
+	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0)
 
 	path, err := mm.Flush("nonexistent", nil, nil)
 	require.NoError(t, err)

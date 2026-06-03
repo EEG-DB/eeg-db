@@ -15,6 +15,13 @@ import (
 	httpSwagger "github.com/swaggo/http-swagger"
 )
 
+// HTTPServerConfig configures the HTTP API server.
+type HTTPServerConfig struct {
+	Port         int
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
+}
+
 // Server is the HTTP API server for EEGDB
 type Server struct {
 	database *db.DB
@@ -22,9 +29,18 @@ type Server struct {
 	http     *http.Server
 }
 
-// NewServer creates a new API server
-func NewServer(database *db.DB, port int) *Server {
+// NewServer creates a new API server.
+func NewServer(database *db.DB, cfg HTTPServerConfig) *Server {
 	logger := common.L("api")
+
+	readTO := cfg.ReadTimeout
+	if readTO <= 0 {
+		readTO = 30 * time.Second
+	}
+	writeTO := cfg.WriteTimeout
+	if writeTO <= 0 {
+		writeTO = 30 * time.Second
+	}
 
 	s := &Server{
 		database: database,
@@ -35,10 +51,10 @@ func NewServer(database *db.DB, port int) *Server {
 	s.registerRoutes(mux)
 
 	s.http = &http.Server{
-		Addr:         fmt.Sprintf(":%d", port),
+		Addr:         fmt.Sprintf(":%d", cfg.Port),
 		Handler:      loggingMiddleware(s.logger, mux),
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		ReadTimeout:  readTO,
+		WriteTimeout: writeTO,
 	}
 
 	return s

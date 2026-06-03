@@ -12,6 +12,7 @@
 #   ./scripts/eegdb.sh clean
 #
 # Environment (optional):
+#   EEGDB_CONFIG     YAML config file (optional, passed as -config)
 #   EEGDB_DATA_DIR   data directory (default: <repo>/data)
 #   EEGDB_PORT       HTTP port (default: 8080)
 #   EEGDB_TCP_PORT   TCP port (default: 9090)
@@ -25,10 +26,17 @@ cd "$ROOT"
 BINARY_NAME="eegdb"
 BUILD_DIR="${BUILD_DIR:-$ROOT/bin}"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
+CONFIG_FILE="${EEGDB_CONFIG:-}"
 DATA_DIR="${EEGDB_DATA_DIR:-$ROOT/data}"
 HTTP_PORT="${EEGDB_PORT:-8080}"
 TCP_PORT="${EEGDB_TCP_PORT:-9090}"
 FLUSH_INTERVAL="${EEGDB_FLUSH_INTERVAL:-5m}"
+
+config_args() {
+  local args=()
+  [[ -n "$CONFIG_FILE" ]] && args+=(-config "$CONFIG_FILE")
+  printf '%s\n' "${args[@]}"
+}
 
 MAIN_PKG="./cmd/eegdb"
 BINARY="$BUILD_DIR/$BINARY_NAME"
@@ -118,11 +126,13 @@ cmd_run() {
   case "$mode" in
     server)
       echo ">> HTTP server http://localhost:${HTTP_PORT}  data=${DATA_DIR}"
-      exec "$BINARY" -server -data "$DATA_DIR" -port "$HTTP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      mapfile -t _cfg < <(config_args)
+      exec "$BINARY" "${_cfg[@]}" -server -data "$DATA_DIR" -port "$HTTP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
       ;;
     tcp)
       echo ">> TCP server port=${TCP_PORT}  data=${DATA_DIR}"
-      exec "$BINARY" -server-tcp -data "$DATA_DIR" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      mapfile -t _cfg < <(config_args)
+      exec "$BINARY" "${_cfg[@]}" -server-tcp -data "$DATA_DIR" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
       ;;
     import)
       local edf=""

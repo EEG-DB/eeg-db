@@ -17,12 +17,16 @@ var ingestLogger = common.L("ingest")
 
 // EDFImporter imports EDF/BDF files into EEGDB via Teuniz EDFlib.
 type EDFImporter struct {
-	outputDir string
+	outputDir       string
+	blockDurationMs uint32
 }
 
-// NewEDFImporter creates a new EDF importer.
-func NewEDFImporter(outputDir string) *EDFImporter {
-	return &EDFImporter{outputDir: outputDir}
+// NewEDFImporter creates a new EDF importer. blockDurationMs 0 uses common.DefaultBlockDurationMs.
+func NewEDFImporter(outputDir string, blockDurationMs uint32) *EDFImporter {
+	if blockDurationMs == 0 {
+		blockDurationMs = common.DefaultBlockDurationMs
+	}
+	return &EDFImporter{outputDir: outputDir, blockDurationMs: blockDurationMs}
 }
 
 // ImportResult contains the result of an import operation.
@@ -83,7 +87,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 	}
 
 	outputPath := filepath.Join(imp.outputDir, studyID+common.SSTableFileExt)
-	writer, err := sstable.NewWriter(outputPath, common.DefaultBlockDurationMs)
+	writer, err := sstable.NewWriter(outputPath, imp.blockDurationMs)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
@@ -98,7 +102,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 	if durRec <= 0 {
 		durRec = 1.0
 	}
-	blockDurationSec := float64(common.DefaultBlockDurationMs) / 1000.0
+	blockDurationSec := float64(imp.blockDurationMs) / 1000.0
 	recordsPerBlock := int(math.Ceil(blockDurationSec / durRec))
 	if recordsPerBlock < 1 {
 		recordsPerBlock = 1

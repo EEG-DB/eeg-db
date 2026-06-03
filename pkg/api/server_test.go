@@ -30,7 +30,7 @@ func setupTestServer(t *testing.T) (*Server, string) {
 	require.NoError(t, err)
 	t.Cleanup(func() { database.Close() })
 
-	server := NewServer(database, 0) // port not used in tests
+	server := NewServer(database, HTTPServerConfig{Port: 0})
 	return server, tmpDir
 }
 

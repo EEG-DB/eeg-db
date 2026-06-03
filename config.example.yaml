@@ -1,0 +1,30 @@
+# EEGDB configuration (copy to eegdb.yaml and pass: eegdb -config eegdb.yaml -server)
+# CLI flags override values from this file when both are set.
+
+server:
+  http_port: 8080
+  tcp_port: 9090
+  read_timeout: 30s
+  write_timeout: 30s
+
+storage:
+  data_dir: ./data
+  # MemTable size in bytes before auto-flush (default 64 MiB)
+  memtable_size: 67108864
+  block_duration_ms: 1000
+  flush_interval: 5m
+
+gc:
+  interval: 1h
+  grace_period: 24h
+
+cluster:
+  # Snowflake node ID per process (0–1023); must be unique per machine in a cluster
+  snowflake_node_id: 1
+
+logging:
+  level: info          # debug | info | warn | error
+  format: text         # text | json
+  perf_enabled: true
+  perf_verbose: false
+  slow_threshold_ms: 100
