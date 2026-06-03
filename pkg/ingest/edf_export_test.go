@@ -17,7 +17,7 @@ import (
 // createTestSSTable creates a simple SSTable with known data for export testing
 func createTestSSTable(t *testing.T, dir string, channels []common.ChannelDef, samplesPerCh int) string {
 	t.Helper()
-	path := filepath.Join(dir, "test.eegs")
+	path := filepath.Join(dir, "test.edb")
 
 	writer, err := sstable.NewWriter(path, common.DefaultBlockDurationMs)
 	require.NoError(t, err)
@@ -257,7 +257,7 @@ func TestEDFExportNoChannels(t *testing.T) {
 	study := &common.Study{
 		StudyID:      "empty",
 		Channels:     []common.ChannelDef{},
-		SSTableFiles: []common.SSTableRef{{FilePath: "dummy.eegs"}},
+		SSTableFiles: []common.SSTableRef{{FilePath: "dummy.edb"}},
 	}
 	_, err := exporter.Export(study, "test.edf")
 	assert.Error(t, err)
@@ -302,7 +302,7 @@ func TestEDFExportInvalidSSTable(t *testing.T) {
 		Channels: []common.ChannelDef{
 			{ChannelID: 0, Label: "CH1"},
 		},
-		SSTableFiles: []common.SSTableRef{{FilePath: "nonexistent.eegs"}},
+		SSTableFiles: []common.SSTableRef{{FilePath: "nonexistent.edb"}},
 	}
 	_, err := exporter.Export(study, "test.edf")
 	assert.Error(t, err)

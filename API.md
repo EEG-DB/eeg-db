@@ -438,18 +438,10 @@ POST /api/v1/studies/{id}/batch?channel={ch_id}
 Content-Type: application/json
 ```
 
-**请求体（连续模式 - 推荐）：**
+**请求体（唯一模式）：**
 ```json
 {
   "start_index": 0,
-  "values": [10, 20, 30, 40, 50]
-}
-```
-
-**请求体（显式索引模式 - 兼容旧版）：**
-```json
-{
-  "sample_indices": [0, 1, 2, 3, 4],
   "values": [10, 20, 30, 40, 50]
 }
 ```

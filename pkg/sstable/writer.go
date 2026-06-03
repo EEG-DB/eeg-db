@@ -95,7 +95,7 @@ func (w *Writer) WriteChannelDirectory(channels []common.ChannelDef) error {
 }
 
 // WriteBlock writes a data block with column chunks.
-// For V2 files, startIndex is the starting sample index of the block.
+// startIndex is the starting sample index of the block.
 func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error {
 	if w.channels == nil {
 		return fmt.Errorf("channel directory must be written before blocks")
@@ -104,11 +104,13 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 	blockOffset := w.currentOffset
 	numChunks := uint32(len(chunks))
 
-	// Build chunk mask bitmap
-	var chunkMask uint64
+	// Build dynamic chunk bitmap: supports 64/128/256+ channels.
+	bitmapBytes := (len(w.channels) + 7) / 8
+	chunkBitmap := make([]byte, bitmapBytes)
 	for _, chunk := range chunks {
-		if chunk.ChannelID < 64 {
-			chunkMask |= 1 << chunk.ChannelID
+		bit := int(chunk.ChannelID)
+		if bit < bitmapBytes*8 {
+			chunkBitmap[bit/8] |= 1 << uint(bit%8)
 		}
 	}
 
@@ -130,15 +132,16 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 	}
 
 	blockHeader := BlockHeader{
-		BlockStartIndex: startIndex,
-		BlockDurationMs: w.header.BlockDurationMs,
-		NumChunks:       numChunks,
-		ChunkMaskBitmap: chunkMask,
-		BlockDataSize:   uint32(BlockHeaderSize + totalChunkSize + 8), // +8 for footer
+		BlockStartIndex:  startIndex,
+		BlockDurationMs:  w.header.BlockDurationMs,
+		NumChunks:        numChunks,
+		ChunkBitmapBytes: uint16(len(chunkBitmap)),
+		BlockDataSize:    uint32(len(chunkBitmap) + totalChunkSize),
 	}
 
 	// Serialize block header
 	blockData = append(blockData, blockHeader.Serialize()...)
+	blockData = append(blockData, chunkBitmap...)
 
 	// Append chunks
 	for _, cd := range chunkData {
@@ -185,12 +188,12 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 		for i := range w.channelEntries {
 			if w.channelEntries[i].ChannelID == chunk.ChannelID {
 				if w.channelEntries[i].NumBlocks == 0 {
-					w.channelEntries[i].FirstBlockIdx = uint16(w.blockCount)
-					w.channelEntries[i].MinIndex = uint32(chunk.StartIndex)
+					w.channelEntries[i].FirstBlockIdx = uint32(w.blockCount)
+					w.channelEntries[i].MinIndex = chunk.StartIndex
 				}
 				w.channelEntries[i].NumBlocks++
 				w.channelEntries[i].TotalSamples += uint64(common.ColumnChunkCount(chunk))
-				chunkEnd := uint32(chunk.StartIndex + uint64(common.ColumnChunkCount(chunk)))
+				chunkEnd := chunk.StartIndex + uint64(common.ColumnChunkCount(chunk))
 				if chunkEnd > w.channelEntries[i].MaxIndex {
 					w.channelEntries[i].MaxIndex = chunkEnd
 				}
@@ -229,14 +232,14 @@ func (w *Writer) encodeChunk(chunk common.ColumnChunk, blockStartIndex int64) ([
 	}
 
 	header := ChunkHeader{
-		ChannelID:        chunk.ChannelID,
-		DataType:         chunk.DataType,
-		CompressAlgo:     algo,
-		NumSamples:       numSamples,
-		CompressedSize:   uint32(len(compressed)),
-		UncompressedSize: uncompressedSize,
-		TimestampSize:    chunkStartOffset,
-		Reserved:         0,
+		ChannelID:         chunk.ChannelID,
+		DataType:          chunk.DataType,
+		CompressAlgo:      algo,
+		NumSamples:        numSamples,
+		CompressedSize:    uint32(len(compressed)),
+		UncompressedSize:  uncompressedSize,
+		SampleStartOffset: chunkStartOffset,
+		TimestampEncoding: 0, // implicit timestamps
 	}
 
 	// Compute CRC16 of header + data

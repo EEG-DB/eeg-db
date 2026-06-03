@@ -3,7 +3,8 @@ package common
 // Magic numbers
 const (
 	SSTableMagic     = "EEGS"
-	SSTableVersion = 0x02 // Index-based storage (SampleIndex replaces Timestamp)
+	SSTableVersion   = 0x02 // Index-based storage (SampleIndex replaces Timestamp)
+	SSTableFileExt   = ".edb" // on-disk SSTable filename extension
 )
 
 // DataType encodings

@@ -13,7 +13,7 @@ import (
 
 func TestSSTableWriteReadRoundTrip(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", Type: "EEG", Unit: "uV", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -63,7 +63,7 @@ func TestSSTableWriteReadRoundTrip(t *testing.T) {
 
 func TestSSTableMultipleBlocks(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "multi_block.eegs")
+	path := filepath.Join(tmpDir, "multi_block.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -100,7 +100,7 @@ func TestSSTableMultipleBlocks(t *testing.T) {
 
 func TestSSTableCorruptionDetection(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "corrupt.eegs")
+	path := filepath.Join(tmpDir, "corrupt.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -150,7 +150,7 @@ func TestSSTableLayoutSizes(t *testing.T) {
 	assert.Equal(t, 32, int(unsafeSizeof(blockIndex)), "BlockIndexEntry must be 32 bytes")
 
 	channelIndex := ChannelIndexEntry{}
-	assert.Equal(t, 32, int(unsafeSizeof(channelIndex)), "ChannelIndexEntry must be 32 bytes")
+	assert.Equal(t, 48, int(unsafeSizeof(channelIndex)), "ChannelIndexEntry must be 48 bytes")
 
 	footer := FileFooter{}
 	assert.Equal(t, 32, int(unsafeSizeof(footer)), "FileFooter must be 32 bytes")

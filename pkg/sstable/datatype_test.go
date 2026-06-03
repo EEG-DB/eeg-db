@@ -12,7 +12,7 @@ import (
 func TestDataTypeRoundtrip(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	path := filepath.Join(dir, "multi.eegs")
+	path := filepath.Join(dir, "multi.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "I16", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 200},
@@ -78,7 +78,7 @@ func TestDataTypeRoundtrip(t *testing.T) {
 func TestDataTypeInt24CompressionRoundtrip(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	path := filepath.Join(dir, "i24.eegs")
+	path := filepath.Join(dir, "i24.edb")
 
 	// Smooth ramp: should delta-compress well
 	samples := make([]int32, 512)
@@ -112,7 +112,7 @@ func TestDataTypeInt24CompressionRoundtrip(t *testing.T) {
 
 func TestDataTypeUnsupportedWrite(t *testing.T) {
 	t.Parallel()
-	w, err := NewWriter(filepath.Join(t.TempDir(), "bad.eegs"), common.DefaultBlockDurationMs)
+	w, err := NewWriter(filepath.Join(t.TempDir(), "bad.edb"), common.DefaultBlockDurationMs)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory([]common.ChannelDef{
 		{ChannelID: 0, Label: "X", DataType: 0x99, SampleRate: 1},

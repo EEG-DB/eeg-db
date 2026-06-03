@@ -98,6 +98,12 @@ func NewReader(path string) (*Reader, error) {
 	}
 	r.header.HeaderCRC32 = expectedCRC // restore
 
+	if r.header.Flags&common.FileFlagTombstone != 0 {
+		parseErr = fmt.Errorf("sstable is tombstoned: %s", path)
+		readerLogger.Debug("reject tombstoned sstable", "path", path)
+		return nil, parseErr
+	}
+
 	// Parse channel directory
 	if r.header.NumChannels > 0 {
 		offset := r.header.ChannelDirOffset
@@ -242,7 +248,7 @@ func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint6
 			continue
 		}
 
-		// chunk.StartIndex is set from ChunkHeader.TimestampSize (offset from block start),
+		// chunk.StartIndex is set from ChunkHeader.SampleStartOffset (offset from block start),
 		// so it accurately reflects the first sample's index.
 		blockStart := chunk.StartIndex
 		blockEnd := blockStart + uint64(len(samples))
@@ -299,7 +305,7 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 		return nil, fmt.Errorf("block CRC mismatch")
 	}
 
-	offset := uint32(BlockHeaderSize)
+	offset := uint32(BlockHeaderSize) + uint32(bh.ChunkBitmapBytes)
 	footerSize := uint32(8)
 	for i := uint32(0); i < bh.NumChunks; i++ {
 		if offset+ChunkHeaderSize > uint32(len(blockData))-footerSize {
@@ -332,8 +338,8 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 			if err != nil {
 				return nil, err
 			}
-			// TimestampSize stores the chunk's start offset relative to block start.
-			chunk.StartIndex = uint64(bh.BlockStartIndex) + uint64(ch.TimestampSize)
+			// SampleStartOffset stores the chunk's start offset relative to block start.
+			chunk.StartIndex = uint64(bh.BlockStartIndex) + uint64(ch.SampleStartOffset)
 			return &chunk, nil
 		}
 

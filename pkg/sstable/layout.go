@@ -16,8 +16,8 @@ type FileHeader struct {
 	Version          uint8
 	Flags            uint8
 	Reserved1        uint16
-	MinIndex         uint64 // Min sample index across all blocks (was MinTime)
-	MaxIndex         uint64 // Max sample index across all blocks (was MaxTime)
+	MinIndex         uint64 // Min sample index across all blocks
+	MaxIndex         uint64 // Max sample index across all blocks
 	NumChannels      uint16
 	Reserved2        uint16
 	NumBlocks        uint32
@@ -112,15 +112,16 @@ func SerializeChannelDef(ch common.ChannelDef) []byte {
 	buf[42] = ch.DataType
 	buf[43] = ch.Reserved1
 	binary.LittleEndian.PutUint16(buf[44:46], ch.Reserved2)
-	binary.LittleEndian.PutUint64(buf[46:54], math.Float64bits(ch.SampleRate))
-	binary.LittleEndian.PutUint64(buf[54:62], math.Float64bits(ch.PhysicalMin))
-	binary.LittleEndian.PutUint64(buf[62:70], math.Float64bits(ch.PhysicalMax))
-	binary.LittleEndian.PutUint32(buf[70:74], uint32(ch.DigitalMin))
-	binary.LittleEndian.PutUint32(buf[74:78], uint32(ch.DigitalMax))
-	binary.LittleEndian.PutUint64(buf[78:86], math.Float64bits(ch.ScaleFactor))
-	binary.LittleEndian.PutUint64(buf[86:94], math.Float64bits(ch.Offset))
-	copy(buf[94:174], padRight(ch.Transducer, 80))
-	copy(buf[174:254], padRight(ch.Prefilter, 80))
+	// [46:48] is reserved for alignment.
+	binary.LittleEndian.PutUint64(buf[48:56], math.Float64bits(ch.SampleRate))
+	binary.LittleEndian.PutUint64(buf[56:64], math.Float64bits(ch.PhysicalMin))
+	binary.LittleEndian.PutUint64(buf[64:72], math.Float64bits(ch.PhysicalMax))
+	binary.LittleEndian.PutUint32(buf[72:76], uint32(ch.DigitalMin))
+	binary.LittleEndian.PutUint32(buf[76:80], uint32(ch.DigitalMax))
+	binary.LittleEndian.PutUint64(buf[80:88], math.Float64bits(ch.ScaleFactor))
+	binary.LittleEndian.PutUint64(buf[88:96], math.Float64bits(ch.Offset))
+	copy(buf[96:176], padRight(ch.Transducer, 80))
+	copy(buf[176:256], padRight(ch.Prefilter, 80))
 	return buf
 }
 
@@ -137,26 +138,28 @@ func DeserializeChannelDef(data []byte) (common.ChannelDef, error) {
 		DataType:    data[42],
 		Reserved1:   data[43],
 		Reserved2:   binary.LittleEndian.Uint16(data[44:46]),
-		SampleRate:  math.Float64frombits(binary.LittleEndian.Uint64(data[46:54])),
-		PhysicalMin: math.Float64frombits(binary.LittleEndian.Uint64(data[54:62])),
-		PhysicalMax: math.Float64frombits(binary.LittleEndian.Uint64(data[62:70])),
-		DigitalMin:  int32(binary.LittleEndian.Uint32(data[70:74])),
-		DigitalMax:  int32(binary.LittleEndian.Uint32(data[74:78])),
-		ScaleFactor: math.Float64frombits(binary.LittleEndian.Uint64(data[78:86])),
-		Offset:      math.Float64frombits(binary.LittleEndian.Uint64(data[86:94])),
-		Transducer:  trimNull(data[94:174]),
-		Prefilter:   trimNull(data[174:254]),
+		SampleRate:  math.Float64frombits(binary.LittleEndian.Uint64(data[48:56])),
+		PhysicalMin: math.Float64frombits(binary.LittleEndian.Uint64(data[56:64])),
+		PhysicalMax: math.Float64frombits(binary.LittleEndian.Uint64(data[64:72])),
+		DigitalMin:  int32(binary.LittleEndian.Uint32(data[72:76])),
+		DigitalMax:  int32(binary.LittleEndian.Uint32(data[76:80])),
+		ScaleFactor: math.Float64frombits(binary.LittleEndian.Uint64(data[80:88])),
+		Offset:      math.Float64frombits(binary.LittleEndian.Uint64(data[88:96])),
+		Transducer:  trimNull(data[96:176]),
+		Prefilter:   trimNull(data[176:256]),
 	}, nil
 }
 
 // BlockHeader is 32 bytes
 type BlockHeader struct {
-	BlockStartIndex  int64  // Starting sample index of this block (was BlockStartTime)
-	BlockDurationMs  uint32 // Kept for compatibility; represents samples per block in V2
+	BlockStartIndex  int64  // Starting sample index of this block
+	BlockDurationMs  uint32 // Block duration metadata
 	NumChunks        uint32
-	ChunkMaskBitmap  uint64
+	ChunkBitmapBytes uint16
+	Reserved         uint16
 	BlockDataSize    uint32
 	BlockCRC32       uint32
+	Reserved2        uint32
 }
 
 
@@ -167,9 +170,11 @@ func (bh *BlockHeader) Serialize() []byte {
 	binary.LittleEndian.PutUint64(buf[0:8], uint64(bh.BlockStartIndex))
 	binary.LittleEndian.PutUint32(buf[8:12], bh.BlockDurationMs)
 	binary.LittleEndian.PutUint32(buf[12:16], bh.NumChunks)
-	binary.LittleEndian.PutUint64(buf[16:24], bh.ChunkMaskBitmap)
-	binary.LittleEndian.PutUint32(buf[24:28], bh.BlockDataSize)
-	binary.LittleEndian.PutUint32(buf[28:32], bh.BlockCRC32)
+	binary.LittleEndian.PutUint16(buf[16:18], bh.ChunkBitmapBytes)
+	binary.LittleEndian.PutUint16(buf[18:20], bh.Reserved)
+	binary.LittleEndian.PutUint32(buf[20:24], bh.BlockDataSize)
+	binary.LittleEndian.PutUint32(buf[24:28], bh.BlockCRC32)
+	binary.LittleEndian.PutUint32(buf[28:32], bh.Reserved2)
 	return buf
 }
 
@@ -180,9 +185,11 @@ func (bh *BlockHeader) Deserialize(data []byte) error {
 	bh.BlockStartIndex = int64(binary.LittleEndian.Uint64(data[0:8]))
 	bh.BlockDurationMs = binary.LittleEndian.Uint32(data[8:12])
 	bh.NumChunks = binary.LittleEndian.Uint32(data[12:16])
-	bh.ChunkMaskBitmap = binary.LittleEndian.Uint64(data[16:24])
-	bh.BlockDataSize = binary.LittleEndian.Uint32(data[24:28])
-	bh.BlockCRC32 = binary.LittleEndian.Uint32(data[28:32])
+	bh.ChunkBitmapBytes = binary.LittleEndian.Uint16(data[16:18])
+	bh.Reserved = binary.LittleEndian.Uint16(data[18:20])
+	bh.BlockDataSize = binary.LittleEndian.Uint32(data[20:24])
+	bh.BlockCRC32 = binary.LittleEndian.Uint32(data[24:28])
+	bh.Reserved2 = binary.LittleEndian.Uint32(data[28:32])
 	return nil
 }
 
@@ -194,8 +201,8 @@ type ChunkHeader struct {
 	NumSamples       uint32
 	CompressedSize   uint32
 	UncompressedSize uint32
-	TimestampSize    uint32
-	Reserved         uint16
+	SampleStartOffset uint32
+	TimestampEncoding uint16
 	ChunkCRC16       uint16
 }
 
@@ -209,8 +216,8 @@ func (ch *ChunkHeader) Serialize() []byte {
 	binary.LittleEndian.PutUint32(buf[4:8], ch.NumSamples)
 	binary.LittleEndian.PutUint32(buf[8:12], ch.CompressedSize)
 	binary.LittleEndian.PutUint32(buf[12:16], ch.UncompressedSize)
-	binary.LittleEndian.PutUint32(buf[16:20], ch.TimestampSize)
-	binary.LittleEndian.PutUint16(buf[20:22], ch.Reserved)
+	binary.LittleEndian.PutUint32(buf[16:20], ch.SampleStartOffset)
+	binary.LittleEndian.PutUint16(buf[20:22], ch.TimestampEncoding)
 	binary.LittleEndian.PutUint16(buf[22:24], ch.ChunkCRC16)
 	return buf
 }
@@ -225,16 +232,16 @@ func (ch *ChunkHeader) Deserialize(data []byte) error {
 	ch.NumSamples = binary.LittleEndian.Uint32(data[4:8])
 	ch.CompressedSize = binary.LittleEndian.Uint32(data[8:12])
 	ch.UncompressedSize = binary.LittleEndian.Uint32(data[12:16])
-	ch.TimestampSize = binary.LittleEndian.Uint32(data[16:20])
-	ch.Reserved = binary.LittleEndian.Uint16(data[20:22])
+	ch.SampleStartOffset = binary.LittleEndian.Uint32(data[16:20])
+	ch.TimestampEncoding = binary.LittleEndian.Uint16(data[20:22])
 	ch.ChunkCRC16 = binary.LittleEndian.Uint16(data[22:24])
 	return nil
 }
 
 // BlockIndexEntry is 32 bytes
 type BlockIndexEntry struct {
-	MinIndex uint64 // Min sample index in block (was MinTime)
-	MaxIndex uint64 // Max sample index in block (was MaxTime)
+	MinIndex uint64 // Min sample index in block
+	MaxIndex uint64 // Max sample index in block
 	Offset   uint64
 	Size     uint32
 	Reserved uint32
@@ -265,29 +272,33 @@ func (bie *BlockIndexEntry) Deserialize(data []byte) error {
 	return nil
 }
 
-// ChannelIndexEntry is 32 bytes
+// ChannelIndexEntry is 48 bytes
 type ChannelIndexEntry struct {
 	ChannelID     uint16
-	FirstBlockIdx uint16
+	Reserved      uint16
+	FirstBlockIdx uint32
 	NumBlocks     uint32
+	Reserved2     uint32
 	TotalSamples  uint64
 	DataSize      uint64
-	MinIndex      uint32 // Min sample index for this channel (was MinTime)
-	MaxIndex      uint32 // Max sample index for this channel (was MaxTime)
+	MinIndex      uint64 // Min sample index for this channel
+	MaxIndex      uint64 // Max sample index for this channel
 }
 
 
-const ChannelIndexEntrySize = 32
+const ChannelIndexEntrySize = 48
 
 func (cie *ChannelIndexEntry) Serialize() []byte {
 	buf := make([]byte, ChannelIndexEntrySize)
 	binary.LittleEndian.PutUint16(buf[0:2], cie.ChannelID)
-	binary.LittleEndian.PutUint16(buf[2:4], cie.FirstBlockIdx)
-	binary.LittleEndian.PutUint32(buf[4:8], cie.NumBlocks)
-	binary.LittleEndian.PutUint64(buf[8:16], cie.TotalSamples)
-	binary.LittleEndian.PutUint64(buf[16:24], cie.DataSize)
-	binary.LittleEndian.PutUint32(buf[24:28], cie.MinIndex)
-	binary.LittleEndian.PutUint32(buf[28:32], cie.MaxIndex)
+	binary.LittleEndian.PutUint16(buf[2:4], cie.Reserved)
+	binary.LittleEndian.PutUint32(buf[4:8], cie.FirstBlockIdx)
+	binary.LittleEndian.PutUint32(buf[8:12], cie.NumBlocks)
+	binary.LittleEndian.PutUint32(buf[12:16], cie.Reserved2)
+	binary.LittleEndian.PutUint64(buf[16:24], cie.TotalSamples)
+	binary.LittleEndian.PutUint64(buf[24:32], cie.DataSize)
+	binary.LittleEndian.PutUint64(buf[32:40], cie.MinIndex)
+	binary.LittleEndian.PutUint64(buf[40:48], cie.MaxIndex)
 	return buf
 }
 
@@ -296,12 +307,14 @@ func (cie *ChannelIndexEntry) Deserialize(data []byte) error {
 		return fmt.Errorf("channel index entry too short")
 	}
 	cie.ChannelID = binary.LittleEndian.Uint16(data[0:2])
-	cie.FirstBlockIdx = binary.LittleEndian.Uint16(data[2:4])
-	cie.NumBlocks = binary.LittleEndian.Uint32(data[4:8])
-	cie.TotalSamples = binary.LittleEndian.Uint64(data[8:16])
-	cie.DataSize = binary.LittleEndian.Uint64(data[16:24])
-	cie.MinIndex = binary.LittleEndian.Uint32(data[24:28])
-	cie.MaxIndex = binary.LittleEndian.Uint32(data[28:32])
+	cie.Reserved = binary.LittleEndian.Uint16(data[2:4])
+	cie.FirstBlockIdx = binary.LittleEndian.Uint32(data[4:8])
+	cie.NumBlocks = binary.LittleEndian.Uint32(data[8:12])
+	cie.Reserved2 = binary.LittleEndian.Uint32(data[12:16])
+	cie.TotalSamples = binary.LittleEndian.Uint64(data[16:24])
+	cie.DataSize = binary.LittleEndian.Uint64(data[24:32])
+	cie.MinIndex = binary.LittleEndian.Uint64(data[32:40])
+	cie.MaxIndex = binary.LittleEndian.Uint64(data[40:48])
 	return nil
 }
 

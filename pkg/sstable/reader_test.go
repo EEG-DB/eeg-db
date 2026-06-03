@@ -12,7 +12,7 @@ import (
 
 func TestReaderChannels(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", Type: "EEG", Unit: "uV", SampleRate: 512},
@@ -45,7 +45,7 @@ func TestReaderChannels(t *testing.T) {
 
 func TestReaderIndexRange(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -69,7 +69,7 @@ func TestReaderIndexRange(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	// V2 files store sample indices, not timestamps
+	// Files store sample indices, not timestamps.
 	h := reader.Header()
 	assert.Equal(t, uint64(1000), h.MinIndex)
 	assert.Equal(t, uint64(2003), h.MaxIndex)
@@ -77,7 +77,7 @@ func TestReaderIndexRange(t *testing.T) {
 
 func TestReaderReadChannelRange(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -116,7 +116,7 @@ func TestReaderReadChannelRange(t *testing.T) {
 
 func TestReaderReadChannelRangeNoOverlap(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -143,7 +143,7 @@ func TestReaderReadChannelRangeNoOverlap(t *testing.T) {
 
 func TestReaderReadChannelNotFound(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -168,7 +168,7 @@ func TestReaderReadChannelNotFound(t *testing.T) {
 
 func TestReaderBlockCount(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -194,7 +194,7 @@ func TestReaderBlockCount(t *testing.T) {
 }
 
 func TestReaderNonexistentFile(t *testing.T) {
-	_, err := NewReader("/nonexistent/path/file.eegs")
+	_, err := NewReader("/nonexistent/path/file.edb")
 	assert.Error(t, err)
 }
 
@@ -206,7 +206,7 @@ func TestReaderCloseNoFile(t *testing.T) {
 
 func TestFindBlockIndex(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -255,7 +255,7 @@ func TestFindBlockIndex(t *testing.T) {
 
 func TestReaderDecompressUnsupportedAlgo(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -273,9 +273,10 @@ func TestReaderDecompressUnsupportedAlgo(t *testing.T) {
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 
-	// Find and corrupt the CompressAlgo byte in the chunk header
-	// Chunk header starts at offset: FileHeader(64) + ChannelDir(256) + BlockHeader(32)
-	chunkHeaderOffset := 64 + 256 + 32
+	// Find and corrupt the CompressAlgo byte in the chunk header.
+	// Block layout: FileHeader + ChannelDir + BlockHeader + ChunkBitmap + ChunkHeader.
+	chunkBitmapBytes := (len(channels) + 7) / 8
+	chunkHeaderOffset := (&FileHeader{}).Size() + len(channels)*ChannelDirectoryEntrySize + BlockHeaderSize + chunkBitmapBytes
 	if chunkHeaderOffset+3 < len(data) {
 		// CompressAlgo is at offset+3 within chunk header
 		data[chunkHeaderOffset+3] = 0xFF // unsupported algo
@@ -293,7 +294,7 @@ func TestReaderDecompressUnsupportedAlgo(t *testing.T) {
 
 func TestReaderChannelsMultiple(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", Type: "EEG", SampleRate: 512},
@@ -321,7 +322,7 @@ func TestReaderChannelsMultiple(t *testing.T) {
 
 func TestReaderIndexRangeSingleBlock(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -339,7 +340,7 @@ func TestReaderIndexRangeSingleBlock(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	// V2 files store sample indices
+	// Files store sample indices.
 	h := reader.Header()
 	assert.Equal(t, uint64(5000), h.MinIndex)
 	assert.Equal(t, uint64(5003), h.MaxIndex)
@@ -347,7 +348,7 @@ func TestReaderIndexRangeSingleBlock(t *testing.T) {
 
 func TestReaderIndexRangeMultipleBlocks(t *testing.T) {
 	tmpDir := t.TempDir()
-	path := filepath.Join(tmpDir, "test.eegs")
+	path := filepath.Join(tmpDir, "test.edb")
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -368,7 +369,7 @@ func TestReaderIndexRangeMultipleBlocks(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	// V2 files store sample indices
+	// Files store sample indices.
 	h := reader.Header()
 	assert.Equal(t, uint64(1000), h.MinIndex)
 	assert.Equal(t, uint64(9003), h.MaxIndex)

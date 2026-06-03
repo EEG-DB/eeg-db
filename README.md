@@ -85,7 +85,7 @@ func main() {
 
 ```
 Study (with Attributes)
-    └── SSTable Files (.eegs)
+    └── SSTable Files (.edb)
             ├── File Header (64B)
             ├── Channel Directory (256B × N channels)
             ├── Data Blocks (1-second windows)

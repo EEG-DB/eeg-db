@@ -154,7 +154,7 @@ func TestDBWriteSampleAndQueryNonexistentChannel(t *testing.T) {
 func TestDBQueryChannelWithCorruptedSSTable(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	sstPath := "/nonexistent/path/file.eegs"
+	sstPath := "/nonexistent/path/file.edb"
 
 	s := mustCreateStudy(t, db, &common.Study{
 		Name: "Study 1",
@@ -174,7 +174,7 @@ func TestDBQueryChannelWithCorruptedSSTable(t *testing.T) {
 func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	sstPath := "/nonexistent/path/file2.eegs"
+	sstPath := "/nonexistent/path/file2.edb"
 
 	s := mustCreateStudy(t, db, &common.Study{
 		Name: "Study 1",
@@ -208,8 +208,8 @@ func TestDBWriteSampleAndFlushEmptyMemtable(t *testing.T) {
 func TestDBMultipleSSTableFiles(t *testing.T) {
 	db, dir := openTestDBExtra(t)
 
-	sstPath1 := filepath.Join(dir, "sstables", "test1.eegs")
-	sstPath2 := filepath.Join(dir, "sstables", "test2.eegs")
+	sstPath1 := filepath.Join(dir, "sstables", "test1.edb")
+	sstPath2 := filepath.Join(dir, "sstables", "test2.edb")
 
 	s := mustCreateStudy(t, db, &common.Study{
 		Name: "Study 1",

@@ -82,7 +82,7 @@ func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.Stu
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
 
-	outputPath := filepath.Join(imp.outputDir, studyID+".eegs")
+	outputPath := filepath.Join(imp.outputDir, studyID+common.SSTableFileExt)
 	writer, err := sstable.NewWriter(outputPath, common.DefaultBlockDurationMs)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)

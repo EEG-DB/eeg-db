@@ -117,7 +117,7 @@ func TestMemTableFlushToSSTable(t *testing.T) {
 		{ChannelID: 1, Label: "EEG_F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
-	outputPath := filepath.Join(tmpDir, "flush_test.eegs")
+	outputPath := filepath.Join(tmpDir, "flush_test.edb")
 	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs)
 	require.NoError(t, err)
 	assert.Equal(t, outputPath, path)
@@ -140,7 +140,7 @@ func TestMemTableFlushEmpty(t *testing.T) {
 	tmpDir := t.TempDir()
 	mt := NewMemTable("test_study", 1024*1024)
 
-	outputPath := filepath.Join(tmpDir, "empty.eegs")
+	outputPath := filepath.Join(tmpDir, "empty.edb")
 	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs)
 	assert.Error(t, err)
 }

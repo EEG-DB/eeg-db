@@ -188,6 +188,28 @@ func (w *WAL) Close() error {
 	return lastErr
 }
 
+// RemoveStudy deletes all WAL segments and checkpoint data for a study.
+// Call after the memtable is flushed (or dropped) when deleting a study.
+func (w *WAL) RemoveStudy(studyID string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	walLogger.Info("removing WAL for study", "study_id", studyID)
+	if wf, ok := w.files[studyID]; ok {
+		if err := wf.close(); err != nil {
+			walLogger.Warn("close wal file failed", "study_id", studyID, "err", err)
+		}
+		delete(w.files, studyID)
+	}
+	delete(w.lastSeq, studyID)
+
+	studyDir := filepath.Join(w.basePath, studyID)
+	if err := os.RemoveAll(studyDir); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove wal dir: %w", err)
+	}
+	return nil
+}
+
 func (w *WAL) openWalFile(studyID string) (*walFile, error) {
 	studyDir := filepath.Join(w.basePath, studyID)
 	if err := os.MkdirAll(studyDir, 0755); err != nil {

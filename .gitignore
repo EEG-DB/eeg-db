@@ -45,7 +45,7 @@ tmp/
 temp/
 
 # Generated data files
-*.eegs
+*.edb
 *.edf
 *.bdf
 

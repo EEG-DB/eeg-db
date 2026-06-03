@@ -73,7 +73,7 @@ Phase 1 起，Study 元数据与属性索引持久化在 **`{dataDir}/meta/meta.
 {tmpdir}/
 ├── meta/meta.db          # SQLite 元数据 + 属性索引
 ├── wal/{study_id}/       # WAL 段文件（.wal）
-└── sstables/*.eegs       # MemTable flush 或 EDF 导入产物
+└── sstables/*.edb       # MemTable flush 或 EDF 导入产物
 ```
 
 `pkg/db` 使用 `openTestDB(t)` 或显式 `db.Open(db.Options{DataDir: t.TempDir(), ...})`。需要验证 **WAL 重开恢复** 时，设置 `SkipFlushOnClose: true`（仅测试钩子），避免 `Close()` 时 flush 清空 WAL 场景。
@@ -88,7 +88,7 @@ Phase 1 起，Study 元数据与属性索引持久化在 **`{dataDir}/meta/meta.
 testdata/                 # 可选
 ├── edf/                  # 标准规模、EDF+、多采样率、corrupted/
 ├── vectors/              # 压缩算法固定输入/期望输出
-└── golden/               # 查询或导出金标准（.eegs / 二进制快照）
+└── golden/               # 查询或导出金标准（.edb / 二进制快照）
 ```
 
 > **说明**：旧文档中的 `golden/study_xxx_query_t1_t2.json` 指「查询结果 JSON 快照」；元数据层已改为 SQLite，**不应**再为 Study 元数据维护 JSON golden 文件。
@@ -262,7 +262,7 @@ func TestAttrIndexUpdate(t *testing.T) {
 func TestSSTableWriteReadRoundTrip(t *testing.T) {
     // 写入已知数据，读取后逐字节比对
     tmpDir := t.TempDir()
-    path := filepath.Join(tmpDir, "test.eegs")
+    path := filepath.Join(tmpDir, "test.edb")
     
     // 构造测试数据
     channels := []ChannelDef{{ChannelID: 0, Label: "EEG_F3", SampleRate: 512, DataType: ADC_RAW_INT16}}
@@ -302,7 +302,7 @@ func TestSSTableMultiChannel(t *testing.T) {
 func TestSSTableCorruptionDetection(t *testing.T) {
     // 篡改文件中某个字节，读取时应报 CRC 错误
     tmpDir := t.TempDir()
-    path := filepath.Join(tmpDir, "test.eegs")
+    path := filepath.Join(tmpDir, "test.edb")
     
     // 写入合法文件...
     
@@ -830,7 +830,7 @@ func TestMemTableFlush(t *testing.T) {
     }
     
     // Flush 为 SSTable
-    sstable := mt.Flush("/tmp/test.eegs")
+    sstable := mt.Flush("/tmp/test.edb")
     
     // 验证 SSTable 可读且数据一致
     reader := NewSSTableReader(sstable)
@@ -1075,7 +1075,7 @@ func BenchmarkSSTableFlush(b *testing.B) {
     
     b.ResetTimer()
     for i := 0; i < b.N; i++ {
-        mt.Flush(filepath.Join(b.TempDir(), fmt.Sprintf("flush_%d.eegs", i)))
+        mt.Flush(filepath.Join(b.TempDir(), fmt.Sprintf("flush_%d.edb", i)))
     }
 }
 ```

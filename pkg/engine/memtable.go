@@ -335,6 +335,14 @@ func (mm *MemTableManager) SetStudyChannels(studyID string, channels []common.Ch
 	mm.studyChannels[studyID] = channels
 }
 
+// DropStudy removes in-memory state for a deleted study (does not touch WAL files).
+func (mm *MemTableManager) DropStudy(studyID string) {
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+	delete(mm.tables, studyID)
+	delete(mm.studyChannels, studyID)
+}
+
 // SetFlushInterval sets the automatic flush interval (0 = disabled)
 func (mm *MemTableManager) SetFlushInterval(interval time.Duration) {
 	mm.mu.Lock()
@@ -466,7 +474,7 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 		return "", fmt.Errorf("flush aborted: channel definitions not available for study %s", studyID)
 	}
 
-	outputPath := filepath.Join(mm.flushDir, fmt.Sprintf("%s_%d.eegs", studyID, time.Now().UnixMilli()))
+	outputPath := filepath.Join(mm.flushDir, fmt.Sprintf("%s_%d%s", studyID, time.Now().UnixMilli(), common.SSTableFileExt))
 	if err := os.MkdirAll(mm.flushDir, 0755); err != nil {
 		memtableLogger.Error("create flush dir failed", "flush_dir", mm.flushDir, "err", err)
 		return "", fmt.Errorf("create flush dir: %w", err)

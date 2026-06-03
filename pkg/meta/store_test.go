@@ -141,7 +141,7 @@ func TestStoreAddSSTableRef(t *testing.T) {
 	store.Create(makeTestStudy("study_sst"))
 
 	ref := common.SSTableRef{
-		FilePath:  "/data/test.eegs",
+		FilePath:  "/data/test.edb",
 		NumBlocks: 10,
 	}
 	err = store.AddSSTableRef("study_sst", ref)
@@ -149,7 +149,7 @@ func TestStoreAddSSTableRef(t *testing.T) {
 
 	got, _ := store.Get("study_sst")
 	assert.Len(t, got.SSTableFiles, 1)
-	assert.Equal(t, "/data/test.eegs", got.SSTableFiles[0].FilePath)
+	assert.Equal(t, "/data/test.edb", got.SSTableFiles[0].FilePath)
 	assert.Equal(t, 10, got.SSTableFiles[0].NumBlocks)
 }
 

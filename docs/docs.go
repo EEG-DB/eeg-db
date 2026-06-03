@@ -1059,12 +1059,6 @@ const docTemplate = `{
             "description": "Request body for batch writing samples",
             "type": "object",
             "properties": {
-                "sample_indices": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
                 "start_index": {
                     "type": "integer",
                     "example": 0

@@ -1,10 +1,12 @@
 package db
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
@@ -32,6 +34,9 @@ type DB struct {
 	memtables *engine.MemTableManager
 	importer  *ingest.EDFImporter
 	logger    *slog.Logger
+	gcStop    chan struct{}
+	gcOnce    sync.Once
+	gcWg      sync.WaitGroup
 }
 
 // Options configures the database
@@ -41,6 +46,8 @@ type Options struct {
 	BlockDurationMs  uint32        // block duration in milliseconds
 	FlushInterval    time.Duration // automatic flush interval (0 = disabled)
 	SkipFlushOnClose bool          // test hook: leave WAL data for recovery on next open
+	GCInterval       time.Duration // background physical GC interval (0 = disabled)
+	GCGracePeriod    time.Duration // delay after tombstone before os.Remove
 }
 
 // DefaultOptions returns sensible defaults
@@ -50,6 +57,8 @@ func DefaultOptions() Options {
 		MemTableSize:    64 * 1024 * 1024, // 64MB
 		BlockDurationMs: common.DefaultBlockDurationMs,
 		FlushInterval:   5 * time.Minute, // auto-flush every 5 minutes
+		GCInterval:      time.Hour,
+		GCGracePeriod:   24 * time.Hour,
 	}
 }
 
@@ -92,6 +101,7 @@ func Open(opts Options) (*DB, error) {
 		memtables: engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize),
 		importer:  ingest.NewEDFImporter(sstableDir),
 		logger:    dbLog,
+		gcStop:    make(chan struct{}),
 	}
 
 	// Set up flush callback to update study metadata after auto-flush
@@ -108,6 +118,10 @@ func Open(opts Options) (*DB, error) {
 	// Start background flush if interval is set
 	if opts.FlushInterval > 0 {
 		db.memtables.StartBackgroundFlush(opts.FlushInterval)
+	}
+
+	if opts.GCInterval > 0 {
+		db.startBackgroundGC(opts.GCInterval)
 	}
 
 	db.logger.Info("database opened", "data_dir", opts.DataDir)
@@ -178,6 +192,8 @@ func (db *DB) onMemTableFlushed(studyID string, path string) error {
 // Close closes the database
 func (db *DB) Close() error {
 	db.logger.Info("closing database")
+
+	db.stopBackgroundGC()
 
 	// Stop background flush
 	db.memtables.StopBackgroundFlush()
@@ -250,8 +266,41 @@ func (db *DB) UpdateStudy(study *common.Study) error {
 	return nil
 }
 
-// DeleteStudy deletes a study
+// DeleteStudy logically deletes a study: tombstones SSTable files, enqueues
+// physical GC, drops the memtable, then removes catalog metadata.
 func (db *DB) DeleteStudy(studyID string) error {
+	study, err := db.store.Get(studyID)
+	if err == nil {
+		if flushErr := db.FlushMemTable(studyID); flushErr != nil {
+			db.logger.Warn("flush before delete failed", "study_id", studyID, "err", flushErr)
+		}
+		deletedAt := time.Now().UTC()
+		for _, ref := range study.SSTableFiles {
+			if ref.FilePath == "" {
+				continue
+			}
+			if _, statErr := os.Stat(ref.FilePath); statErr == nil {
+				if err := sstable.MarkTombstone(ref.FilePath); err != nil {
+					db.logger.Error("tombstone sstable failed", "study_id", studyID, "path", ref.FilePath, "err", err)
+					return fmt.Errorf("tombstone sstable: %w", err)
+				}
+			} else if !errors.Is(statErr, os.ErrNotExist) {
+				return fmt.Errorf("stat sstable: %w", statErr)
+			}
+			if err := db.store.EnqueueGC(ref.FilePath, deletedAt); err != nil {
+				return fmt.Errorf("enqueue gc: %w", err)
+			}
+		}
+	}
+	db.memtables.DropStudy(studyID)
+
+	if db.wal != nil {
+		if err := db.wal.RemoveStudy(studyID); err != nil {
+			db.logger.Error("remove wal failed", "study_id", studyID, "err", err)
+			return fmt.Errorf("remove wal: %w", err)
+		}
+	}
+
 	if err := db.store.DeleteWithIndex(studyID, db.index); err != nil {
 		db.logger.Error("delete study failed", "study_id", studyID, "err", err)
 		return err

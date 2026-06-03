@@ -658,9 +658,8 @@ func (s *Server) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 // WriteBatchRequest represents a batch write request
 // @Description Request body for batch writing samples
 type WriteBatchRequest struct {
-	StartIndex    uint64  `json:"start_index" example:"0"`
-	SampleIndices []uint64 `json:"sample_indices"`
-	Values        []int16  `json:"values"`
+	StartIndex uint64  `json:"start_index" example:"0"`
+	Values     []int16 `json:"values"`
 }
 
 // WriteBatchResponse represents a batch write response
@@ -670,9 +669,8 @@ type WriteBatchResponse struct {
 	Written int    `json:"written" example:"512"`
 }
 
-// handleWriteBatch handles batch sample writes (high-throughput protobuf endpoint)
-// For continuous EEG data, only start_timestamp is needed. Timestamps are computed
-// from the channel's sample rate: timestamp[i] = start_timestamp + i * (1e6 / sample_rate)
+// handleWriteBatch handles batch sample writes (high-throughput protobuf endpoint).
+// JSON mode accepts only continuous batches: start_index + values.
 // @Summary      Write batch samples
 // @Description  Write multiple samples to a channel in batch (supports JSON and Protobuf)
 // @Tags         channels
@@ -749,33 +747,21 @@ func (s *Server) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		// JSON: support both old explicit timestamp mode and new continuous mode
+		// JSON continuous mode only.
 		var req struct {
-			StartIndex   uint64  `json:"start_index"`
-			SampleIndices []uint64 `json:"sample_indices"` // Optional: explicit indices (legacy)
-			Values        []int16  `json:"values"`
+			StartIndex uint64  `json:"start_index"`
+			Values     []int16 `json:"values"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 			return
 		}
-
-		if len(req.SampleIndices) > 0 {
-			// Legacy mode: explicit indices
-			if len(req.SampleIndices) != len(req.Values) {
-				writeError(w, http.StatusBadRequest, "sample_indices and values length mismatch")
-				return
-			}
-			written, err = s.database.WriteSampleBatch(studyID, channelID, req.SampleIndices, req.Values)
-		} else {
-			// Continuous mode: compute indices from start_index
-			startIdx := req.StartIndex
-			sampleIndices := make([]uint64, len(req.Values))
-			for i := range req.Values {
-				sampleIndices[i] = startIdx + uint64(i)
-			}
-			written, err = s.database.WriteSampleBatch(studyID, channelID, sampleIndices, req.Values)
+		startIdx := req.StartIndex
+		sampleIndices := make([]uint64, len(req.Values))
+		for i := range req.Values {
+			sampleIndices[i] = startIdx + uint64(i)
 		}
+		written, err = s.database.WriteSampleBatch(studyID, channelID, sampleIndices, req.Values)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return

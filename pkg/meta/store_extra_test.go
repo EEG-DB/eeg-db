@@ -66,11 +66,11 @@ func TestStoreGetAllWithSSTableRefs(t *testing.T) {
 	store.Create(makeTestStudy("s2"))
 
 	store.AddSSTableRef("s1", common.SSTableRef{
-		FilePath:  "/data/s1.eegs",
+		FilePath:  "/data/s1.edb",
 		NumBlocks: 5,
 	})
 	store.AddSSTableRef("s2", common.SSTableRef{
-		FilePath:  "/data/s2.eegs",
+		FilePath:  "/data/s2.edb",
 		NumBlocks: 10,
 	})
 
@@ -80,10 +80,10 @@ func TestStoreGetAllWithSSTableRefs(t *testing.T) {
 	for _, s := range all {
 		if s.StudyID == "s1" {
 			assert.Len(t, s.SSTableFiles, 1)
-			assert.Equal(t, "/data/s1.eegs", s.SSTableFiles[0].FilePath)
+			assert.Equal(t, "/data/s1.edb", s.SSTableFiles[0].FilePath)
 		} else if s.StudyID == "s2" {
 			assert.Len(t, s.SSTableFiles, 1)
-			assert.Equal(t, "/data/s2.eegs", s.SSTableFiles[0].FilePath)
+			assert.Equal(t, "/data/s2.edb", s.SSTableFiles[0].FilePath)
 		}
 	}
 }

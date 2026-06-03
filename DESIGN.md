@@ -26,12 +26,16 @@
   - [5.5 Event Block](#55-event-block)
   - [5.6 索引区](#56-索引区)
   - [5.7 File Footer](#57-file-footer)
+  - [5.8 格式版本兼容策略](#58-格式版本兼容策略)
 - [6. 压缩策略](#6-压缩策略)
 - [7. 索引系统](#7-索引系统)
   - [7.1 Study 属性倒排索引](#71-study-属性倒排索引)
   - [7.2 SSTable 内部索引](#72-sstable-内部索引)
 - [8. 数据导入](#8-数据导入)
 - [9. 查询引擎](#9-查询引擎)
+  - [9.1 查询类型](#91-查询类型)
+  - [9.2 查询执行流程](#92-查询执行流程)
+  - [9.3 查询资源治理（生产必需）](#93-查询资源治理生产必需)
 - [10. AI 与大数据接口](#10-ai-与大数据接口)
 - [11. 分布式架构（远期）](#11-分布式架构远期)
 - [12. 模块划分](#12-模块划分)
@@ -59,9 +63,11 @@
 
 1. **Study 为核心实体**：一次采集就是一个 Study，带可检索属性。
 2. **强时间对齐**：Block 按固定时间窗口切分（致敬 EDF Data Record），内部列式存储。
-3. **隐式时间戳**：固定采样率场景下不逐点存时间戳，通过起始时间+索引推导。
+3. **隐式时间戳优先**：固定采样率场景下不逐点存时间戳，通过起始时间+索引推导；异常采样再显式编码。
 4. **列式存储**：每个通道的数据在 Block 内连续存放，便于压缩和按通道查询。
-5. **零拷贝 AI 读取**：解压后数据直接映射为 Apache Arrow RecordBatch。
+5. **原子发布**：导入、Flush、Compaction 均采用“先写临时文件，后元数据提交”的原子发布流程。
+6. **零拷贝 AI 读取**：解压后数据直接映射为 Apache Arrow RecordBatch。
+7. **可演进格式**：磁盘格式版本化，可前向/后向兼容。
 
 ---
 
@@ -224,7 +230,15 @@ EEG 放大器 → TCP/UDP/gRPC 流 → 采集服务
 
 #### 批量文件导入
 
-导入绕过 MemTable 和 WAL，直接生成 SSTable：
+导入路径不经过实时写入 MemTable/WAL 队列，而是走 **批处理原子发布流程**：
+
+1. 解析源文件并写入 `*.tmp.edb`
+2. 对临时文件执行校验与 `fsync`
+3. 在元数据事务内写入 `SSTableRef`
+4. `rename(tmp -> final)` 原子发布
+5. 提交事务并异步清理残留临时文件
+
+> 任一步骤失败都不会发布半成品文件；重试以 `import_job_id` 幂等去重。
 
 | 格式 | 策略 | 说明 |
 |------|------|------|
@@ -263,7 +277,7 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                              EEG-SSTable (.eegs)                              │
+│                              EEG-SSTable (.edb)                              │
 ├─────────────────────┬────────────────────────────────────────────────────────┤
 │ ① File Header       │ 固定 64 字节，文件级元信息                               │
 ├─────────────────────┼────────────────────────────────────────────────────────┤
@@ -275,7 +289,7 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 ├─────────────────────┼────────────────────────────────────────────────────────┤
 │ ⑤ Block Index       │ [BlockIndexEntry × M]，Block 级索引                    │
 ├─────────────────────┼────────────────────────────────────────────────────────┤
-│ ⑥ Channel Index     │ [ChannelIndexEntry × N]，通道级索引                    │
+│ ⑥ Channel Index     │ [ChannelIndexEntry × N]（48B/条），通道级索引            │
 ├─────────────────────┼────────────────────────────────────────────────────────┤
 │ ⑦ Event Index       │ [EventIndexEntry × K]，事件索引                        │
 ├─────────────────────┼────────────────────────────────────────────────────────┤
@@ -310,15 +324,16 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 56 | 4 | HeaderCRC32 | 前 56 字节的 CRC32（IEEE） |
 | 60 | 4 | Reserved3 | 保留，填 0 |
 
-**Flags 位定义**：
+**Flags 位定义**（仅文件语义，不承载压缩算法选择）：
 
 | Bit | 含义 |
 |-----|------|
 | 0 | 是否包含事件数据 |
-| 1 | 是否使用 LZ4 压缩 |
-| 2 | 是否使用 Zstd 压缩（优先级高于 Bit1） |
+| 1 | 是否包含显式时间戳块 |
+| 2 | 是否包含扩展元数据区 |
 | 3 | 是否为 L0 层文件（未合并） |
-| 4-7 | 保留 |
+| 4 | 逻辑删除（tombstone）；Reader 拒绝打开，后台 GC 到期后物理删除 |
+| 5-7 | 保留 |
 
 ### 5.3 Channel Directory
 
@@ -329,10 +344,10 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 0 | 16 | Label | 通道标签，如 `"EEG F3-C3"` |
 | 16 | 16 | Type | 信号类型，如 `"EEG"`, `"ECG"` |
 | 32 | 8 | Unit | 物理单位，如 `"uV"`, `"mV"` |
-| 40 | 4 | ChannelID | 通道唯一 ID |
-| 44 | 1 | DataType | 数据类型编码 |
-| 45 | 1 | Reserved | 保留 |
-| 46 | 2 | Reserved2 | 保留 |
+| 40 | 2 | ChannelID | 通道唯一 ID（uint16） |
+| 42 | 1 | DataType | 数据类型编码 |
+| 43 | 1 | Reserved | 保留 |
+| 44 | 4 | Reserved2 | 对齐保留 |
 | 48 | 8 | SampleRate | 采样率（Hz），float64 |
 | 56 | 8 | PhysicalMin | 物理最小值（float64） |
 | 64 | 8 | PhysicalMax | 物理最大值（float64） |
@@ -353,6 +368,8 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 ├─────────────────────┬───────────────────────────────────────────┤
 │ Block Header        │ 固定 32 字节                               │
 ├─────────────────────┼───────────────────────────────────────────┤
+│ Chunk Bitmap        │ 变长（由 ChunkBitmapBytes 指定）            │
+├─────────────────────┼───────────────────────────────────────────┤
 │ Column Chunk 0      │ [ChunkHeader(24B) + CompressedData]       │
 │ Column Chunk 1      │ [ChunkHeader(24B) + CompressedData]       │
 │ ...                 │ ...                                       │
@@ -368,9 +385,14 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 0 | 8 | BlockStartTime | Block 起始时间（μs UTC） |
 | 8 | 4 | BlockDurationMs | Block 时长（ms） |
 | 12 | 4 | NumChunks | 本 Block 包含的 Column Chunk 数 |
-| 16 | 8 | ChunkMaskBitmap | 通道存在位图（64 通道，每位表示是否有数据） |
-| 24 | 4 | BlockDataSize | Block 数据部分总大小 |
-| 28 | 4 | BlockCRC32 | Block Header + 所有 Chunk 的 CRC32 |
+| 16 | 2 | ChunkBitmapBytes | 通道存在位图字节长度（按通道数动态变化） |
+| 18 | 2 | Reserved | 保留 |
+| 20 | 4 | BlockDataSize | Block 数据部分总大小（含位图与所有 Chunk） |
+| 24 | 4 | BlockCRC32 | Block Header + Bitmap + 所有 Chunk 的 CRC32 |
+| 28 | 4 | Reserved2 | 保留 |
+
+> Block Header 之后紧跟变长 `ChunkBitmap`，其长度由 `ChunkBitmapBytes` 指定。  
+> 支持 64/128/256+ 通道，不再限制为 64 通道。
 
 #### Column Chunk Header（24 字节）
 
@@ -382,8 +404,8 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 4 | 4 | NumSamples | 采样点数 |
 | 8 | 4 | CompressedSize | 压缩后总大小 |
 | 12 | 4 | UncompressedSize | 解压后大小 |
-| 16 | 4 | TimestampSize | 显式时间戳大小（0 表示无） |
-| 20 | 2 | Reserved | 保留 |
+| 16 | 4 | SampleStartOffset | 相对 Block 起始样本偏移（用于 gaps/多采样率） |
+| 20 | 2 | TimestampEncoding | 时间戳编码：0=隐式，1=Delta-Us |
 | 22 | 2 | ChunkCRC16 | Chunk Header + Data 的 CRC16 |
 
 **CompressAlgo 编码**：
@@ -395,15 +417,15 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 0x02 | Delta-of-Delta + Simple8b |
 | 0x03 | Gorilla XOR（float） |
 | 0x04 | RLE |
-| 0x10 | LZ4（二次压缩） |
-| 0x11 | Zstd（二次压缩） |
+| 0x10 | Delta+BitPack+LZ4（复合编码） |
+| 0x11 | Delta+BitPack+Zstd（复合编码） |
 
 **时间戳存储策略**：
 
 固定采样率场景下**默认不存储时间戳**，通过公式推导：
 
 ```
-sample_time[i] = BlockStartTime + i × (1_000_000 / SampleRate) μs
+sample_time[i] = BlockStartTime + (SampleStartOffset + i) × (1_000_000 / SampleRate) μs
 ```
 
 仅在以下情况显式存储（存为相对于 BlockStartTime 的偏移数组）：
@@ -452,17 +474,21 @@ sample_time[i] = BlockStartTime + i × (1_000_000 / SampleRate) μs
 
 排序规则：按 `MinTime` 升序。
 
-#### Channel Index（N × 32 字节）
+#### Channel Index（N × 48 字节）
 
 | Offset | Size | Field | Description |
 |--------|------|-------|-------------|
 | 0 | 2 | ChannelID | 通道 ID |
-| 2 | 2 | FirstBlockIdx | 首个 Block 索引 |
-| 4 | 4 | NumBlocks | 覆盖 Block 数量 |
-| 8 | 8 | TotalSamples | 本通道总采样点数 |
-| 16 | 8 | DataSize | 压缩数据总大小 |
-| 24 | 4 | MinTime | 通道数据起始时间 |
-| 28 | 4 | MaxTime | 通道数据结束时间 |
+| 2 | 2 | Reserved | 保留 |
+| 4 | 4 | FirstBlockIdx | 首个 Block 索引 |
+| 8 | 4 | NumBlocks | 覆盖 Block 数量 |
+| 12 | 4 | Reserved2 | 保留 |
+| 16 | 8 | TotalSamples | 本通道总采样点数 |
+| 24 | 8 | DataSize | 压缩数据总大小 |
+| 32 | 8 | MinTime | 通道数据起始时间（μs UTC） |
+| 40 | 8 | MaxTime | 通道数据结束时间（μs UTC） |
+
+> `Channel Index Entry` 固定 **48 字节**。
 
 #### Event Index（K × 24 字节）
 
@@ -486,6 +512,27 @@ sample_time[i] = BlockStartTime + i × (1_000_000 / SampleRate) μs
 | 8 | 8 | ChannelIndexOffset | Channel Index 偏移 |
 | 16 | 8 | EventIndexOffset | Event Index 偏移（0 表示无） |
 | 24 | 8 | BloomFilterOffset | Bloom Filter 偏移（0 表示无） |
+
+### 5.8 格式版本兼容策略
+
+- `Version` 采用主版本语义：不兼容变更必须升级主版本号。
+- Reader 对未知 `Flags` 高位按“忽略但保留”处理；Writer 仅写当前已定义位。
+- Reader 对未知 `CompressAlgo` 必须返回明确错误（不可静默降级）。
+- 预留扩展区采用 TLV（Type-Length-Value）编码，旧版本可安全跳过未知类型。
+- Compaction 是格式升级入口：读旧版本，按新版本重写输出文件。
+
+### 5.9 Study 删除与 SSTable 回收（类 InfluxDB retention delete）
+
+删除 study 时不立即 `unlink` 数据文件，而是：
+
+1. **刷盘**：`FlushMemTable`（尽力把 MemTable 写入 SSTable；flush 成功时 `WAL.Checkpoint` 清旧段）。
+2. **逻辑删除**：对每个 `SSTableRef.FilePath` 将 File Header `Flags` bit 4 置为 tombstone，并重算 Header CRC；`NewReader` 拒绝已 tombstone 的文件。
+3. **入队**：在 `meta.db` 的 `pending_gc(file_path, deleted_at)` 记录待物理删除路径。
+4. **内存与 WAL**：`DropStudy` 清空 MemTable；`WAL.RemoveStudy` 删除 `data/wal/<study_id>/`（含 checkpoint，避免孤儿 WAL 在重启后被误 replay）。
+5. **元数据**：从 `studies` / `study_attrs` 移除 catalog。
+6. **物理回收**：后台 `RunStorageGC`（`GCGracePeriod` 后）对到期条目执行 `os.Remove` 并 dequeue。
+
+默认 `GCGracePeriod=24h`、`GCInterval=1h`；测试可将 grace 设为 0 并同步调用 `RunStorageGC`。
 
 ---
 
@@ -693,6 +740,14 @@ func (db *EEGDatabase) Query(req QueryRequest) (*QueryResult, error) {
 }
 ```
 
+### 9.3 查询资源治理（生产必需）
+
+- 单查询超时（默认 30s，可配置）
+- 单查询内存上限（防止跨 Study 大范围拉取 OOM）
+- 并发查询配额（按租户/用户限流）
+- 可取消查询（HTTP/gRPC cancel token）
+- 大结果集分块返回（streaming page/chunk）
+
 ---
 
 ## 10. AI 与大数据接口
@@ -766,10 +821,14 @@ PyTorch DataLoader / NumPy ndarray
 
 ### 11.3 一致性
 
-- 元数据：Raft/Paxos 强一致
-- SSTable 复制：文件级复制（类似 Ceph RADOS）
-- 写入：WAL 先复制再确认
-- 读取：Follower 可读，用于 AI 训练负载均衡
+- 元数据：Raft 强一致（线性一致读写）
+- 数据文件：多副本最终一致（以版本号 + 校验和收敛）
+- 写入确认：
+  - `strict`：主副本 + 至少 1 个从副本落盘后 ACK
+  - `eventual`：主副本落盘即 ACK（后台复制）
+- 读取策略：
+  - 默认 `read-after-write` 走主副本
+  - AI 批量读取可走 follower（允许受控陈旧读）
 
 ---
 
@@ -854,7 +913,7 @@ eegdb/
 | Channel Directory | 🔴 P0 | EEG 语义核心 |
 | 强时间对齐 Block 切分 | 🔴 P0 | EDF 兼容性 |
 | Compaction（L0→L1→L2） | 🟠 P1 | 初期数据量小可延后 |
-| Tombstone/删除 | 🟡 P2 | EEG 几乎不删 |
+| Tombstone/删除 | 🟠 P1 | 删除 study 时 header 打 tombstone，`pending_gc` 延迟 `os.Remove` |
 | Retention Policy | 🟡 P2 | 可手动删 |
 
 #### 数据类型与压缩
@@ -980,11 +1039,11 @@ Phase 4: 分布式（4-6 个月）—— "企业级"
 
 | # | 功能 | 验收标准 |
 |---|------|---------|
-| 1 | SSTable 写入 | 能写入 32ch × 512Hz 数据，生成 `.eegs` 文件 |
+| 1 | SSTable 写入 | 能写入 32ch × 512Hz 数据，生成 `.edb` 文件 |
 | 2 | SSTable 读取 | mmap 读取，按通道+时间范围返回原始样本 |
 | 3 | Study 创建 + 属性索引 | 能创建带属性的 Study，能通过属性检索 |
 | 4 | EDF 导入 → Study | 导入 24h EDF，空间占用 < 原文件 20% |
-| 5 | EDF 导出 | 从 `.eegs` 导出回 EDF，数据逐点一致 |
+| 5 | EDF 导出 | 从 `.edb` 导出回 EDF，数据逐点一致 |
 | 6 | 基础查询 | REST API：属性过滤 + 时间范围 + 通道 |
 
 ---
@@ -1028,7 +1087,7 @@ Phase 4: 分布式（4-6 个月）—— "企业级"
 | 压缩算法 | 分层：L0 LZ4，LN Zstd | 热数据速度优先，冷数据压缩比优先 |
 | 通道不同采样率 | 独立 Column Chunk | 避免插值失真 |
 | 事件存储 | 独立 Event Block | 事件查询不扫信号数据 |
-| 分布式一致性 | 最终一致性 | EEG 是追加写，无更新 |
+| 分布式一致性 | 元数据强一致 + 数据文件最终一致 | 兼顾控制面正确性与数据面吞吐 |
 | 元数据存储 | SQLite (WAL) | Study payload + study_attrs EAV 索引，事务一致 |
 | StudyID 生成 | 服务端 Snowflake | 全局唯一、单调；客户端不可指定 |
 
@@ -1042,7 +1101,7 @@ Phase 4: 分布式（4-6 个月）—— "企业级"
 | Channel Directory（32 × 256B） | 8 KB |
 | Data Blocks（原始 ~2.8 GB） | ~280 MB（压缩后，~10×） |
 | Block Index（86400 × 32B） | ~2.7 MB |
-| Channel Index（32 × 32B） | ~1 KB |
+| Channel Index（32 × 48B） | ~1.5 KB |
 | Event Index（10k 事件） | ~240 KB |
 | Bloom Filters（32 × 10KB） | ~320 KB |
 | Footer | 32 B |

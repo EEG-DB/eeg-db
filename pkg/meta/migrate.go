@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 1
+const schemaVersion = 2
 
 const schemaV1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -37,6 +37,15 @@ CREATE TABLE IF NOT EXISTS meta_kv (
 );
 `
 
+const schemaV2 = `
+CREATE TABLE IF NOT EXISTS pending_gc (
+    file_path   TEXT PRIMARY KEY NOT NULL,
+    deleted_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pending_gc_deleted_at ON pending_gc(deleted_at);
+`
+
 func migrate(db *sql.DB) error {
 	var userVersion int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
@@ -51,10 +60,20 @@ func migrate(db *sql.DB) error {
 		if _, err := db.Exec(schemaV1); err != nil {
 			return fmt.Errorf("apply schema v1: %w", err)
 		}
-		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (?)`, schemaVersion); err != nil {
-			return fmt.Errorf("record migration: %w", err)
+		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (1)`); err != nil {
+			return fmt.Errorf("record migration v1: %w", err)
 		}
-		if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+		userVersion = 1
+	}
+
+	if userVersion == 1 {
+		if _, err := db.Exec(schemaV2); err != nil {
+			return fmt.Errorf("apply schema v2: %w", err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (2)`); err != nil {
+			return fmt.Errorf("record migration v2: %w", err)
+		}
+		if _, err := db.Exec(`PRAGMA user_version = 2`); err != nil {
 			return fmt.Errorf("set user_version: %w", err)
 		}
 	}

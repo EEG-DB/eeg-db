@@ -237,10 +237,6 @@ definitions:
   pkg_api.WriteBatchRequest:
     description: Request body for batch writing samples
     properties:
-      sample_indices:
-        items:
-          type: integer
-        type: array
       start_index:
         example: 0
         type: integer
