@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const mvpMaxRawStorageRatio = 0.75 // Phase 1 Delta+BitPack baseline vs uncompressed int16 payload
+const mvpMaxRawStorageRatio = 0.50 // Phase 2 Delta+BitPack+LZ4 baseline vs uncompressed int16 payload
 
 func sstableTotalSize(study *common.Study) int64 {
 	var total int64
@@ -107,7 +107,7 @@ func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64
 
 	t.Logf("compression: EDF=%d bytes raw_payload=%d bytes SSTable=%d bytes edf_ratio=%.4f raw_ratio=%.4f (max raw %.2f)",
 		edfInfo.Size(), rawPayload, sstableSize, edfRatio, rawRatio, maxRawRatio)
-	t.Logf("note: DESIGN §13.4 target (<20%% of EDF) needs additional LZ4/Zstd (Phase 2); Phase 1 Delta+BitPack baseline is measured vs raw int16 payload")
+	t.Logf("note: DESIGN §13.4 target (<20%% of EDF) may need Zstd (Phase 3); Phase 2 Delta+BitPack+LZ4 is measured vs raw int16 payload")
 
 	assert.Less(t, sstableSize, edfInfo.Size(), "SSTable should be smaller than source EDF")
 	assert.Less(t, rawRatio, maxRawRatio,

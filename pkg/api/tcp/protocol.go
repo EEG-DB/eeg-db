@@ -28,10 +28,17 @@
 //	        value is int32, cast to appropriate type by server
 //
 //	0x11 - WriteBatch:    Client -> Server, batch of continuous samples
-//	        Payload: [study_id_len:1][study_id:N][channel_id:2]
-//	                 [data_type:1][start_index:8][sample_count:4]
 //	                 [data...]
 //	        data format depends on data_type (same as pb.WriteBatchRequest)
+//
+//	0x12 - CreateStudy:   Client -> Server, create study with channels
+//	        Payload: [name_len:1][name:N][channels_json_len:4][channels_json:N]
+//
+//	0x13 - WriteEvents:   Client -> Server, append events to study metadata
+//	        Payload: [study_id_len:1][study_id:N][event_count:4][events...]
+//
+//	0x14 - FlushStudy:    Client -> Server, flush memtable for study
+//	        Payload: [study_id_len:1][study_id:N]
 //
 //	0x20 - HeartbeatReq:  Client -> Server, keepalive
 //	        Payload: empty
@@ -50,6 +57,9 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"math"
+
+	"github.com/eegdb/eegdb/pkg/common"
 )
 
 const (
@@ -66,6 +76,9 @@ const (
 	MsgHandshakeResp = uint8(0x02)
 	MsgWriteSample   = uint8(0x10)
 	MsgWriteBatch    = uint8(0x11)
+	MsgCreateStudy   = uint8(0x12)
+	MsgWriteEvents   = uint8(0x13)
+	MsgFlushStudy    = uint8(0x14)
 	MsgHeartbeatReq  = uint8(0x20)
 	MsgHeartbeatResp = uint8(0x21)
 	MsgError         = uint8(0x30)
@@ -278,13 +291,13 @@ func EncodeWriteBatch(studyID string, channelID uint16, dataType uint8, startInd
 		sampleCount = len(d)
 		dataBytes = make([]byte, sampleCount*4)
 		for i, v := range d {
-			binary.LittleEndian.PutUint32(dataBytes[i*4:], uint32(v))
+			binary.LittleEndian.PutUint32(dataBytes[i*4:], math.Float32bits(v))
 		}
 	case []float64:
 		sampleCount = len(d)
 		dataBytes = make([]byte, sampleCount*8)
 		for i, v := range d {
-			binary.LittleEndian.PutUint64(dataBytes[i*8:], uint64(v))
+			binary.LittleEndian.PutUint64(dataBytes[i*8:], math.Float64bits(v))
 		}
 	case []int64:
 		sampleCount = len(d)
@@ -376,4 +389,170 @@ func DecodeError(data []byte) (code uint8, msg string, err error) {
 		return 0, "", fmt.Errorf("error msg truncated")
 	}
 	return code, string(data[3 : 3+msgLen]), nil
+}
+
+// EncodeCreateStudy encodes a create-study request.
+func EncodeCreateStudy(name string, channelsJSON []byte) []byte {
+	nameBytes := []byte(name)
+	buf := make([]byte, 1+len(nameBytes)+4+len(channelsJSON))
+	buf[0] = uint8(len(nameBytes))
+	copy(buf[1:], nameBytes)
+	offset := 1 + len(nameBytes)
+	binary.LittleEndian.PutUint32(buf[offset:], uint32(len(channelsJSON)))
+	copy(buf[offset+4:], channelsJSON)
+	return buf
+}
+
+// DecodeCreateStudy decodes a create-study request.
+func DecodeCreateStudy(data []byte) (name string, channelsJSON []byte, err error) {
+	if len(data) < 1+4 {
+		return "", nil, fmt.Errorf("create study too short")
+	}
+	nameLen := int(data[0])
+	if len(data) < 1+nameLen+4 {
+		return "", nil, fmt.Errorf("create study name truncated")
+	}
+	name = string(data[1 : 1+nameLen])
+	offset := 1 + nameLen
+	jsonLen := int(binary.LittleEndian.Uint32(data[offset : offset+4]))
+	offset += 4
+	if len(data) < offset+jsonLen {
+		return "", nil, fmt.Errorf("create study channels truncated")
+	}
+	return name, data[offset : offset+jsonLen], nil
+}
+
+// EncodeWriteEvents encodes an event batch for a study.
+func EncodeWriteEvents(studyID string, events []byte) []byte {
+	idBytes := []byte(studyID)
+	buf := make([]byte, 1+len(idBytes)+4+len(events))
+	buf[0] = uint8(len(idBytes))
+	copy(buf[1:], idBytes)
+	offset := 1 + len(idBytes)
+	binary.LittleEndian.PutUint32(buf[offset:], uint32(len(events)))
+	copy(buf[offset+4:], events)
+	return buf
+}
+
+// DecodeWriteEvents decodes a write-events request.
+func DecodeWriteEvents(data []byte) (studyID string, events []byte, err error) {
+	if len(data) < 1+4 {
+		return "", nil, fmt.Errorf("write events too short")
+	}
+	idLen := int(data[0])
+	if len(data) < 1+idLen+4 {
+		return "", nil, fmt.Errorf("write events study id truncated")
+	}
+	studyID = string(data[1 : 1+idLen])
+	offset := 1 + idLen
+	eventLen := int(binary.LittleEndian.Uint32(data[offset : offset+4]))
+	offset += 4
+	if len(data) < offset+eventLen {
+		return "", nil, fmt.Errorf("write events payload truncated")
+	}
+	return studyID, data[offset : offset+eventLen], nil
+}
+
+// EncodeFlushStudy encodes a flush-study request.
+func EncodeFlushStudy(studyID string) []byte {
+	idBytes := []byte(studyID)
+	buf := make([]byte, 1+len(idBytes))
+	buf[0] = uint8(len(idBytes))
+	copy(buf[1:], idBytes)
+	return buf
+}
+
+// DecodeFlushStudy decodes a flush-study request.
+func DecodeFlushStudy(data []byte) (studyID string, err error) {
+	if len(data) < 1 {
+		return "", fmt.Errorf("flush study too short")
+	}
+	idLen := int(data[0])
+	if len(data) < 1+idLen {
+		return "", fmt.Errorf("flush study id truncated")
+	}
+	return string(data[1 : 1+idLen]), nil
+}
+
+// EncodeCreateStudyResp encodes a create-study response with assigned study ID.
+func EncodeCreateStudyResp(studyID string) []byte {
+	idBytes := []byte(studyID)
+	buf := make([]byte, 1+len(idBytes))
+	buf[0] = uint8(len(idBytes))
+	copy(buf[1:], idBytes)
+	return buf
+}
+
+// DecodeCreateStudyResp decodes a create-study response.
+func DecodeCreateStudyResp(data []byte) (studyID string, err error) {
+	if len(data) < 1 {
+		return "", fmt.Errorf("create study resp too short")
+	}
+	idLen := int(data[0])
+	if len(data) < 1+idLen {
+		return "", fmt.Errorf("create study resp id truncated")
+	}
+	return string(data[1 : 1+idLen]), nil
+}
+
+// EncodeEventsList encodes events using the SSTable event wire format.
+func EncodeEventsList(events []common.Event) ([]byte, error) {
+	var size int
+	for _, e := range events {
+		size += 8 + 8 + 2 + 2 + len(e.Code) + 2 + len(e.Description)
+	}
+	out := make([]byte, 0, size)
+	for _, e := range events {
+		if len(e.Code) > 0xFFFF || len(e.Description) > 0xFFFF {
+			return nil, fmt.Errorf("event string too long")
+		}
+		buf := make([]byte, 22+len(e.Code)+len(e.Description))
+		binary.LittleEndian.PutUint64(buf[0:8], uint64(e.Onset))
+		binary.LittleEndian.PutUint64(buf[8:16], uint64(e.Duration))
+		binary.LittleEndian.PutUint16(buf[16:18], e.ChannelID)
+		binary.LittleEndian.PutUint16(buf[18:20], uint16(len(e.Code)))
+		off := 20
+		copy(buf[off:], e.Code)
+		off += len(e.Code)
+		binary.LittleEndian.PutUint16(buf[off:off+2], uint16(len(e.Description)))
+		off += 2
+		copy(buf[off:], e.Description)
+		out = append(out, buf...)
+	}
+	return out, nil
+}
+
+// DecodeEventsList decodes events from SSTable wire format.
+func DecodeEventsList(data []byte) ([]common.Event, error) {
+	var events []common.Event
+	off := 0
+	for off+20 <= len(data) {
+		e := common.Event{
+			Onset:     int64(binary.LittleEndian.Uint64(data[off : off+8])),
+			Duration:  int64(binary.LittleEndian.Uint64(data[off+8 : off+16])),
+			ChannelID: binary.LittleEndian.Uint16(data[off+16 : off+18]),
+		}
+		codeLen := int(binary.LittleEndian.Uint16(data[off+18 : off+20]))
+		off += 20
+		if off+codeLen > len(data) {
+			return nil, fmt.Errorf("truncated event code")
+		}
+		e.Code = string(data[off : off+codeLen])
+		off += codeLen
+		if off+2 > len(data) {
+			return nil, fmt.Errorf("truncated event desc len")
+		}
+		descLen := int(binary.LittleEndian.Uint16(data[off : off+2]))
+		off += 2
+		if off+descLen > len(data) {
+			return nil, fmt.Errorf("truncated event desc")
+		}
+		e.Description = string(data[off : off+descLen])
+		off += descLen
+		events = append(events, e)
+	}
+	if off != len(data) {
+		return nil, fmt.Errorf("trailing event bytes")
+	}
+	return events, nil
 }

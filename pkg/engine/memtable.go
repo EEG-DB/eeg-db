@@ -27,6 +27,7 @@ type MemTableRecord struct {
 type MemTable struct {
 	studyID      string
 	records      map[uint16][]MemTableRecord // channelID -> sorted records
+	typed        map[uint16]*TypedChannelBuffer
 	mu           sync.RWMutex
 	size         int64 // approximate size in bytes
 	maxSize      int64
@@ -42,6 +43,7 @@ func NewMemTable(studyID string, maxSize int64) *MemTable {
 	return &MemTable{
 		studyID:   studyID,
 		records:   make(map[uint16][]MemTableRecord),
+		typed:     make(map[uint16]*TypedChannelBuffer),
 		maxSize:   maxSize,
 		createdAt: time.Now(),
 		minIndex:  0,
@@ -115,6 +117,53 @@ func (mt *MemTable) WriteBatch(channelID uint16, sampleIndices []uint64, values 
 	return nil
 }
 
+// WriteTypedContinuous appends a contiguous typed batch (float32 etc.).
+func (mt *MemTable) WriteTypedContinuous(channelID uint16, startIndex uint64, dataType uint8, data interface{}) error {
+	mt.mu.Lock()
+	defer mt.mu.Unlock()
+
+	tb, ok := mt.typed[channelID]
+	if !ok {
+		tb = &TypedChannelBuffer{}
+		mt.typed[channelID] = tb
+	}
+	before := tb.count()
+	if err := tb.WriteContinuous(startIndex, dataType, data); err != nil {
+		return err
+	}
+	added := tb.count() - before
+	switch dataType {
+	case common.DataTypeFLOAT32:
+		mt.size += int64(added * 4)
+	case common.DataTypeFLOAT64, common.DataTypeINT64:
+		mt.size += int64(added * 8)
+	case common.DataTypeADC_RAW_INT16:
+		mt.size += int64(added * 2)
+	}
+	last := startIndex + uint64(added) - 1
+	if last > mt.maxIndex {
+		mt.maxIndex = last
+	}
+	if mt.minIndex == 0 || startIndex < mt.minIndex {
+		mt.minIndex = startIndex
+	}
+	if added > 0 && startIndex+uint64(added) > mt.nextIndex[channelID] {
+		mt.nextIndex[channelID] = startIndex + uint64(added)
+	}
+	return nil
+}
+
+// ReadTypedFloat32Range reads float32 from in-memory typed buffer.
+func (mt *MemTable) ReadTypedFloat32Range(channelID uint16, startIndex, endIndex uint64) []float32 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	tb := mt.typed[channelID]
+	if tb == nil {
+		return nil
+	}
+	return tb.ReadFloat32ByIndex(startIndex, endIndex)
+}
+
 // ReadChannel reads all records for a channel
 func (mt *MemTable) ReadChannel(channelID uint16) []MemTableRecord {
 	mt.mu.RLock()
@@ -148,7 +197,11 @@ func (mt *MemTable) ReadChannelRange(channelID uint16, start, end uint64) []MemT
 func (mt *MemTable) Size() int64 {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
-	return mt.size
+	var extra int64
+	for _, tb := range mt.typed {
+		extra += tb.approxBytes()
+	}
+	return mt.size + extra
 }
 
 // IsFull checks if memtable has reached max size
@@ -179,7 +232,7 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 
-	if len(mt.records) == 0 {
+	if len(mt.records) == 0 && len(mt.typed) == 0 {
 		memtableLogger.Debug("flush skipped: empty memtable", "study_id", mt.studyID)
 		return "", fmt.Errorf("empty memtable")
 	}
@@ -223,51 +276,85 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 		}
 	}
 
-	// Sort block starts
-	var blockStarts []uint64
-	for bs := range blockMap {
-		blockStarts = append(blockStarts, bs)
-	}
-	sort.Slice(blockStarts, func(i, j int) bool {
-		return blockStarts[i] < blockStarts[j]
-	})
-
-	// Write each block
-	for _, blockStart := range blockStarts {
-		chMap := blockMap[blockStart]
-		var chunks []common.ColumnChunk
-
-		// Sort channel IDs for deterministic output
+	chunkMap := make(map[uint64][]common.ColumnChunk)
+	for blockStart, chMap := range blockMap {
 		var chIDs []uint16
 		for chID := range chMap {
 			chIDs = append(chIDs, chID)
 		}
 		sort.Slice(chIDs, func(i, j int) bool { return chIDs[i] < chIDs[j] })
-
 		for _, chID := range chIDs {
 			recs := chMap[chID]
-			// Sort by sample index within block
-			sort.Slice(recs, func(i, j int) bool {
-				return recs[i].SampleIndex < recs[j].SampleIndex
-			})
-
-			// Fill gaps between sparse records with zeros so the samples slice
-			// covers a contiguous range [firstIdx, lastIdx+1) and StartIndex is exact.
+			sort.Slice(recs, func(i, j int) bool { return recs[i].SampleIndex < recs[j].SampleIndex })
 			firstIdx := recs[0].SampleIndex
 			lastIdx := recs[len(recs)-1].SampleIndex
 			samples := make([]int16, lastIdx-firstIdx+1)
 			for _, rec := range recs {
 				samples[rec.SampleIndex-firstIdx] = rec.Value
 			}
-
-			chunks = append(chunks, common.ColumnChunk{
+			chunkMap[blockStart] = append(chunkMap[blockStart], common.ColumnChunk{
 				ChannelID:  chID,
 				DataType:   common.DataTypeADC_RAW_INT16,
 				Samples:    samples,
 				StartIndex: firstIdx,
 			})
 		}
+	}
 
+	for chID, tb := range mt.typed {
+		blockSize := blockSamplesByChannel[chID]
+		if blockSize == 0 {
+			blockSize = defaultBlockSamples
+		}
+		switch tb.DataType {
+		case common.DataTypeFLOAT32:
+			total := len(tb.Float32)
+			for offset := 0; offset < total; {
+				absStart := tb.StartIndex + uint64(offset)
+				blockStart := (absStart / blockSize) * blockSize
+				segStart := offset
+				segEnd := offset + int(blockSize-(absStart-blockStart))
+				if segEnd > total {
+					segEnd = total
+				}
+				chunkMap[blockStart] = append(chunkMap[blockStart], common.ColumnChunk{
+					ChannelID:  chID,
+					DataType:   common.DataTypeFLOAT32,
+					Float32:    append([]float32(nil), tb.Float32[segStart:segEnd]...),
+					StartIndex: tb.StartIndex + uint64(segStart),
+				})
+				offset = segEnd
+			}
+		case common.DataTypeADC_RAW_INT16:
+			for offset := 0; offset < len(tb.Int16); {
+				blockStart := tb.StartIndex + uint64(offset)
+				blockStart = (blockStart / blockSize) * blockSize
+				end := offset + int(blockSize)
+				if end > len(tb.Int16) {
+					end = len(tb.Int16)
+				}
+				chunkMap[blockStart] = append(chunkMap[blockStart], common.ColumnChunk{
+					ChannelID:  chID,
+					DataType:   common.DataTypeADC_RAW_INT16,
+					Samples:    append([]int16(nil), tb.Int16[offset:end]...),
+					StartIndex: tb.StartIndex + uint64(offset),
+				})
+				offset = end
+			}
+		default:
+			chunkMap[tb.StartIndex] = append(chunkMap[tb.StartIndex], tb.toColumnChunk(chID))
+		}
+	}
+
+	var blockStarts []uint64
+	for bs := range chunkMap {
+		blockStarts = append(blockStarts, bs)
+	}
+	sort.Slice(blockStarts, func(i, j int) bool { return blockStarts[i] < blockStarts[j] })
+
+	for _, blockStart := range blockStarts {
+		chunks := chunkMap[blockStart]
+		sort.Slice(chunks, func(i, j int) bool { return chunks[i].ChannelID < chunks[j].ChannelID })
 		if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
 			writer.Close()
 			memtableLogger.Error("write block failed", "block_start", blockStart, "err", err)
@@ -291,6 +378,7 @@ func (mt *MemTable) Clear() {
 
 	memtableLogger.Debug("clearing memtable", "study_id", mt.studyID)
 	mt.records = make(map[uint16][]MemTableRecord)
+	mt.typed = make(map[uint16]*TypedChannelBuffer)
 	mt.size = 0
 	mt.minIndex = 0
 	mt.maxIndex = 0
@@ -559,6 +647,51 @@ func (mm *MemTableManager) Recover(studyID string, channels []common.ChannelDef)
 	}
 
 	return nil
+}
+
+// WriteContinuousBatch appends a contiguous typed batch to a study memtable.
+func (mm *MemTableManager) WriteContinuousBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
+	mm.mu.Lock()
+	mt, ok := mm.tables[studyID]
+	if !ok {
+		mt = NewMemTable(studyID, mm.maxSize)
+		mm.tables[studyID] = mt
+	}
+	mm.mu.Unlock()
+
+	if err := mt.WriteTypedContinuous(channelID, startIndex, dataType, data); err != nil {
+		return 0, err
+	}
+
+	count := 0
+	switch dataType {
+	case common.DataTypeADC_RAW_INT16:
+		if v, ok := data.([]int16); ok {
+			count = len(v)
+		}
+	case common.DataTypeFLOAT32:
+		if v, ok := data.([]float32); ok {
+			count = len(v)
+		}
+	case common.DataTypeFLOAT64:
+		if v, ok := data.([]float64); ok {
+			count = len(v)
+		}
+	case common.DataTypeINT64:
+		if v, ok := data.([]int64); ok {
+			count = len(v)
+		}
+	}
+
+	if mt.IsFull() {
+		mm.mu.RLock()
+		onFlush := mm.onFlush
+		mm.mu.RUnlock()
+		if _, err := mm.Flush(studyID, nil, onFlush); err != nil {
+			memtableLogger.Warn("auto-flush after typed batch failed", "study_id", studyID, "err", err)
+		}
+	}
+	return count, nil
 }
 
 // GetMemTable returns a study's memtable (creating if needed)

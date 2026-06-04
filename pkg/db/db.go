@@ -155,7 +155,7 @@ func (db *DB) onMemTableFlushed(studyID string, path string) error {
 		return err
 	}
 
-	ref := common.SSTableRef{FilePath: path}
+	ref := common.SSTableRef{FilePath: path, Level: 0, CreatedAt: time.Now().UTC()}
 	if reader, err := sstable.NewReader(path); err == nil {
 		header := reader.Header()
 		ref.IndexRange = common.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
@@ -426,92 +426,42 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 }
 
 // WriteContinuousBatch writes a contiguous block of samples starting at startIndex.
-// Supports multiple data types via the dataType parameter.
 func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
-	mt := db.memtables.GetMemTable(studyID)
-	var count int
-
-	switch d := data.(type) {
-	case []int16:
-		count = len(d)
-		sampleIndices := make([]uint64, count)
-		for i := 0; i < count; i++ {
-			sampleIndices[i] = startIndex + uint64(i)
-		}
-		if err := mt.WriteBatch(channelID, sampleIndices, d); err != nil {
-			return 0, err
-		}
-		if db.wal != nil {
-			if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, d); err != nil {
-				return 0, err
-			}
-		}
-	case []int32:
-		// The memtable stores only int16; writing int24/int32 here would silently
-		// truncate the upper bits.  Reject it early with a clear message.
-		// BDF/INT24 data should come in via ImportEDF, not real-time streaming.
-		if dataType == common.DataTypeADC_RAW_INT24 {
-			return 0, fmt.Errorf("INT24 real-time streaming is not supported (memtable is int16 only); use ImportEDF for BDF data")
-		}
-		return 0, fmt.Errorf("int32 data with unsupported data type: %d", dataType)
-	case []float32:
-		count = len(d)
-		for i := 0; i < count; i++ {
-			mt.Write(channelID, startIndex+uint64(i), int16(d[i]))
-		}
-		if db.wal != nil {
-			sampleIndices := make([]uint64, count)
-			values16 := make([]int16, count)
-			for i := 0; i < count; i++ {
-				sampleIndices[i] = startIndex + uint64(i)
-				values16[i] = int16(d[i])
-			}
-			if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values16); err != nil {
-				return 0, err
-			}
-		}
-	case []float64:
-		count = len(d)
-		for i := 0; i < count; i++ {
-			mt.Write(channelID, startIndex+uint64(i), int16(d[i]))
-		}
-		if db.wal != nil {
-			sampleIndices := make([]uint64, count)
-			values16 := make([]int16, count)
-			for i := 0; i < count; i++ {
-				sampleIndices[i] = startIndex + uint64(i)
-				values16[i] = int16(d[i])
-			}
-			if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values16); err != nil {
-				return 0, err
-			}
-		}
-	case []int64:
-		count = len(d)
-		for i := 0; i < count; i++ {
-			mt.Write(channelID, startIndex+uint64(i), int16(d[i]))
-		}
-		if db.wal != nil {
-			sampleIndices := make([]uint64, count)
-			values16 := make([]int16, count)
-			for i := 0; i < count; i++ {
-				sampleIndices[i] = startIndex + uint64(i)
-				values16[i] = int16(d[i])
-			}
-			if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values16); err != nil {
-				return 0, err
-			}
-		}
-	default:
-		return 0, fmt.Errorf("unsupported data type: %T", data)
+	if dataType == common.DataTypeADC_RAW_INT24 {
+		return 0, fmt.Errorf("INT24 real-time streaming is not supported; use ImportEDF for BDF data")
 	}
 
+	// INT16 batch still uses WAL-backed sparse memtable path.
+	if dataType == common.DataTypeADC_RAW_INT16 {
+		if d, ok := data.([]int16); ok {
+			mt := db.memtables.GetMemTable(studyID)
+			count := len(d)
+			sampleIndices := make([]uint64, count)
+			for i := 0; i < count; i++ {
+				sampleIndices[i] = startIndex + uint64(i)
+			}
+			if err := mt.WriteBatch(channelID, sampleIndices, d); err != nil {
+				return 0, err
+			}
+			if db.wal != nil {
+				if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, d); err != nil {
+					return 0, err
+				}
+			}
+			return count, nil
+		}
+	}
+
+	n, err := db.memtables.WriteContinuousBatch(studyID, channelID, startIndex, dataType, data)
+	if err != nil {
+		return 0, err
+	}
 	db.logger.Debug("continuous batch written",
 		"study_id", studyID,
 		"channel_id", channelID,
-		"count", count,
+		"count", n,
 		"data_type", dataType)
-	return count, nil
+	return n, nil
 }
 
 // QueryChannel reads all samples for a channel from a study's SSTables and memtable
@@ -557,6 +507,9 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 
 	highWater := startIndex
 	for _, ref := range files {
+		if ref.Tombstone {
+			continue
+		}
 		// Skip files whose entire range lies before what we have already read.
 		if ref.IndexRange.End > 0 && ref.IndexRange.End <= highWater {
 			continue
@@ -582,6 +535,10 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 		allSamples = append(allSamples, samples...)
 		if ref.IndexRange.End > highWater {
 			highWater = ref.IndexRange.End
+		} else if len(samples) > 0 {
+			if end := effectiveStart + uint64(len(samples)); end > highWater {
+				highWater = end
+			}
 		}
 	}
 
@@ -724,7 +681,11 @@ func (db *DB) FlushMemTable(studyID string) error {
 	}
 
 	if path != "" {
-		ref := common.SSTableRef{FilePath: path}
+		ref := common.SSTableRef{
+			FilePath:  path,
+			Level:     0,
+			CreatedAt: time.Now().UTC(),
+		}
 		if reader, err := sstable.NewReader(path); err == nil {
 			header := reader.Header()
 			ref.IndexRange = common.IndexRange{Start: header.MinIndex, End: header.MaxIndex}

@@ -173,6 +173,68 @@ func (r *Reader) ReadChannelInt24ByIndex(channelID uint16, startIndex, endIndex 
 	return out, nil
 }
 
+// ReadChannelFloat64ByIndex reads float64 samples in sample index range [startIndex, endIndex).
+func (r *Reader) ReadChannelFloat64ByIndex(channelID uint16, startIndex, endIndex uint64) ([]float64, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	var out []float64
+	for _, chunk := range chunks {
+		if len(chunk.Float64) == 0 {
+			continue
+		}
+		blockStart := chunk.StartIndex
+		blockEnd := blockStart + uint64(len(chunk.Float64))
+		if blockEnd <= startIndex || blockStart >= endIndex {
+			continue
+		}
+		from := uint64(0)
+		if startIndex > blockStart {
+			from = startIndex - blockStart
+		}
+		to := uint64(len(chunk.Float64))
+		if endIndex < blockEnd {
+			to = endIndex - blockStart
+		}
+		if from < to {
+			out = append(out, chunk.Float64[from:to]...)
+		}
+	}
+	return out, nil
+}
+
+// ReadChannelFloat32ByIndex reads float32 samples in sample index range [startIndex, endIndex).
+func (r *Reader) ReadChannelFloat32ByIndex(channelID uint16, startIndex, endIndex uint64) ([]float32, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	var out []float32
+	for _, chunk := range chunks {
+		if len(chunk.Float32) == 0 {
+			continue
+		}
+		blockStart := chunk.StartIndex
+		blockEnd := blockStart + uint64(len(chunk.Float32))
+		if blockEnd <= startIndex || blockStart >= endIndex {
+			continue
+		}
+		from := uint64(0)
+		if startIndex > blockStart {
+			from = startIndex - blockStart
+		}
+		to := uint64(len(chunk.Float32))
+		if endIndex < blockEnd {
+			to = endIndex - blockStart
+		}
+		if from < to {
+			out = append(out, chunk.Float32[from:to]...)
+		}
+	}
+	return out, nil
+}
+
 // ReadChannelInt24Range reads int24 samples in a time range (microseconds).
 func (r *Reader) ReadChannelInt24Range(channelID uint16, startTime, endTime int64) ([]int32, error) {
 	sampleRate := sampleRateForChannel(r.channels, channelID)

@@ -136,11 +136,22 @@ func (sa StudyAttrs) ToMap() map[string]string {
 
 // SSTableRef references a physical SSTable file
 type SSTableRef struct {
-	FilePath  string    `json:"file_path"`
-	ShardID   string    `json:"shard_id"`
+	FilePath   string     `json:"file_path"`
+	ShardID    string     `json:"shard_id"`
 	IndexRange IndexRange `json:"index_range"`
-	NumBlocks int       `json:"num_blocks"`
-	DataSize  int64     `json:"data_size"`
+	NumBlocks  int        `json:"num_blocks"`
+	DataSize   int64      `json:"data_size"`
+	Level      int        `json:"level"`                 // 0=L0 flush, 1=L1 compact, ...
+	CreatedAt  time.Time  `json:"created_at,omitempty"`
+	Tombstone  bool       `json:"tombstone,omitempty"`
+}
+
+// QueryEventsFilter filters study events by time/channel/code.
+type QueryEventsFilter struct {
+	StartUS    int64
+	EndUS      int64
+	ChannelID  *uint16
+	CodePrefix string
 }
 
 // Study represents a single EEG recording entity

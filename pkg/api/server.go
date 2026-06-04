@@ -78,6 +78,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 
 	// Runtime logging (debug / perf)
 	mux.HandleFunc("/api/v1/admin/logging", s.handleAdminLogging)
+	mux.HandleFunc("/api/v1/admin/compact", s.handleAdminCompact)
 
 	// Health check
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
@@ -124,6 +125,9 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 		case subPath == "/flush":
 			s.handleFlushMemTable(w, r)
 			return
+		case subPath == "/events":
+			s.handleQueryEvents(w, r)
+			return
 		case len(subPath) >= 10 && strings.HasPrefix(subPath, "/channels/"):
 			// /channels/{ch}/data
 			parts := subPath[1:] // remove leading /
@@ -136,6 +140,10 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 				} else {
 					writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 				}
+				return
+			}
+			if len(segments) >= 3 && segments[0] == "channels" && segments[2] == "arrow" {
+				s.handleExportChannelArrow(w, r)
 				return
 			}
 		case subPath == "/batch":

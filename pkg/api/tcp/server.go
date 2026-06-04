@@ -1,9 +1,11 @@
 package tcp
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"sync"
 	"time"
@@ -178,6 +180,12 @@ func (s *Server) handleConnection(conn net.Conn) {
 			s.handleWriteSample(conn, frame.Payload)
 		case MsgWriteBatch:
 			s.handleWriteBatch(conn, frame.Payload)
+		case MsgCreateStudy:
+			s.handleCreateStudy(conn, frame.Payload)
+		case MsgWriteEvents:
+			s.handleWriteEvents(conn, frame.Payload)
+		case MsgFlushStudy:
+			s.handleFlushStudy(conn, frame.Payload)
 		case MsgHeartbeatReq:
 			if err := WriteFrame(conn, MsgHeartbeatResp, nil); err != nil {
 				s.logger.Warn("heartbeat response failed", "remote", remoteAddr, "err", err)
@@ -253,7 +261,7 @@ func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
 		arr := make([]float32, sampleCount)
 		for i := 0; i < sampleCount; i++ {
 			bits := uint32(sampleData[i*4]) | uint32(sampleData[i*4+1])<<8 | uint32(sampleData[i*4+2])<<16 | uint32(sampleData[i*4+3])<<24
-			arr[i] = float32(bits) // Simple cast for now
+			arr[i] = math.Float32frombits(bits)
 		}
 		data = arr
 	case 0x04: // FLOAT64
@@ -265,7 +273,7 @@ func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
 		for i := 0; i < sampleCount; i++ {
 			bits := uint64(sampleData[i*8]) | uint64(sampleData[i*8+1])<<8 | uint64(sampleData[i*8+2])<<16 | uint64(sampleData[i*8+3])<<24 |
 				uint64(sampleData[i*8+4])<<32 | uint64(sampleData[i*8+5])<<40 | uint64(sampleData[i*8+6])<<48 | uint64(sampleData[i*8+7])<<56
-			arr[i] = float64(bits) // Simple cast for now
+			arr[i] = math.Float64frombits(bits)
 		}
 		data = arr
 	case 0x05: // INT64
@@ -294,4 +302,63 @@ func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
 	s.writeMu.Lock()
 	s.writeCount += uint64(written)
 	s.writeMu.Unlock()
+}
+
+func (s *Server) handleCreateStudy(conn net.Conn, payload []byte) {
+	name, channelsJSON, err := DecodeCreateStudy(payload)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x30, "invalid create study"))
+		return
+	}
+	var channels []common.ChannelDef
+	if err := json.Unmarshal(channelsJSON, &channels); err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x31, "invalid channels json"))
+		return
+	}
+	studyID, err := common.GenerateStudyID()
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x32, err.Error()))
+		return
+	}
+	study := &common.Study{
+		StudyID:   studyID,
+		Name:      name,
+		Channels:  channels,
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := s.database.CreateStudy(study); err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x33, err.Error()))
+		return
+	}
+	resp := EncodeCreateStudyResp(studyID)
+	WriteFrame(conn, MsgCreateStudy, resp)
+}
+
+func (s *Server) handleWriteEvents(conn net.Conn, payload []byte) {
+	studyID, eventData, err := DecodeWriteEvents(payload)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x40, "invalid write events"))
+		return
+	}
+	events, err := DecodeEventsList(eventData)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x41, err.Error()))
+		return
+	}
+	if err := s.database.AppendEvents(studyID, events); err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x42, err.Error()))
+		return
+	}
+}
+
+func (s *Server) handleFlushStudy(conn net.Conn, payload []byte) {
+	studyID, err := DecodeFlushStudy(payload)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x50, "invalid flush study"))
+		return
+	}
+	if err := s.database.FlushMemTable(studyID); err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x51, err.Error()))
+		return
+	}
 }

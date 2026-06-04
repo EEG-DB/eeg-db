@@ -349,6 +349,16 @@ func (s *Server) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 
 // finishImportEDF saves the uploaded file and runs ImportEDF.
 func (s *Server) finishImportEDF(w http.ResponseWriter, r *http.Request) {
+	if jobID := strings.TrimSpace(r.FormValue("resume_job_id")); jobID != "" {
+		study, err := s.database.ImportEDFResume(jobID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "resume failed: "+err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, toImportEDFResponse(study))
+		return
+	}
+
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "file is required: "+err.Error())
@@ -521,6 +531,46 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		useIndex = true
 	}
 
+	// Downsample query (int16 channels only).
+	if dsStr := query.Get("downsample"); dsStr != "" {
+		factor, parseErr := strconv.Atoi(dsStr)
+		if parseErr != nil || factor < 1 {
+			writeError(w, http.StatusBadRequest, "invalid downsample param")
+			return
+		}
+		method := query.Get("method")
+		if method == "" {
+			method = "mean"
+		}
+		if !useIndex {
+			study, stErr := s.database.GetStudy(studyID)
+			if stErr != nil {
+				writeError(w, http.StatusNotFound, stErr.Error())
+				return
+			}
+			startIndex = study.StartIndex
+			endIndex = study.EndIndex
+			if endIndex == 0 {
+				endIndex = ^uint64(0)
+			}
+		}
+		samples, effectiveRate, err := s.database.QueryChannelDownsample(studyID, channelID, startIndex, endIndex, factor, method)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"study_id":              studyID,
+			"channel_id":            channelID,
+			"sample_count":          len(samples),
+			"data_type":             "int16",
+			"samples":               samples,
+			"downsample_factor":     factor,
+			"effective_sample_rate": effectiveRate,
+		})
+		return
+	}
+
 	// Detect the channel's native data type and route accordingly.
 	dataType, dtErr := s.database.GetChannelDataType(studyID, channelID)
 	if dtErr != nil {
@@ -547,6 +597,37 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 			"channel_id":   channelID,
 			"sample_count": len(samples),
 			"data_type":    "int24",
+			"samples":      samples,
+		})
+		return
+	}
+
+	if dataType == common.DataTypeFLOAT32 {
+		var samples []float32
+		var err error
+		if useIndex {
+			samples, err = s.database.QueryChannelFloat32ByIndex(studyID, channelID, startIndex, endIndex)
+		} else {
+			study, stErr := s.database.GetStudy(studyID)
+			if stErr != nil {
+				writeError(w, http.StatusNotFound, stErr.Error())
+				return
+			}
+			end := study.EndIndex
+			if end == 0 {
+				end = ^uint64(0)
+			}
+			samples, err = s.database.QueryChannelFloat32ByIndex(studyID, channelID, study.StartIndex, end)
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"study_id":     studyID,
+			"channel_id":   channelID,
+			"sample_count": len(samples),
+			"data_type":    "float32",
 			"samples":      samples,
 		})
 		return

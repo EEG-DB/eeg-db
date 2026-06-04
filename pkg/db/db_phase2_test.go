@@ -1,0 +1,166 @@
+package db
+
+import (
+	"testing"
+	"time"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestQueryChannelFloat32RoundTrip(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 512},
+		},
+	})
+
+	want := []float32{1.5, 2.5, 3.5, 4.5}
+	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT32, want)
+	require.NoError(t, err)
+	assert.Equal(t, len(want), n)
+
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	got, err := db.QueryChannelFloat32ByIndex(study.StudyID, 0, 0, 4)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+func TestQueryChannelDownsample(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		},
+	})
+
+	samples := make([]int16, 5120)
+	for i := range samples {
+		samples[i] = int16(i % 256)
+	}
+	indices := make([]uint64, len(samples))
+	for i := range indices {
+		indices[i] = uint64(i)
+	}
+	_, err := db.WriteSampleBatch(study.StudyID, 0, indices, samples)
+	require.NoError(t, err)
+
+	got, rate, err := db.QueryChannelDownsample(study.StudyID, 0, 0, 5120, 8, "mean")
+	require.NoError(t, err)
+	assert.Equal(t, 640, len(got))
+	assert.InDelta(t, 64.0, rate, 0.01)
+}
+
+func TestQueryEventsFilter(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{})
+	events := []common.Event{
+		{Onset: 1000, Code: "stim_A", ChannelID: 0xFFFF},
+		{Onset: 2000, Code: "stim_B", ChannelID: 1},
+		{Onset: 3000, Code: "resp_1", ChannelID: 0xFFFF},
+	}
+	require.NoError(t, db.AppendEvents(study.StudyID, events))
+
+	filtered, err := db.QueryEvents(study.StudyID, common.QueryEventsFilter{
+		StartUS:    1500,
+		EndUS:      2500,
+		CodePrefix: "stim",
+	})
+	require.NoError(t, err)
+	require.Len(t, filtered, 1)
+	assert.Equal(t, "stim_B", filtered[0].Code)
+}
+
+func TestCompactStudyL0(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		},
+	})
+
+	write := func(start uint64, val int16) {
+		_, err := db.WriteSampleBatch(study.StudyID, 0, []uint64{start}, []int16{val})
+		require.NoError(t, err)
+	}
+	write(0, 10)
+	write(1, 11)
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+	write(2, 20)
+	write(3, 21)
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	study, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(study.SSTableFiles), 2)
+
+	require.NoError(t, db.CompactStudy(study.StudyID))
+	study, err = db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+
+	var l1 int
+	for _, ref := range study.SSTableFiles {
+		if ref.Level == 1 && !ref.Tombstone {
+			l1++
+		}
+	}
+	assert.Equal(t, 1, l1)
+
+	got, err := db.QueryChannelByIndex(study.StudyID, 0, 0, 4)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{10, 11, 20, 21}, got)
+}
+
+func TestImportEDFPartialResume(t *testing.T) {
+	dir := t.TempDir()
+	edfPath, err := ingest.CreateEDFFileForTest(dir, 2, 10, 10)
+	require.NoError(t, err)
+
+	db := openTestDB(t)
+	study, jobID, err := db.ImportEDFPartial(edfPath, common.StudyAttrs{Lab: "resume"}, 4)
+	require.NoError(t, err)
+	assert.NotEmpty(t, jobID)
+
+	study2, err := db.ImportEDFResume(jobID)
+	require.NoError(t, err)
+	assert.Equal(t, study.StudyID, study2.StudyID)
+
+	full, err := db.ImportEDF(edfPath, common.StudyAttrs{Lab: "full"})
+	require.NoError(t, err)
+
+	got, err := db.QueryChannelByIndex(study2.StudyID, 0, 0, ^uint64(0))
+	require.NoError(t, err)
+	want, err := db.QueryChannelByIndex(full.StudyID, 0, 0, ^uint64(0))
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+func TestAppendEventsPersists(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{})
+	require.NoError(t, db.AppendEvents(study.StudyID, []common.Event{
+		{Onset: time.Now().UnixMicro(), Code: "test"},
+	}))
+	reloaded, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	assert.Len(t, reloaded.Events, 1)
+}
+
+func TestCompactStudyNoOpSingleL0(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		},
+	})
+	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 1))
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.CompactStudy(study.StudyID))
+	study, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	assert.Len(t, study.SSTableFiles, 1)
+}

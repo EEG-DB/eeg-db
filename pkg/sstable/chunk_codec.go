@@ -20,11 +20,10 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 		if len(chunk.Samples) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int16 samples for channel %d", chunk.ChannelID)
 		}
-		compressed, err = compress.DeltaBitPackCompress(chunk.Samples)
+		compressed, algo, err = compress.EncodeInt16Samples(chunk.Samples)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
-		algo = common.CompressDeltaBitPack
 		numSamples = uint32(len(chunk.Samples))
 		uncompressedSize = numSamples * 2
 
@@ -33,11 +32,10 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 			return nil, 0, 0, 0, fmt.Errorf("empty int24 samples for channel %d", chunk.ChannelID)
 		}
 		if compress.IsWorthCompressingInt32(chunk.Samples24, 3) {
-			compressed, err = compress.DeltaBitPackCompressInt32(chunk.Samples24)
+			compressed, algo, err = compress.EncodeInt32Samples(chunk.Samples24)
 			if err != nil {
 				return nil, 0, 0, 0, err
 			}
-			algo = common.CompressDeltaBitPack
 		} else {
 			compressed, err = encodeInt24Raw(chunk.Samples24)
 			if err != nil {
@@ -52,8 +50,10 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 		if len(chunk.Float32) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty float32 samples for channel %d", chunk.ChannelID)
 		}
-		compressed = encodeFloat32Raw(chunk.Float32)
-		algo = common.CompressNone
+		compressed, algo, err = compress.EncodeFloat32Samples(chunk.Float32)
+		if err != nil {
+			return nil, 0, 0, 0, err
+		}
 		numSamples = uint32(len(chunk.Float32))
 		uncompressedSize = numSamples * 4
 
@@ -61,8 +61,10 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 		if len(chunk.Float64) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty float64 samples for channel %d", chunk.ChannelID)
 		}
-		compressed = encodeFloat64Raw(chunk.Float64)
-		algo = common.CompressNone
+		compressed, algo, err = compress.EncodeFloat64Samples(chunk.Float64)
+		if err != nil {
+			return nil, 0, 0, 0, err
+		}
 		numSamples = uint32(len(chunk.Float64))
 		uncompressedSize = numSamples * 8
 
@@ -106,8 +108,8 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		var samples []int16
 		var err error
 		switch header.CompressAlgo {
-		case common.CompressDeltaBitPack:
-			samples, err = compress.DeltaBitPackDecompress(compressed, n)
+		case common.CompressDeltaBitPack, common.CompressLZ4:
+			samples, err = compress.DecodeInt16Samples(compressed, header.CompressAlgo, n)
 		case common.CompressNone:
 			samples, err = decodeInt16Raw(compressed, n)
 		default:
@@ -122,8 +124,8 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		var samples []int32
 		var err error
 		switch header.CompressAlgo {
-		case common.CompressDeltaBitPack:
-			samples, err = compress.DeltaBitPackDecompressInt32(compressed, n)
+		case common.CompressDeltaBitPack, common.CompressLZ4:
+			samples, err = compress.DecodeInt32Samples(compressed, header.CompressAlgo, n)
 		case common.CompressNone:
 			samples, err = decodeInt24Raw(compressed, n)
 		default:
@@ -135,20 +137,32 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		chunk.Samples24 = samples
 
 	case common.DataTypeFLOAT32:
-		if header.CompressAlgo != common.CompressNone {
+		var samples []float32
+		var err error
+		switch header.CompressAlgo {
+		case common.CompressGorillaXOR, common.CompressLZ4:
+			samples, err = compress.DecodeFloat32Samples(compressed, header.CompressAlgo, n)
+		case common.CompressNone:
+			samples, err = compress.DecodeFloat32Raw(compressed, n)
+		default:
 			return chunk, fmt.Errorf("unsupported compression for float32: %d", header.CompressAlgo)
 		}
-		samples, err := decodeFloat32Raw(compressed, n)
 		if err != nil {
 			return chunk, err
 		}
 		chunk.Float32 = samples
 
 	case common.DataTypeFLOAT64:
-		if header.CompressAlgo != common.CompressNone {
+		var samples []float64
+		var err error
+		switch header.CompressAlgo {
+		case common.CompressGorillaXOR, common.CompressLZ4:
+			samples, err = compress.DecodeFloat64Samples(compressed, header.CompressAlgo, n)
+		case common.CompressNone:
+			samples, err = decodeFloat64Raw(compressed, n)
+		default:
 			return chunk, fmt.Errorf("unsupported compression for float64: %d", header.CompressAlgo)
 		}
-		samples, err := decodeFloat64Raw(compressed, n)
 		if err != nil {
 			return chunk, err
 		}

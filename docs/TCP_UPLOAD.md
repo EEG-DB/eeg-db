@@ -1,0 +1,83 @@
+# TCP Upload Protocol (Python Client)
+
+This document describes the binary TCP protocol for high-throughput EEG data upload.
+FIF/CDT files should be parsed on the Python client; the server accepts typed sample batches.
+
+## Connection Flow
+
+1. **Handshake** (`0x01`) — protocol version negotiation
+2. **CreateStudy** (`0x12`) — register channel definitions
+3. **WriteBatch** (`0x11`) — stream samples per channel
+4. **WriteEvents** (`0x13`) — optional annotations
+5. **FlushStudy** (`0x14`) — force memtable → SSTable flush
+6. **Close** (`0xFF`) — graceful disconnect
+
+## Frame Format
+
+```
+Magic(2) + Length(4) + MsgType(1) + Payload(N) + CRC32(4)
+Magic = 0x45 0x45 ("EE")
+CRC32 = IEEE over [Length][MsgType][Payload]
+```
+
+## Message Types
+
+| Type | Name | Direction |
+|------|------|-----------|
+| `0x01` | HandshakeReq | C→S |
+| `0x02` | HandshakeResp | S→C |
+| `0x10` | WriteSample | C→S |
+| `0x11` | WriteBatch | C→S |
+| `0x12` | CreateStudy | C→S / S→C |
+| `0x13` | WriteEvents | C→S |
+| `0x14` | FlushStudy | C→S |
+| `0x20` | HeartbeatReq | C→S |
+| `0x21` | HeartbeatResp | S→C |
+| `0x30` | Error | S→C |
+| `0xFF` | Close | either |
+
+## WriteBatch data_type
+
+| Value | Type | Bytes/sample |
+|-------|------|--------------|
+| `0x01` | INT16 | 2 |
+| `0x02` | INT24 | 4 |
+| `0x03` | FLOAT32 | 4 |
+| `0x04` | FLOAT64 | 8 |
+| `0x05` | INT64 | 8 |
+
+Payload: `[study_id_len:1][study_id][channel_id:2][data_type:1][start_index:8][sample_count:4][data...]`
+
+FLOAT32 values are IEEE754 little-endian (`struct.pack('<f', x)` in Python).
+
+## CreateStudy
+
+Request: `[name_len:1][name][channels_json_len:4][channels_json]`
+
+`channels_json` is a JSON array of channel definitions matching `common.ChannelDef` fields:
+`channel_id`, `label`, `sample_rate`, `data_type`, etc.
+
+Response (same msg type `0x12`): `[study_id_len:1][study_id]`
+
+## WriteEvents
+
+Payload: `[study_id_len:1][study_id][event_bytes_len:4][event_bytes]`
+
+Each event (little-endian):
+
+```
+onset int64 | duration int64 | channel_id uint16 | code_len uint16 | code | desc_len uint16 | desc
+```
+
+## Python Mapping (MNE/FIF)
+
+| MNE content | TCP |
+|-------------|-----|
+| Raw EEG float (µV) | WriteBatch `0x03` FLOAT32 |
+| Digital int16 ADC | WriteBatch `0x01` INT16 |
+| Annotations | WriteEvents `0x13` |
+
+## Notes
+
+- Non-INT16 typed batches are memtable-only (no WAL) in Phase 2; call **FlushStudy** before disconnect.
+- Study ID is server-assigned via CreateStudy; do not reuse IDs across sessions.
