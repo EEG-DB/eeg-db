@@ -14,6 +14,16 @@
 | P2-4 | `pkg/engine/compaction/` L0→L1、`POST /api/v1/admin/compact` |
 | P2-5 | Arrow IPC 导出、`ImportEDFPartial`/`ImportEDFResume` 断点续传 |
 
+### Phase 2 收口（2026-06-02 补充）
+
+| 项 | 说明 |
+|---|---|
+| 后台 compaction | `CompactionInterval` + `RunCompactionAll()` |
+| float32 时间查询 | `QueryChannelFloat32Range` + HTTP `start/end` |
+| EDF+ 事件 API 测试 | `TestAPIImportEDFPlusEventsQuery` |
+| 导入失败自动 job | `ImportIncompleteError` + HTTP 202 + `resume_job_id` |
+| 续传 header | `X-Resume-Job` 与 `resume_job_id` 表单均支持 |
+
 ---
 
 ## 工作包顺序（依赖关系）

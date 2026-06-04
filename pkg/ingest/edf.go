@@ -14,6 +14,8 @@ var ingestLogger = common.L("ingest")
 type EDFImporter struct {
 	outputDir       string
 	blockDurationMs uint32
+	// FailAfterRecord aborts import after N records (test hook; 0 = disabled).
+	FailAfterRecord int
 }
 
 // NewEDFImporter creates a new EDF importer. blockDurationMs 0 uses common.DefaultBlockDurationMs.

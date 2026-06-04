@@ -31,6 +31,9 @@ type DB struct {
 	gcStop    chan struct{}
 	gcOnce    sync.Once
 	gcWg      sync.WaitGroup
+	compactStop chan struct{}
+	compactOnce sync.Once
+	compactWg   sync.WaitGroup
 }
 
 // Options configures the database
@@ -40,8 +43,9 @@ type Options struct {
 	BlockDurationMs  uint32        // block duration in milliseconds
 	FlushInterval    time.Duration // automatic flush interval (0 = disabled)
 	SkipFlushOnClose bool          // test hook: leave WAL data for recovery on next open
-	GCInterval       time.Duration // background physical GC interval (0 = disabled)
-	GCGracePeriod    time.Duration // delay after tombstone before os.Remove
+	GCInterval          time.Duration // background physical GC interval (0 = disabled)
+	GCGracePeriod       time.Duration // delay after tombstone before os.Remove
+	CompactionInterval  time.Duration // background L0→L1 compaction (0 = disabled)
 }
 
 // DefaultOptions returns sensible defaults
@@ -95,7 +99,8 @@ func Open(opts Options) (*DB, error) {
 		memtables: engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs),
 		importer:  ingest.NewEDFImporter(sstableDir, opts.BlockDurationMs),
 		logger:    dbLog,
-		gcStop:    make(chan struct{}),
+		gcStop:      make(chan struct{}),
+		compactStop: make(chan struct{}),
 	}
 
 	// Set up flush callback to update study metadata after auto-flush
@@ -116,6 +121,10 @@ func Open(opts Options) (*DB, error) {
 
 	if opts.GCInterval > 0 {
 		db.startBackgroundGC(opts.GCInterval)
+	}
+
+	if opts.CompactionInterval > 0 {
+		db.startBackgroundCompaction(opts.CompactionInterval)
 	}
 
 	db.logger.Info("database opened", "data_dir", opts.DataDir)
@@ -188,6 +197,7 @@ func (db *DB) Close() error {
 	db.logger.Info("closing database")
 
 	db.stopBackgroundGC()
+	db.stopBackgroundCompaction()
 
 	// Stop background flush
 	db.memtables.StopBackgroundFlush()
@@ -331,6 +341,12 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 	db.logger.Info("importing EDF", "file_path", filePath, "study_id", studyID)
 	result, err := db.importer.Import(filePath, studyID, attrs)
 	if err != nil {
+		if result != nil && !result.Completed && result.LastRecord > 0 && result.SSTablePath != "" {
+			study, jobID, saveErr := db.savePartialImportJob(filePath, studyID, attrs, result)
+			if saveErr == nil {
+				return study, &ImportIncompleteError{Study: study, JobID: jobID, Cause: err}
+			}
+		}
 		db.logger.Error("import EDF failed", "file_path", filePath, "err", err)
 		return nil, fmt.Errorf("import edf: %w", err)
 	}

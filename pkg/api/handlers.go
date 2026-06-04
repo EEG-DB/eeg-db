@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/api/pb"
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
@@ -297,6 +299,7 @@ type ImportEDFResponse struct {
 	Attributes          common.StudyAttrs   `json:"attributes"`
 	SourceFileFormat    string              `json:"source_file_format" example:"bdfplus"` // from EDFlib content, not filename
 	SourceFormatWarning string              `json:"source_format_warning,omitempty"`
+	ResumeJobID         string              `json:"resume_job_id,omitempty"`
 }
 
 func toImportEDFResponse(study *common.Study) ImportEDFResponse {
@@ -349,7 +352,11 @@ func (s *Server) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 
 // finishImportEDF saves the uploaded file and runs ImportEDF.
 func (s *Server) finishImportEDF(w http.ResponseWriter, r *http.Request) {
-	if jobID := strings.TrimSpace(r.FormValue("resume_job_id")); jobID != "" {
+	jobID := strings.TrimSpace(r.Header.Get("X-Resume-Job"))
+	if jobID == "" {
+		jobID = strings.TrimSpace(r.FormValue("resume_job_id"))
+	}
+	if jobID != "" {
 		study, err := s.database.ImportEDFResume(jobID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "resume failed: "+err.Error())
@@ -391,6 +398,13 @@ func (s *Server) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 
 	study, err := s.database.ImportEDF(tmpPath, attrs)
 	if err != nil {
+		var inc *db.ImportIncompleteError
+		if errors.As(err, &inc) {
+			resp := toImportEDFResponse(inc.Study)
+			resp.ResumeJobID = inc.JobID
+			writeJSON(w, http.StatusAccepted, resp)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "import failed: "+err.Error())
 		return
 	}
@@ -607,6 +621,8 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if useIndex {
 			samples, err = s.database.QueryChannelFloat32ByIndex(studyID, channelID, startIndex, endIndex)
+		} else if startTime != 0 || endTime != 0 {
+			samples, err = s.database.QueryChannelFloat32Range(studyID, channelID, startTime, endTime)
 		} else {
 			study, stErr := s.database.GetStudy(studyID)
 			if stErr != nil {

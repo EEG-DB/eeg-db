@@ -91,6 +91,58 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 	blockBuffers16 := make([][]int16, hdr.NumSignals)
 	blockBuffers24 := make([][]int32, hdr.NumSignals)
 	blockRecordStart := fromRecord
+	lastWrittenRecord := fromRecord
+
+	makeResult := func(lastRec int, completed bool, w *sstable.Writer) *ImportResult {
+		fullEndIndex := uint64(0)
+		partStartIndex := uint64(0)
+		partEndIndex := uint64(0)
+		if hdr.NumSignals > 0 {
+			spr := hdr.Signals[0].SamplesPerRecord
+			fullEndIndex = uint64(numRecords * spr)
+			partStartIndex = uint64(fromRecord * spr)
+			partEndIndex = uint64(lastRec * spr)
+		}
+		var events []common.Event
+		if completed {
+			events = edfAnnotationsToEvents(hdr.Annotations, hdr.StartTime)
+		}
+		patientID := hdr.PatientCode
+		if patientID == "" {
+			patientID = hdr.Patient
+		}
+		numBlocks := 0
+		if w != nil {
+			numBlocks = w.BlockCount()
+		}
+		return &ImportResult{
+			StudyID:             studyID,
+			PatientID:           patientID,
+			NumChannels:         hdr.NumSignals,
+			NumSamples:          int64(fullEndIndex),
+			NumBlocks:           numBlocks,
+			Duration:            time.Duration(float64(lastRec-fromRecord)*durRec) * time.Second,
+			SSTablePath:         outputPath,
+			Channels:            channels,
+			Events:              events,
+			StartIndex:          partStartIndex,
+			EndIndex:            partEndIndex,
+			StartTime:           hdr.StartTime,
+			DataRecordDurSec:    durRec,
+			SourceFileFormat:    FileTypeName(hdr.FileType),
+			SourceFormatWarning: ExtensionMismatchMessage(filePath, hdr.FileType),
+			Completed:           completed,
+			LastRecord:          lastRec,
+		}
+	}
+
+	failPartial := func(rec int, cause error) (*ImportResult, error) {
+		_ = writer.Close()
+		if lastWrittenRecord <= fromRecord {
+			return nil, cause
+		}
+		return makeResult(lastWrittenRecord, false, writer), cause
+	}
 
 	// Advance edflib read cursor to fromRecord (sequential reader).
 	for rec := 0; rec < fromRecord; rec++ {
@@ -108,20 +160,21 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 	}
 
 	for rec := fromRecord; rec < endRecord; rec++ {
+		if imp.FailAfterRecord > 0 && rec >= imp.FailAfterRecord {
+			return failPartial(rec, fmt.Errorf("import aborted at record %d (test hook)", rec))
+		}
 		for sig := 0; sig < hdr.NumSignals; sig++ {
 			if bdf {
 				samples24, readErr := readRecordSamplesInt24(reader, hdr, sig)
 				if readErr != nil {
-					writer.Close()
-					return nil, fmt.Errorf("read record %d signal %d: %w", rec, sig, readErr)
+					return failPartial(rec, fmt.Errorf("read record %d signal %d: %w", rec, sig, readErr))
 				}
 				blockBuffers24[sig] = append(blockBuffers24[sig], samples24...)
 				continue
 			}
 			samples16, readErr := readRecordSamples(reader, hdr, sig)
 			if readErr != nil {
-				writer.Close()
-				return nil, fmt.Errorf("read record %d signal %d: %w", rec, sig, readErr)
+				return failPartial(rec, fmt.Errorf("read record %d signal %d: %w", rec, sig, readErr))
 			}
 			blockBuffers16[sig] = append(blockBuffers16[sig], samples16...)
 		}
@@ -160,9 +213,9 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 		if len(chunks) > 0 {
 			blockStartIndex := int64(blockRecordStart * hdr.Signals[0].SamplesPerRecord)
 			if err := writer.WriteBlock(blockStartIndex, chunks); err != nil {
-				writer.Close()
-				return nil, fmt.Errorf("write block: %w", err)
+				return failPartial(rec, fmt.Errorf("write block: %w", err))
 			}
+			lastWrittenRecord = rec + 1
 		}
 		for sig := 0; sig < hdr.NumSignals; sig++ {
 			blockBuffers16[sig] = blockBuffers16[sig][:0]
@@ -172,52 +225,12 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 	}
 
 	if err := writer.Close(); err != nil {
+		if lastWrittenRecord > fromRecord {
+			return makeResult(lastWrittenRecord, false, writer), fmt.Errorf("close writer: %w", err)
+		}
 		return nil, fmt.Errorf("close writer: %w", err)
 	}
 
-	fullEndIndex := uint64(0)
-	if hdr.NumSignals > 0 {
-		fullEndIndex = uint64(numRecords * hdr.Signals[0].SamplesPerRecord)
-	}
-	partStartIndex := uint64(0)
-	if hdr.NumSignals > 0 {
-		partStartIndex = uint64(fromRecord * hdr.Signals[0].SamplesPerRecord)
-	}
-	partEndIndex := uint64(0)
-	if hdr.NumSignals > 0 {
-		partEndIndex = uint64(endRecord * hdr.Signals[0].SamplesPerRecord)
-	}
-
 	completed := endRecord >= numRecords
-	var events []common.Event
-	if completed {
-		events = edfAnnotationsToEvents(hdr.Annotations, hdr.StartTime)
-	}
-
-	sourceFormat := FileTypeName(hdr.FileType)
-	formatWarning := ExtensionMismatchMessage(filePath, hdr.FileType)
-	patientID := hdr.PatientCode
-	if patientID == "" {
-		patientID = hdr.Patient
-	}
-
-	return &ImportResult{
-		StudyID:             studyID,
-		PatientID:           patientID,
-		NumChannels:         hdr.NumSignals,
-		NumSamples:          int64(fullEndIndex),
-		NumBlocks:           writer.BlockCount(),
-		Duration:            time.Duration(float64(endRecord-fromRecord)*durRec) * time.Second,
-		SSTablePath:         outputPath,
-		Channels:            channels,
-		Events:              events,
-		StartIndex:          partStartIndex,
-		EndIndex:            partEndIndex,
-		StartTime:           hdr.StartTime,
-		DataRecordDurSec:    durRec,
-		SourceFileFormat:    sourceFormat,
-		SourceFormatWarning: formatWarning,
-		Completed:           completed,
-		LastRecord:          endRecord,
-	}, nil
+	return makeResult(endRecord, completed, writer), nil
 }

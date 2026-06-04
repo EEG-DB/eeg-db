@@ -164,3 +164,66 @@ func TestCompactStudyNoOpSingleL0(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, study.SSTableFiles, 1)
 }
+
+func TestQueryChannelFloat32Range(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 100},
+		},
+	})
+
+	want := []float32{1.0, 2.0, 3.0, 4.0, 5.0}
+	_, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT32, want)
+	require.NoError(t, err)
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	// 100 Hz → 10ms per sample; query index 2..3 → 20ms..30ms (exclusive end at 40ms → indices 2,3)
+	got, err := db.QueryChannelFloat32Range(study.StudyID, 0, 20_000, 40_000)
+	require.NoError(t, err)
+	assert.Equal(t, []float32{3.0, 4.0}, got)
+}
+
+func TestImportEDFSavesJobOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	edfPath, err := ingest.CreateEDFFileForTest(dir, 2, 10, 10)
+	require.NoError(t, err)
+
+	db := openTestDB(t)
+	db.importer.FailAfterRecord = 4
+
+	_, err = db.ImportEDF(edfPath, common.StudyAttrs{Lab: "fail"})
+	var inc *ImportIncompleteError
+	require.ErrorAs(t, err, &inc)
+	assert.NotEmpty(t, inc.JobID)
+	assert.NotNil(t, inc.Study)
+
+	db.importer.FailAfterRecord = 0
+	study, resumeErr := db.ImportEDFResume(inc.JobID)
+	require.NoError(t, resumeErr)
+	assert.Equal(t, inc.Study.StudyID, study.StudyID)
+}
+
+func TestRunCompactionAll(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		},
+	})
+	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 1))
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 2))
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	require.NoError(t, db.RunCompactionAll())
+	study, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	var l1 int
+	for _, ref := range study.SSTableFiles {
+		if ref.Level == 1 && !ref.Tombstone {
+			l1++
+		}
+	}
+	assert.Equal(t, 1, l1)
+}

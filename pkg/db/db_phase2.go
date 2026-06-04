@@ -15,6 +15,67 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
+// ImportIncompleteError is returned when EDF import failed but a resume job was saved.
+type ImportIncompleteError struct {
+	Study *common.Study
+	JobID string
+	Cause error
+}
+
+func (e *ImportIncompleteError) Error() string {
+	return fmt.Sprintf("import incomplete (resume_job_id=%s): %v", e.JobID, e.Cause)
+}
+
+func (e *ImportIncompleteError) Unwrap() error { return e.Cause }
+
+func (db *DB) savePartialImportJob(filePath, studyID string, attrs common.StudyAttrs, result *ingest.ImportResult) (*common.Study, string, error) {
+	study := buildStudyFromImportResult(studyID, attrs, result)
+	if err := db.CreateStudy(study); err != nil {
+		return nil, "", err
+	}
+	if len(study.Channels) > 0 {
+		db.memtables.SetStudyChannels(studyID, study.Channels)
+	}
+	jobID, err := common.GenerateStudyID()
+	if err != nil {
+		return study, "", err
+	}
+	job := &ingest.ImportJob{
+		JobID:       jobID,
+		FilePath:    filePath,
+		StudyID:     studyID,
+		LastRecord:  result.LastRecord,
+		SSTablePath: result.SSTablePath,
+		Attrs:       attrs,
+		CreatedAt:   time.Now().UTC(),
+	}
+	if err := ingest.SaveImportJob(db.dataDir, job); err != nil {
+		return study, "", err
+	}
+	return study, jobID, nil
+}
+
+// QueryChannelFloat32Range reads float32 samples in a time range (microseconds).
+func (db *DB) QueryChannelFloat32Range(studyID string, channelID uint16, startTime, endTime int64) ([]float32, error) {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return nil, err
+	}
+	sampleRate := 512.0
+	for _, ch := range study.Channels {
+		if ch.ChannelID == channelID {
+			sampleRate = ch.SampleRate
+			break
+		}
+	}
+	if sampleRate <= 0 {
+		sampleRate = 512
+	}
+	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
+	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
+	return db.QueryChannelFloat32ByIndex(studyID, channelID, startIndex, endIndex)
+}
+
 // QueryChannelFloat32ByIndex reads float32 samples in [startIndex, endIndex).
 func (db *DB) QueryChannelFloat32ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]float32, error) {
 	study, err := db.store.Get(studyID)

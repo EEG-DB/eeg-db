@@ -28,10 +28,11 @@ type ServerConfig struct {
 }
 
 type StorageConfig struct {
-	DataDir         string `yaml:"data_dir"`
-	MemTableSize    int64  `yaml:"memtable_size"`
-	BlockDurationMs uint32 `yaml:"block_duration_ms"`
-	FlushInterval   string `yaml:"flush_interval"`
+	DataDir            string `yaml:"data_dir"`
+	MemTableSize       int64  `yaml:"memtable_size"`
+	BlockDurationMs    uint32 `yaml:"block_duration_ms"`
+	FlushInterval      string `yaml:"flush_interval"`
+	CompactionInterval string `yaml:"compaction_interval"`
 }
 
 type GCConfig struct {
@@ -124,6 +125,9 @@ func (c *Config) validate() error {
 	if _, err := parseDuration(c.Storage.FlushInterval, "storage.flush_interval"); err != nil {
 		return err
 	}
+	if _, err := parseDuration(c.Storage.CompactionInterval, "storage.compaction_interval"); err != nil {
+		return err
+	}
 	if _, err := parseDuration(c.GC.Interval, "gc.interval"); err != nil {
 		return err
 	}
@@ -164,13 +168,18 @@ func (c *Config) DBOptions() (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
+	compactInt, err := parseDuration(c.Storage.CompactionInterval, "storage.compaction_interval")
+	if err != nil {
+		return db.Options{}, err
+	}
 	return db.Options{
-		DataDir:         c.Storage.DataDir,
-		MemTableSize:    c.Storage.MemTableSize,
-		BlockDurationMs: c.Storage.BlockDurationMs,
-		FlushInterval:   flush,
-		GCInterval:      gcInt,
-		GCGracePeriod:   gcGrace,
+		DataDir:            c.Storage.DataDir,
+		MemTableSize:       c.Storage.MemTableSize,
+		BlockDurationMs:    c.Storage.BlockDurationMs,
+		FlushInterval:      flush,
+		GCInterval:         gcInt,
+		GCGracePeriod:      gcGrace,
+		CompactionInterval: compactInt,
 	}, nil
 }
 
