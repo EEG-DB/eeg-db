@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,6 +32,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 8080, cfg.Server.HTTPPort)
 	assert.Equal(t, int64(67108864), cfg.Storage.MemTableSize)
+	assert.Equal(t, "0", cfg.Storage.CompactionInterval)
 
 	http, err := cfg.HTTPServerSettings(0)
 	require.NoError(t, err)
@@ -48,4 +50,42 @@ func TestApplyOverrides(t *testing.T) {
 	assert.Equal(t, "/var/eegdb", cfg.Storage.DataDir)
 	assert.Equal(t, 9000, cfg.Server.HTTPPort)
 	assert.Equal(t, "1m0s", cfg.Storage.FlushInterval)
+}
+
+func TestDefaultUsesLoggingEnv(t *testing.T) {
+	t.Setenv("EEGDB_LOG_LEVEL", "debug")
+	t.Setenv("EEGDB_LOG_FORMAT", "json")
+	t.Setenv("EEGDB_PERF_ENABLED", "false")
+	t.Setenv("EEGDB_SLOW_MS", "250")
+
+	cfg := Default()
+	assert.Equal(t, "debug", cfg.Logging.Level)
+	assert.Equal(t, "json", cfg.Logging.Format)
+	require.NotNil(t, cfg.Logging.PerfEnabled)
+	assert.False(t, *cfg.Logging.PerfEnabled)
+	assert.Equal(t, int64(250), cfg.Logging.SlowThresholdMS)
+}
+
+func TestLoadRejectsUnknownKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bad.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("storage:\n  flush_intervall: 5m\n"), 0644))
+
+	_, err := Load(path)
+	require.Error(t, err)
+	assert.True(t, strings.Contains(err.Error(), "field flush_intervall not found"), err.Error())
+}
+
+func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
+	for name, body := range map[string]string{
+		"negative duration": "storage:\n  flush_interval: -5m\n",
+		"zero http port":    "server:\n  http_port: 0\n",
+		"bad log level":     "logging:\n  level: noisy\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "bad.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(body), 0644))
+			_, err := Load(path)
+			require.Error(t, err)
+		})
+	}
 }

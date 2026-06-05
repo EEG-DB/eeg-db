@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
@@ -21,10 +23,10 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	HTTPPort      int    `yaml:"http_port"`
-	TCPPort       int    `yaml:"tcp_port"`
-	ReadTimeout   string `yaml:"read_timeout"`
-	WriteTimeout  string `yaml:"write_timeout"`
+	HTTPPort     int    `yaml:"http_port"`
+	TCPPort      int    `yaml:"tcp_port"`
+	ReadTimeout  string `yaml:"read_timeout"`
+	WriteTimeout string `yaml:"write_timeout"`
 }
 
 type StorageConfig struct {
@@ -36,8 +38,8 @@ type StorageConfig struct {
 }
 
 type GCConfig struct {
-	Interval     string `yaml:"interval"`
-	GracePeriod  string `yaml:"grace_period"`
+	Interval    string `yaml:"interval"`
+	GracePeriod string `yaml:"grace_period"`
 }
 
 type ClusterConfig struct {
@@ -57,7 +59,7 @@ func Default() Config {
 	def := db.DefaultOptions()
 	perfOn := true
 	perfVerbose := false
-	return Config{
+	cfg := Config{
 		Server: ServerConfig{
 			HTTPPort:     8080,
 			TCPPort:      9090,
@@ -85,6 +87,52 @@ func Default() Config {
 			SlowThresholdMS: 100,
 		},
 	}
+	applyEnvDefaults(&cfg)
+	return cfg
+}
+
+func applyEnvDefaults(cfg *Config) {
+	if v := os.Getenv(common.EnvLogLevel); v != "" {
+		cfg.Logging.Level = strings.ToLower(strings.TrimSpace(v))
+	}
+	if v := os.Getenv(common.EnvLogFormat); v != "" {
+		cfg.Logging.Format = strings.ToLower(strings.TrimSpace(v))
+	}
+	if v := os.Getenv(common.EnvPerfEnabled); v != "" {
+		if b, ok := parseBool(v); ok {
+			cfg.Logging.PerfEnabled = &b
+		}
+	}
+	if v := os.Getenv(common.EnvPerfVerbose); v != "" {
+		if b, ok := parseBool(v); ok {
+			cfg.Logging.PerfVerbose = &b
+		}
+	}
+	if v := os.Getenv(common.EnvSlowMS); v != "" {
+		if ms, err := strconv.ParseInt(v, 10, 64); err == nil && ms >= 0 {
+			cfg.Logging.SlowThresholdMS = ms
+		}
+	}
+}
+
+func parseBool(v string) (bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true, true
+	case "0", "false", "no", "off":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func validLogLevel(level string) bool {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "debug", "info", "warn", "warning", "error":
+		return true
+	default:
+		return false
+	}
 }
 
 // Load reads and validates a YAML config file.
@@ -94,7 +142,9 @@ func Load(path string) (Config, error) {
 		return Config{}, fmt.Errorf("read config: %w", err)
 	}
 	cfg := Default()
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	dec := yaml.NewDecoder(strings.NewReader(string(data)))
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config: %w", err)
 	}
 	if err := cfg.validate(); err != nil {
@@ -104,11 +154,11 @@ func Load(path string) (Config, error) {
 }
 
 func (c *Config) validate() error {
-	if c.Server.HTTPPort < 0 || c.Server.HTTPPort > 65535 {
-		return fmt.Errorf("server.http_port out of range")
+	if c.Server.HTTPPort <= 0 || c.Server.HTTPPort > 65535 {
+		return fmt.Errorf("server.http_port must be 1-65535")
 	}
-	if c.Server.TCPPort < 0 || c.Server.TCPPort > 65535 {
-		return fmt.Errorf("server.tcp_port out of range")
+	if c.Server.TCPPort <= 0 || c.Server.TCPPort > 65535 {
+		return fmt.Errorf("server.tcp_port must be 1-65535")
 	}
 	if c.Storage.DataDir == "" {
 		return fmt.Errorf("storage.data_dir is required")
@@ -122,23 +172,29 @@ func (c *Config) validate() error {
 	if c.Cluster.SnowflakeNodeID < 0 || c.Cluster.SnowflakeNodeID > 1023 {
 		return fmt.Errorf("cluster.snowflake_node_id must be 0–1023")
 	}
-	if _, err := parseDuration(c.Storage.FlushInterval, "storage.flush_interval"); err != nil {
+	if _, err := parseNonNegativeDuration(c.Storage.FlushInterval, "storage.flush_interval"); err != nil {
 		return err
 	}
-	if _, err := parseDuration(c.Storage.CompactionInterval, "storage.compaction_interval"); err != nil {
+	if _, err := parseNonNegativeDuration(c.Storage.CompactionInterval, "storage.compaction_interval"); err != nil {
 		return err
 	}
-	if _, err := parseDuration(c.GC.Interval, "gc.interval"); err != nil {
+	if _, err := parseNonNegativeDuration(c.GC.Interval, "gc.interval"); err != nil {
 		return err
 	}
-	if _, err := parseDuration(c.GC.GracePeriod, "gc.grace_period"); err != nil {
+	if _, err := parseNonNegativeDuration(c.GC.GracePeriod, "gc.grace_period"); err != nil {
 		return err
 	}
-	if _, err := parseDuration(c.Server.ReadTimeout, "server.read_timeout"); err != nil {
+	if _, err := parseNonNegativeDuration(c.Server.ReadTimeout, "server.read_timeout"); err != nil {
 		return err
 	}
-	if _, err := parseDuration(c.Server.WriteTimeout, "server.write_timeout"); err != nil {
+	if _, err := parseNonNegativeDuration(c.Server.WriteTimeout, "server.write_timeout"); err != nil {
 		return err
+	}
+	if c.Logging.Level != "" && !validLogLevel(c.Logging.Level) {
+		return fmt.Errorf("logging.level must be debug, info, warn, or error")
+	}
+	if c.Logging.Format != "" && c.Logging.Format != "text" && c.Logging.Format != "json" {
+		return fmt.Errorf("logging.format must be text or json")
 	}
 	return nil
 }
@@ -154,21 +210,32 @@ func parseDuration(s, field string) (time.Duration, error) {
 	return d, nil
 }
 
+func parseNonNegativeDuration(s, field string) (time.Duration, error) {
+	d, err := parseDuration(s, field)
+	if err != nil {
+		return 0, err
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("%s must be non-negative", field)
+	}
+	return d, nil
+}
+
 // DBOptions converts storage + gc sections to db.Options.
 func (c *Config) DBOptions() (db.Options, error) {
-	flush, err := parseDuration(c.Storage.FlushInterval, "storage.flush_interval")
+	flush, err := parseNonNegativeDuration(c.Storage.FlushInterval, "storage.flush_interval")
 	if err != nil {
 		return db.Options{}, err
 	}
-	gcInt, err := parseDuration(c.GC.Interval, "gc.interval")
+	gcInt, err := parseNonNegativeDuration(c.GC.Interval, "gc.interval")
 	if err != nil {
 		return db.Options{}, err
 	}
-	gcGrace, err := parseDuration(c.GC.GracePeriod, "gc.grace_period")
+	gcGrace, err := parseNonNegativeDuration(c.GC.GracePeriod, "gc.grace_period")
 	if err != nil {
 		return db.Options{}, err
 	}
-	compactInt, err := parseDuration(c.Storage.CompactionInterval, "storage.compaction_interval")
+	compactInt, err := parseNonNegativeDuration(c.Storage.CompactionInterval, "storage.compaction_interval")
 	if err != nil {
 		return db.Options{}, err
 	}
@@ -185,11 +252,11 @@ func (c *Config) DBOptions() (db.Options, error) {
 
 // HTTPServerSettings builds HTTP server timing and port settings.
 func (c *Config) HTTPServerSettings(port int) (HTTPServerSettings, error) {
-	read, err := parseDuration(c.Server.ReadTimeout, "server.read_timeout")
+	read, err := parseNonNegativeDuration(c.Server.ReadTimeout, "server.read_timeout")
 	if err != nil {
 		return HTTPServerSettings{}, err
 	}
-	write, err := parseDuration(c.Server.WriteTimeout, "server.write_timeout")
+	write, err := parseNonNegativeDuration(c.Server.WriteTimeout, "server.write_timeout")
 	if err != nil {
 		return HTTPServerSettings{}, err
 	}

@@ -20,17 +20,17 @@ var dbLog = common.L("db")
 
 // DB is the top-level database handle
 type DB struct {
-	dataDir   string
-	opts      Options
-	store     *meta.Store
-	index     *meta.Index
-	wal       *engine.WAL
-	memtables *engine.MemTableManager
-	importer  *ingest.EDFImporter
-	logger    *slog.Logger
-	gcStop    chan struct{}
-	gcOnce    sync.Once
-	gcWg      sync.WaitGroup
+	dataDir     string
+	opts        Options
+	store       *meta.Store
+	index       *meta.Index
+	wal         *engine.WAL
+	memtables   *engine.MemTableManager
+	importer    *ingest.EDFImporter
+	logger      *slog.Logger
+	gcStop      chan struct{}
+	gcOnce      sync.Once
+	gcWg        sync.WaitGroup
 	compactStop chan struct{}
 	compactOnce sync.Once
 	compactWg   sync.WaitGroup
@@ -38,14 +38,14 @@ type DB struct {
 
 // Options configures the database
 type Options struct {
-	DataDir          string
-	MemTableSize     int64         // max memtable size in bytes
-	BlockDurationMs  uint32        // block duration in milliseconds
-	FlushInterval    time.Duration // automatic flush interval (0 = disabled)
-	SkipFlushOnClose bool          // test hook: leave WAL data for recovery on next open
-	GCInterval          time.Duration // background physical GC interval (0 = disabled)
-	GCGracePeriod       time.Duration // delay after tombstone before os.Remove
-	CompactionInterval  time.Duration // background L0→L1 compaction (0 = disabled)
+	DataDir            string
+	MemTableSize       int64         // max memtable size in bytes
+	BlockDurationMs    uint32        // block duration in milliseconds
+	FlushInterval      time.Duration // automatic flush interval (0 = disabled)
+	SkipFlushOnClose   bool          // test hook: leave WAL data for recovery on next open
+	GCInterval         time.Duration // background physical GC interval (0 = disabled)
+	GCGracePeriod      time.Duration // delay after tombstone before os.Remove
+	CompactionInterval time.Duration // background L0→L1 compaction (0 = disabled)
 }
 
 // DefaultOptions returns sensible defaults
@@ -91,14 +91,14 @@ func Open(opts Options) (*DB, error) {
 	}
 
 	db := &DB{
-		dataDir:   opts.DataDir,
-		opts:      opts,
-		store:     store,
-		index:     index,
-		wal:       wal,
-		memtables: engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs),
-		importer:  ingest.NewEDFImporter(sstableDir, opts.BlockDurationMs),
-		logger:    dbLog,
+		dataDir:     opts.DataDir,
+		opts:        opts,
+		store:       store,
+		index:       index,
+		wal:         wal,
+		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs),
+		importer:    ingest.NewEDFImporter(sstableDir, opts.BlockDurationMs),
+		logger:      dbLog,
 		gcStop:      make(chan struct{}),
 		compactStop: make(chan struct{}),
 	}
@@ -266,8 +266,28 @@ func (db *DB) UpdateStudy(study *common.Study) error {
 		db.logger.Error("update study failed", "study_id", study.StudyID, "err", err)
 		return err
 	}
+	if len(study.Channels) > 0 {
+		db.memtables.SetStudyChannels(study.StudyID, study.Channels)
+	}
 	db.logger.Info("study updated", "study_id", study.StudyID)
 	return nil
+}
+
+func (db *DB) validateWriteTarget(studyID string, channelID uint16, dataType uint8) error {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return err
+	}
+	for _, ch := range study.Channels {
+		if ch.ChannelID != channelID {
+			continue
+		}
+		if ch.DataType != 0 && dataType != 0 && ch.DataType != dataType {
+			return fmt.Errorf("channel %d data type mismatch: study has %d, write has %d", channelID, ch.DataType, dataType)
+		}
+		return nil
+	}
+	return fmt.Errorf("channel %d not found in study %s", channelID, studyID)
 }
 
 // DeleteStudy logically deletes a study: tombstones SSTable files, enqueues
@@ -276,7 +296,13 @@ func (db *DB) DeleteStudy(studyID string) error {
 	study, err := db.store.Get(studyID)
 	if err == nil {
 		if flushErr := db.FlushMemTable(studyID); flushErr != nil {
-			db.logger.Warn("flush before delete failed", "study_id", studyID, "err", flushErr)
+			db.logger.Error("flush before delete failed", "study_id", studyID, "err", flushErr)
+			return fmt.Errorf("flush before delete: %w", flushErr)
+		}
+		// FlushMemTable can append a new SSTableRef; reload before tombstoning.
+		study, err = db.store.Get(studyID)
+		if err != nil {
+			return err
 		}
 		deletedAt := time.Now().UTC()
 		for _, ref := range study.SSTableFiles {
@@ -401,6 +427,9 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 // WriteSample writes a single sample by sample index (real-time path).
 // If sampleIndex is 0, auto-assigns the next available index for this channel.
 func (db *DB) WriteSample(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+	if err := db.validateWriteTarget(studyID, channelID, common.DataTypeADC_RAW_INT16); err != nil {
+		return err
+	}
 	if err := db.memtables.Write(studyID, channelID, sampleIndex, value); err != nil {
 		db.logger.Error("write sample failed", "study_id", studyID, "channel_id", channelID, "err", err)
 		return err
@@ -414,19 +443,21 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 	if len(sampleIndices) != len(values) {
 		return 0, fmt.Errorf("sampleIndices and values length mismatch")
 	}
-
-	mt := db.memtables.GetMemTable(studyID)
-	if err := mt.WriteBatch(channelID, sampleIndices, values); err != nil {
-		db.logger.Error("write batch failed", "study_id", studyID, "channel_id", channelID, "err", err)
+	if err := db.validateWriteTarget(studyID, channelID, common.DataTypeADC_RAW_INT16); err != nil {
 		return 0, err
 	}
 
-	// Also write to WAL for durability
 	if db.wal != nil {
 		if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values); err != nil {
 			db.logger.Error("wal batch write failed", "study_id", studyID, "channel_id", channelID, "err", err)
 			return 0, err
 		}
+	}
+
+	mt := db.memtables.GetMemTable(studyID)
+	if err := mt.WriteBatch(channelID, sampleIndices, values); err != nil {
+		db.logger.Error("write batch failed", "study_id", studyID, "channel_id", channelID, "err", err)
+		return 0, err
 	}
 
 	// Batch writes bypass MemTableManager.Write so we trigger the size check here.
@@ -446,22 +477,30 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 	if dataType == common.DataTypeADC_RAW_INT24 {
 		return 0, fmt.Errorf("INT24 real-time streaming is not supported; use ImportEDF for BDF data")
 	}
+	if err := db.validateWriteTarget(studyID, channelID, dataType); err != nil {
+		return 0, err
+	}
 
 	// INT16 batch still uses WAL-backed sparse memtable path.
 	if dataType == common.DataTypeADC_RAW_INT16 {
 		if d, ok := data.([]int16); ok {
-			mt := db.memtables.GetMemTable(studyID)
 			count := len(d)
 			sampleIndices := make([]uint64, count)
 			for i := 0; i < count; i++ {
 				sampleIndices[i] = startIndex + uint64(i)
 			}
-			if err := mt.WriteBatch(channelID, sampleIndices, d); err != nil {
-				return 0, err
-			}
 			if db.wal != nil {
 				if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, d); err != nil {
 					return 0, err
+				}
+			}
+			mt := db.memtables.GetMemTable(studyID)
+			if err := mt.WriteBatch(channelID, sampleIndices, d); err != nil {
+				return 0, err
+			}
+			if mt.IsFull() {
+				if err := db.FlushMemTable(studyID); err != nil {
+					db.logger.Warn("auto-flush after continuous int16 write failed", "study_id", studyID, "err", err)
 				}
 			}
 			return count, nil
@@ -471,6 +510,11 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 	n, err := db.memtables.WriteContinuousBatch(studyID, channelID, startIndex, dataType, data)
 	if err != nil {
 		return 0, err
+	}
+	if n > 0 {
+		if err := db.FlushMemTable(studyID); err != nil {
+			return 0, fmt.Errorf("flush typed batch: %w", err)
+		}
 	}
 	db.logger.Debug("continuous batch written",
 		"study_id", studyID,
@@ -630,13 +674,28 @@ func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIn
 	}
 
 	var allSamples []int32
-	for _, ref := range study.SSTableFiles {
+	files := make([]common.SSTableRef, len(study.SSTableFiles))
+	copy(files, study.SSTableFiles)
+	sortSSTableRefs(files)
+
+	highWater := startIndex
+	for _, ref := range files {
+		if ref.Tombstone {
+			continue
+		}
+		if ref.IndexRange.End > 0 && ref.IndexRange.End <= highWater {
+			continue
+		}
+		effectiveStart := highWater
+		if effectiveStart < startIndex {
+			effectiveStart = startIndex
+		}
 		reader, err := sstable.NewReader(ref.FilePath)
 		if err != nil {
 			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
 			continue
 		}
-		samples, err := reader.ReadChannelInt24ByIndex(channelID, startIndex, endIndex)
+		samples, err := reader.ReadChannelInt24ByIndex(channelID, effectiveStart, endIndex)
 		reader.Close()
 		if err != nil {
 			db.logger.Warn("read int24 channel by index failed",
@@ -646,12 +705,23 @@ func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIn
 			continue
 		}
 		allSamples = append(allSamples, samples...)
+		if ref.IndexRange.End > highWater {
+			highWater = ref.IndexRange.End
+		} else if len(samples) > 0 {
+			if end := effectiveStart + uint64(len(samples)); end > highWater {
+				highWater = end
+			}
+		}
 	}
 
 	// Memtable stores int16; widen to int32 for parity in mixed pipelines.
 	mt := db.memtables.GetMemTable(studyID)
 	if mt != nil {
-		records := mt.ReadChannelRange(channelID, startIndex, endIndex)
+		memStart := highWater
+		if memStart < startIndex {
+			memStart = startIndex
+		}
+		records := mt.ReadChannelRange(channelID, memStart, endIndex)
 		for _, rec := range records {
 			allSamples = append(allSamples, int32(rec.Value))
 		}
@@ -690,38 +760,15 @@ func (db *DB) FlushMemTable(studyID string) error {
 		return err
 	}
 
-	path, err := db.memtables.Flush(studyID, study.Channels, nil)
+	path, err := db.memtables.Flush(studyID, study.Channels, func(studyID string, path string) error {
+		return db.onMemTableFlushed(studyID, path)
+	})
 	if err != nil {
 		db.logger.Error("flush memtable failed", "study_id", studyID, "err", err)
 		return fmt.Errorf("flush memtable: %w", err)
 	}
 
 	if path != "" {
-		ref := common.SSTableRef{
-			FilePath:  path,
-			Level:     0,
-			CreatedAt: time.Now().UTC(),
-		}
-		if reader, err := sstable.NewReader(path); err == nil {
-			header := reader.Header()
-			ref.IndexRange = common.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
-			ref.NumBlocks = reader.BlockCount()
-			reader.Close()
-		}
-		if fi, err := os.Stat(path); err == nil {
-			ref.DataSize = fi.Size()
-		}
-
-		study.SSTableFiles = append(study.SSTableFiles, ref)
-		if ref.IndexRange.End > study.EndIndex {
-			study.EndIndex = ref.IndexRange.End
-		}
-		if study.NumSamples < int64(ref.IndexRange.End) {
-			study.NumSamples = int64(ref.IndexRange.End)
-		}
-		if err := db.store.Update(study); err != nil {
-			return fmt.Errorf("update study: %w", err)
-		}
 		db.logger.Info("memtable flushed", "study_id", studyID, "path", path)
 	} else {
 		db.logger.Debug("memtable flush skipped (empty)", "study_id", studyID)

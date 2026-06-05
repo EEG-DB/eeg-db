@@ -25,16 +25,16 @@ type MemTableRecord struct {
 
 // MemTable holds in-memory data before flushing to SSTable
 type MemTable struct {
-	studyID      string
-	records      map[uint16][]MemTableRecord // channelID -> sorted records
-	typed        map[uint16]*TypedChannelBuffer
-	mu           sync.RWMutex
-	size         int64 // approximate size in bytes
-	maxSize      int64
-	createdAt    time.Time
-	minIndex     uint64
-	maxIndex     uint64
-	nextIndex    map[uint16]uint64 // channelID -> next expected sample index
+	studyID   string
+	records   map[uint16][]MemTableRecord // channelID -> sorted records
+	typed     map[uint16]*TypedChannelBuffer
+	mu        sync.RWMutex
+	size      int64 // approximate size in bytes
+	maxSize   int64
+	createdAt time.Time
+	minIndex  uint64
+	maxIndex  uint64
+	nextIndex map[uint16]uint64 // channelID -> next expected sample index
 }
 
 // NewMemTable creates a new MemTable for a study
@@ -78,6 +78,17 @@ func (mt *MemTable) Write(channelID uint16, sampleIndex uint64, value int16) {
 	if sampleIndex > mt.maxIndex {
 		mt.maxIndex = sampleIndex
 	}
+}
+
+// ResolveSampleIndex returns the index that Write will use for a sample. It is
+// used to put the same index into WAL before mutating the memtable.
+func (mt *MemTable) ResolveSampleIndex(channelID uint16, sampleIndex uint64) uint64 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	if sampleIndex == 0 {
+		return mt.nextIndex[channelID]
+	}
+	return sampleIndex
 }
 
 // WriteBatch adds multiple samples with explicit indices.
@@ -390,18 +401,18 @@ type MemTableFlushFunc func(studyID string, path string) error
 
 // MemTableManager manages memtables for multiple studies
 type MemTableManager struct {
-	mu             sync.RWMutex
-	tables         map[string]*MemTable
-	studyChannels  map[string][]common.ChannelDef // cached channel defs per study
-	wal            *WAL
-	flushDir       string
+	mu              sync.RWMutex
+	tables          map[string]*MemTable
+	studyChannels   map[string][]common.ChannelDef // cached channel defs per study
+	wal             *WAL
+	flushDir        string
 	maxSize         int64
 	blockDurationMs uint32
 	flushInterval   time.Duration
-	onFlush        MemTableFlushFunc
-	stopCh         chan struct{}
-	stopOnce       sync.Once
-	wg             sync.WaitGroup
+	onFlush         MemTableFlushFunc
+	stopCh          chan struct{}
+	stopOnce        sync.Once
+	wg              sync.WaitGroup
 }
 
 // NewMemTableManager creates a manager. blockDurationMs 0 uses common.DefaultBlockDurationMs.
@@ -518,15 +529,18 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, sampleIndex u
 	}
 	mm.mu.Unlock()
 
-	mt.Write(channelID, sampleIndex, value)
+	resolvedIndex := mt.ResolveSampleIndex(channelID, sampleIndex)
 
-	// Also write to WAL
+	// Write WAL before mutating the memtable so a crash cannot leave an
+	// acknowledged sample only in memory.
 	if mm.wal != nil {
-		if err := mm.wal.Write(studyID, channelID, sampleIndex, value); err != nil {
+		if err := mm.wal.Write(studyID, channelID, resolvedIndex, value); err != nil {
 			memtableLogger.Error("wal write failed", "study_id", studyID, "err", err)
 			return fmt.Errorf("wal write: %w", err)
 		}
 	}
+
+	mt.Write(channelID, resolvedIndex, value)
 
 	// Auto-flush if memtable is full
 	if mt.IsFull() {
@@ -579,7 +593,18 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 		return "", err
 	}
 
-	// Clear memtable after successful flush
+	// Invoke callback if set
+	if onFlush != nil {
+		if err := onFlush(studyID, outputPath); err != nil {
+			memtableLogger.Warn("flush callback failed", "study_id", studyID, "err", err)
+			_ = os.Remove(outputPath)
+			return "", fmt.Errorf("flush callback: %w", err)
+		}
+	}
+
+	// Clear memtable only after the SSTable is visible in the catalog. WAL
+	// checkpointing is deliberately last so a crash before metadata update can
+	// still recover from WAL.
 	mt.Clear()
 
 	// Sync WAL and checkpoint persisted records
@@ -589,13 +614,6 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 		}
 		if err := mm.wal.Checkpoint(studyID); err != nil {
 			memtableLogger.Warn("wal checkpoint failed", "study_id", studyID, "err", err)
-		}
-	}
-
-	// Invoke callback if set
-	if onFlush != nil {
-		if err := onFlush(studyID, outputPath); err != nil {
-			memtableLogger.Warn("flush callback failed", "study_id", studyID, "err", err)
 		}
 	}
 

@@ -33,9 +33,11 @@ TCP_PORT="${EEGDB_TCP_PORT:-9090}"
 FLUSH_INTERVAL="${EEGDB_FLUSH_INTERVAL:-5m}"
 
 config_args() {
-  local args=()
-  [[ -n "$CONFIG_FILE" ]] && args+=(-config "$CONFIG_FILE")
-  printf '%s\n' "${args[@]}"
+  # Do not printf an empty array: bash emits one blank line, which Go flag.Parse
+  # treats as a positional arg and stops before -server / -server-tcp.
+  if [[ -n "$CONFIG_FILE" ]]; then
+    printf '%s\n' -config "$CONFIG_FILE"
+  fi
 }
 
 MAIN_PKG="./cmd/eegdb"

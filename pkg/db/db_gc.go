@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"time"
+
+	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
 func (db *DB) startBackgroundGC(interval time.Duration) {
@@ -41,6 +43,21 @@ func (db *DB) RunStorageGC() error {
 		return err
 	}
 	for _, path := range paths {
+		tombstoned, err := sstable.IsTombstone(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				if err := db.store.DequeueGC(path); err != nil {
+					return fmt.Errorf("dequeue missing gc %s: %w", path, err)
+				}
+				continue
+			}
+			db.logger.Warn("check sstable tombstone failed", "path", path, "err", err)
+			continue
+		}
+		if !tombstoned {
+			db.logger.Warn("skip gc for non-tombstoned sstable", "path", path)
+			continue
+		}
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			db.logger.Warn("remove sstable failed", "path", path, "err", err)
 			continue

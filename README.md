@@ -40,12 +40,12 @@ cp config.example.yaml eegdb.yaml
 ./bin/eegdb -config eegdb.yaml -server
 ```
 
-CLI flags override the file (`-data`, `-port`, `-flush-interval`, etc.). One-shot import/query disable background flush and GC regardless of config.
+CLI flags override the file (`-data`, `-port`, `-flush-interval`, etc.). One-shot import/query disable background flush, GC, and compaction regardless of config.
 
 | Section | Keys |
 |---------|------|
 | `server` | `http_port`, `tcp_port`, `read_timeout`, `write_timeout` |
-| `storage` | `data_dir`, `memtable_size`, `block_duration_ms`, `flush_interval` |
+| `storage` | `data_dir`, `memtable_size`, `block_duration_ms`, `flush_interval`, `compaction_interval` |
 | `gc` | `interval`, `grace_period` |
 | `cluster` | `snowflake_node_id` |
 | `logging` | `level`, `format`, `perf_enabled`, `perf_verbose`, `slow_threshold_ms` |

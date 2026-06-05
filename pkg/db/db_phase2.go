@@ -210,12 +210,23 @@ func (db *DB) CompactStudy(studyID string) error {
 		for _, p := range removed {
 			if study.SSTableFiles[i].FilePath == p {
 				study.SSTableFiles[i].Tombstone = true
-				_ = db.store.EnqueueGC(p, time.Now().UTC())
 			}
 		}
 	}
 	study.SSTableFiles = append(study.SSTableFiles, newRef)
-	return db.store.Update(study)
+	if err := db.store.Update(study); err != nil {
+		return err
+	}
+	deletedAt := time.Now().UTC()
+	for _, p := range removed {
+		if err := sstable.MarkTombstone(p); err != nil {
+			return fmt.Errorf("tombstone compacted sstable %s: %w", p, err)
+		}
+		if err := db.store.EnqueueGC(p, deletedAt); err != nil {
+			return fmt.Errorf("enqueue compacted sstable gc %s: %w", p, err)
+		}
+	}
+	return nil
 }
 
 // ImportEDFResume continues a paused EDF import job.

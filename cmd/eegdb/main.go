@@ -98,9 +98,10 @@ func main() {
 		fmt.Fprintf(os.Stderr, "config: %v\n", err)
 		os.Exit(1)
 	}
-	// One-shot CLI modes: no background flush/GC.
+	// One-shot CLI modes: no background flush/GC/compaction.
 	dbOpts.FlushInterval = 0
 	dbOpts.GCInterval = 0
+	dbOpts.CompactionInterval = 0
 
 	if *importEDF != "" {
 		if *studyID != "" {

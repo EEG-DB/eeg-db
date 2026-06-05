@@ -825,6 +825,9 @@ const docTemplate = `{
         "github_com_eegdb_eegdb_pkg_common.SSTableRef": {
             "type": "object",
             "properties": {
+                "created_at": {
+                    "type": "string"
+                },
                 "data_size": {
                     "type": "integer"
                 },
@@ -834,11 +837,18 @@ const docTemplate = `{
                 "index_range": {
                     "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.IndexRange"
                 },
+                "level": {
+                    "description": "0=L0 flush, 1=L1 compact, ...",
+                    "type": "integer"
+                },
                 "num_blocks": {
                     "type": "integer"
                 },
                 "shard_id": {
                     "type": "string"
+                },
+                "tombstone": {
+                    "type": "boolean"
                 }
             }
         },
@@ -1015,6 +1025,9 @@ const docTemplate = `{
                 "num_samples": {
                     "type": "integer",
                     "example": 153600
+                },
+                "resume_job_id": {
+                    "type": "string"
                 },
                 "source_file_format": {
                     "description": "from EDFlib content, not filename",

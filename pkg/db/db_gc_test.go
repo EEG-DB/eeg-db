@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/sstable"
@@ -86,4 +87,75 @@ func TestDBDeleteStudyRemovesWAL(t *testing.T) {
 
 	_, err = os.Stat(walDir)
 	assert.True(t, os.IsNotExist(err))
+}
+
+func TestDBDeleteStudyTombstonesFlushedMemTableFile(t *testing.T) {
+	db := openTestDBWithGC(t)
+
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		},
+	})
+	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 100))
+
+	require.NoError(t, db.DeleteStudy(study.StudyID))
+
+	entries, err := os.ReadDir(filepath.Join(db.dataDir, "sstables"))
+	require.NoError(t, err)
+	var paths []string
+	for _, entry := range entries {
+		if filepath.Ext(entry.Name()) == common.SSTableFileExt {
+			paths = append(paths, filepath.Join(db.dataDir, "sstables", entry.Name()))
+		}
+	}
+	require.NotEmpty(t, paths)
+	for _, path := range paths {
+		ok, err := sstable.IsTombstone(path)
+		require.NoError(t, err)
+		assert.True(t, ok, path)
+	}
+}
+
+func TestDBWriteDeletedStudyFails(t *testing.T) {
+	db := openTestDBWithGC(t)
+
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		},
+	})
+	require.NoError(t, db.DeleteStudy(study.StudyID))
+
+	err := db.WriteSample(study.StudyID, 0, 1, 100)
+	assert.Error(t, err)
+
+	walDir := filepath.Join(db.dataDir, "wal", study.StudyID)
+	_, statErr := os.Stat(walDir)
+	assert.True(t, os.IsNotExist(statErr))
+}
+
+func TestRunStorageGCSkipsNonTombstonedFile(t *testing.T) {
+	db := openTestDBWithGC(t)
+
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		},
+	})
+	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 100))
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+	study, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	require.Len(t, study.SSTableFiles, 1)
+	path := study.SSTableFiles[0].FilePath
+
+	require.NoError(t, db.store.EnqueueGC(path, time.Now().UTC()))
+	require.NoError(t, db.RunStorageGC())
+
+	_, err = os.Stat(path)
+	require.NoError(t, err)
+	n, err := db.store.PendingGCCount()
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
 }

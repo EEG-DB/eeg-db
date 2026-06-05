@@ -13,6 +13,8 @@ storage:
   memtable_size: 67108864
   block_duration_ms: 1000
   flush_interval: 5m
+  # 0 disables background L0→L1 compaction
+  compaction_interval: 0
 
 gc:
   interval: 1h

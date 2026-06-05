@@ -164,9 +164,6 @@ func CompactStudyL0(study *common.Study, outDir string) (outPath string, newRef 
 	}
 
 	for _, ref := range l0 {
-		if err := sstable.MarkTombstone(ref.FilePath); err != nil {
-			return "", common.SSTableRef{}, nil, fmt.Errorf("tombstone %s: %w", ref.FilePath, err)
-		}
 		removed = append(removed, ref.FilePath)
 	}
 

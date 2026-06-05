@@ -76,16 +76,23 @@ definitions:
     type: object
   github_com_eegdb_eegdb_pkg_common.SSTableRef:
     properties:
+      created_at:
+        type: string
       data_size:
         type: integer
       file_path:
         type: string
       index_range:
         $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.IndexRange'
+      level:
+        description: 0=L0 flush, 1=L1 compact, ...
+        type: integer
       num_blocks:
         type: integer
       shard_id:
         type: string
+      tombstone:
+        type: boolean
     type: object
   github_com_eegdb_eegdb_pkg_common.Study:
     properties:
@@ -207,6 +214,8 @@ definitions:
       num_samples:
         example: 153600
         type: integer
+      resume_job_id:
+        type: string
       source_file_format:
         description: from EDFlib content, not filename
         example: bdfplus
