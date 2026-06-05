@@ -199,7 +199,7 @@ func (db *DB) CompactStudy(studyID string) error {
 	if err != nil {
 		return err
 	}
-	outPath, newRef, removed, err := compaction.CompactStudyL0(study, filepath.Join(db.dataDir, "sstables"))
+	outPath, newRef, removed, err := compaction.CompactStudyL0(study, filepath.Join(db.dataDir, "sstables"), db.opts.CompactBlockCodec)
 	if err != nil {
 		return err
 	}

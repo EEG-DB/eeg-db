@@ -7,7 +7,7 @@ A specialized time-series database for EEG (electroencephalography) data.
 - **Study-centric data model**: Each EEG recording is a Study with searchable attributes
 - **SSTable storage engine**: Log-structured merge tree optimized for dense time-series
 - **EDF/BDF import/export**: Via [go-edflib](https://github.com/eegdb/go-edflib) (EDF, EDF+, BDF, BDF+, annotations)
-- **Delta+BitPack compression**: 5-10x compression for typical EEG data
+- **Full compression stack**: Delta+BitPack / Gorilla / DOD+Simple8b / event dictionary + LZ4 or Zstd block codec (tiered: import=best, flush=LZ4, compact=Zstd)
 - **Strong time alignment**: Fixed-duration blocks with implicit timestamps
 - **Attribute indexing**: Fast lookup of studies by lab, paradigm, device, etc.
 

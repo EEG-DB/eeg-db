@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/meta"
@@ -40,12 +41,16 @@ type DB struct {
 type Options struct {
 	DataDir            string
 	MemTableSize       int64         // max memtable size in bytes
-	BlockDurationMs    uint32        // block duration in milliseconds
-	FlushInterval      time.Duration // automatic flush interval (0 = disabled)
+	BlockDurationMs       uint32 // max memtable/stream block span (ms); continuous data fills one block up to this
+	ImportBlockDurationMs uint32 // max EDF import block span (ms); continuous import uses one block up to this
+	FlushInterval         time.Duration // automatic flush interval (0 = disabled)
 	SkipFlushOnClose   bool          // test hook: leave WAL data for recovery on next open
 	GCInterval         time.Duration // background physical GC interval (0 = disabled)
 	GCGracePeriod      time.Duration // delay after tombstone before os.Remove
 	CompactionInterval time.Duration // background L0→L1 compaction (0 = disabled)
+	FlushBlockCodec    compress.BlockCodec // memtable flush (default LZ4)
+	ImportBlockCodec   compress.BlockCodec // EDF import (default best)
+	CompactBlockCodec  compress.BlockCodec // L0→L1 compaction (default Zstd)
 }
 
 // DefaultOptions returns sensible defaults
@@ -53,16 +58,38 @@ func DefaultOptions() Options {
 	return Options{
 		DataDir:         "./data",
 		MemTableSize:    64 * 1024 * 1024, // 64MB
-		BlockDurationMs: common.DefaultBlockDurationMs,
-		FlushInterval:   5 * time.Minute, // auto-flush every 5 minutes
-		GCInterval:      time.Hour,
-		GCGracePeriod:   24 * time.Hour,
+		BlockDurationMs:       common.DefaultBlockDurationMs,
+		ImportBlockDurationMs: common.DefaultImportBlockDurationMs,
+		FlushInterval:         5 * time.Minute, // auto-flush every 5 minutes
+		GCInterval:        time.Hour,
+		GCGracePeriod:     24 * time.Hour,
+		FlushBlockCodec:   compress.BlockCodecLZ4,
+		ImportBlockCodec:  compress.BlockCodecBest,
+		CompactBlockCodec: compress.BlockCodecZstd,
+	}
+}
+
+func applyOptionsDefaults(opts *Options) {
+	def := DefaultOptions()
+	if opts.DataDir == "" {
+		opts.DataDir = def.DataDir
+	}
+	if opts.MemTableSize == 0 {
+		opts.MemTableSize = def.MemTableSize
+	}
+	if opts.BlockDurationMs == 0 {
+		opts.BlockDurationMs = def.BlockDurationMs
+	}
+	if opts.ImportBlockDurationMs == 0 {
+		opts.ImportBlockDurationMs = def.ImportBlockDurationMs
 	}
 }
 
 // Open opens or creates a database at the given path
 func Open(opts Options) (*DB, error) {
 	defer common.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
+
+	applyOptionsDefaults(&opts)
 
 	if err := os.MkdirAll(opts.DataDir, 0755); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
@@ -96,8 +123,8 @@ func Open(opts Options) (*DB, error) {
 		store:       store,
 		index:       index,
 		wal:         wal,
-		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs),
-		importer:    ingest.NewEDFImporter(sstableDir, opts.BlockDurationMs),
+		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs, opts.FlushBlockCodec),
+		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec),
 		logger:      dbLog,
 		gcStop:      make(chan struct{}),
 		compactStop: make(chan struct{}),

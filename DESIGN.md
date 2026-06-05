@@ -927,7 +927,7 @@ eegdb/
 | EVENT | 🟠 P1 | 事件标记必备 |
 | LZ4 二次压缩 | 🟠 P1 | 2-3× 额外压缩 |
 | Gorilla XOR | 🟠 P1 | Float 必备 |
-| Zstd 冷压缩 | 🟡 P2 | L2+ 层使用 |
+| Zstd 冷压缩 | 🟠 P1 | L1+ 压缩 + EDF 导入 best 模式 ✅ |
 | 跨通道差分 | 🟡 P2 | 收益不确定 |
 
 #### 数据导入

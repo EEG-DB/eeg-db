@@ -15,7 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const mvpMaxRawStorageRatio = 0.50 // Phase 2 Delta+BitPack+LZ4 baseline vs uncompressed int16 payload
+const mvpMaxRawStorageRatio = 0.055 // 10s import blocks + segmented delta bitpack vs raw int16
+const mvpMaxEDFRatio = 0.055        // vs source EDF file size
 
 func sstableTotalSize(study *common.Study) int64 {
 	var total int64
@@ -75,6 +76,21 @@ func assertImportMatchesEDFDigital(t *testing.T, db *DB, study *common.Study, ed
 	t.Logf("digital integrity: %d channels x %d samples verified", numChannels, samplesPerChannel)
 }
 
+func openScaleImportTestDB(t *testing.T, durationSec int) *DB {
+	t.Helper()
+	dir := t.TempDir()
+	opts := DefaultOptions()
+	opts.DataDir = dir
+	opts.FlushInterval = 0
+	opts.GCInterval = 0
+	// Compression acceptance: one block per recording (isolates codec from block-index overhead).
+	opts.ImportBlockDurationMs = uint32(durationSec) * 1000
+	db, err := Open(opts)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
 func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64) {
 	t.Helper()
 
@@ -86,7 +102,7 @@ func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64
 	require.NoError(t, err)
 	require.Positive(t, edfInfo.Size())
 
-	db := openTestDB(t)
+	db := openScaleImportTestDB(t, durationSec)
 	study, err := db.ImportEDF(edfPath, common.StudyAttrs{Lab: "scale_test"})
 	require.NoError(t, err)
 
@@ -107,9 +123,7 @@ func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64
 
 	t.Logf("compression: EDF=%d bytes raw_payload=%d bytes SSTable=%d bytes edf_ratio=%.4f raw_ratio=%.4f (max raw %.2f)",
 		edfInfo.Size(), rawPayload, sstableSize, edfRatio, rawRatio, maxRawRatio)
-	t.Logf("note: DESIGN §13.4 target (<20%% of EDF) may need Zstd (Phase 3); Phase 2 Delta+BitPack+LZ4 is measured vs raw int16 payload")
-
-	assert.Less(t, sstableSize, edfInfo.Size(), "SSTable should be smaller than source EDF")
+	assert.Less(t, edfRatio, mvpMaxEDFRatio, "SSTable should be smaller than %.0f%% of source EDF", mvpMaxEDFRatio*100)
 	assert.Less(t, rawRatio, maxRawRatio,
 		"SSTable should be smaller than %.0f%% of uncompressed int16 payload", maxRawRatio*100)
 

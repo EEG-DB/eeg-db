@@ -9,7 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/compress"
 )
 
-func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
+func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
 	count := common.ColumnChunkCount(chunk)
 	if count == 0 && chunk.DataType != common.DataTypeEVENT {
 		return nil, 0, 0, 0, fmt.Errorf("empty chunk for channel %d data type %d", chunk.ChannelID, chunk.DataType)
@@ -20,7 +20,7 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 		if len(chunk.Samples) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int16 samples for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = compress.EncodeInt16Samples(chunk.Samples)
+		compressed, algo, err = compress.EncodeInt16SamplesWithCodec(chunk.Samples, codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -32,7 +32,7 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 			return nil, 0, 0, 0, fmt.Errorf("empty int24 samples for channel %d", chunk.ChannelID)
 		}
 		if compress.IsWorthCompressingInt32(chunk.Samples24, 3) {
-			compressed, algo, err = compress.EncodeInt32Samples(chunk.Samples24)
+			compressed, algo, err = compress.EncodeInt32SamplesWithCodec(chunk.Samples24, codec)
 			if err != nil {
 				return nil, 0, 0, 0, err
 			}
@@ -50,7 +50,7 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 		if len(chunk.Float32) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty float32 samples for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = compress.EncodeFloat32Samples(chunk.Float32)
+		compressed, algo, err = compress.EncodeFloat32SamplesWithCodec(chunk.Float32, codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -61,7 +61,7 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 		if len(chunk.Float64) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty float64 samples for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = compress.EncodeFloat64Samples(chunk.Float64)
+		compressed, algo, err = compress.EncodeFloat64SamplesWithCodec(chunk.Float64, codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -72,8 +72,10 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 		if len(chunk.Int64) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int64 samples for channel %d", chunk.ChannelID)
 		}
-		compressed = encodeInt64Raw(chunk.Int64)
-		algo = common.CompressNone
+		compressed, algo, err = compress.EncodeInt64SamplesWithCodec(chunk.Int64, codec)
+		if err != nil {
+			return nil, 0, 0, 0, err
+		}
 		numSamples = uint32(len(chunk.Int64))
 		uncompressedSize = numSamples * 8
 
@@ -81,11 +83,10 @@ func encodeChunkPayload(chunk common.ColumnChunk) (compressed []byte, algo uint8
 		if len(chunk.Events) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty events for channel %d", chunk.ChannelID)
 		}
-		compressed, err = encodeEvents(chunk.Events)
+		compressed, algo, err = compress.EncodeEventsWithCodec(chunk.Events, codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
-		algo = common.CompressNone
 		numSamples = uint32(len(chunk.Events))
 		uncompressedSize = uint32(len(compressed))
 
@@ -108,7 +109,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		var samples []int16
 		var err error
 		switch header.CompressAlgo {
-		case common.CompressDeltaBitPack, common.CompressLZ4:
+		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd:
 			samples, err = compress.DecodeInt16Samples(compressed, header.CompressAlgo, n)
 		case common.CompressNone:
 			samples, err = decodeInt16Raw(compressed, n)
@@ -124,7 +125,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		var samples []int32
 		var err error
 		switch header.CompressAlgo {
-		case common.CompressDeltaBitPack, common.CompressLZ4:
+		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd:
 			samples, err = compress.DecodeInt32Samples(compressed, header.CompressAlgo, n)
 		case common.CompressNone:
 			samples, err = decodeInt24Raw(compressed, n)
@@ -140,7 +141,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		var samples []float32
 		var err error
 		switch header.CompressAlgo {
-		case common.CompressGorillaXOR, common.CompressLZ4:
+		case common.CompressGorillaXOR, common.CompressLZ4, common.CompressZstd:
 			samples, err = compress.DecodeFloat32Samples(compressed, header.CompressAlgo, n)
 		case common.CompressNone:
 			samples, err = compress.DecodeFloat32Raw(compressed, n)
@@ -156,7 +157,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		var samples []float64
 		var err error
 		switch header.CompressAlgo {
-		case common.CompressGorillaXOR, common.CompressLZ4:
+		case common.CompressGorillaXOR, common.CompressLZ4, common.CompressZstd:
 			samples, err = compress.DecodeFloat64Samples(compressed, header.CompressAlgo, n)
 		case common.CompressNone:
 			samples, err = decodeFloat64Raw(compressed, n)
@@ -169,20 +170,14 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		chunk.Float64 = samples
 
 	case common.DataTypeINT64:
-		if header.CompressAlgo != common.CompressNone {
-			return chunk, fmt.Errorf("unsupported compression for int64: %d", header.CompressAlgo)
-		}
-		samples, err := decodeInt64Raw(compressed, n)
+		samples, err := decodeInt64Payload(header.CompressAlgo, compressed, n)
 		if err != nil {
 			return chunk, err
 		}
 		chunk.Int64 = samples
 
 	case common.DataTypeEVENT:
-		if header.CompressAlgo != common.CompressNone {
-			return chunk, fmt.Errorf("unsupported compression for events: %d", header.CompressAlgo)
-		}
-		events, err := decodeEvents(compressed, n)
+		events, err := compress.DecodeEvents(compressed, header.CompressAlgo, n)
 		if err != nil {
 			return chunk, err
 		}
@@ -296,67 +291,13 @@ func decodeInt64Raw(data []byte, n int) ([]int64, error) {
 	return out, nil
 }
 
-// Event wire format per event:
-// onset int64 | duration int64 | channel_id uint16 | code_len uint16 | code | desc_len uint16 | desc
-func encodeEvents(events []common.Event) ([]byte, error) {
-	var size int
-	for _, e := range events {
-		size += 8 + 8 + 2 + 2 + len(e.Code) + 2 + len(e.Description)
+func decodeInt64Payload(algo uint8, compressed []byte, n int) ([]int64, error) {
+	switch algo {
+	case common.CompressNone:
+		return decodeInt64Raw(compressed, n)
+	case common.CompressDeltaOfDeltaS8b, common.CompressLZ4, common.CompressZstd:
+		return compress.DecodeInt64Samples(compressed, algo, n)
+	default:
+		return nil, fmt.Errorf("unsupported compression for int64: %d", algo)
 	}
-	out := make([]byte, 0, size)
-	for _, e := range events {
-		if len(e.Code) > math.MaxUint16 || len(e.Description) > math.MaxUint16 {
-			return nil, fmt.Errorf("event string too long")
-		}
-		buf := make([]byte, 22+len(e.Code)+len(e.Description))
-		binary.LittleEndian.PutUint64(buf[0:8], uint64(e.Onset))
-		binary.LittleEndian.PutUint64(buf[8:16], uint64(e.Duration))
-		binary.LittleEndian.PutUint16(buf[16:18], e.ChannelID)
-		binary.LittleEndian.PutUint16(buf[18:20], uint16(len(e.Code)))
-		off := 20
-		copy(buf[off:], e.Code)
-		off += len(e.Code)
-		binary.LittleEndian.PutUint16(buf[off:off+2], uint16(len(e.Description)))
-		off += 2
-		copy(buf[off:], e.Description)
-		out = append(out, buf...)
-	}
-	return out, nil
-}
-
-func decodeEvents(data []byte, n int) ([]common.Event, error) {
-	events := make([]common.Event, 0, n)
-	off := 0
-	for i := 0; i < n; i++ {
-		if off+20 > len(data) {
-			return nil, fmt.Errorf("truncated event %d header", i)
-		}
-		e := common.Event{
-			Onset:     int64(binary.LittleEndian.Uint64(data[off : off+8])),
-			Duration:  int64(binary.LittleEndian.Uint64(data[off+8 : off+16])),
-			ChannelID: binary.LittleEndian.Uint16(data[off+16 : off+18]),
-		}
-		codeLen := int(binary.LittleEndian.Uint16(data[off+18 : off+20]))
-		off += 20
-		if off+codeLen > len(data) {
-			return nil, fmt.Errorf("truncated event %d code", i)
-		}
-		e.Code = string(data[off : off+codeLen])
-		off += codeLen
-		if off+2 > len(data) {
-			return nil, fmt.Errorf("truncated event %d desc len", i)
-		}
-		descLen := int(binary.LittleEndian.Uint16(data[off : off+2]))
-		off += 2
-		if off+descLen > len(data) {
-			return nil, fmt.Errorf("truncated event %d desc", i)
-		}
-		e.Description = string(data[off : off+descLen])
-		off += descLen
-		events = append(events, e)
-	}
-	if off != len(data) {
-		return nil, fmt.Errorf("trailing event bytes: %d", len(data)-off)
-	}
-	return events, nil
 }

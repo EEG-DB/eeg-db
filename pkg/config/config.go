@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/db"
 	"gopkg.in/yaml.v3"
 )
@@ -32,9 +33,16 @@ type ServerConfig struct {
 type StorageConfig struct {
 	DataDir            string `yaml:"data_dir"`
 	MemTableSize       int64  `yaml:"memtable_size"`
-	BlockDurationMs    uint32 `yaml:"block_duration_ms"`
-	FlushInterval      string `yaml:"flush_interval"`
+	BlockDurationMs        uint32 `yaml:"block_duration_ms"`         // max flush block span (ms)
+	ImportBlockDurationMs  uint32 `yaml:"import_block_duration_ms"`  // max import block span (ms)
+	MaxBlockDurationMs     uint32 `yaml:"max_block_duration_ms"`     // alias for block_duration_ms
+	ImportMaxBlockDurationMs uint32 `yaml:"import_max_block_duration_ms"` // alias for import_block_duration_ms
+	FlushInterval          string `yaml:"flush_interval"`
 	CompactionInterval string `yaml:"compaction_interval"`
+	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
+	FlushBlockCodec    string `yaml:"flush_block_codec"`
+	ImportBlockCodec   string `yaml:"import_block_codec"`
+	CompactBlockCodec  string `yaml:"compact_block_codec"`
 }
 
 type GCConfig struct {
@@ -67,10 +75,11 @@ func Default() Config {
 			WriteTimeout: "30s",
 		},
 		Storage: StorageConfig{
-			DataDir:         def.DataDir,
-			MemTableSize:    def.MemTableSize,
-			BlockDurationMs: def.BlockDurationMs,
-			FlushInterval:   "5m",
+			DataDir:               def.DataDir,
+			MemTableSize:          def.MemTableSize,
+			BlockDurationMs:       def.BlockDurationMs,
+			ImportBlockDurationMs: common.DefaultImportBlockDurationMs,
+			FlushInterval:         "5m",
 		},
 		GC: GCConfig{
 			Interval:    "1h",
@@ -239,15 +248,53 @@ func (c *Config) DBOptions() (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
+	flushCodec, err := parseBlockCodecOr(c.Storage.FlushBlockCodec, compress.BlockCodecLZ4, "storage.flush_block_codec")
+	if err != nil {
+		return db.Options{}, err
+	}
+	importCodec, err := parseBlockCodecOr(c.Storage.ImportBlockCodec, compress.BlockCodecBest, "storage.import_block_codec")
+	if err != nil {
+		return db.Options{}, err
+	}
+	compactCodec, err := parseBlockCodecOr(c.Storage.CompactBlockCodec, compress.BlockCodecZstd, "storage.compact_block_codec")
+	if err != nil {
+		return db.Options{}, err
+	}
+	flushMaxMs := c.Storage.MaxBlockDurationMs
+	if flushMaxMs == 0 {
+		flushMaxMs = c.Storage.BlockDurationMs
+	}
+	importBlockMs := c.Storage.ImportBlockDurationMs
+	if importBlockMs == 0 {
+		importBlockMs = c.Storage.ImportMaxBlockDurationMs
+	}
+	if importBlockMs == 0 {
+		importBlockMs = flushMaxMs
+	}
 	return db.Options{
-		DataDir:            c.Storage.DataDir,
-		MemTableSize:       c.Storage.MemTableSize,
-		BlockDurationMs:    c.Storage.BlockDurationMs,
-		FlushInterval:      flush,
+		DataDir:               c.Storage.DataDir,
+		MemTableSize:          c.Storage.MemTableSize,
+		BlockDurationMs:       flushMaxMs,
+		ImportBlockDurationMs: importBlockMs,
+		FlushInterval:         flush,
 		GCInterval:         gcInt,
 		GCGracePeriod:      gcGrace,
 		CompactionInterval: compactInt,
+		FlushBlockCodec:    flushCodec,
+		ImportBlockCodec:   importCodec,
+		CompactBlockCodec:  compactCodec,
 	}, nil
+}
+
+func parseBlockCodecOr(s string, def compress.BlockCodec, field string) (compress.BlockCodec, error) {
+	if s == "" {
+		return def, nil
+	}
+	c, err := compress.ParseBlockCodec(s)
+	if err != nil {
+		return def, fmt.Errorf("%s: %w", field, err)
+	}
+	return c, nil
 }
 
 // HTTPServerSettings builds HTTP server timing and port settings.

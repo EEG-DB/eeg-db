@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -187,7 +188,7 @@ func TestEDFImportBasic(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
-	importer := NewEDFImporter(outputDir, 0)
+	importer := NewEDFImporter(outputDir, 1000, compress.BlockCodecBest)
 	result, err := importer.Import(edfPath, "test_study", common.StudyAttrs{Lab: "test"})
 	require.NoError(t, err)
 
@@ -207,7 +208,7 @@ func TestEDFImportSSTableReadable(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
-	importer := NewEDFImporter(outputDir, 0)
+	importer := NewEDFImporter(outputDir, 1000, compress.BlockCodecBest)
 	result, err := importer.Import(edfPath, "readable_study", common.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -232,7 +233,7 @@ func TestEDFImportDataIntegrity(t *testing.T) {
 	samplesPerRecord := 5
 	edfPath := mustCreateTestEDF(t, numSignals, numRecords, samplesPerRecord)
 
-	importer := NewEDFImporter(outputDir, 0)
+	importer := NewEDFImporter(outputDir, 1000, compress.BlockCodecBest)
 	result, err := importer.Import(edfPath, "integrity_study", common.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -256,7 +257,7 @@ func TestEDFImportScaleFactor(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 1, 1, 10)
 
-	importer := NewEDFImporter(outputDir, 0)
+	importer := NewEDFImporter(outputDir, 0, compress.BlockCodecBest)
 	result, err := importer.Import(edfPath, "scale_study", common.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -271,7 +272,7 @@ func TestEDFImportScaleFactor(t *testing.T) {
 
 func TestEDFImportNonexistentFile(t *testing.T) {
 	outputDir := t.TempDir()
-	importer := NewEDFImporter(outputDir, 0)
+	importer := NewEDFImporter(outputDir, 0, compress.BlockCodecBest)
 	_, err := importer.Import("/nonexistent/file.edf", "fail", common.StudyAttrs{})
 	assert.Error(t, err)
 }
@@ -352,11 +353,11 @@ func TestEDFImportShortRecordDuration(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 1, 10, 10)
 
-	importer := NewEDFImporter(outputDir, 0)
+	importer := NewEDFImporter(outputDir, 1000, compress.BlockCodecBest)
 	result, err := importer.Import(edfPath, "dur_study", common.StudyAttrs{})
 	require.NoError(t, err)
 
-	assert.Equal(t, 10, result.NumBlocks)
+	assert.Equal(t, 10, result.NumBlocks) // 1s blocks × 1s EDF records
 	assert.Equal(t, uint64(100), result.EndIndex)
 
 	reader, err := sstable.NewReader(result.SSTablePath)

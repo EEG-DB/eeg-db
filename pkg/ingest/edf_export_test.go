@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/go-edflib"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
@@ -153,7 +154,7 @@ func TestEDFImportExportDigitalMatch(t *testing.T) {
 	tmpDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 5, 256)
 
-	importer := NewEDFImporter(filepath.Join(tmpDir, "sst"), 0)
+	importer := NewEDFImporter(filepath.Join(tmpDir, "sst"), 0, compress.BlockCodecBest)
 	result, err := importer.Import(edfPath, "study", common.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -221,7 +222,7 @@ func TestEDFExportRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	// Re-import using existing EDFImporter
-	importer := NewEDFImporter(tmpDir, 0)
+	importer := NewEDFImporter(tmpDir, 0, compress.BlockCodecBest)
 	result, err := importer.Import(exportedPath, "reimported", common.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, result.NumChannels)

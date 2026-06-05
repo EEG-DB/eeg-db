@@ -15,10 +15,11 @@ import (
 func openTestDB(t *testing.T) *DB {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := Open(Options{
-		DataDir:      dir,
-		MemTableSize: 64 * 1024 * 1024,
-	})
+	opts := DefaultOptions()
+	opts.DataDir = dir
+	opts.FlushInterval = 0 // tests: no background flush
+	opts.GCInterval = 0
+	db, err := Open(opts)
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	return db

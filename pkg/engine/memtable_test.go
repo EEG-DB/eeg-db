@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,7 +119,7 @@ func TestMemTableFlushToSSTable(t *testing.T) {
 	}
 
 	outputPath := filepath.Join(tmpDir, "flush_test.edb")
-	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs)
+	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs, compress.BlockCodecLZ4)
 	require.NoError(t, err)
 	assert.Equal(t, outputPath, path)
 
@@ -141,7 +142,7 @@ func TestMemTableFlushEmpty(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
 
 	outputPath := filepath.Join(tmpDir, "empty.edb")
-	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs)
+	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs, compress.BlockCodecLZ4)
 	assert.Error(t, err)
 }
 
@@ -154,7 +155,7 @@ func TestMemTableManagerWriteAndFlush(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0)
+	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, compress.BlockCodecLZ4)
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -188,7 +189,7 @@ func TestMemTableManagerFlushEmpty(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0)
+	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, compress.BlockCodecLZ4)
 
 	path, err := mm.Flush("nonexistent", nil, nil)
 	require.NoError(t, err)

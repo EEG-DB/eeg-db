@@ -2,14 +2,15 @@ package compaction
 
 import (
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
 )
 
 type openFile struct {
@@ -19,7 +20,7 @@ type openFile struct {
 
 // CompactStudyL0 merges level-0 SSTables for a study into a single L1 file.
 // Returns empty outPath when compaction is not needed (<2 L0 files).
-func CompactStudyL0(study *common.Study, outDir string) (outPath string, newRef common.SSTableRef, removed []string, err error) {
+func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
 	var l0 []common.SSTableRef
 	for _, ref := range study.SSTableFiles {
 		if ref.Tombstone || ref.Level > 0 {
@@ -76,7 +77,10 @@ func CompactStudyL0(study *common.Study, outDir string) (outPath string, newRef 
 	}
 	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L1_%d%s", study.StudyID, time.Now().UnixMilli(), common.SSTableFileExt))
 
-	writer, err := sstable.NewWriter(outPath, blockDurationMs)
+	if blockCodec < compress.BlockCodecLZ4 || blockCodec > compress.BlockCodecBest {
+		blockCodec = compress.BlockCodecZstd
+	}
+	writer, err := sstable.NewWriterWithCodec(outPath, blockDurationMs, blockCodec)
 	if err != nil {
 		return "", common.SSTableRef{}, nil, err
 	}
@@ -86,15 +90,15 @@ func CompactStudyL0(study *common.Study, outDir string) (outPath string, newRef 
 		return "", common.SSTableRef{}, nil, err
 	}
 
-	blockSamplesByChannel := make(map[uint16]uint64, len(channels))
+	maxSamplesByChannel := make(map[uint16]uint64, len(channels))
 	for _, ch := range channels {
 		rate := ch.SampleRate
 		if rate <= 0 {
 			rate = 512
 		}
-		blockSamplesByChannel[ch.ChannelID] = uint64(math.Ceil(float64(blockDurationMs) / 1000.0 * rate))
+		maxSamplesByChannel[ch.ChannelID] = blockseg.MaxSamples(blockDurationMs, rate)
 	}
-	defaultBlockSamples := uint64(math.Ceil(float64(blockDurationMs) / 1000.0 * 512))
+	defaultMaxSamples := blockseg.MaxSamples(blockDurationMs, 512)
 
 	minIndex := ^uint64(0)
 	maxIndex := uint64(0)
@@ -114,9 +118,9 @@ func CompactStudyL0(study *common.Study, outDir string) (outPath string, newRef 
 
 	chunkMap := make(map[uint64][]common.ColumnChunk)
 	for _, ch := range channels {
-		blockSize := blockSamplesByChannel[ch.ChannelID]
-		if blockSize == 0 {
-			blockSize = defaultBlockSamples
+		maxSamples := maxSamplesByChannel[ch.ChannelID]
+		if maxSamples == 0 {
+			maxSamples = defaultMaxSamples
 		}
 		merged, mergeErr := mergeChannel(files, ch, minIndex, maxIndex)
 		if mergeErr != nil {
@@ -128,17 +132,11 @@ func CompactStudyL0(study *common.Study, outDir string) (outPath string, newRef 
 			continue
 		}
 		total := columnChunkCount(*merged)
-		for offset := 0; offset < total; {
-			absStart := merged.StartIndex + uint64(offset)
-			blockStart := (absStart / blockSize) * blockSize
-			segEnd := offset + int(blockSize-(absStart-blockStart))
-			if segEnd > total {
-				segEnd = total
-			}
-			part := sliceColumnChunk(*merged, offset, segEnd)
-			part.StartIndex = merged.StartIndex + uint64(offset)
-			chunkMap[blockStart] = append(chunkMap[blockStart], part)
-			offset = segEnd
+		for _, sp := range blockseg.SpansFromRange(merged.StartIndex, total, maxSamples) {
+			off := int(sp.Start - merged.StartIndex)
+			part := sliceColumnChunk(*merged, off, off+int(sp.Count))
+			part.StartIndex = sp.Start
+			chunkMap[sp.Start] = append(chunkMap[sp.Start], part)
 		}
 	}
 

@@ -58,9 +58,10 @@ func TestEncodeInt32SamplesLZ4RoundTrip(t *testing.T) {
 }
 
 func TestSine512LZ4SmallerThanDeltaOnly(t *testing.T) {
-	samples := make([]int16, 512)
+	// Use >1 segment window so segmented delta+bitpack does not add EDBS overhead here.
+	samples := make([]int16, 2048)
 	for i := range samples {
-		t := float64(i) / 512.0
+		t := float64(i) / 2048.0
 		physical := 100.0 * math.Sin(2*math.Pi*10.0*t)
 		d := (physical+500)/1000.0*65535 - 32768
 		samples[i] = int16(math.Round(d))
@@ -71,6 +72,6 @@ func TestSine512LZ4SmallerThanDeltaOnly(t *testing.T) {
 
 	payload, algo, err := EncodeInt16Samples(samples)
 	require.NoError(t, err)
-	assert.Equal(t, uint8(commonCompressLZ4), algo)
+	assert.Contains(t, []uint8{commonCompressLZ4, commonCompressZstd}, algo)
 	assert.Less(t, len(payload), len(delta))
 }

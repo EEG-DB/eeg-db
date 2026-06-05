@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/go-edflib"
 )
 
@@ -13,17 +14,22 @@ var ingestLogger = common.L("ingest")
 // EDFImporter imports EDF/BDF files into EEGDB via Teuniz EDFlib.
 type EDFImporter struct {
 	outputDir       string
-	blockDurationMs uint32
+	maxBlockDurationMs uint32 // cap for a single block; continuous EDF fills one block up to this
+	blockCodec         compress.BlockCodec
 	// FailAfterRecord aborts import after N records (test hook; 0 = disabled).
 	FailAfterRecord int
 }
 
-// NewEDFImporter creates a new EDF importer. blockDurationMs 0 uses common.DefaultBlockDurationMs.
-func NewEDFImporter(outputDir string, blockDurationMs uint32) *EDFImporter {
-	if blockDurationMs == 0 {
-		blockDurationMs = common.DefaultBlockDurationMs
+// NewEDFImporter creates a new EDF importer.
+// maxBlockDurationMs is the maximum span of one block; continuous data uses a single block until this cap.
+func NewEDFImporter(outputDir string, maxBlockDurationMs uint32, blockCodec compress.BlockCodec) *EDFImporter {
+	if maxBlockDurationMs == 0 {
+		maxBlockDurationMs = common.DefaultImportBlockDurationMs
 	}
-	return &EDFImporter{outputDir: outputDir, blockDurationMs: blockDurationMs}
+	if blockCodec < compress.BlockCodecLZ4 || blockCodec > compress.BlockCodecBest {
+		blockCodec = compress.BlockCodecBest
+	}
+	return &EDFImporter{outputDir: outputDir, maxBlockDurationMs: maxBlockDurationMs, blockCodec: blockCodec}
 }
 
 // ImportResult contains the result of an import operation.

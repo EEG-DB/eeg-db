@@ -28,10 +28,11 @@ const (
 	CompressZstd              = 0x11
 )
 
-// Block duration default
+// Block duration defaults
 const (
-	DefaultBlockDurationMs = 1000 // 1 second per block
-	MaxChannels            = 64
+	DefaultBlockDurationMs       = 1000  // realtime flush: 1 second per block
+	DefaultImportBlockDurationMs = 10000 // EDF import: max 10 seconds per block
+	MaxChannels                  = 64
 )
 
 // Time precision: microseconds

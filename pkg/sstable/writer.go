@@ -6,25 +6,32 @@ import (
 	"os"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 )
 
 var writerLogger = common.L("sstable.writer")
 
 // Writer writes SSTable files
 type Writer struct {
-	path           string
-	file           *os.File
-	header         FileHeader
-	channels       []common.ChannelDef
-	blockEntries   []BlockIndexEntry
-	channelEntries []ChannelIndexEntry
-	blockCount     int
+	path             string
+	file             *os.File
+	header           FileHeader
+	channels         []common.ChannelDef
+	blockEntries     []BlockIndexEntry
+	channelEntries   []ChannelIndexEntry
+	blockCount       int
 	firstBlockOffset int64
-	currentOffset  int64
+	currentOffset    int64
+	blockCodec       compress.BlockCodec
 }
 
-// NewWriter creates a new SSTable writer
+// NewWriter creates a new SSTable writer with best-effort block compression (import default).
 func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
+	return NewWriterWithCodec(path, blockDurationMs, compress.BlockCodecBest)
+}
+
+// NewWriterWithCodec creates a writer using the given secondary block codec (LZ4/Zstd/Best).
+func NewWriterWithCodec(path string, blockDurationMs uint32, codec compress.BlockCodec) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -37,6 +44,7 @@ func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
 		file:           file,
 		blockEntries:   make([]BlockIndexEntry, 0),
 		channelEntries: make([]ChannelIndexEntry, 0),
+		blockCodec:     codec,
 	}
 
 	// Reserve space for header (will be rewritten at close)
@@ -219,7 +227,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 }
 
 func (w *Writer) encodeChunk(chunk common.ColumnChunk, blockStartIndex int64) ([]byte, []byte, error) {
-	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(chunk)
+	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(chunk, w.blockCodec)
 	if err != nil {
 		return nil, nil, err
 	}

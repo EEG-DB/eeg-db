@@ -66,7 +66,7 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, common.SSTableFileExt))
 	}
 
-	writer, err := sstable.NewWriter(outputPath, imp.blockDurationMs)
+	writer, err := sstable.NewWriterWithCodec(outputPath, imp.maxBlockDurationMs, imp.blockCodec)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
@@ -81,10 +81,10 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 	if durRec <= 0 {
 		durRec = 1.0
 	}
-	blockDurationSec := float64(imp.blockDurationMs) / 1000.0
-	recordsPerBlock := int(math.Ceil(blockDurationSec / durRec))
-	if recordsPerBlock < 1 {
-		recordsPerBlock = 1
+	maxBlockSec := float64(imp.maxBlockDurationMs) / 1000.0
+	maxRecordsPerBlock := int(math.Ceil(maxBlockSec / durRec))
+	if maxRecordsPerBlock < 1 {
+		maxRecordsPerBlock = 1
 	}
 
 	bdf := edflib.IsBDF(hdr.FileType)
@@ -136,7 +136,50 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 		}
 	}
 
+	flushPendingBlock := func(upToRecord int) error {
+		var chunks []common.ColumnChunk
+		for sig := 0; sig < hdr.NumSignals; sig++ {
+			startIndex := uint64(blockRecordStart * hdr.Signals[sig].SamplesPerRecord)
+			if bdf {
+				if len(blockBuffers24[sig]) == 0 {
+					continue
+				}
+				chunks = append(chunks, common.ColumnChunk{
+					ChannelID:  uint16(sig),
+					DataType:   common.DataTypeADC_RAW_INT24,
+					Samples24:  append([]int32(nil), blockBuffers24[sig]...),
+					StartIndex: startIndex,
+				})
+				continue
+			}
+			if len(blockBuffers16[sig]) == 0 {
+				continue
+			}
+			chunks = append(chunks, common.ColumnChunk{
+				ChannelID:  uint16(sig),
+				DataType:   common.DataTypeADC_RAW_INT16,
+				Samples:    append([]int16(nil), blockBuffers16[sig]...),
+				StartIndex: startIndex,
+			})
+		}
+		if len(chunks) == 0 {
+			return nil
+		}
+		blockStartIndex := int64(blockRecordStart * hdr.Signals[0].SamplesPerRecord)
+		if err := writer.WriteBlock(blockStartIndex, chunks); err != nil {
+			return err
+		}
+		lastWrittenRecord = upToRecord
+		for sig := 0; sig < hdr.NumSignals; sig++ {
+			blockBuffers16[sig] = blockBuffers16[sig][:0]
+			blockBuffers24[sig] = blockBuffers24[sig][:0]
+		}
+		blockRecordStart = upToRecord
+		return nil
+	}
+
 	failPartial := func(rec int, cause error) (*ImportResult, error) {
+		_ = flushPendingBlock(rec)
 		_ = writer.Close()
 		if lastWrittenRecord <= fromRecord {
 			return nil, cause
@@ -181,7 +224,7 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 
 		blockRecordCount := (rec - blockRecordStart) + 1
 		isLastRecord := rec == endRecord-1
-		if blockRecordCount < recordsPerBlock && !isLastRecord {
+		if blockRecordCount < maxRecordsPerBlock && !isLastRecord {
 			continue
 		}
 

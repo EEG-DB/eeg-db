@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -10,7 +9,9 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
 )
 
 var memtableLogger = common.L("memtable")
@@ -238,7 +239,7 @@ func (mt *MemTable) NextIndex(channelID uint16) uint64 {
 
 // Flush writes memtable data to an SSTable file and returns the output path.
 // Data is grouped by fixed-size index blocks (e.g., every N samples per block).
-func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32) (string, error) {
+func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32, blockCodec compress.BlockCodec) (string, error) {
 	defer common.StartTimer(memtableLogger, "flush", "study_id", mt.studyID, "output_path", outputPath)()
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
@@ -249,7 +250,7 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 	}
 
 	memtableLogger.Info("flushing memtable", "study_id", mt.studyID, "output_path", outputPath)
-	writer, err := sstable.NewWriter(outputPath, blockDurationMs)
+	writer, err := sstable.NewWriterWithCodec(outputPath, blockDurationMs, blockCodec)
 	if err != nil {
 		memtableLogger.Error("create sstable writer failed", "output_path", outputPath, "err", err)
 		return "", fmt.Errorf("create sstable writer: %w", err)
@@ -261,96 +262,69 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 		return "", fmt.Errorf("write channel directory: %w", err)
 	}
 
-	// Group records by block index window based on each channel's sample rate.
-	blockSamplesByChannel := make(map[uint16]uint64, len(channels))
+	maxSamplesByChannel := make(map[uint16]uint64, len(channels))
 	for _, ch := range channels {
 		rate := ch.SampleRate
 		if rate <= 0 {
 			rate = 512
 		}
-		blockSamplesByChannel[ch.ChannelID] = uint64(math.Ceil(float64(blockDurationMs) / 1000.0 * rate))
+		maxSamplesByChannel[ch.ChannelID] = blockseg.MaxSamples(blockDurationMs, rate)
 	}
-	defaultBlockSamples := uint64(math.Ceil(float64(blockDurationMs) / 1000.0 * 512))
-
-	blockMap := make(map[uint64]map[uint16][]MemTableRecord)
-	for chID, recs := range mt.records {
-		blockSize := blockSamplesByChannel[chID]
-		if blockSize == 0 {
-			blockSize = defaultBlockSamples
-		}
-		for _, rec := range recs {
-			blockStart := (rec.SampleIndex / blockSize) * blockSize
-			if blockMap[blockStart] == nil {
-				blockMap[blockStart] = make(map[uint16][]MemTableRecord)
-			}
-			blockMap[blockStart][chID] = append(blockMap[blockStart][chID], rec)
-		}
-	}
+	defaultMaxSamples := blockseg.MaxSamples(blockDurationMs, 512)
 
 	chunkMap := make(map[uint64][]common.ColumnChunk)
-	for blockStart, chMap := range blockMap {
-		var chIDs []uint16
-		for chID := range chMap {
-			chIDs = append(chIDs, chID)
+	for chID, recs := range mt.records {
+		maxSamples := maxSamplesByChannel[chID]
+		if maxSamples == 0 {
+			maxSamples = defaultMaxSamples
 		}
-		sort.Slice(chIDs, func(i, j int) bool { return chIDs[i] < chIDs[j] })
-		for _, chID := range chIDs {
-			recs := chMap[chID]
-			sort.Slice(recs, func(i, j int) bool { return recs[i].SampleIndex < recs[j].SampleIndex })
-			firstIdx := recs[0].SampleIndex
-			lastIdx := recs[len(recs)-1].SampleIndex
-			samples := make([]int16, lastIdx-firstIdx+1)
+		sort.Slice(recs, func(i, j int) bool { return recs[i].SampleIndex < recs[j].SampleIndex })
+		indices := make([]uint64, len(recs))
+		for i, rec := range recs {
+			indices[i] = rec.SampleIndex
+		}
+		for _, sp := range blockseg.SpansFromIndices(indices, maxSamples) {
+			samples := make([]int16, sp.Count)
 			for _, rec := range recs {
-				samples[rec.SampleIndex-firstIdx] = rec.Value
+				if rec.SampleIndex < sp.Start || rec.SampleIndex >= sp.Start+sp.Count {
+					continue
+				}
+				samples[rec.SampleIndex-sp.Start] = rec.Value
 			}
-			chunkMap[blockStart] = append(chunkMap[blockStart], common.ColumnChunk{
+			chunkMap[sp.Start] = append(chunkMap[sp.Start], common.ColumnChunk{
 				ChannelID:  chID,
 				DataType:   common.DataTypeADC_RAW_INT16,
 				Samples:    samples,
-				StartIndex: firstIdx,
+				StartIndex: sp.Start,
 			})
 		}
 	}
 
 	for chID, tb := range mt.typed {
-		blockSize := blockSamplesByChannel[chID]
-		if blockSize == 0 {
-			blockSize = defaultBlockSamples
+		maxSamples := maxSamplesByChannel[chID]
+		if maxSamples == 0 {
+			maxSamples = defaultMaxSamples
 		}
 		switch tb.DataType {
 		case common.DataTypeFLOAT32:
-			total := len(tb.Float32)
-			for offset := 0; offset < total; {
-				absStart := tb.StartIndex + uint64(offset)
-				blockStart := (absStart / blockSize) * blockSize
-				segStart := offset
-				segEnd := offset + int(blockSize-(absStart-blockStart))
-				if segEnd > total {
-					segEnd = total
-				}
-				chunkMap[blockStart] = append(chunkMap[blockStart], common.ColumnChunk{
+			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Float32), maxSamples) {
+				off := int(sp.Start - tb.StartIndex)
+				chunkMap[sp.Start] = append(chunkMap[sp.Start], common.ColumnChunk{
 					ChannelID:  chID,
 					DataType:   common.DataTypeFLOAT32,
-					Float32:    append([]float32(nil), tb.Float32[segStart:segEnd]...),
-					StartIndex: tb.StartIndex + uint64(segStart),
+					Float32:    append([]float32(nil), tb.Float32[off:off+int(sp.Count)]...),
+					StartIndex: sp.Start,
 				})
-				offset = segEnd
 			}
 		case common.DataTypeADC_RAW_INT16:
-			for offset := 0; offset < len(tb.Int16); {
-				blockStart := tb.StartIndex + uint64(offset)
-				blockStart = (blockStart / blockSize) * blockSize
-				end := offset + int(blockSize)
-				if end > len(tb.Int16) {
-					end = len(tb.Int16)
-				}
-				chunkMap[blockStart] = append(chunkMap[blockStart], common.ColumnChunk{
+			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int16), maxSamples) {
+				off := int(sp.Start - tb.StartIndex)
+				chunkMap[sp.Start] = append(chunkMap[sp.Start], common.ColumnChunk{
 					ChannelID:  chID,
 					DataType:   common.DataTypeADC_RAW_INT16,
-					Samples:    append([]int16(nil), tb.Int16[offset:end]...),
-					StartIndex: tb.StartIndex + uint64(offset),
+					Samples:    append([]int16(nil), tb.Int16[off:off+int(sp.Count)]...),
+					StartIndex: sp.Start,
 				})
-				offset = end
 			}
 		default:
 			chunkMap[tb.StartIndex] = append(chunkMap[tb.StartIndex], tb.toColumnChunk(chID))
@@ -408,6 +382,7 @@ type MemTableManager struct {
 	flushDir        string
 	maxSize         int64
 	blockDurationMs uint32
+	flushBlockCodec compress.BlockCodec
 	flushInterval   time.Duration
 	onFlush         MemTableFlushFunc
 	stopCh          chan struct{}
@@ -416,9 +391,12 @@ type MemTableManager struct {
 }
 
 // NewMemTableManager creates a manager. blockDurationMs 0 uses common.DefaultBlockDurationMs.
-func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32) *MemTableManager {
+func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32, flushBlockCodec compress.BlockCodec) *MemTableManager {
 	if blockDurationMs == 0 {
 		blockDurationMs = common.DefaultBlockDurationMs
+	}
+	if flushBlockCodec < compress.BlockCodecLZ4 || flushBlockCodec > compress.BlockCodecBest {
+		flushBlockCodec = compress.BlockCodecLZ4
 	}
 	return &MemTableManager{
 		tables:          make(map[string]*MemTable),
@@ -427,6 +405,7 @@ func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationM
 		flushDir:        flushDir,
 		maxSize:         maxSize,
 		blockDurationMs: blockDurationMs,
+		flushBlockCodec: flushBlockCodec,
 		stopCh:          make(chan struct{}),
 	}
 }
@@ -587,7 +566,7 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 		return "", fmt.Errorf("create flush dir: %w", err)
 	}
 
-	_, err := mt.Flush(outputPath, channels, mm.blockDurationMs)
+	_, err := mt.Flush(outputPath, channels, mm.blockDurationMs, mm.flushBlockCodec)
 	if err != nil {
 		memtableLogger.Error("flush memtable failed", "study_id", studyID, "err", err)
 		return "", err

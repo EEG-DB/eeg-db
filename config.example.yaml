@@ -11,10 +11,17 @@ storage:
   data_dir: ./data
   # MemTable size in bytes before auto-flush (default 64 MiB)
   memtable_size: 67108864
-  block_duration_ms: 1000
+  # Max block span (ms). Continuous data fills one block until this cap; index gaps start a new block.
+  max_block_duration_ms: 60000           # realtime memtable flush
+  import_max_block_duration_ms: 10000  # EDF import: max 10s per block (continuous data fills until cap)
+  # Legacy aliases: block_duration_ms, import_block_duration_ms
   flush_interval: 5m
   # 0 disables background L0→L1 compaction
   compaction_interval: 0
+  # Block-level secondary compression (signal-level Delta+BitPack/Gorilla always on)
+  flush_block_codec: lz4    # hot memtable flush
+  import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd
+  compact_block_codec: zstd # L1+ cold compaction
 
 gc:
   interval: 1h

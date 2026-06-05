@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,7 +42,7 @@ func TestEDFImportAnnotationsViaEDFlib(t *testing.T) {
 	require.NoError(t, w.WriteAnnotation(2_000_000, 500_000, "stimulus"))
 	require.NoError(t, w.Close())
 
-	importer := NewEDFImporter(tmpDir, 0)
+	importer := NewEDFImporter(tmpDir, 0, compress.BlockCodecBest)
 	result, err := importer.Import(edfPath, "annot_study", common.StudyAttrs{Lab: "test"})
 	require.NoError(t, err)
 	require.NotEmpty(t, result.Events)

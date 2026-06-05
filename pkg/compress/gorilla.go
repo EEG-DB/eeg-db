@@ -238,21 +238,26 @@ func (r *bitReader) readBits(n int) (uint64, bool) {
 	return v, true
 }
 
-// EncodeFloat32Samples applies Gorilla then optional LZ4 (algo 0x03 or 0x10).
+// EncodeFloat32Samples applies Gorilla then optional block codec (default: best).
 func EncodeFloat32Samples(samples []float32) (payload []byte, algo uint8, err error) {
+	return EncodeFloat32SamplesWithCodec(samples, BlockCodecBest)
+}
+
+// EncodeFloat32SamplesWithCodec applies Gorilla XOR + LZ4/Zstd (0x03/0x10/0x11).
+func EncodeFloat32SamplesWithCodec(samples []float32, codec BlockCodec) (payload []byte, algo uint8, err error) {
 	inner, err := GorillaCompressFloat32(samples)
 	if err != nil {
 		return nil, 0, err
 	}
-	return maybeLZ4Wrap(inner, commonCompressGorilla, commonCompressLZ4Float)
+	return wrapBlock(inner, commonCompressGorilla, codec)
 }
 
 func DecodeFloat32Samples(payload []byte, algo uint8, numSamples int) ([]float32, error) {
 	switch algo {
 	case commonCompressGorilla:
 		return GorillaDecompressFloat32(payload, numSamples)
-	case commonCompressLZ4Float:
-		inner, err := lz4Unwrap(payload)
+	case commonCompressLZ4, commonCompressZstd:
+		inner, err := unwrapBlock(payload, algo)
 		if err != nil {
 			return nil, err
 		}
@@ -263,19 +268,24 @@ func DecodeFloat32Samples(payload []byte, algo uint8, numSamples int) ([]float32
 }
 
 func EncodeFloat64Samples(samples []float64) (payload []byte, algo uint8, err error) {
+	return EncodeFloat64SamplesWithCodec(samples, BlockCodecBest)
+}
+
+// EncodeFloat64SamplesWithCodec applies Gorilla XOR + LZ4/Zstd.
+func EncodeFloat64SamplesWithCodec(samples []float64, codec BlockCodec) (payload []byte, algo uint8, err error) {
 	inner, err := GorillaCompressFloat64(samples)
 	if err != nil {
 		return nil, 0, err
 	}
-	return maybeLZ4Wrap(inner, commonCompressGorilla, commonCompressLZ4Float)
+	return wrapBlock(inner, commonCompressGorilla, codec)
 }
 
 func DecodeFloat64Samples(payload []byte, algo uint8, numSamples int) ([]float64, error) {
 	switch algo {
 	case commonCompressGorilla:
 		return GorillaDecompressFloat64(payload, numSamples)
-	case commonCompressLZ4Float:
-		inner, err := lz4Unwrap(payload)
+	case commonCompressLZ4, commonCompressZstd:
+		inner, err := unwrapBlock(payload, algo)
 		if err != nil {
 			return nil, err
 		}
@@ -297,7 +307,3 @@ func DecodeFloat32Raw(data []byte, n int) ([]float32, error) {
 	return out, nil
 }
 
-const (
-	commonCompressGorilla  = 0x03
-	commonCompressLZ4Float = 0x10 // Gorilla+LZ4 composite (same code as int16 LZ4 composite)
-)
