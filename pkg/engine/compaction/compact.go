@@ -77,7 +77,7 @@ func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.Bloc
 	}
 	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L1_%d%s", study.StudyID, time.Now().UnixMilli(), common.SSTableFileExt))
 
-	if blockCodec < compress.BlockCodecLZ4 || blockCodec > compress.BlockCodecBest {
+	if !compress.ValidBlockCodec(blockCodec) {
 		blockCodec = compress.BlockCodecZstd
 	}
 	writer, err := sstable.NewWriterWithCodec(outPath, blockDurationMs, blockCodec)

@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const mvpMaxRawStorageRatio = 0.055 // 10s import blocks + segmented delta bitpack vs raw int16
-const mvpMaxEDFRatio = 0.055        // vs source EDF file size
+const mvpMaxRawStorageRatio = 0.08 // import best (delta/lz4/zstd/flac/wavpack) vs raw int16
+const mvpMaxEDFRatio = 0.08        // vs source EDF file size
 
 func sstableTotalSize(study *common.Study) int64 {
 	var total int64

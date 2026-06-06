@@ -34,7 +34,7 @@ func TestBestPicksSmallestPayload(t *testing.T) {
 	}
 	payload, algo, err := EncodeInt16SamplesWithCodec(samples, BlockCodecBest, 0)
 	require.NoError(t, err)
-	assert.Contains(t, []uint8{commonCompressDeltaBitPack, commonCompressLZ4, commonCompressZstd}, algo)
+	assert.Contains(t, []uint8{commonCompressDeltaBitPack, commonCompressLZ4, commonCompressZstd, commonCompressFLAC, commonCompressWavPack}, algo)
 	assert.Less(t, len(payload), len(samples)*2)
 
 	got, err := DecodeInt16Samples(payload, algo, len(samples))

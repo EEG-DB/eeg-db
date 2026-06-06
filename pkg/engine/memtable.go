@@ -395,7 +395,7 @@ func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationM
 	if blockDurationMs == 0 {
 		blockDurationMs = common.DefaultBlockDurationMs
 	}
-	if flushBlockCodec < compress.BlockCodecLZ4 || flushBlockCodec > compress.BlockCodecBest {
+	if !compress.ValidBlockCodec(flushBlockCodec) {
 		flushBlockCodec = compress.BlockCodecLZ4
 	}
 	return &MemTableManager{

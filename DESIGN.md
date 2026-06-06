@@ -417,8 +417,11 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 0x02 | Delta-of-Delta + Simple8b |
 | 0x03 | Gorilla XOR（float） |
 | 0x04 | RLE |
+| 0x05 | Frame-of-Reference BitPack（INT24） |
 | 0x10 | Delta+BitPack+LZ4（复合编码） |
 | 0x11 | Delta+BitPack+Zstd（复合编码） |
+| 0x12 | FLAC PCM（int16/int24 信号级） |
+| 0x13 | WavPack PCM（int16/int24 信号级） |
 
 **时间戳存储策略**：
 

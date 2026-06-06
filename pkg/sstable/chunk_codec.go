@@ -31,17 +31,31 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 		if len(chunk.Samples24) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int24 samples for channel %d", chunk.ChannelID)
 		}
+		compressed, err = encodeInt24Raw(chunk.Samples24)
+		if err != nil {
+			return nil, 0, 0, 0, err
+		}
+		algo = common.CompressNone
 		if compress.IsWorthCompressingInt32(chunk.Samples24, 3) {
-			compressed, algo, err = compress.EncodeInt32SamplesWithCodec(chunk.Samples24, codec, sampleRate)
+			deltaPayload, deltaAlgo, err := compress.EncodeInt32SamplesWithCodec(chunk.Samples24, codec, sampleRate)
 			if err != nil {
 				return nil, 0, 0, 0, err
 			}
-		} else {
-			compressed, err = encodeInt24Raw(chunk.Samples24)
-			if err != nil {
-				return nil, 0, 0, 0, err
+			if len(deltaPayload) < len(compressed) {
+				compressed, algo = deltaPayload, deltaAlgo
 			}
-			algo = common.CompressNone
+		}
+		framePayload, err := compress.FrameBitPackCompressInt32(chunk.Samples24)
+		if err != nil {
+			return nil, 0, 0, 0, err
+		}
+		if len(framePayload) < len(compressed) {
+			compressed, algo = framePayload, common.CompressFrameBitPack
+		}
+		if codec == compress.BlockCodecFLAC || codec == compress.BlockCodecWavPack || codec == compress.BlockCodecBest {
+			if flacPayload, flacAlgo, err := compress.EncodeInt32SamplesWithCodec(chunk.Samples24, codec, sampleRate); err == nil && len(flacPayload) < len(compressed) {
+				compressed, algo = flacPayload, flacAlgo
+			}
 		}
 		numSamples = uint32(len(chunk.Samples24))
 		uncompressedSize = numSamples * 3
@@ -109,13 +123,16 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 	if sampleEnd <= 0 || sampleEnd > n {
 		sampleEnd = n
 	}
+	if sampleStart > sampleEnd {
+		return chunk, fmt.Errorf("invalid decode range [%d:%d) for %d samples", sampleStart, sampleEnd, n)
+	}
 
 	switch header.DataType {
 	case common.DataTypeADC_RAW_INT16:
 		var samples []int16
 		var err error
 		switch header.CompressAlgo {
-		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd:
+		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd, common.CompressFLAC, common.CompressWavPack:
 			samples, err = compress.DecodeInt16SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressNone:
 			raw, err := decodeInt16Raw(compressed, n)
@@ -136,8 +153,10 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		var samples []int32
 		var err error
 		switch header.CompressAlgo {
-		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd:
+		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd, common.CompressFLAC, common.CompressWavPack:
 			samples, err = compress.DecodeInt32SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
+		case common.CompressFrameBitPack:
+			samples, err = compress.FrameBitPackDecompressInt32Range(compressed, n, sampleStart, sampleEnd)
 		case common.CompressNone:
 			raw, err := decodeInt24Raw(compressed, n)
 			if err != nil {

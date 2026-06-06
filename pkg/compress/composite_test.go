@@ -72,6 +72,6 @@ func TestSine512LZ4SmallerThanDeltaOnly(t *testing.T) {
 
 	payload, algo, err := EncodeInt16Samples(samples)
 	require.NoError(t, err)
-	assert.Contains(t, []uint8{commonCompressLZ4, commonCompressZstd}, algo)
+	assert.Contains(t, []uint8{commonCompressLZ4, commonCompressZstd, commonCompressFLAC, commonCompressWavPack}, algo)
 	assert.Less(t, len(payload), len(delta))
 }

@@ -26,7 +26,7 @@ func NewEDFImporter(outputDir string, maxBlockDurationMs uint32, blockCodec comp
 	if maxBlockDurationMs == 0 {
 		maxBlockDurationMs = common.DefaultImportBlockDurationMs
 	}
-	if blockCodec < compress.BlockCodecLZ4 || blockCodec > compress.BlockCodecBest {
+	if !compress.ValidBlockCodec(blockCodec) {
 		blockCodec = compress.BlockCodecBest
 	}
 	return &EDFImporter{outputDir: outputDir, maxBlockDurationMs: maxBlockDurationMs, blockCodec: blockCodec}

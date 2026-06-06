@@ -18,8 +18,11 @@ const (
 	commonCompressDeltaOfDeltaS8b = 0x02
 	commonCompressGorilla         = 0x03
 	commonCompressRLE             = 0x04
+	commonCompressFrameBitPack    = 0x05
 	commonCompressLZ4             = 0x10
 	commonCompressZstd            = 0x11
+	commonCompressFLAC            = 0x12
+	commonCompressWavPack         = 0x13
 )
 
 var (

@@ -2,9 +2,9 @@ package common
 
 // Magic numbers
 const (
-	SSTableMagic     = "EEGS"
-	SSTableVersion   = 0x02 // Index-based storage (SampleIndex replaces Timestamp)
-	SSTableFileExt   = ".edb" // on-disk SSTable filename extension
+	SSTableMagic   = "EEGS"
+	SSTableVersion = 0x02   // Index-based storage (SampleIndex replaces Timestamp)
+	SSTableFileExt = ".edb" // on-disk SSTable filename extension
 )
 
 // DataType encodings
@@ -19,13 +19,16 @@ const (
 
 // Compression algorithms
 const (
-	CompressNone              = 0x00
-	CompressDeltaBitPack      = 0x01
-	CompressDeltaOfDeltaS8b   = 0x02
-	CompressGorillaXOR        = 0x03
-	CompressRLE               = 0x04
-	CompressLZ4               = 0x10
-	CompressZstd              = 0x11
+	CompressNone            = 0x00
+	CompressDeltaBitPack    = 0x01
+	CompressDeltaOfDeltaS8b = 0x02
+	CompressGorillaXOR      = 0x03
+	CompressRLE             = 0x04
+	CompressFrameBitPack    = 0x05
+	CompressLZ4             = 0x10
+	CompressZstd            = 0x11
+	CompressFLAC            = 0x12
+	CompressWavPack         = 0x13
 )
 
 // Block duration defaults

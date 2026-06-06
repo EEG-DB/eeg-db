@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -108,6 +109,37 @@ func TestDataTypeInt24CompressionRoundtrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, window, 20)
 	assert.Equal(t, samples[100:120], window)
+}
+
+func TestDataTypeInt24FrameBitPackCandidate(t *testing.T) {
+	t.Parallel()
+	samples := make([]int32, 100)
+	x := uint32(1)
+	for i := range samples {
+		x = x*1664525 + 1013904223
+		samples[i] = 100000 + int32((x>>16)&15)
+	}
+
+	payload, algo, n, rawSize, err := encodeChunkPayload(common.ColumnChunk{
+		ChannelID: 0,
+		DataType:  common.DataTypeADC_RAW_INT24,
+		Samples24: samples,
+	}, compress.BlockCodecBest, 250)
+	require.NoError(t, err)
+	assert.Equal(t, uint8(common.CompressFrameBitPack), algo)
+	assert.Equal(t, uint32(len(samples)), n)
+	assert.Equal(t, uint32(len(samples)*3), rawSize)
+
+	chunk, err := decodeChunkPayload(ChunkHeader{
+		ChannelID:        0,
+		DataType:         common.DataTypeADC_RAW_INT24,
+		CompressAlgo:     algo,
+		NumSamples:       n,
+		CompressedSize:   uint32(len(payload)),
+		UncompressedSize: rawSize,
+	}, payload, 10, 20)
+	require.NoError(t, err)
+	assert.Equal(t, samples[10:20], chunk.Samples24)
 }
 
 func TestDataTypeUnsupportedWrite(t *testing.T) {

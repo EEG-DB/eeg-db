@@ -19,9 +19,9 @@ storage:
   flush_interval: 5m
   # 0 disables background L0→L1 compaction
   compaction_interval: 0
-  # Block-level secondary compression (signal-level Delta+BitPack/Gorilla always on)
+  # Block-level compression selector (signal-level Delta+BitPack/Gorilla always on)
   flush_block_codec: lz4    # hot memtable flush
-  import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd
+  import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd/flac/wavpack
   compact_block_codec: zstd # L1+ cold compaction
 
 gc:
