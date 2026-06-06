@@ -43,6 +43,7 @@ type StorageConfig struct {
 	FlushBlockCodec    string `yaml:"flush_block_codec"`
 	ImportBlockCodec   string `yaml:"import_block_codec"`
 	CompactBlockCodec    string  `yaml:"compact_block_codec"`
+	ImportLossyCodec     string  `yaml:"import_lossy_codec"` // none | dwt | dct (transform-based lossy)
 	SegmentDurationSec   float64 `yaml:"segment_duration_sec"` // delta+bitpack window (seconds)
 }
 
@@ -262,6 +263,10 @@ func (c *Config) DBOptions() (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
+	lossyCodec, err := parseLossyCodecOr(c.Storage.ImportLossyCodec, compress.LossyCodecNone, "storage.import_lossy_codec")
+	if err != nil {
+		return db.Options{}, err
+	}
 	flushMaxMs := c.Storage.MaxBlockDurationMs
 	if flushMaxMs == 0 {
 		flushMaxMs = c.Storage.BlockDurationMs
@@ -285,8 +290,20 @@ func (c *Config) DBOptions() (db.Options, error) {
 		FlushBlockCodec:    flushCodec,
 		ImportBlockCodec:   importCodec,
 		CompactBlockCodec:  compactCodec,
+		ImportLossyCodec:   lossyCodec,
 		SegmentDurationSec: segmentDurationOrDefault(c.Storage.SegmentDurationSec),
 	}, nil
+}
+
+func parseLossyCodecOr(s string, def compress.LossyCodec, field string) (compress.LossyCodec, error) {
+	if s == "" {
+		return def, nil
+	}
+	c, err := compress.ParseLossyCodec(s)
+	if err != nil {
+		return def, fmt.Errorf("%s: %w", field, err)
+	}
+	return c, nil
 }
 
 func segmentDurationOrDefault(sec float64) float64 {

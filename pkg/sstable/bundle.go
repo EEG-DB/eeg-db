@@ -1,0 +1,286 @@
+package sstable
+
+import (
+	"fmt"
+	"hash/crc32"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
+)
+
+const blockFlagHasBundle uint32 = 1
+
+func bundleCodecEnabled(codec compress.BlockCodec) bool {
+	return codec == compress.BlockCodecBest || codec == compress.BlockCodecFLAC
+}
+
+type encodedChunkResult struct {
+	chunk      common.ColumnChunk
+	header     []byte
+	data       []byte
+	algo       uint8
+	totalBytes int
+}
+
+func (w *Writer) encodeChunksSeparate(startIndex int64, chunks []common.ColumnChunk) ([]encodedChunkResult, error) {
+	out := make([]encodedChunkResult, len(chunks))
+	for i, chunk := range chunks {
+		hdr, data, err := w.encodeChunk(chunk, startIndex)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = encodedChunkResult{
+			chunk:      chunk,
+			header:     hdr,
+			data:       data,
+			algo:       hdr[3],
+			totalBytes: len(hdr) + len(data),
+		}
+	}
+	return out, nil
+}
+
+func bundleEligibleIndices(chunks []common.ColumnChunk, channels []common.ChannelDef) []int {
+	if len(chunks) < 2 {
+		return nil
+	}
+	var indices []int
+	var refType uint8
+	var refCount int
+	var refStart uint64
+	var refRate float64
+
+	for i, ch := range chunks {
+		if ch.DataType != common.DataTypeADC_RAW_INT16 && ch.DataType != common.DataTypeADC_RAW_INT24 {
+			continue
+		}
+		n := common.ColumnChunkCount(ch)
+		if n == 0 {
+			continue
+		}
+		rate := sampleRateForChannelDef(channels, ch.ChannelID)
+		if len(indices) == 0 {
+			refType = ch.DataType
+			refCount = n
+			refStart = ch.StartIndex
+			refRate = rate
+			indices = append(indices, i)
+			continue
+		}
+		if ch.DataType != refType || n != refCount || ch.StartIndex != refStart || rate != refRate {
+			continue
+		}
+		indices = append(indices, i)
+	}
+	if len(indices) < 2 || len(indices) > 8 {
+		return nil
+	}
+	return indices
+}
+
+func sampleRateForChannelDef(channels []common.ChannelDef, channelID uint16) float64 {
+	for _, ch := range channels {
+		if ch.ChannelID == channelID {
+			return ch.SampleRate
+		}
+	}
+	return 0
+}
+
+func (w *Writer) tryBuildMCFB(indices []int, chunks []common.ColumnChunk) ([]byte, []uint16, uint8, error) {
+	if len(indices) < 2 {
+		return nil, nil, 0, fmt.Errorf("bundle: need >=2 channels")
+	}
+	ref := chunks[indices[0]]
+	dataType := ref.DataType
+	rate := w.sampleRateForChannel(ref.ChannelID)
+
+	ids := make([]uint16, len(indices))
+	switch dataType {
+	case common.DataTypeADC_RAW_INT16:
+		chData := make([][]int16, len(indices))
+		for j, idx := range indices {
+			ch := chunks[idx]
+			ids[j] = ch.ChannelID
+			chData[j] = append([]int16(nil), ch.Samples...)
+		}
+		blob, err := compress.EncodeMCFBInt16(chData, ids, rate)
+		return blob, ids, dataType, err
+	case common.DataTypeADC_RAW_INT24:
+		chData := make([][]int32, len(indices))
+		for j, idx := range indices {
+			ch := chunks[idx]
+			ids[j] = ch.ChannelID
+			chData[j] = append([]int32(nil), ch.Samples24...)
+		}
+		blob, err := compress.EncodeMCFBInt24(chData, ids, rate)
+		return blob, ids, dataType, err
+	default:
+		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
+	}
+}
+
+func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk) ([]byte, bool, error) {
+	separate, err := w.encodeChunksSeparate(startIndex, chunks)
+	if err != nil {
+		return nil, false, err
+	}
+
+	separateTotal := 0
+	for _, ec := range separate {
+		separateTotal += ec.totalBytes
+	}
+
+	bundleIdx := bundleEligibleIndices(chunks, w.channels)
+	useBundle := false
+	var bundlePayload []byte
+	bundleMember := map[int]int{} // chunk index -> bundle channel index
+
+	if w.lossyCodec == compress.LossyCodecNone && bundleCodecEnabled(w.blockCodec) && len(bundleIdx) >= 2 {
+		payload, ids, _, err := w.tryBuildMCFB(bundleIdx, chunks)
+		if err == nil {
+			bundleTotal := len(payload)
+			for i, ec := range separate {
+				if _, ok := indexOfBundleMember(bundleIdx, i); ok {
+					bundleTotal += ChunkHeaderSize + compress.BundleChannelDescSize
+				} else {
+					bundleTotal += ec.totalBytes
+				}
+			}
+			if bundleTotal < separateTotal {
+				useBundle = true
+				bundlePayload = payload
+				for j, chunkIdx := range bundleIdx {
+					bundleMember[chunkIdx] = j
+					_ = ids[j]
+				}
+			}
+		}
+	}
+
+	// Build block body without header/footer.
+	bitmapBytes := (len(w.channels) + 7) / 8
+	chunkBitmap := make([]byte, bitmapBytes)
+	for _, chunk := range chunks {
+		bit := int(chunk.ChannelID)
+		if bit < bitmapBytes*8 {
+			chunkBitmap[bit/8] |= 1 << uint(bit%8)
+		}
+	}
+
+	body := make([]byte, 0, separateTotal+len(bundlePayload)+256)
+	body = append(body, chunkBitmap...)
+
+	bundleOffset := uint32(0)
+	if useBundle {
+		bundleOffset = uint32(BlockHeaderSize + bitmapBytes)
+		for i, ec := range separate {
+			if _, ok := bundleMember[i]; ok {
+				bundleOffset += uint32(ChunkHeaderSize + compress.BundleChannelDescSize)
+			} else {
+				bundleOffset += uint32(ec.totalBytes)
+			}
+		}
+	}
+
+	for i, ec := range separate {
+		if !useBundle {
+			body = append(body, ec.header...)
+			body = append(body, ec.data...)
+			continue
+		}
+		if bIdx, ok := bundleMember[i]; ok {
+			hdr, desc, err := w.encodeBundleRefChunk(ec.chunk, startIndex, bIdx, bundleOffset)
+			if err != nil {
+				return nil, false, err
+			}
+			body = append(body, hdr...)
+			body = append(body, desc...)
+		} else {
+			body = append(body, ec.header...)
+			body = append(body, ec.data...)
+		}
+	}
+	if useBundle {
+		body = append(body, bundlePayload...)
+	}
+
+	return body, useBundle, nil
+}
+
+func indexOfBundleMember(indices []int, chunkIdx int) (int, bool) {
+	for j, idx := range indices {
+		if idx == chunkIdx {
+			return j, true
+		}
+	}
+	return 0, false
+}
+
+func (w *Writer) encodeBundleRefChunk(chunk common.ColumnChunk, blockStartIndex int64, bundleChannelIndex int, bundleOffset uint32) ([]byte, []byte, error) {
+	numSamples := uint32(common.ColumnChunkCount(chunk))
+	var uncompressed uint32
+	switch chunk.DataType {
+	case common.DataTypeADC_RAW_INT16:
+		uncompressed = numSamples * 2
+	case common.DataTypeADC_RAW_INT24:
+		uncompressed = numSamples * 3
+	default:
+		return nil, nil, fmt.Errorf("bundle ref: unsupported data type %d", chunk.DataType)
+	}
+	var chunkStartOffset uint32
+	if chunk.StartIndex >= uint64(blockStartIndex) {
+		chunkStartOffset = uint32(chunk.StartIndex - uint64(blockStartIndex))
+	}
+	desc := compress.SerializeBundleChannelDesc(compress.BundleChannelDesc{
+		ChannelIndex:     uint16(bundleChannelIndex),
+		BundleDataOffset: bundleOffset,
+	})
+	header := ChunkHeader{
+		ChannelID:         chunk.ChannelID,
+		DataType:          chunk.DataType,
+		CompressAlgo:      common.CompressMultiChannelFLAC,
+		NumSamples:        numSamples,
+		CompressedSize:    uint32(len(desc)),
+		UncompressedSize:  uncompressed,
+		SampleStartOffset: chunkStartOffset,
+		TimestampEncoding: 0,
+	}
+	data := append(header.Serialize(), desc...)
+	header.ChunkCRC16 = uint16(crc32.ChecksumIEEE(data) & 0xFFFF)
+	return header.Serialize(), desc, nil
+}
+
+func blockHasBundle(hdr BlockHeader) bool {
+	return hdr.Reserved2&blockFlagHasBundle != 0
+}
+
+func extractBlockBundle(blockData []byte, hdr BlockHeader) ([]byte, int, error) {
+	if !blockHasBundle(hdr) {
+		return nil, 0, nil
+	}
+	footerStart := len(blockData) - 8
+	if footerStart < BlockHeaderSize {
+		return nil, 0, fmt.Errorf("bundle: block too short")
+	}
+	// Walk chunks to find end of chunk region.
+	offset := BlockHeaderSize + int(hdr.ChunkBitmapBytes)
+	for i := uint32(0); i < hdr.NumChunks; i++ {
+		if offset+ChunkHeaderSize > footerStart {
+			return nil, 0, fmt.Errorf("bundle: chunk header truncated")
+		}
+		var ch ChunkHeader
+		if err := ch.Deserialize(blockData[offset : offset+ChunkHeaderSize]); err != nil {
+			return nil, 0, err
+		}
+		offset += ChunkHeaderSize + int(ch.CompressedSize)
+	}
+	if offset >= footerStart {
+		return nil, 0, fmt.Errorf("bundle: missing payload")
+	}
+	bundle := blockData[offset:footerStart]
+	if _, err := compress.ParseMCFB(bundle); err != nil {
+		return nil, 0, err
+	}
+	return bundle, offset, nil
+}

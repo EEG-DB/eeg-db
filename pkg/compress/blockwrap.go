@@ -23,6 +23,7 @@ const (
 	commonCompressZstd            = 0x11
 	commonCompressFLAC            = 0x12
 	commonCompressWavPack         = 0x13
+	commonCompressMultiChannelFLAC = 0x14
 )
 
 var (

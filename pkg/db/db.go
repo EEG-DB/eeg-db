@@ -50,6 +50,7 @@ type Options struct {
 	CompactionInterval time.Duration // background L0→L1 compaction (0 = disabled)
 	FlushBlockCodec    compress.BlockCodec // memtable flush (default LZ4)
 	ImportBlockCodec   compress.BlockCodec // EDF import (default best)
+	ImportLossyCodec   compress.LossyCodec // EDF import lossy transform (default none)
 	CompactBlockCodec    compress.BlockCodec // L0→L1 compaction (default Zstd)
 	SegmentDurationSec   float64             // delta+bitpack window in seconds (default 1s)
 }
@@ -66,6 +67,7 @@ func DefaultOptions() Options {
 		GCGracePeriod:     24 * time.Hour,
 		FlushBlockCodec:   compress.BlockCodecLZ4,
 		ImportBlockCodec:  compress.BlockCodecBest,
+		ImportLossyCodec:  compress.LossyCodecNone,
 		CompactBlockCodec:  compress.BlockCodecZstd,
 		SegmentDurationSec: common.DefaultSegmentDurationSec,
 	}
@@ -130,7 +132,7 @@ func Open(opts Options) (*DB, error) {
 		index:       index,
 		wal:         wal,
 		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs, opts.FlushBlockCodec),
-		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec),
+		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
 		logger:      dbLog,
 		gcStop:      make(chan struct{}),
 		compactStop: make(chan struct{}),

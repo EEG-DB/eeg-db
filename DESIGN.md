@@ -28,6 +28,7 @@
   - [5.7 File Footer](#57-file-footer)
   - [5.8 格式版本兼容策略](#58-格式版本兼容策略)
 - [6. 压缩策略](#6-压缩策略)
+  - [6.4 跨通道 FLAC Bundle（方案）](#64-跨通道-flac-bundle方案)
 - [7. 索引系统](#7-索引系统)
   - [7.1 Study 属性倒排索引](#71-study-属性倒排索引)
   - [7.2 SSTable 内部索引](#72-sstable-内部索引)
@@ -420,8 +421,11 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 0x05 | Frame-of-Reference BitPack（INT24） |
 | 0x10 | Delta+BitPack+LZ4（复合编码） |
 | 0x11 | Delta+BitPack+Zstd（复合编码） |
-| 0x12 | FLAC PCM（int16/int24 信号级） |
-| 0x13 | WavPack PCM（int16/int24 信号级） |
+| 0x12 | FLAC PCM 单通道（int16/int24，每 Channel Chunk 独立 FLAC 流） |
+| 0x13 | WavPack PCM 单通道（int16/int24） |
+| 0x14 | FLAC PCM 多通道 Bundle（Block 级，见 §6.4） |
+| 0x15 | Haar DWT 有损（阈值置零 + 粗量化，见 §6.5） |
+| 0x16 | DCT-II 有损（按幅度保留系数，见 §6.5） |
 
 **时间戳存储策略**：
 
@@ -554,8 +558,9 @@ Level 2: 块级压缩（可选二次压缩）
     ├── LZ4:  速度优先（L0/L1 热数据）
     └── Zstd: 压缩比优先（L2+ 冷数据）
 
-Level 3: 跨通道压缩（远期）
-    └── 参考通道差分 / PCA（轻量级）
+Level 3: 跨通道压缩
+    ├── FLAC Multi-Channel Bundle（§6.4，优先落地）
+    └── 参考通道差分 / PCA（轻量级，远期）
 ```
 
 ### 6.2 各类型压缩流程
@@ -586,6 +591,251 @@ Prefix: 记录前导零长度 + 有效位数
 | EEG 32ch × 512Hz × 24h | ~3.4 GB | ~340 MB (~10×) | Delta+BitPack+LZ4 |
 | Event 10k 条/小时 | ~1 MB | ~50 KB | RLE+Dict |
 | Float 派生特征 | ~6.8 GB | ~1.7 GB (~4×) | Gorilla+XOR |
+
+### 6.4 跨通道 FLAC Bundle（方案）
+
+> **状态**：P0 已实现（MCFB 写入 + 全 Block/全通道解码）；P1 区间解码待做。  
+> **动机**：当前 `0x12` 为每通道独立 mono FLAC，无法利用 FLAC 的通道间去相关（mid/side、joint stereo）。EEG 相邻电极高度相关，Block 内多通道交织编码有望再省 5–15% payload（对 INT24 不可能改变 ~40% raw 的数量级，但可缩小与单通道 delta 的差距）。
+
+#### 6.4.1 设计原则
+
+| 原则 | 说明 |
+|------|------|
+| 列式语义保留 | 逻辑上仍是「每通道一列」；物理上允许 Block 末尾挂一份共享 FLAC 载荷 |
+| 向后兼容 | 旧文件仅含 `0x01`–`0x13`；新写入器在「bundle 更优」时才写 `0x14` |
+| 与 `best` 共存 | Block 编码时同时尝试：逐通道最优（现有） vs 整 Block 多通道 FLAC，取 **Block 总字节更小** 的方案 |
+| 查询优先 | P0 支持全 Block 解码后按通道切片；P1 支持按样本区间只解相关 FLAC frame |
+
+#### 6.4.2 适用范围（Bundle 候选条件）
+
+同一 Data Block 内，下列通道的 Column Chunk **同时满足** 时方可参与 Bundle：
+
+1. **同一 `DataType`**：`ADC_RAW_INT16` 或 `ADC_RAW_INT24`（不混用）
+2. **相同 `NumSamples`** 与 **`SampleStartOffset`**（无 gap、无多采样率）
+3. **相同采样率**（Channel Directory 中 `SampleRate` 一致）
+4. **通道数** ≥ 2，且 ≤ FLAC 上限 8（首期）；更多通道可拆为多个 Bundle 或回退单通道
+5. **非 Event / Float** 通道不参与
+
+不满足条件的通道仍走现有逐通道 codec（`0x01` / `0x05` / `0x12` 等）。
+
+#### 6.4.3 Block 布局变更
+
+在现有「Block Header → ChunkBitmap → Column Chunks → Footer」基础上，增加 **可选 Bundle 尾段**：
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│ Block Header (32B)                                               │
+├─────────────────────────────────────────────────────────────────┤
+│ Chunk Bitmap                                                     │
+├─────────────────────────────────────────────────────────────────┤
+│ Column Chunk 0 … N-1   ← 参与 Bundle 的通道：见 6.4.4           │
+├─────────────────────────────────────────────────────────────────┤
+│ [可选] Block Bundle  ← magic MCFB，仅当本 Block 选用 0x14 时存在   │
+├─────────────────────────────────────────────────────────────────┤
+│ Footer (CRC32 + Padding)                                         │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**Block Header 扩展（实现时二选一）**：
+
+- **方案 A（推荐）**：`Reserved2`（offset 28）低 1 bit 为 `HasBundle`；Bundle 紧挨最后一个 Column Chunk，长度由 Bundle 头自描述。
+- **方案 B**：Bump `SSTableVersion` 至 `0x03`，Block Header 增 4 字节 `BundleSize`。
+
+首期建议 **方案 A**，避免动 File Header 版本；`HasBundle=0` 时与现格式完全一致。
+
+#### 6.4.4 参与 Bundle 时 Column Chunk 语义
+
+选用多通道 FLAC 后，**每个参与通道仍保留一条 Column Chunk**（便于 Channel Index、Bitmap、按通道定位 Block），但载荷改为 **引用型**：
+
+| Chunk 字段 | 值 |
+|------------|-----|
+| `CompressAlgo` | `0x14` |
+| `CompressedSize` | `0`（数据在 Block Bundle 内） |
+| `UncompressedSize` | 本通道样本数 × 字节宽（与现语义一致） |
+| Chunk Data | **8 字节** `BundleChannelDesc`（见下） |
+
+```text
+BundleChannelDesc (8 bytes):
+  Offset  Size  Field
+  0       2     BundleChannelIndex  # 在 Bundle 内子帧下标 0..N-1
+  2       2     Reserved
+  4       4     BundleDataOffset    # 相对 Block 起始的字节偏移，指向 MCFB 头（冗余校验，解码可忽略）
+```
+
+未参与 Bundle 的通道（不同 DataType、gap 等）仍写完整压缩载荷，与现逻辑相同。
+
+#### 6.4.5 Block Bundle 二进制格式（MCFB）
+
+```text
+MCFB Header:
+  Offset  Size  Field
+  0       4     Magic = "MCFB"
+  4       1     Version = 1
+  5       1     BitsPerSample     # 16 或 24
+  6       2     NumChannels
+  8       4     SampleRate        # Hz, uint32 LE
+  12      4     NumSamples        # 每通道样本数
+  16      2     ChannelIDs[0]     # 按交织顺序排列
+  ...     2×N   ChannelIDs[N-1]
+  16+2N   4     FLACSize          # 后续 FLAC 流字节数
+  20+2N   4     HeaderCRC32       # 覆盖 [0 .. 20+2N)
+
+FLAC Payload:
+  紧跟 MCFB 头之后，为标准 FLAC 流（`fLaC`），StreamInfo:
+    - NChannels = NumChannels
+    - BitsPerSample = 16 | 24
+    - 帧内样本按 FLAC 规范交织：s0_ch0, s0_ch1, …, s1_ch0, …
+  帧长：与 `segment_duration_sec × sample_rate` 对齐（与现有分段 delta 窗口一致，默认 1s）
+  通道模式：首期 `ChannelsLR` 顺序映射；N>2 时用 `ChannelsMono` 多子帧、无 mid/side（实现简单）
+  优化期：N=2 尝试 `ChannelsMidSide`；N≤8 评估 `joint stereo` 收益
+
+Bundle Footer:
+  4     CRC32   # 覆盖整个 MCFB（头 + FLAC）
+```
+
+**与现 `0x12` 单通道载荷的区别**：`0x12` 在 Chunk Data 内自带 8 字节 PCM 头 + mono FLAC；`0x14` 的 FLAC 只在 Block Bundle 出现一次。
+
+#### 6.4.6 编码流程（Writer）
+
+```text
+WriteBlock(chunks):
+  1. 按通道分组，找出满足 6.4.2 的 ADC 子集 S
+  2. 对 S 中每个通道，用现有逻辑求逐通道最优 (algo_i, payload_i)
+  3. 若 |S| ≥ 2：
+       构造交织 PCM → encodeMultiChannelFLAC → bundlePayload
+       若 len(bundlePayload) < sum(len(payload_i))：
+         写 Block Bundle (MCFB)
+         对 S 中每个通道写 CompressAlgo=0x14 + BundleChannelDesc
+  4. 对其余通道写普通 Chunk
+  5. 更新 Block Header HasBundle / BlockDataSize / CRC
+```
+
+`import_block_codec: best` 时，步骤 3 与逐通道 `best` **在同一 Block 维度比较总大小**；禁止「部分通道 bundle、部分通道 0x12 mono FLAC」混用同一 Bundle（要么整组 S 进 bundle，要么全部单通道）。
+
+#### 6.4.7 解码流程（Reader）
+
+**P0 — 全通道解码（导入验收 / 全 Block 导出）**
+
+```text
+ReadBlock(blockIdx):
+  if HasBundle:
+    解析 MCFB → 打开 FLAC 多通道流
+    逐帧 ParseNext → 拆分到 [][]int32 per channel
+  对每个 Column Chunk:
+    if algo == 0x14:
+      返回 bundle 解码结果[channelIndex][start:end]
+    else:
+      现有单通道解码
+```
+
+**P1 — 按索引区间查询（`ReadChannelByIndex(ch, start, end)`）**
+
+```text
+1. 定位 Block，读 Chunk：若 algo != 0x14，走现有 Range 解码
+2. 若 algo == 0x14：
+   a. 根据 [start,end) 与 SampleStartOffset 算样本区间
+   b. 按 FLAC 帧边界对齐（用 StreamInfo.BlockSizeMax 或 SeekTable）
+   c. 只解码覆盖该区间的帧；每帧取对应 BundleChannelIndex 子帧样本
+   d. 拼接并 trim 到 [start,end)
+```
+
+**注意**：FLAC 帧内各子帧熵编码独立，**可只 materialize 目标通道子帧**（mewkiz/flac 已按子帧解析），不必把其它通道样本返回给调用方；但仍需读取整帧比特流（带宽开销可接受）。
+
+**P2（可选）**：在 MCFB 内嵌 FLAC SEEKTABLE 或自研「帧偏移 → 文件偏移」表，加速大范围 seek。
+
+#### 6.4.8 与现有 codec 的关系
+
+| 编码 | 粒度 | 通道 | 何时选用 |
+|------|------|------|----------|
+| `0x01` / `0x10` / `0x11` | Chunk | 单通道 | 缓变 EEG、INT16 主力 |
+| `0x05` | Chunk | 单通道 | INT24 局部动态范围小 |
+| `0x12` | Chunk | 单通道 mono FLAC | 单通道 high-entropy 段；**Bundle 未胜出时的 FLAC 形态** |
+| `0x14` | Block | 多通道 FLAC | 整 Block ADC 子集交织后更小 |
+| `0x13` | Chunk | 单通道 | 同 `0x12`；多通道 WavPack Bundle 可另立 |
+| `0x15` | Chunk | 单通道 | Haar DWT 有损（§6.5） |
+| `0x16` | Chunk | 单通道 | DCT-II 有损（§6.5） |
+
+单通道 `0x12` **保留**，不删除：用于非 Bundle 块、单通道 Study、或 Bundle 候选不满足时。
+
+#### 6.4.9 预期收益与风险
+
+| 项 | 评估 |
+|----|------|
+| 压缩率 | 8ch BDF 场景：payload 可能再降 **3–8%**（相对现 4.45MB 量级）；难突破 INT24 ~40% raw 天花板 |
+| 编码 CPU | 多通道 FLAC 帧更大，编码略慢；仅 `import` / `compact` 路径默认可接受 |
+| 解码 CPU | 单通道查询需解帧但不需输出其它通道；比「整文件 FLAC」省内存 |
+| 实现复杂度 | 中：Writer 分组 + MCFB；Reader bundle 缓存（Block 级 LRU） |
+| 风险 | 通道不齐/gap 时回退逻辑需测；`ChannelID` 顺序必须与交织顺序一致 |
+
+#### 6.4.10 实施分期
+
+| 阶段 | 内容 | 验收 |
+|------|------|------|
+| **P0** | `encodeMultiChannelFLAC` / MCFB 写入；`0x14` 引用 Chunk；Reader 全 Block 解码 | `data.edf` 往返；体积 ≤ 逐通道 best |
+| **P1** | `ReadChannelByIndex` 区间解码 + Bundle Block 缓存 | `reader_test` 部分区间；与全量解码一致 |
+| **P2** | SeekTable、compact 重写 bundle、WavPack `0x15` 对称方案 | 大文件随机查询延迟 |
+
+#### 6.4.11 配置
+
+```yaml
+storage:
+  import_block_codec: best          # 已支持；实现 0x14 后自动纳入 Block 级比较
+  multichannel_flac_min_channels: 2 # 少于 2 通道不写 Bundle
+  multichannel_flac_max_channels: 8 # 首期上限，与 FLAC subset 对齐
+```
+
+无需新增顶层 codec 枚举；`best` 在 Block 写入层扩展候选即可。显式 `flac` 可定义为「强制尝试 Bundle（若可）否则 mono 0x12」。
+
+### 6.5 频域变换有损编码（Transform-Based Lossy）
+
+脑电为非平稳信号，频域变换可在牺牲精度的前提下显著减小体积。与无损 `0x12`–`0x14` 互斥：启用有损时跳过 delta/FLAC 候选。
+
+#### 6.5.1 算法
+
+| 编码 | 方法 | 适用场景 |
+|------|------|----------|
+| `0x15` DWT | 多级 Haar 小波分解 → 高频 detail 硬阈值置零 → int16 粗量化 → 分段 zstd | 肌电等高频噪声占比大；保留 α/β/θ/δ 近似系数 |
+| `0x16` DCT | DCT-II（类 JPEG）→ 按幅度保留 top-k 系数 → 分段 zstd | 缓变段、局部频谱集中 |
+
+默认参数（`LossyParams`）：
+
+- DWT：`levels=3`，`threshold_ratio=0.05`（\|c\| < 5%×max\|detail\| 置零）
+- DCT：`keep_ratio=0.15`（保留 15% 系数）
+
+分段长度与无损一致：`segment_samples = sample_rate × segment_duration_sec`（向上取 2 的幂）。
+
+#### 6.5.2 线格式（Chunk Data）
+
+```
+[16B lossy header]
+  NumSamples   u32
+  SampleRate   u32
+  SegmentSize  u32
+  Levels       u8   (DWT only)
+  Method       u8   (1=DWT, 2=DCT)
+  ParamPermil  u16  (threshold/keep × 1000)
+[varint num_segments]
+  repeat:
+    [varint zstd_len][zstd(segment_payload)]
+```
+
+- DWT segment：`float32 scale` + int16 量化系数列
+- DCT segment：`u16 keep` + `float32 scale` + `(idx, quant)×keep`
+
+#### 6.5.3 读写路径
+
+- **写入**：`import_lossy_codec: dwt|dct` 时，`encodeChunkPayload` 对 INT16/INT24 走 `EncodeLossy*`；`CompressAlgo=0x15|0x16`
+- **读取**：`decodeChunkPayload` 识别 `0x15|0x16`；区间查询先全段解码再切片（P1 可优化）
+
+#### 6.5.4 配置
+
+```yaml
+storage:
+  import_lossy_codec: none   # none | dwt | dct
+  segment_duration_sec: 1.0
+```
+
+有损与 `import_block_codec` 独立：有损开启时忽略 `best/flac` 等无损选择。
 
 ---
 

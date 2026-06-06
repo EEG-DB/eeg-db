@@ -1,0 +1,39 @@
+package sstable
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestLossyWriterReaderRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lossy.edb")
+	w, err := NewWriterWithCodecAndLossy(path, 1000, compress.BlockCodecBest, compress.LossyCodecDWT)
+	require.NoError(t, err)
+
+	channels := []common.ChannelDef{{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 250}}
+	require.NoError(t, w.WriteChannelDirectory(channels))
+
+	samples := make([]int16, 2500)
+	for i := range samples {
+		samples[i] = int16(i % 500)
+	}
+	require.NoError(t, w.WriteBlock(0, []common.ColumnChunk{{
+		ChannelID: 0,
+		DataType:  common.DataTypeADC_RAW_INT16,
+		Samples:   samples,
+	}}))
+	require.NoError(t, w.Close())
+
+	r, err := NewReader(path)
+	require.NoError(t, err)
+	defer r.Close()
+
+	got, err := r.ReadChannelByIndex(0, 0, uint64(len(samples)))
+	require.NoError(t, err)
+	assert.Len(t, got, len(samples))
+}

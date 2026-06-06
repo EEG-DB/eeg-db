@@ -154,7 +154,7 @@ func TestEDFImportExportDigitalMatch(t *testing.T) {
 	tmpDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 5, 256)
 
-	importer := NewEDFImporter(filepath.Join(tmpDir, "sst"), 0, compress.BlockCodecBest)
+	importer := NewEDFImporter(filepath.Join(tmpDir, "sst"), 0, compress.BlockCodecBest, compress.LossyCodecNone)
 	result, err := importer.Import(edfPath, "study", common.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -222,7 +222,7 @@ func TestEDFExportRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	// Re-import using existing EDFImporter
-	importer := NewEDFImporter(tmpDir, 0, compress.BlockCodecBest)
+	importer := NewEDFImporter(tmpDir, 0, compress.BlockCodecBest, compress.LossyCodecNone)
 	result, err := importer.Import(exportedPath, "reimported", common.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, result.NumChannels)

@@ -284,6 +284,11 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 		return nil, fmt.Errorf("block CRC mismatch")
 	}
 
+	bundleData, _, err := extractBlockBundle(blockData, bh)
+	if err != nil {
+		return nil, fmt.Errorf("parse bundle: %w", err)
+	}
+
 	offset := uint32(BlockHeaderSize) + uint32(bh.ChunkBitmapBytes)
 	footerSize := uint32(8)
 	for i := uint32(0); i < bh.NumChunks; i++ {
@@ -312,7 +317,6 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 				return nil, fmt.Errorf("chunk CRC mismatch")
 			}
 
-			compressed := blockData[chunkDataStart:chunkDataEnd]
 			chunkAbsStart := uint64(bh.BlockStartIndex) + uint64(ch.SampleStartOffset)
 			chunkAbsEnd := chunkAbsStart + uint64(ch.NumSamples)
 			if queryEnd > 0 && chunkAbsStart >= queryEnd {
@@ -329,7 +333,18 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 			if queryEnd > 0 && queryEnd < chunkAbsEnd {
 				sampleEnd = int(queryEnd - chunkAbsStart)
 			}
-			chunk, err := decodeChunkPayload(ch, compressed, sampleStart, sampleEnd)
+
+			var chunk common.ColumnChunk
+			if ch.CompressAlgo == common.CompressMultiChannelFLAC {
+				if len(bundleData) == 0 {
+					return nil, fmt.Errorf("bundle chunk without bundle payload")
+				}
+				compressed := blockData[chunkDataStart:chunkDataEnd]
+				chunk, err = decodeBundleChunkPayload(ch, compressed, bundleData, sampleStart, sampleEnd)
+			} else {
+				compressed := blockData[chunkDataStart:chunkDataEnd]
+				chunk, err = decodeChunkPayload(ch, compressed, sampleStart, sampleEnd)
+			}
 			if err != nil {
 				return nil, err
 			}

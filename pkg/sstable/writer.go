@@ -23,6 +23,7 @@ type Writer struct {
 	firstBlockOffset int64
 	currentOffset    int64
 	blockCodec       compress.BlockCodec
+	lossyCodec       compress.LossyCodec
 }
 
 // NewWriter creates a new SSTable writer with best-effort block compression (import default).
@@ -32,6 +33,11 @@ func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
 
 // NewWriterWithCodec creates a writer using the given secondary block codec (LZ4/Zstd/Best).
 func NewWriterWithCodec(path string, blockDurationMs uint32, codec compress.BlockCodec) (*Writer, error) {
+	return NewWriterWithCodecAndLossy(path, blockDurationMs, codec, compress.LossyCodecNone)
+}
+
+// NewWriterWithCodecAndLossy creates a writer with optional transform-based lossy encoding (DWT/DCT).
+func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec compress.BlockCodec, lossy compress.LossyCodec) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -45,6 +51,7 @@ func NewWriterWithCodec(path string, blockDurationMs uint32, codec compress.Bloc
 		blockEntries:   make([]BlockIndexEntry, 0),
 		channelEntries: make([]ChannelIndexEntry, 0),
 		blockCodec:     codec,
+		lossyCodec:     lossy,
 	}
 	w.header.MinIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 
@@ -123,21 +130,13 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 		}
 	}
 
-	// Prepare block data (header + chunks + footer)
+	// Prepare block data (header + chunks [+ optional bundle] + footer)
 	blockData := make([]byte, 0, 4096)
 
-	// We need to compute block data size first, so build chunks first
-	chunkData := make([][]byte, len(chunks))
-	var totalChunkSize int
-
-	for i, chunk := range chunks {
-		header, data, err := w.encodeChunk(chunk, startIndex)
-		if err != nil {
-			writerLogger.Error("encode chunk failed", "channel_id", chunk.ChannelID, "err", err)
-			return fmt.Errorf("encode chunk %d: %w", i, err)
-		}
-		chunkData[i] = append(header, data...)
-		totalChunkSize += len(chunkData[i])
+	blockBody, hasBundle, err := w.assembleBlockData(startIndex, chunks)
+	if err != nil {
+		writerLogger.Error("assemble block failed", "start_index", startIndex, "err", err)
+		return fmt.Errorf("assemble block: %w", err)
 	}
 
 	blockHeader := BlockHeader{
@@ -145,17 +144,15 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 		BlockDurationMs:  w.header.BlockDurationMs,
 		NumChunks:        numChunks,
 		ChunkBitmapBytes: uint16(len(chunkBitmap)),
-		BlockDataSize:    uint32(len(chunkBitmap) + totalChunkSize),
+		BlockDataSize:    uint32(len(blockBody)),
+	}
+	if hasBundle {
+		blockHeader.Reserved2 = blockFlagHasBundle
 	}
 
-	// Serialize block header
+	// Serialize block header + body (bitmap, chunks, optional bundle)
 	blockData = append(blockData, blockHeader.Serialize()...)
-	blockData = append(blockData, chunkBitmap...)
-
-	// Append chunks
-	for _, cd := range chunkData {
-		blockData = append(blockData, cd...)
-	}
+	blockData = append(blockData, blockBody...)
 
 	// Block footer: CRC32 + padding
 	blockCRC := crc32.ChecksumIEEE(blockData)
@@ -228,7 +225,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 }
 
 func (w *Writer) encodeChunk(chunk common.ColumnChunk, blockStartIndex int64) ([]byte, []byte, error) {
-	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(chunk, w.blockCodec, w.sampleRateForChannel(chunk.ChannelID))
+	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(chunk, w.blockCodec, w.sampleRateForChannel(chunk.ChannelID), w.lossyCodec)
 	if err != nil {
 		return nil, nil, err
 	}

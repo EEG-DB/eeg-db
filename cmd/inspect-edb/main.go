@@ -88,9 +88,11 @@ func scanChunkPayloads(data []byte, numBlocks int) (map[uint8]int, uint64, uint6
 		}
 		numChunks := binary.LittleEndian.Uint32(data[pos+12 : pos+16])
 		blockDataSize := binary.LittleEndian.Uint32(data[pos+20 : pos+24])
+		reserved2 := binary.LittleEndian.Uint32(data[pos+28 : pos+32])
 		bitmapBytes := binary.LittleEndian.Uint16(data[pos+16 : pos+18])
 		chunkPos := pos + 32 + int(bitmapBytes)
 		blockEnd := pos + 32 + int(blockDataSize)
+		footerStart := pos + 32 + int(blockDataSize)
 		for c := uint32(0); c < numChunks && chunkPos+24 <= blockEnd; c++ {
 			algo := data[chunkPos+3]
 			compSz := binary.LittleEndian.Uint32(data[chunkPos+8 : chunkPos+12])
@@ -99,6 +101,9 @@ func scanChunkPayloads(data []byte, numBlocks int) (map[uint8]int, uint64, uint6
 			payload += uint64(compSz)
 			uncomp += uint64(uncompSz)
 			chunkPos += 24 + int(compSz)
+		}
+		if reserved2&1 != 0 && chunkPos < footerStart {
+			payload += uint64(footerStart - chunkPos)
 		}
 		pos += 32 + int(blockDataSize) + 8
 	}

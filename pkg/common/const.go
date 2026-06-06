@@ -29,6 +29,9 @@ const (
 	CompressZstd            = 0x11
 	CompressFLAC            = 0x12
 	CompressWavPack         = 0x13
+	CompressMultiChannelFLAC = 0x14
+	CompressDWTLossy         = 0x15 // Haar DWT + threshold + quantize (lossy)
+	CompressDCTLossy         = 0x16 // DCT-II + sparse coeffs (lossy)
 )
 
 // Block duration defaults

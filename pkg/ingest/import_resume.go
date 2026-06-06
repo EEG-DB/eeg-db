@@ -66,7 +66,7 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, common.SSTableFileExt))
 	}
 
-	writer, err := sstable.NewWriterWithCodec(outputPath, imp.maxBlockDurationMs, imp.blockCodec)
+	writer, err := sstable.NewWriterWithCodecAndLossy(outputPath, imp.maxBlockDurationMs, imp.blockCodec, imp.lossyCodec)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
