@@ -18,7 +18,7 @@ func TestZstdInt16RoundTrip(t *testing.T) {
 		samples[i] = int16(math.Round(d))
 	}
 
-	payload, algo, err := EncodeInt16SamplesWithCodec(samples, BlockCodecZstd)
+	payload, algo, err := EncodeInt16SamplesWithCodec(samples, BlockCodecZstd, 0)
 	require.NoError(t, err)
 	assert.Equal(t, uint8(commonCompressZstd), algo)
 
@@ -32,7 +32,7 @@ func TestBestPicksSmallestPayload(t *testing.T) {
 	for i := range samples {
 		samples[i] = int16(1000 + i%3)
 	}
-	payload, algo, err := EncodeInt16SamplesWithCodec(samples, BlockCodecBest)
+	payload, algo, err := EncodeInt16SamplesWithCodec(samples, BlockCodecBest, 0)
 	require.NoError(t, err)
 	assert.Contains(t, []uint8{commonCompressDeltaBitPack, commonCompressLZ4, commonCompressZstd}, algo)
 	assert.Less(t, len(payload), len(samples)*2)

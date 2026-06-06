@@ -9,10 +9,7 @@ import (
 //   magic "EDBS" | u32 segment_count | repeat: u32 num_samples | deltabp_blob
 // Short windows prevent one large delta from widening bit-width across an entire block.
 
-const (
-	segmentMagic          = "EDBS"
-	defaultSegmentSamples = 250 // ~1s at 250Hz; matches legacy 1s SSTable chunks
-)
+const segmentMagic = "EDBS"
 
 func isSegmentedDeltaPayload(data []byte) bool {
 	return len(data) >= 8 && string(data[:4]) == segmentMagic
@@ -58,7 +55,7 @@ func int32DeltaBlobLen(blob []byte, numSamples int) (int, error) {
 
 func encodeSegmentedInt16(samples []int16, segmentSize int) ([]byte, error) {
 	if segmentSize <= 1 {
-		segmentSize = defaultSegmentSamples
+		segmentSize = fallbackSegmentSamples
 	}
 	if len(samples) <= segmentSize {
 		return DeltaBitPackCompress(samples)
@@ -101,12 +98,27 @@ func encodeSegmentedInt16(samples []int16, segmentSize int) ([]byte, error) {
 }
 
 func decodeSegmentedInt16(data []byte, numSamples int) ([]int16, error) {
+	return decodeSegmentedInt16Range(data, numSamples, 0, numSamples)
+}
+
+func decodeSegmentedInt16Range(data []byte, numSamples, start, end int) ([]int16, error) {
+	if start < 0 || end > numSamples || start > end {
+		return nil, fmt.Errorf("invalid sample range [%d:%d) for %d samples", start, end, numSamples)
+	}
+	if start == end {
+		return nil, nil
+	}
 	if !isSegmentedDeltaPayload(data) {
-		return DeltaBitPackDecompress(data, numSamples)
+		full, err := DeltaBitPackDecompress(data, numSamples)
+		if err != nil {
+			return nil, err
+		}
+		return full[start:end], nil
 	}
 	segCount := int(binary.LittleEndian.Uint32(data[4:8]))
 	off := 8
-	out := make([]int16, 0, numSamples)
+	pos := 0
+	out := make([]int16, 0, end-start)
 	for i := 0; i < segCount; i++ {
 		if off+4 > len(data) {
 			return nil, fmt.Errorf("segment %d header truncated", i)
@@ -120,22 +132,41 @@ func decodeSegmentedInt16(data []byte, numSamples int) ([]int16, error) {
 		if off+blen > len(data) {
 			return nil, fmt.Errorf("segment %d blob truncated", i)
 		}
+		segStart := pos
+		segEnd := pos + n
+		if segEnd <= start {
+			off += blen
+			pos = segEnd
+			continue
+		}
+		if segStart >= end {
+			break
+		}
 		seg, err := DeltaBitPackDecompress(data[off:off+blen], n)
 		if err != nil {
 			return nil, fmt.Errorf("segment %d decompress: %w", i, err)
 		}
-		out = append(out, seg...)
+		localStart := 0
+		if start > segStart {
+			localStart = start - segStart
+		}
+		localEnd := n
+		if end < segEnd {
+			localEnd = end - segStart
+		}
+		out = append(out, seg[localStart:localEnd]...)
 		off += blen
+		pos = segEnd
 	}
-	if len(out) != numSamples {
-		return nil, fmt.Errorf("segmented decode length mismatch: got %d want %d", len(out), numSamples)
+	if len(out) != end-start {
+		return nil, fmt.Errorf("segmented range decode length mismatch: got %d want %d", len(out), end-start)
 	}
 	return out, nil
 }
 
 func encodeSegmentedInt32(samples []int32, segmentSize int) ([]byte, error) {
 	if segmentSize <= 1 {
-		segmentSize = defaultSegmentSamples
+		segmentSize = fallbackSegmentSamples
 	}
 	if len(samples) <= segmentSize {
 		return DeltaBitPackCompressInt32(samples)
@@ -178,12 +209,27 @@ func encodeSegmentedInt32(samples []int32, segmentSize int) ([]byte, error) {
 }
 
 func decodeSegmentedInt32(data []byte, numSamples int) ([]int32, error) {
+	return decodeSegmentedInt32Range(data, numSamples, 0, numSamples)
+}
+
+func decodeSegmentedInt32Range(data []byte, numSamples, start, end int) ([]int32, error) {
+	if start < 0 || end > numSamples || start > end {
+		return nil, fmt.Errorf("invalid sample range [%d:%d) for %d samples", start, end, numSamples)
+	}
+	if start == end {
+		return nil, nil
+	}
 	if !isSegmentedDeltaPayload(data) {
-		return DeltaBitPackDecompressInt32(data, numSamples)
+		full, err := DeltaBitPackDecompressInt32(data, numSamples)
+		if err != nil {
+			return nil, err
+		}
+		return full[start:end], nil
 	}
 	segCount := int(binary.LittleEndian.Uint32(data[4:8]))
 	off := 8
-	out := make([]int32, 0, numSamples)
+	pos := 0
+	out := make([]int32, 0, end-start)
 	for i := 0; i < segCount; i++ {
 		if off+4 > len(data) {
 			return nil, fmt.Errorf("segment %d header truncated", i)
@@ -197,15 +243,34 @@ func decodeSegmentedInt32(data []byte, numSamples int) ([]int32, error) {
 		if off+blen > len(data) {
 			return nil, fmt.Errorf("segment %d blob truncated", i)
 		}
+		segStart := pos
+		segEnd := pos + n
+		if segEnd <= start {
+			off += blen
+			pos = segEnd
+			continue
+		}
+		if segStart >= end {
+			break
+		}
 		seg, err := DeltaBitPackDecompressInt32(data[off:off+blen], n)
 		if err != nil {
 			return nil, fmt.Errorf("segment %d decompress: %w", i, err)
 		}
-		out = append(out, seg...)
+		localStart := 0
+		if start > segStart {
+			localStart = start - segStart
+		}
+		localEnd := n
+		if end < segEnd {
+			localEnd = end - segStart
+		}
+		out = append(out, seg[localStart:localEnd]...)
 		off += blen
+		pos = segEnd
 	}
-	if len(out) != numSamples {
-		return nil, fmt.Errorf("segmented decode length mismatch: got %d want %d", len(out), numSamples)
+	if len(out) != end-start {
+		return nil, fmt.Errorf("segmented range decode length mismatch: got %d want %d", len(out), end-start)
 	}
 	return out, nil
 }

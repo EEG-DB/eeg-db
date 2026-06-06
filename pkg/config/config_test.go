@@ -19,6 +19,7 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.Equal(t, int64(64*1024*1024), opts.MemTableSize)
 	assert.Equal(t, uint32(1000), opts.BlockDurationMs)
 	assert.Equal(t, uint32(10000), opts.ImportBlockDurationMs)
+	assert.Equal(t, 1.0, opts.SegmentDurationSec)
 	assert.Equal(t, 5*time.Minute, opts.FlushInterval)
 	assert.Equal(t, time.Hour, opts.GCInterval)
 	assert.Equal(t, 24*time.Hour, opts.GCGracePeriod)

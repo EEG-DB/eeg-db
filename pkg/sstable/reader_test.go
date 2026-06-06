@@ -374,3 +374,39 @@ func TestReaderIndexRangeMultipleBlocks(t *testing.T) {
 	assert.Equal(t, uint64(1000), h.MinIndex)
 	assert.Equal(t, uint64(9003), h.MaxIndex)
 }
+
+func TestReaderPartialDecodeWithinBlock(t *testing.T) {
+	tmpDir := t.TempDir()
+	path := filepath.Join(tmpDir, "partial.edb")
+
+	const (
+		sampleRate = 512.0
+		segSamples = 512 // 1s segments at 512Hz
+		blockLen   = segSamples * 10
+	)
+	samples := make([]int16, blockLen)
+	for i := range samples {
+		samples[i] = int16(i)
+	}
+
+	channels := []common.ChannelDef{
+		{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: sampleRate},
+	}
+	writer, err := NewWriter(path, 10000)
+	require.NoError(t, err)
+	require.NoError(t, writer.WriteChannelDirectory(channels))
+	require.NoError(t, writer.WriteBlock(0, []common.ColumnChunk{
+		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 0, Samples: samples},
+	}))
+	require.NoError(t, writer.Close())
+
+	reader, err := NewReader(path)
+	require.NoError(t, err)
+	defer reader.Close()
+
+	const wantStart = segSamples * 3
+	const wantEnd = segSamples * 4
+	got, err := reader.ReadChannelByIndex(0, wantStart, wantEnd)
+	require.NoError(t, err)
+	assert.Equal(t, samples[wantStart:wantEnd], got)
+}

@@ -29,7 +29,7 @@ func (r *Reader) readAllChunks(channelID uint16) ([]common.ColumnChunk, error) {
 			return nil, fmt.Errorf("block index out of range: %d", blockIdx)
 		}
 		entry := r.blockEntries[blockIdx]
-		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID)
+		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID, 0, 0)
 		if err != nil {
 			return nil, fmt.Errorf("read block %d: %w", blockIdx, err)
 		}

@@ -42,7 +42,8 @@ type StorageConfig struct {
 	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
 	FlushBlockCodec    string `yaml:"flush_block_codec"`
 	ImportBlockCodec   string `yaml:"import_block_codec"`
-	CompactBlockCodec  string `yaml:"compact_block_codec"`
+	CompactBlockCodec    string  `yaml:"compact_block_codec"`
+	SegmentDurationSec   float64 `yaml:"segment_duration_sec"` // delta+bitpack window (seconds)
 }
 
 type GCConfig struct {
@@ -79,6 +80,7 @@ func Default() Config {
 			MemTableSize:          def.MemTableSize,
 			BlockDurationMs:       def.BlockDurationMs,
 			ImportBlockDurationMs: common.DefaultImportBlockDurationMs,
+			SegmentDurationSec:    common.DefaultSegmentDurationSec,
 			FlushInterval:         "5m",
 		},
 		GC: GCConfig{
@@ -283,7 +285,15 @@ func (c *Config) DBOptions() (db.Options, error) {
 		FlushBlockCodec:    flushCodec,
 		ImportBlockCodec:   importCodec,
 		CompactBlockCodec:  compactCodec,
+		SegmentDurationSec: segmentDurationOrDefault(c.Storage.SegmentDurationSec),
 	}, nil
+}
+
+func segmentDurationOrDefault(sec float64) float64 {
+	if sec <= 0 {
+		return common.DefaultSegmentDurationSec
+	}
+	return sec
 }
 
 func parseBlockCodecOr(s string, def compress.BlockCodec, field string) (compress.BlockCodec, error) {

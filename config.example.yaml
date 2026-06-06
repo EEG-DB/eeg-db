@@ -14,6 +14,7 @@ storage:
   # Max block span (ms). Continuous data fills one block until this cap; index gaps start a new block.
   max_block_duration_ms: 60000           # realtime memtable flush
   import_max_block_duration_ms: 10000  # EDF import: max 10s per block (continuous data fills until cap)
+  segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
   # Legacy aliases: block_duration_ms, import_block_duration_ms
   flush_interval: 5m
   # 0 disables background L0→L1 compaction

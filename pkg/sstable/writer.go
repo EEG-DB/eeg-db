@@ -46,6 +46,7 @@ func NewWriterWithCodec(path string, blockDurationMs uint32, codec compress.Bloc
 		channelEntries: make([]ChannelIndexEntry, 0),
 		blockCodec:     codec,
 	}
+	w.header.MinIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 
 	// Reserve space for header (will be rewritten at close)
 	w.header.BlockDurationMs = blockDurationMs
@@ -215,7 +216,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 
 	// Update file header min/max index
 	blockStartIdx := uint64(startIndex)
-	if w.header.MinIndex == 0 || blockStartIdx < w.header.MinIndex {
+	if blockStartIdx < w.header.MinIndex {
 		w.header.MinIndex = blockStartIdx
 	}
 	if maxIndex > w.header.MaxIndex {
@@ -227,7 +228,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 }
 
 func (w *Writer) encodeChunk(chunk common.ColumnChunk, blockStartIndex int64) ([]byte, []byte, error) {
-	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(chunk, w.blockCodec)
+	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(chunk, w.blockCodec, w.sampleRateForChannel(chunk.ChannelID))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -255,6 +256,15 @@ func (w *Writer) encodeChunk(chunk common.ColumnChunk, blockStartIndex int64) ([
 	header.ChunkCRC16 = uint16(crc32.ChecksumIEEE(data) & 0xFFFF)
 
 	return header.Serialize(), compressed, nil
+}
+
+func (w *Writer) sampleRateForChannel(channelID uint16) float64 {
+	for _, ch := range w.channels {
+		if ch.ChannelID == channelID {
+			return ch.SampleRate
+		}
+	}
+	return 0
 }
 
 // Close finalizes the SSTable file by writing indexes and footer

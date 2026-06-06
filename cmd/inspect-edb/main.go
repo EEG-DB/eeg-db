@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
@@ -32,7 +33,7 @@ func main() {
 	h := r.Header()
 	fmt.Printf("file_size=%d (%.2f MB)\n", fi.Size(), float64(fi.Size())/1e6)
 	fmt.Printf("num_blocks=%d num_channels=%d block_duration_ms=%d\n", h.NumBlocks, h.NumChannels, h.BlockDurationMs)
-	fmt.Printf("min_index=%d max_index=%d\n", h.MinIndex, h.MaxIndex)
+	fmt.Printf("min_index=%d max_index=%d samples_per_ch=%d\n", h.MinIndex, h.MaxIndex, h.MaxIndex-h.MinIndex)
 
 	chs := r.Channels()
 	for i, ch := range chs {
@@ -42,64 +43,64 @@ func main() {
 		fmt.Printf("ch%d label=%q rate=%.0f type=%d\n", ch.ChannelID, ch.Label, ch.SampleRate, ch.DataType)
 	}
 
-	algoCount := map[uint8]int{}
-	var totalChunkPayload, totalUncompressed uint64
-	scanChunks(raw, int(h.NumChannels), algoCount, &totalChunkPayload, &totalUncompressed)
+	algoCount, payload, uncomp := scanChunkPayloads(raw, int(h.NumBlocks))
 	fmt.Println("compress_algo_counts:")
 	for algo, n := range algoCount {
 		fmt.Printf("  0x%02x: %d chunks\n", algo, n)
 	}
-	fmt.Printf("chunk_payload_bytes=%d uncompressed_declared=%d ratio=%.3f\n",
-		totalChunkPayload, totalUncompressed, float64(totalChunkPayload)/float64(totalUncompressed))
+	if uncomp > 0 {
+		fmt.Printf("chunk_payload_bytes=%d uncompressed_declared=%d payload_ratio=%.4f\n", payload, uncomp, float64(payload)/float64(uncomp))
+		fmt.Printf("non_payload_overhead=%d (%.1f%% of file)\n", fi.Size()-int64(payload), 100*float64(fi.Size()-int64(payload))/float64(fi.Size()))
+	}
 
 	if len(chs) > 0 {
-		samples, err := r.ReadChannel(chs[0].ChannelID)
-		if err != nil {
-			fmt.Printf("read ch0 err: %v\n", err)
-		} else {
-			fmt.Printf("ch0 decoded_samples=%d\n", len(samples))
+		ch := chs[0]
+		switch ch.DataType {
+		case common.DataTypeADC_RAW_INT24:
+			samples, err := r.ReadChannelInt24ByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
+			if err != nil {
+				fmt.Printf("read ch0 err: %v\n", err)
+			} else {
+				fmt.Printf("ch0 decoded_samples=%d\n", len(samples))
+			}
+		default:
+			samples, err := r.ReadChannelByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
+			if err != nil {
+				fmt.Printf("read ch0 err: %v\n", err)
+			} else {
+				fmt.Printf("ch0 decoded_samples=%d\n", len(samples))
+			}
 		}
 	}
 }
 
-func scanChunks(data []byte, numChannels int, algoCount map[uint8]int, payload, uncompressed *uint64) {
+func scanChunkPayloads(data []byte, numBlocks int) (map[uint8]int, uint64, uint64) {
 	if len(data) < 64 {
-		return
+		return nil, 0, 0
 	}
-	// After header: channel dir at offset from header
-	chDirOff := binary.LittleEndian.Uint64(data[40:48])
 	dataOff := binary.LittleEndian.Uint64(data[48:56])
-	_ = chDirOff
+	algoCount := map[uint8]int{}
+	var payload, uncomp uint64
 	pos := int(dataOff)
-	// scan blocks until block index (footer at end) - heuristic: parse block headers
-	for pos+32 < len(data)-200 {
+	for b := 0; b < numBlocks; b++ {
 		if pos+32 > len(data) {
 			break
 		}
-		blockDataSize := binary.LittleEndian.Uint32(data[pos+12 : pos+16])
-		numChunks := binary.LittleEndian.Uint32(data[pos+8 : pos+12])
-		bitmapBytes := int(binary.LittleEndian.Uint16(data[pos+16 : pos+18]))
-		if blockDataSize == 0 || numChunks == 0 || numChunks > 512 || bitmapBytes > 64 {
-			break
-		}
-		blockTotal := 32 + blockDataSize + 8
-		if pos+int(blockTotal) > len(data) {
-			break
-		}
-		chunkPos := pos + 32 + bitmapBytes
-		end := pos + 32 + int(blockDataSize)
-		for c := uint32(0); c < numChunks && chunkPos+24 <= end; c++ {
+		numChunks := binary.LittleEndian.Uint32(data[pos+12 : pos+16])
+		blockDataSize := binary.LittleEndian.Uint32(data[pos+20 : pos+24])
+		bitmapBytes := binary.LittleEndian.Uint16(data[pos+16 : pos+18])
+		chunkPos := pos + 32 + int(bitmapBytes)
+		blockEnd := pos + 32 + int(blockDataSize)
+		for c := uint32(0); c < numChunks && chunkPos+24 <= blockEnd; c++ {
 			algo := data[chunkPos+3]
 			compSz := binary.LittleEndian.Uint32(data[chunkPos+8 : chunkPos+12])
 			uncompSz := binary.LittleEndian.Uint32(data[chunkPos+12 : chunkPos+16])
 			algoCount[algo]++
-			*payload += uint64(compSz)
-			*uncompressed += uint64(uncompSz)
+			payload += uint64(compSz)
+			uncomp += uint64(uncompSz)
 			chunkPos += 24 + int(compSz)
 		}
-		pos += int(blockTotal)
-		if pos > len(data)-100 {
-			break
-		}
+		pos += 32 + int(blockDataSize) + 8
 	}
+	return algoCount, payload, uncomp
 }

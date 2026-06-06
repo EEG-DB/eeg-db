@@ -236,35 +236,14 @@ func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint6
 			continue
 		}
 
-		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID)
+		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID, startIndex, endIndex)
 		if err != nil {
 			return nil, fmt.Errorf("read block %d: %w", i, err)
 		}
-		if chunk == nil {
+		if chunk == nil || len(chunk.Samples) == 0 {
 			continue
 		}
-		samples := chunk.Samples
-		if len(samples) == 0 {
-			continue
-		}
-
-		// chunk.StartIndex is set from ChunkHeader.SampleStartOffset (offset from block start),
-		// so it accurately reflects the first sample's index.
-		blockStart := chunk.StartIndex
-		blockEnd := blockStart + uint64(len(samples))
-
-		trimStart := uint64(0)
-		if startIndex > blockStart {
-			trimStart = startIndex - blockStart
-		}
-		trimEnd := uint64(len(samples))
-		if endIndex < blockEnd {
-			trimEnd = endIndex - blockStart
-		}
-
-		if trimStart < trimEnd && trimEnd <= uint64(len(samples)) {
-			allSamples = append(allSamples, samples[trimStart:trimEnd]...)
-		}
+		allSamples = append(allSamples, chunk.Samples...)
 	}
 
 	return allSamples, nil
@@ -283,7 +262,7 @@ func (r *Reader) findBlockIndexByIndex(targetIndex uint64) int {
 	return left
 }
 
-func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, channelID uint16) (*common.ColumnChunk, error) {
+func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, channelID uint16, queryStart, queryEnd uint64) (*common.ColumnChunk, error) {
 	if blockOffset+uint64(blockSize) > uint64(len(r.data)) {
 		return nil, fmt.Errorf("block out of bounds: offset=%d size=%d", blockOffset, blockSize)
 	}
@@ -334,12 +313,27 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 			}
 
 			compressed := blockData[chunkDataStart:chunkDataEnd]
-			chunk, err := decodeChunkPayload(ch, compressed)
+			chunkAbsStart := uint64(bh.BlockStartIndex) + uint64(ch.SampleStartOffset)
+			chunkAbsEnd := chunkAbsStart + uint64(ch.NumSamples)
+			if queryEnd > 0 && chunkAbsStart >= queryEnd {
+				return nil, nil
+			}
+			if queryStart > 0 && chunkAbsEnd <= queryStart {
+				return nil, nil
+			}
+			sampleStart := 0
+			if queryStart > chunkAbsStart {
+				sampleStart = int(queryStart - chunkAbsStart)
+			}
+			sampleEnd := int(ch.NumSamples)
+			if queryEnd > 0 && queryEnd < chunkAbsEnd {
+				sampleEnd = int(queryEnd - chunkAbsStart)
+			}
+			chunk, err := decodeChunkPayload(ch, compressed, sampleStart, sampleEnd)
 			if err != nil {
 				return nil, err
 			}
-			// SampleStartOffset stores the chunk's start offset relative to block start.
-			chunk.StartIndex = uint64(bh.BlockStartIndex) + uint64(ch.SampleStartOffset)
+			chunk.StartIndex = chunkAbsStart + uint64(sampleStart)
 			return &chunk, nil
 		}
 

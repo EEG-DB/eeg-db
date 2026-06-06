@@ -9,7 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/compress"
 )
 
-func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
+func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sampleRate float64) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
 	count := common.ColumnChunkCount(chunk)
 	if count == 0 && chunk.DataType != common.DataTypeEVENT {
 		return nil, 0, 0, 0, fmt.Errorf("empty chunk for channel %d data type %d", chunk.ChannelID, chunk.DataType)
@@ -20,7 +20,7 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec) (co
 		if len(chunk.Samples) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int16 samples for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = compress.EncodeInt16SamplesWithCodec(chunk.Samples, codec)
+		compressed, algo, err = compress.EncodeInt16SamplesWithCodec(chunk.Samples, codec, sampleRate)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -32,7 +32,7 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec) (co
 			return nil, 0, 0, 0, fmt.Errorf("empty int24 samples for channel %d", chunk.ChannelID)
 		}
 		if compress.IsWorthCompressingInt32(chunk.Samples24, 3) {
-			compressed, algo, err = compress.EncodeInt32SamplesWithCodec(chunk.Samples24, codec)
+			compressed, algo, err = compress.EncodeInt32SamplesWithCodec(chunk.Samples24, codec, sampleRate)
 			if err != nil {
 				return nil, 0, 0, 0, err
 			}
@@ -97,12 +97,18 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec) (co
 	return compressed, algo, numSamples, uncompressedSize, nil
 }
 
-func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChunk, error) {
+func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, sampleEnd int) (common.ColumnChunk, error) {
 	chunk := common.ColumnChunk{
 		ChannelID: header.ChannelID,
 		DataType:  header.DataType,
 	}
 	n := int(header.NumSamples)
+	if sampleStart < 0 {
+		sampleStart = 0
+	}
+	if sampleEnd <= 0 || sampleEnd > n {
+		sampleEnd = n
+	}
 
 	switch header.DataType {
 	case common.DataTypeADC_RAW_INT16:
@@ -110,9 +116,14 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		var err error
 		switch header.CompressAlgo {
 		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd:
-			samples, err = compress.DecodeInt16Samples(compressed, header.CompressAlgo, n)
+			samples, err = compress.DecodeInt16SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressNone:
-			samples, err = decodeInt16Raw(compressed, n)
+			raw, err := decodeInt16Raw(compressed, n)
+			if err != nil {
+				return chunk, err
+			}
+			samples = raw[sampleStart:sampleEnd]
+			err = nil
 		default:
 			return chunk, fmt.Errorf("unsupported compression for int16: %d", header.CompressAlgo)
 		}
@@ -126,9 +137,14 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte) (common.ColumnChu
 		var err error
 		switch header.CompressAlgo {
 		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd:
-			samples, err = compress.DecodeInt32Samples(compressed, header.CompressAlgo, n)
+			samples, err = compress.DecodeInt32SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressNone:
-			samples, err = decodeInt24Raw(compressed, n)
+			raw, err := decodeInt24Raw(compressed, n)
+			if err != nil {
+				return chunk, err
+			}
+			samples = raw[sampleStart:sampleEnd]
+			err = nil
 		default:
 			return chunk, fmt.Errorf("unsupported compression for int24: %d", header.CompressAlgo)
 		}

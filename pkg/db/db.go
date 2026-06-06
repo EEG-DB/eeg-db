@@ -50,7 +50,8 @@ type Options struct {
 	CompactionInterval time.Duration // background L0→L1 compaction (0 = disabled)
 	FlushBlockCodec    compress.BlockCodec // memtable flush (default LZ4)
 	ImportBlockCodec   compress.BlockCodec // EDF import (default best)
-	CompactBlockCodec  compress.BlockCodec // L0→L1 compaction (default Zstd)
+	CompactBlockCodec    compress.BlockCodec // L0→L1 compaction (default Zstd)
+	SegmentDurationSec   float64             // delta+bitpack window in seconds (default 1s)
 }
 
 // DefaultOptions returns sensible defaults
@@ -65,7 +66,8 @@ func DefaultOptions() Options {
 		GCGracePeriod:     24 * time.Hour,
 		FlushBlockCodec:   compress.BlockCodecLZ4,
 		ImportBlockCodec:  compress.BlockCodecBest,
-		CompactBlockCodec: compress.BlockCodecZstd,
+		CompactBlockCodec:  compress.BlockCodecZstd,
+		SegmentDurationSec: common.DefaultSegmentDurationSec,
 	}
 }
 
@@ -83,6 +85,9 @@ func applyOptionsDefaults(opts *Options) {
 	if opts.ImportBlockDurationMs == 0 {
 		opts.ImportBlockDurationMs = def.ImportBlockDurationMs
 	}
+	if opts.SegmentDurationSec <= 0 {
+		opts.SegmentDurationSec = def.SegmentDurationSec
+	}
 }
 
 // Open opens or creates a database at the given path
@@ -90,6 +95,7 @@ func Open(opts Options) (*DB, error) {
 	defer common.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
 
 	applyOptionsDefaults(&opts)
+	compress.SetSegmentDurationSec(opts.SegmentDurationSec)
 
 	if err := os.MkdirAll(opts.DataDir, 0755); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
