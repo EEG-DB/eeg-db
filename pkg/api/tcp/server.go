@@ -137,8 +137,8 @@ func (s *Server) handleConnection(conn net.Conn) {
 		"client", clientName,
 		"version", version)
 
-	// Check protocol version
-	if version != ProtocolVersion {
+	// Check protocol version (v1 upload-only clients remain compatible).
+	if version < ProtocolVersionMin || version > ProtocolVersion {
 		s.logger.Warn("version mismatch",
 			"remote", remoteAddr,
 			"client_version", version,
@@ -191,6 +191,16 @@ func (s *Server) handleConnection(conn net.Conn) {
 				s.logger.Warn("heartbeat response failed", "remote", remoteAddr, "err", err)
 				return
 			}
+		case MsgListStudiesReq:
+			s.handleListStudies(conn)
+		case MsgGetStudyReq:
+			s.handleGetStudy(conn, frame.Payload)
+		case MsgSearchStudiesReq:
+			s.handleSearchStudies(conn, frame.Payload)
+		case MsgReadBatchReq:
+			s.handleReadBatch(conn, frame.Payload)
+		case MsgReadEventsReq:
+			s.handleReadEvents(conn, frame.Payload)
 		case MsgClose:
 			s.logger.Debug("close received", "remote", remoteAddr)
 			return

@@ -1,4 +1,4 @@
-.PHONY: all build swagger test test-race bench clean fmt vet \
+.PHONY: all build swagger test test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader-linux bench clean fmt vet \
 	script-build script-package script-server script-test script-clean
 
 BINARY_NAME=eegdb
@@ -48,6 +48,20 @@ test: test-fixtures
 # Run tests with race detector
 test-race: test-fixtures
 	CGO_ENABLED=1 go test -race -v ./...
+
+# TCP uploader round-trip (Go server + Python client; EDF + FIF)
+e2e-uploader: test-fixtures
+	./scripts/e2e_uploader.sh all
+
+e2e-uploader-edf: test-fixtures
+	./scripts/e2e_uploader.sh edf
+
+e2e-uploader-fif:
+	./scripts/e2e_uploader.sh fif
+
+# PyInstaller bundle (Linux/macOS)
+package-uploader-linux:
+	cd python_client/eegdb_uploader && chmod +x scripts/build_linux.sh && ./scripts/build_linux.sh
 
 # Run benchmarks
 bench:

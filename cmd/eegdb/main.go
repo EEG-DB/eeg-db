@@ -77,6 +77,14 @@ func main() {
 	log := common.L("main")
 	log.Info("EEGDB starting")
 
+	if *server && *serverTCP {
+		if err := runCombinedServer(cfg); err != nil {
+			log.Error("combined server failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	if *server {
 		if err := runServer(cfg); err != nil {
 			log.Error("server failed", "err", err)
@@ -237,6 +245,49 @@ func max(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func runCombinedServer(cfg config.Config) error {
+	log := common.L("main")
+
+	dbOpts, err := cfg.DBOptions()
+	if err != nil {
+		return err
+	}
+	dbInstance, err := db.Open(dbOpts)
+	if err != nil {
+		return fmt.Errorf("open db: %w", err)
+	}
+	defer dbInstance.Close()
+
+	tcpPort := cfg.Server.TCPPort
+	tcpSrv := tcp.NewServer(dbInstance, tcpPort)
+	go func() {
+		log.Info("starting TCP server", "port", tcpPort)
+		fmt.Printf("EEGDB TCP server running on port %d\n", tcpPort)
+		if err := tcpSrv.Start(tcpPort); err != nil {
+			log.Error("tcp server failed", "err", err)
+		}
+	}()
+
+	httpCfg, err := cfg.HTTPServerSettings(cfg.Server.HTTPPort)
+	if err != nil {
+		return err
+	}
+	srv := api.NewServer(dbInstance, api.HTTPServerConfig{
+		Port:         httpCfg.Port,
+		ReadTimeout:  httpCfg.ReadTimeout,
+		WriteTimeout: httpCfg.WriteTimeout,
+	})
+
+	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
+	fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", httpCfg.Port)
+	fmt.Println("Press Ctrl+C to stop")
+
+	if err := srv.Start(); err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+	return nil
 }
 
 func runServer(cfg config.Config) error {

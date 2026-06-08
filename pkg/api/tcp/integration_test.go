@@ -175,6 +175,108 @@ func TestTCPCreateStudyAttrsRoundTrip(t *testing.T) {
 	_ = conn
 }
 
+func TestTCPReadBatchRoundTrip(t *testing.T) {
+	database, err := db.Open(db.Options{DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+
+	conn, studyID := dialTCPStudy(t, database, []common.ChannelDef{
+		{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	})
+	defer conn.Close()
+
+	want := []int16{10, 20, 30, 40}
+	payload, err := EncodeWriteBatch(studyID, 0, common.DataTypeADC_RAW_INT16, 0, want)
+	require.NoError(t, err)
+	require.NoError(t, WriteFrame(conn, MsgWriteBatch, payload))
+	require.NoError(t, WriteFrame(conn, MsgFlushStudy, EncodeFlushStudy(studyID)))
+	time.Sleep(50 * time.Millisecond)
+
+	require.NoError(t, WriteFrame(conn, MsgReadBatchReq, EncodeReadBatchReq(studyID, 0, common.DataTypeADC_RAW_INT16, 0, 4)))
+	frame, err := ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgReadBatchResp, frame.MsgType)
+	_, _, _, _, count, data, err := DecodeWriteBatch(frame.Payload)
+	require.NoError(t, err)
+	assert.Equal(t, 4, count)
+	got := make([]int16, count)
+	for i := 0; i < count; i++ {
+		got[i] = int16(data[i*2]) | int16(data[i*2+1])<<8
+	}
+	assert.Equal(t, want, got)
+}
+
+func TestTCPListGetSearchRoundTrip(t *testing.T) {
+	database, err := db.Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+
+	conn, studyID := dialTCPStudyWithAttrs(t, database,
+		[]common.ChannelDef{{ChannelID: 0, Label: "F3", SampleRate: 512}},
+		common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"},
+	)
+	defer conn.Close()
+
+	require.NoError(t, WriteFrame(conn, MsgListStudiesReq, nil))
+	frame, err := ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgListStudiesResp, frame.MsgType)
+	listJSON, err := DecodeJSONPayload(frame.Payload)
+	require.NoError(t, err)
+	var list studyListResp
+	require.NoError(t, json.Unmarshal(listJSON, &list))
+	require.Len(t, list.Studies, 1)
+	assert.Equal(t, studyID, list.Studies[0].StudyID)
+
+	require.NoError(t, WriteFrame(conn, MsgGetStudyReq, EncodeStudyIDReq(studyID)))
+	frame, err = ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgGetStudyResp, frame.MsgType)
+	studyJSON, err := DecodeJSONPayload(frame.Payload)
+	require.NoError(t, err)
+	var study common.Study
+	require.NoError(t, json.Unmarshal(studyJSON, &study))
+	assert.Equal(t, "PKU", study.Attributes.Lab)
+
+	attrsJSON, _ := json.Marshal(map[string]string{"lab": "PKU", "paradigm": "oddball"})
+	require.NoError(t, WriteFrame(conn, MsgSearchStudiesReq, EncodeSearchStudiesReq(attrsJSON)))
+	frame, err = ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgSearchStudiesResp, frame.MsgType)
+	searchJSON, err := DecodeJSONPayload(frame.Payload)
+	require.NoError(t, err)
+	var search studyListResp
+	require.NoError(t, json.Unmarshal(searchJSON, &search))
+	require.Len(t, search.Studies, 1)
+	assert.Equal(t, studyID, search.Studies[0].StudyID)
+}
+
+func TestTCPReadEventsRoundTrip(t *testing.T) {
+	database, err := db.Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+
+	conn, studyID := dialTCPStudy(t, database, []common.ChannelDef{
+		{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	})
+	defer conn.Close()
+
+	events := []common.Event{{Onset: 100, Duration: 50, Code: "A", Description: "trial", ChannelID: 0xFFFF}}
+	eventData, err := EncodeEventsList(events)
+	require.NoError(t, err)
+	require.NoError(t, WriteFrame(conn, MsgWriteEvents, EncodeWriteEvents(studyID, eventData)))
+	time.Sleep(50 * time.Millisecond)
+
+	require.NoError(t, WriteFrame(conn, MsgReadEventsReq, EncodeReadEventsReq(studyID, nil)))
+	frame, err := ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgReadEventsResp, frame.MsgType)
+	got, err := DecodeEventsList(frame.Payload)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "A", got[0].Code)
+}
+
 func dialTCPStudy(t *testing.T, database *db.DB, channels []common.ChannelDef) (net.Conn, string) {
 	t.Helper()
 	return dialTCPStudyWithAttrs(t, database, channels, common.StudyAttrs{})

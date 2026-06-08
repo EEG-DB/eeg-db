@@ -110,9 +110,7 @@ func (db *DB) QueryChannelFloat32ByIndex(studyID string, channelID uint16, start
 			continue
 		}
 		all = append(all, samples...)
-		if ref.IndexRange.End > highWater {
-			highWater = ref.IndexRange.End
-		} else if len(samples) > 0 {
+		if len(samples) > 0 {
 			if end := effectiveStart + uint64(len(samples)); end > highWater {
 				highWater = end
 			}
@@ -185,9 +183,7 @@ func (db *DB) QueryChannelFloat64ByIndex(studyID string, channelID uint16, start
 			continue
 		}
 		all = append(all, samples...)
-		if ref.IndexRange.End > highWater {
-			highWater = ref.IndexRange.End
-		} else if len(samples) > 0 {
+		if len(samples) > 0 {
 			if end := effectiveStart + uint64(len(samples)); end > highWater {
 				highWater = end
 			}
@@ -260,9 +256,7 @@ func (db *DB) QueryChannelInt64ByIndex(studyID string, channelID uint16, startIn
 			continue
 		}
 		all = append(all, samples...)
-		if ref.IndexRange.End > highWater {
-			highWater = ref.IndexRange.End
-		} else if len(samples) > 0 {
+		if len(samples) > 0 {
 			if end := effectiveStart + uint64(len(samples)); end > highWater {
 				highWater = end
 			}

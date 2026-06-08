@@ -81,6 +81,16 @@ const (
 	MsgFlushStudy    = uint8(0x14)
 	MsgHeartbeatReq  = uint8(0x20)
 	MsgHeartbeatResp = uint8(0x21)
+	MsgListStudiesReq    = uint8(0x40)
+	MsgListStudiesResp   = uint8(0x41)
+	MsgGetStudyReq       = uint8(0x42)
+	MsgGetStudyResp      = uint8(0x43)
+	MsgSearchStudiesReq  = uint8(0x44)
+	MsgSearchStudiesResp = uint8(0x45)
+	MsgReadBatchReq      = uint8(0x46)
+	MsgReadBatchResp     = uint8(0x47)
+	MsgReadEventsReq     = uint8(0x48)
+	MsgReadEventsResp    = uint8(0x49)
 	MsgError         = uint8(0x30)
 	MsgClose         = uint8(0xFF)
 )
@@ -92,8 +102,9 @@ const (
 	HandshakeAuthFailed      = uint8(2)
 )
 
-// Protocol version
-const ProtocolVersion = uint8(1)
+// Protocol version (v2 adds query/download messages).
+const ProtocolVersion = uint8(2)
+const ProtocolVersionMin = uint8(1)
 
 // Frame represents a protocol frame
 type Frame struct {
@@ -574,4 +585,138 @@ func DecodeEventsList(data []byte) ([]common.Event, error) {
 		return nil, fmt.Errorf("trailing event bytes")
 	}
 	return events, nil
+}
+
+// EncodeJSONPayload wraps JSON bytes with a 4-byte little-endian length prefix.
+func EncodeJSONPayload(json []byte) []byte {
+	out := make([]byte, 4+len(json))
+	binary.LittleEndian.PutUint32(out[0:4], uint32(len(json)))
+	copy(out[4:], json)
+	return out
+}
+
+// DecodeJSONPayload extracts JSON from a length-prefixed payload.
+func DecodeJSONPayload(data []byte) ([]byte, error) {
+	if len(data) < 4 {
+		return nil, fmt.Errorf("json payload too short")
+	}
+	n := int(binary.LittleEndian.Uint32(data[0:4]))
+	if n < 0 || 4+n > len(data) {
+		return nil, fmt.Errorf("invalid json payload length")
+	}
+	return data[4 : 4+n], nil
+}
+
+// EncodeStudyIDReq encodes a study_id-only request payload.
+func EncodeStudyIDReq(studyID string) []byte {
+	id := []byte(studyID)
+	out := make([]byte, 1+len(id))
+	out[0] = uint8(len(id))
+	copy(out[1:], id)
+	return out
+}
+
+// DecodeStudyIDReq decodes a study_id-only request payload.
+func DecodeStudyIDReq(data []byte) (string, error) {
+	if len(data) < 1 {
+		return "", fmt.Errorf("study id req too short")
+	}
+	idLen := int(data[0])
+	if 1+idLen > len(data) {
+		return "", fmt.Errorf("truncated study id")
+	}
+	return string(data[1 : 1+idLen]), nil
+}
+
+// EncodeSearchStudiesReq encodes attrs JSON for SearchStudies.
+func EncodeSearchStudiesReq(attrsJSON []byte) []byte {
+	return EncodeJSONPayload(attrsJSON)
+}
+
+// DecodeSearchStudiesReq decodes attrs JSON from SearchStudies request.
+func DecodeSearchStudiesReq(data []byte) ([]byte, error) {
+	return DecodeJSONPayload(data)
+}
+
+// DecodeReadBatchReq decodes a read batch request (header only, no sample data).
+func DecodeReadBatchReq(data []byte) (studyID string, channelID uint16, dataType uint8, startIndex uint64, sampleCount uint32, err error) {
+	if len(data) < 1+2+1+8+4 {
+		return "", 0, 0, 0, 0, fmt.Errorf("read batch req too short")
+	}
+	idLen := int(data[0])
+	if 1+idLen+2+1+8+4 > len(data) {
+		return "", 0, 0, 0, 0, fmt.Errorf("truncated read batch header")
+	}
+	studyID = string(data[1 : 1+idLen])
+	off := 1 + idLen
+	channelID = binary.LittleEndian.Uint16(data[off : off+2])
+	off += 2
+	dataType = data[off]
+	off++
+	startIndex = binary.LittleEndian.Uint64(data[off : off+8])
+	off += 8
+	sampleCount = binary.LittleEndian.Uint32(data[off : off+4])
+	return studyID, channelID, dataType, startIndex, sampleCount, nil
+}
+
+// EncodeReadBatchReq encodes a read batch request.
+func EncodeReadBatchReq(studyID string, channelID uint16, dataType uint8, startIndex uint64, sampleCount uint32) []byte {
+	id := []byte(studyID)
+	out := make([]byte, 1+len(id)+2+1+8+4)
+	out[0] = uint8(len(id))
+	copy(out[1:], id)
+	off := 1 + len(id)
+	binary.LittleEndian.PutUint16(out[off:off+2], channelID)
+	off += 2
+	out[off] = dataType
+	off++
+	binary.LittleEndian.PutUint64(out[off:off+8], uint64(startIndex))
+	off += 8
+	binary.LittleEndian.PutUint32(out[off:off+4], sampleCount)
+	return out
+}
+
+// EncodeReadBatchResp encodes read batch response (same layout as WriteBatch payload).
+func EncodeReadBatchResp(studyID string, channelID uint16, dataType uint8, startIndex uint64, data interface{}) ([]byte, error) {
+	return EncodeWriteBatch(studyID, channelID, dataType, startIndex, data)
+}
+
+// EncodeReadEventsReq encodes read events request with optional filter JSON.
+func EncodeReadEventsReq(studyID string, filterJSON []byte) []byte {
+	id := []byte(studyID)
+	out := make([]byte, 1+len(id)+4+len(filterJSON))
+	out[0] = uint8(len(id))
+	copy(out[1:], id)
+	off := 1 + len(id)
+	binary.LittleEndian.PutUint32(out[off:off+4], uint32(len(filterJSON)))
+	off += 4
+	copy(out[off:], filterJSON)
+	return out
+}
+
+// DecodeReadEventsReq decodes read events request.
+func DecodeReadEventsReq(data []byte) (studyID string, filterJSON []byte, err error) {
+	if len(data) < 1 {
+		return "", nil, fmt.Errorf("read events req too short")
+	}
+	idLen := int(data[0])
+	if 1+idLen+4 > len(data) {
+		return "", nil, fmt.Errorf("truncated read events header")
+	}
+	studyID = string(data[1 : 1+idLen])
+	off := 1 + idLen
+	filterLen := int(binary.LittleEndian.Uint32(data[off : off+4]))
+	off += 4
+	if off+filterLen > len(data) {
+		return "", nil, fmt.Errorf("truncated read events filter")
+	}
+	if filterLen > 0 {
+		filterJSON = data[off : off+filterLen]
+	}
+	return studyID, filterJSON, nil
+}
+
+// EncodeReadEventsResp encodes events using the same wire format as WriteEvents body.
+func EncodeReadEventsResp(events []common.Event) ([]byte, error) {
+	return EncodeEventsList(events)
 }

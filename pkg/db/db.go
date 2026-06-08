@@ -625,9 +625,7 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 			continue
 		}
 		allSamples = append(allSamples, samples...)
-		if ref.IndexRange.End > highWater {
-			highWater = ref.IndexRange.End
-		} else if len(samples) > 0 {
+		if len(samples) > 0 {
 			if end := effectiveStart + uint64(len(samples)); end > highWater {
 				highWater = end
 			}
@@ -737,9 +735,7 @@ func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIn
 			continue
 		}
 		allSamples = append(allSamples, samples...)
-		if ref.IndexRange.End > highWater {
-			highWater = ref.IndexRange.End
-		} else if len(samples) > 0 {
+		if len(samples) > 0 {
 			if end := effectiveStart + uint64(len(samples)); end > highWater {
 				highWater = end
 			}

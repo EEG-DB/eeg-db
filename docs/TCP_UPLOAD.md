@@ -33,8 +33,20 @@ CRC32 = IEEE over [Length][MsgType][Payload]
 | `0x14` | FlushStudy | C→S |
 | `0x20` | HeartbeatReq | C→S |
 | `0x21` | HeartbeatResp | S→C |
+| `0x40` | ListStudiesReq | C→S |
+| `0x41` | ListStudiesResp | S→C |
+| `0x42` | GetStudyReq | C→S |
+| `0x43` | GetStudyResp | S→C |
+| `0x44` | SearchStudiesReq | C→S |
+| `0x45` | SearchStudiesResp | S→C |
+| `0x46` | ReadBatchReq | C→S |
+| `0x47` | ReadBatchResp | S→C |
+| `0x48` | ReadEventsReq | C→S |
+| `0x49` | ReadEventsResp | S→C |
 | `0x30` | Error | S→C |
 | `0xFF` | Close | either |
+
+Protocol version **2** adds query/download messages. Version **1** upload-only clients remain accepted.
 
 ## WriteBatch data_type
 
@@ -87,3 +99,38 @@ onset int64 | duration int64 | channel_id uint16 | code_len uint16 | code | desc
 
 - Non-INT16 typed batches are memtable-only (no WAL) in Phase 2; call **FlushStudy** before disconnect.
 - Study ID is server-assigned via CreateStudy; do not reuse IDs across sessions.
+
+## Query / Download (v2)
+
+### ListStudies (`0x40` / `0x41`)
+
+Request: empty payload.
+
+Response: `[json_len:4][json]` where JSON is `{"studies":[{study_id,name,num_samples,num_channels,created_at,attributes,...}]}`.
+
+### GetStudy (`0x42` / `0x43`)
+
+Request: `[study_id_len:1][study_id]`
+
+Response: `[json_len:4][json]` — full `common.Study` JSON (without SSTable paths or inline events).
+
+### SearchStudies (`0x44` / `0x45`)
+
+Request: `[json_len:4][attrs_json]` — flat string map (AND semantics), same as HTTP `/search`.
+
+Response: same shape as ListStudiesResp.
+
+### ReadBatch (`0x46` / `0x47`)
+
+Request header (no sample data): same as WriteBatch header  
+`[study_id_len:1][study_id][channel_id:2][data_type:1][start_index:8][sample_count:4]`
+
+Response payload: identical to WriteBatch (includes sample bytes). Max `sample_count` = 65536.
+
+### ReadEvents (`0x48` / `0x49`)
+
+Request: `[study_id_len:1][study_id][filter_json_len:4][filter_json]`
+
+Optional filter JSON: `{"start_us":0,"end_us":0,"channel_id":null,"code_prefix":""}`
+
+Response: event bytes (same encoding as WriteEvents body, without study id prefix).
