@@ -305,7 +305,7 @@ func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
 }
 
 func (s *Server) handleCreateStudy(conn net.Conn, payload []byte) {
-	name, channelsJSON, err := DecodeCreateStudy(payload)
+	name, channelsJSON, attrsJSON, err := DecodeCreateStudy(payload)
 	if err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x30, "invalid create study"))
 		return
@@ -315,16 +315,24 @@ func (s *Server) handleCreateStudy(conn net.Conn, payload []byte) {
 		WriteFrame(conn, MsgError, EncodeError(0x31, "invalid channels json"))
 		return
 	}
+	var attrs common.StudyAttrs
+	if len(attrsJSON) > 0 {
+		if err := json.Unmarshal(attrsJSON, &attrs); err != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x34, "invalid attrs json"))
+			return
+		}
+	}
 	studyID, err := common.GenerateStudyID()
 	if err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x32, err.Error()))
 		return
 	}
 	study := &common.Study{
-		StudyID:   studyID,
-		Name:      name,
-		Channels:  channels,
-		CreatedAt: time.Now().UTC(),
+		StudyID:    studyID,
+		Name:       name,
+		Channels:   channels,
+		Attributes: attrs,
+		CreatedAt:  time.Now().UTC(),
 	}
 	if err := s.database.CreateStudy(study); err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x33, err.Error()))

@@ -131,7 +131,7 @@ func Open(opts Options) (*DB, error) {
 		store:       store,
 		index:       index,
 		wal:         wal,
-		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs, opts.FlushBlockCodec),
+		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
 		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
 		logger:      dbLog,
 		gcStop:      make(chan struct{}),
@@ -509,9 +509,6 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 
 // WriteContinuousBatch writes a contiguous block of samples starting at startIndex.
 func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
-	if dataType == common.DataTypeADC_RAW_INT24 {
-		return 0, fmt.Errorf("INT24 real-time streaming is not supported; use ImportEDF for BDF data")
-	}
 	if err := db.validateWriteTarget(studyID, channelID, dataType); err != nil {
 		return 0, err
 	}
@@ -749,16 +746,20 @@ func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIn
 		}
 	}
 
-	// Memtable stores int16; widen to int32 for parity in mixed pipelines.
 	mt := db.memtables.GetMemTable(studyID)
 	if mt != nil {
 		memStart := highWater
 		if memStart < startIndex {
 			memStart = startIndex
 		}
-		records := mt.ReadChannelRange(channelID, memStart, endIndex)
-		for _, rec := range records {
-			allSamples = append(allSamples, int32(rec.Value))
+		if typed := mt.ReadTypedInt24Range(channelID, memStart, endIndex); len(typed) > 0 {
+			allSamples = append(allSamples, typed...)
+		} else {
+			// Fallback: sparse int16 memtable widened to int32.
+			records := mt.ReadChannelRange(channelID, memStart, endIndex)
+			for _, rec := range records {
+				allSamples = append(allSamples, int32(rec.Value))
+			}
 		}
 	}
 	return allSamples, nil

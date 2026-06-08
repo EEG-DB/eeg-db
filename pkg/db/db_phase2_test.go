@@ -10,6 +10,66 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestQueryChannelInt24RoundTrip(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "Fp1", DataType: common.DataTypeADC_RAW_INT24, SampleRate: 250},
+		},
+	})
+
+	want := []int32{10, -20, 30, -40}
+	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT24, want)
+	require.NoError(t, err)
+	assert.Equal(t, len(want), n)
+
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	got, err := db.QueryChannelInt24ByIndex(study.StudyID, 0, 0, 4)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+func TestQueryChannelFloat64RoundTrip(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "X", DataType: common.DataTypeFLOAT64, SampleRate: 200},
+		},
+	})
+
+	want := []float64{1.25, 2.5, 3.75}
+	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT64, want)
+	require.NoError(t, err)
+	assert.Equal(t, len(want), n)
+
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	got, err := db.QueryChannelFloat64ByIndex(study.StudyID, 0, 0, 3)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+func TestQueryChannelInt64RoundTrip(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "T", DataType: common.DataTypeINT64, SampleRate: 100},
+		},
+	})
+
+	want := []int64{100, -200, 300}
+	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeINT64, want)
+	require.NoError(t, err)
+	assert.Equal(t, len(want), n)
+
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	got, err := db.QueryChannelInt64ByIndex(study.StudyID, 0, 0, 3)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
 func TestQueryChannelFloat32RoundTrip(t *testing.T) {
 	db := openTestDB(t)
 	study := mustCreateStudy(t, db, &common.Study{

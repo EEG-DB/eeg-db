@@ -145,7 +145,7 @@ func (mt *MemTable) WriteTypedContinuous(channelID uint16, startIndex uint64, da
 	}
 	added := tb.count() - before
 	switch dataType {
-	case common.DataTypeFLOAT32:
+	case common.DataTypeFLOAT32, common.DataTypeADC_RAW_INT24:
 		mt.size += int64(added * 4)
 	case common.DataTypeFLOAT64, common.DataTypeINT64:
 		mt.size += int64(added * 8)
@@ -174,6 +174,39 @@ func (mt *MemTable) ReadTypedFloat32Range(channelID uint16, startIndex, endIndex
 		return nil
 	}
 	return tb.ReadFloat32ByIndex(startIndex, endIndex)
+}
+
+// ReadTypedInt24Range reads int24 from in-memory typed buffer.
+func (mt *MemTable) ReadTypedInt24Range(channelID uint16, startIndex, endIndex uint64) []int32 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	tb := mt.typed[channelID]
+	if tb == nil {
+		return nil
+	}
+	return tb.ReadInt24ByIndex(startIndex, endIndex)
+}
+
+// ReadTypedFloat64Range reads float64 from in-memory typed buffer.
+func (mt *MemTable) ReadTypedFloat64Range(channelID uint16, startIndex, endIndex uint64) []float64 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	tb := mt.typed[channelID]
+	if tb == nil {
+		return nil
+	}
+	return tb.ReadFloat64ByIndex(startIndex, endIndex)
+}
+
+// ReadTypedInt64Range reads int64 from in-memory typed buffer.
+func (mt *MemTable) ReadTypedInt64Range(channelID uint16, startIndex, endIndex uint64) []int64 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	tb := mt.typed[channelID]
+	if tb == nil {
+		return nil
+	}
+	return tb.ReadInt64ByIndex(startIndex, endIndex)
 }
 
 // ReadChannel reads all records for a channel
@@ -239,7 +272,7 @@ func (mt *MemTable) NextIndex(channelID uint16) uint64 {
 
 // Flush writes memtable data to an SSTable file and returns the output path.
 // Data is grouped by fixed-size index blocks (e.g., every N samples per block).
-func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32, blockCodec compress.BlockCodec) (string, error) {
+func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec) (string, error) {
 	defer common.StartTimer(memtableLogger, "flush", "study_id", mt.studyID, "output_path", outputPath)()
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
@@ -250,7 +283,7 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 	}
 
 	memtableLogger.Info("flushing memtable", "study_id", mt.studyID, "output_path", outputPath)
-	writer, err := sstable.NewWriterWithCodec(outputPath, blockDurationMs, blockCodec)
+	writer, err := sstable.NewWriterWithCodecAndLossy(outputPath, blockDurationMs, blockCodec, lossyCodec)
 	if err != nil {
 		memtableLogger.Error("create sstable writer failed", "output_path", outputPath, "err", err)
 		return "", fmt.Errorf("create sstable writer: %w", err)
@@ -326,6 +359,36 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 					StartIndex: sp.Start,
 				})
 			}
+		case common.DataTypeADC_RAW_INT24:
+			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int24), maxSamples) {
+				off := int(sp.Start - tb.StartIndex)
+				chunkMap[sp.Start] = append(chunkMap[sp.Start], common.ColumnChunk{
+					ChannelID:  chID,
+					DataType:   common.DataTypeADC_RAW_INT24,
+					Samples24:  append([]int32(nil), tb.Int24[off:off+int(sp.Count)]...),
+					StartIndex: sp.Start,
+				})
+			}
+		case common.DataTypeFLOAT64:
+			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Float64), maxSamples) {
+				off := int(sp.Start - tb.StartIndex)
+				chunkMap[sp.Start] = append(chunkMap[sp.Start], common.ColumnChunk{
+					ChannelID:  chID,
+					DataType:   common.DataTypeFLOAT64,
+					Float64:    append([]float64(nil), tb.Float64[off:off+int(sp.Count)]...),
+					StartIndex: sp.Start,
+				})
+			}
+		case common.DataTypeINT64:
+			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int64), maxSamples) {
+				off := int(sp.Start - tb.StartIndex)
+				chunkMap[sp.Start] = append(chunkMap[sp.Start], common.ColumnChunk{
+					ChannelID:  chID,
+					DataType:   common.DataTypeINT64,
+					Int64:      append([]int64(nil), tb.Int64[off:off+int(sp.Count)]...),
+					StartIndex: sp.Start,
+				})
+			}
 		default:
 			chunkMap[tb.StartIndex] = append(chunkMap[tb.StartIndex], tb.toColumnChunk(chID))
 		}
@@ -382,7 +445,8 @@ type MemTableManager struct {
 	flushDir        string
 	maxSize         int64
 	blockDurationMs uint32
-	flushBlockCodec compress.BlockCodec
+	blockCodec      compress.BlockCodec
+	lossyCodec      compress.LossyCodec
 	flushInterval   time.Duration
 	onFlush         MemTableFlushFunc
 	stopCh          chan struct{}
@@ -390,13 +454,13 @@ type MemTableManager struct {
 	wg              sync.WaitGroup
 }
 
-// NewMemTableManager creates a manager. blockDurationMs 0 uses common.DefaultBlockDurationMs.
-func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32, flushBlockCodec compress.BlockCodec) *MemTableManager {
+// NewMemTableManager creates a manager. blockDurationMs 0 uses common.DefaultImportBlockDurationMs.
+func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec) *MemTableManager {
 	if blockDurationMs == 0 {
-		blockDurationMs = common.DefaultBlockDurationMs
+		blockDurationMs = common.DefaultImportBlockDurationMs
 	}
-	if !compress.ValidBlockCodec(flushBlockCodec) {
-		flushBlockCodec = compress.BlockCodecLZ4
+	if !compress.ValidBlockCodec(blockCodec) {
+		blockCodec = compress.BlockCodecBest
 	}
 	return &MemTableManager{
 		tables:          make(map[string]*MemTable),
@@ -405,7 +469,8 @@ func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationM
 		flushDir:        flushDir,
 		maxSize:         maxSize,
 		blockDurationMs: blockDurationMs,
-		flushBlockCodec: flushBlockCodec,
+		blockCodec:      blockCodec,
+		lossyCodec:      lossyCodec,
 		stopCh:          make(chan struct{}),
 	}
 }
@@ -566,7 +631,7 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 		return "", fmt.Errorf("create flush dir: %w", err)
 	}
 
-	_, err := mt.Flush(outputPath, channels, mm.blockDurationMs, mm.flushBlockCodec)
+	_, err := mt.Flush(outputPath, channels, mm.blockDurationMs, mm.blockCodec, mm.lossyCodec)
 	if err != nil {
 		memtableLogger.Error("flush memtable failed", "study_id", studyID, "err", err)
 		return "", err
@@ -664,6 +729,10 @@ func (mm *MemTableManager) WriteContinuousBatch(studyID string, channelID uint16
 	switch dataType {
 	case common.DataTypeADC_RAW_INT16:
 		if v, ok := data.([]int16); ok {
+			count = len(v)
+		}
+	case common.DataTypeADC_RAW_INT24:
+		if v, ok := data.([]int32); ok {
 			count = len(v)
 		}
 	case common.DataTypeFLOAT32:

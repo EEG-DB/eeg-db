@@ -119,7 +119,7 @@ func TestMemTableFlushToSSTable(t *testing.T) {
 	}
 
 	outputPath := filepath.Join(tmpDir, "flush_test.edb")
-	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs, compress.BlockCodecLZ4)
+	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs, compress.BlockCodecLZ4, compress.LossyCodecNone)
 	require.NoError(t, err)
 	assert.Equal(t, outputPath, path)
 
@@ -142,7 +142,7 @@ func TestMemTableFlushEmpty(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
 
 	outputPath := filepath.Join(tmpDir, "empty.edb")
-	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs, compress.BlockCodecLZ4)
+	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs, compress.BlockCodecLZ4, compress.LossyCodecNone)
 	assert.Error(t, err)
 }
 
@@ -155,7 +155,7 @@ func TestMemTableManagerWriteAndFlush(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, compress.BlockCodecLZ4)
+	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone)
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -189,7 +189,7 @@ func TestMemTableManagerFlushEmpty(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, compress.BlockCodecLZ4)
+	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone)
 
 	path, err := mm.Flush("nonexistent", nil, nil)
 	require.NoError(t, err)

@@ -235,6 +235,37 @@ func (r *Reader) ReadChannelFloat32ByIndex(channelID uint16, startIndex, endInde
 	return out, nil
 }
 
+// ReadChannelInt64ByIndex reads int64 samples in sample index range [startIndex, endIndex).
+func (r *Reader) ReadChannelInt64ByIndex(channelID uint16, startIndex, endIndex uint64) ([]int64, error) {
+	chunks, err := r.readAllChunks(channelID)
+	if err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, chunk := range chunks {
+		if len(chunk.Int64) == 0 {
+			continue
+		}
+		blockStart := chunk.StartIndex
+		blockEnd := blockStart + uint64(len(chunk.Int64))
+		if blockEnd <= startIndex || blockStart >= endIndex {
+			continue
+		}
+		from := uint64(0)
+		if startIndex > blockStart {
+			from = startIndex - blockStart
+		}
+		to := uint64(len(chunk.Int64))
+		if endIndex < blockEnd {
+			to = endIndex - blockStart
+		}
+		if from < to {
+			out = append(out, chunk.Int64[from:to]...)
+		}
+	}
+	return out, nil
+}
+
 // ReadChannelInt24Range reads int24 samples in a time range (microseconds).
 func (r *Reader) ReadChannelInt24Range(channelID uint16, startTime, endTime int64) ([]int32, error) {
 	sampleRate := sampleRateForChannel(r.channels, channelID)

@@ -649,6 +649,72 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if dataType == common.DataTypeFLOAT64 {
+		var samples []float64
+		var err error
+		if useIndex {
+			samples, err = s.database.QueryChannelFloat64ByIndex(studyID, channelID, startIndex, endIndex)
+		} else if startTime != 0 || endTime != 0 {
+			samples, err = s.database.QueryChannelFloat64Range(studyID, channelID, startTime, endTime)
+		} else {
+			study, stErr := s.database.GetStudy(studyID)
+			if stErr != nil {
+				writeError(w, http.StatusNotFound, stErr.Error())
+				return
+			}
+			end := study.EndIndex
+			if end == 0 {
+				end = ^uint64(0)
+			}
+			samples, err = s.database.QueryChannelFloat64ByIndex(studyID, channelID, study.StartIndex, end)
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"study_id":     studyID,
+			"channel_id":   channelID,
+			"sample_count": len(samples),
+			"data_type":    "float64",
+			"samples":      samples,
+		})
+		return
+	}
+
+	if dataType == common.DataTypeINT64 {
+		var samples []int64
+		var err error
+		if useIndex {
+			samples, err = s.database.QueryChannelInt64ByIndex(studyID, channelID, startIndex, endIndex)
+		} else if startTime != 0 || endTime != 0 {
+			samples, err = s.database.QueryChannelInt64Range(studyID, channelID, startTime, endTime)
+		} else {
+			study, stErr := s.database.GetStudy(studyID)
+			if stErr != nil {
+				writeError(w, http.StatusNotFound, stErr.Error())
+				return
+			}
+			end := study.EndIndex
+			if end == 0 {
+				end = ^uint64(0)
+			}
+			samples, err = s.database.QueryChannelInt64ByIndex(studyID, channelID, study.StartIndex, end)
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"study_id":     studyID,
+			"channel_id":   channelID,
+			"sample_count": len(samples),
+			"data_type":    "int64",
+			"samples":      samples,
+		})
+		return
+	}
+
 	var samples []int16
 	var err error
 	if useIndex {

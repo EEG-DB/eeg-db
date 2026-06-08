@@ -392,34 +392,53 @@ func DecodeError(data []byte) (code uint8, msg string, err error) {
 }
 
 // EncodeCreateStudy encodes a create-study request.
-func EncodeCreateStudy(name string, channelsJSON []byte) []byte {
+// attrsJSON may be nil or empty; it is a JSON object matching common.StudyAttrs.
+func EncodeCreateStudy(name string, channelsJSON, attrsJSON []byte) []byte {
 	nameBytes := []byte(name)
-	buf := make([]byte, 1+len(nameBytes)+4+len(channelsJSON))
+	buf := make([]byte, 1+len(nameBytes)+4+len(channelsJSON)+4+len(attrsJSON))
 	buf[0] = uint8(len(nameBytes))
 	copy(buf[1:], nameBytes)
 	offset := 1 + len(nameBytes)
 	binary.LittleEndian.PutUint32(buf[offset:], uint32(len(channelsJSON)))
-	copy(buf[offset+4:], channelsJSON)
+	offset += 4
+	copy(buf[offset:], channelsJSON)
+	offset += len(channelsJSON)
+	binary.LittleEndian.PutUint32(buf[offset:], uint32(len(attrsJSON)))
+	offset += 4
+	copy(buf[offset:], attrsJSON)
 	return buf
 }
 
 // DecodeCreateStudy decodes a create-study request.
-func DecodeCreateStudy(data []byte) (name string, channelsJSON []byte, err error) {
+func DecodeCreateStudy(data []byte) (name string, channelsJSON, attrsJSON []byte, err error) {
 	if len(data) < 1+4 {
-		return "", nil, fmt.Errorf("create study too short")
+		return "", nil, nil, fmt.Errorf("create study too short")
 	}
 	nameLen := int(data[0])
 	if len(data) < 1+nameLen+4 {
-		return "", nil, fmt.Errorf("create study name truncated")
+		return "", nil, nil, fmt.Errorf("create study name truncated")
 	}
 	name = string(data[1 : 1+nameLen])
 	offset := 1 + nameLen
 	jsonLen := int(binary.LittleEndian.Uint32(data[offset : offset+4]))
 	offset += 4
 	if len(data) < offset+jsonLen {
-		return "", nil, fmt.Errorf("create study channels truncated")
+		return "", nil, nil, fmt.Errorf("create study channels truncated")
 	}
-	return name, data[offset : offset+jsonLen], nil
+	channelsJSON = data[offset : offset+jsonLen]
+	offset += jsonLen
+	if len(data) == offset {
+		return name, channelsJSON, nil, nil
+	}
+	if len(data) < offset+4 {
+		return "", nil, nil, fmt.Errorf("create study attrs truncated")
+	}
+	attrsLen := int(binary.LittleEndian.Uint32(data[offset : offset+4]))
+	offset += 4
+	if len(data) < offset+attrsLen {
+		return "", nil, nil, fmt.Errorf("create study attrs payload truncated")
+	}
+	return name, channelsJSON, data[offset : offset+attrsLen], nil
 }
 
 // EncodeWriteEvents encodes an event batch for a study.

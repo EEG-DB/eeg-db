@@ -11,6 +11,7 @@ type TypedChannelBuffer struct {
 	DataType   uint8
 	StartIndex uint64
 	Int16      []int16
+	Int24      []int32
 	Float32    []float32
 	Float64    []float64
 	Int64      []int64
@@ -20,6 +21,8 @@ func (b *TypedChannelBuffer) count() int {
 	switch b.DataType {
 	case common.DataTypeADC_RAW_INT16:
 		return len(b.Int16)
+	case common.DataTypeADC_RAW_INT24:
+		return len(b.Int24)
 	case common.DataTypeFLOAT32:
 		return len(b.Float32)
 	case common.DataTypeFLOAT64:
@@ -36,6 +39,8 @@ func (b *TypedChannelBuffer) approxBytes() int64 {
 	switch b.DataType {
 	case common.DataTypeADC_RAW_INT16:
 		return int64(n * 2)
+	case common.DataTypeADC_RAW_INT24:
+		return int64(n * 4)
 	case common.DataTypeFLOAT32:
 		return int64(n * 4)
 	case common.DataTypeFLOAT64, common.DataTypeINT64:
@@ -66,6 +71,12 @@ func (b *TypedChannelBuffer) WriteContinuous(startIndex uint64, dataType uint8, 
 			return fmt.Errorf("expected []int16")
 		}
 		b.Int16 = append(b.Int16, v...)
+	case common.DataTypeADC_RAW_INT24:
+		v, ok := data.([]int32)
+		if !ok {
+			return fmt.Errorf("expected []int32")
+		}
+		b.Int24 = append(b.Int24, v...)
 	case common.DataTypeFLOAT32:
 		v, ok := data.([]float32)
 		if !ok {
@@ -99,6 +110,8 @@ func (b *TypedChannelBuffer) toColumnChunk(channelID uint16) common.ColumnChunk 
 	switch b.DataType {
 	case common.DataTypeADC_RAW_INT16:
 		chunk.Samples = b.Int16
+	case common.DataTypeADC_RAW_INT24:
+		chunk.Samples24 = b.Int24
 	case common.DataTypeFLOAT32:
 		chunk.Float32 = b.Float32
 	case common.DataTypeFLOAT64:
@@ -132,6 +145,84 @@ func (b *TypedChannelBuffer) ReadFloat32ByIndex(startIndex, endIndex uint64) []f
 	}
 	out := make([]float32, to-from)
 	copy(out, b.Float32[from:to])
+	return out
+}
+
+// ReadInt24ByIndex returns int24 samples in [startIndex, endIndex) from buffer.
+func (b *TypedChannelBuffer) ReadInt24ByIndex(startIndex, endIndex uint64) []int32 {
+	if b.DataType != common.DataTypeADC_RAW_INT24 || len(b.Int24) == 0 {
+		return nil
+	}
+	blockStart := b.StartIndex
+	blockEnd := blockStart + uint64(len(b.Int24))
+	if blockEnd <= startIndex || blockStart >= endIndex {
+		return nil
+	}
+	from := uint64(0)
+	if startIndex > blockStart {
+		from = startIndex - blockStart
+	}
+	to := uint64(len(b.Int24))
+	if endIndex < blockEnd {
+		to = endIndex - blockStart
+	}
+	if from >= to {
+		return nil
+	}
+	out := make([]int32, to-from)
+	copy(out, b.Int24[from:to])
+	return out
+}
+
+// ReadFloat64ByIndex returns float64 samples in [startIndex, endIndex) from buffer.
+func (b *TypedChannelBuffer) ReadFloat64ByIndex(startIndex, endIndex uint64) []float64 {
+	if b.DataType != common.DataTypeFLOAT64 || len(b.Float64) == 0 {
+		return nil
+	}
+	blockStart := b.StartIndex
+	blockEnd := blockStart + uint64(len(b.Float64))
+	if blockEnd <= startIndex || blockStart >= endIndex {
+		return nil
+	}
+	from := uint64(0)
+	if startIndex > blockStart {
+		from = startIndex - blockStart
+	}
+	to := uint64(len(b.Float64))
+	if endIndex < blockEnd {
+		to = endIndex - blockStart
+	}
+	if from >= to {
+		return nil
+	}
+	out := make([]float64, to-from)
+	copy(out, b.Float64[from:to])
+	return out
+}
+
+// ReadInt64ByIndex returns int64 samples in [startIndex, endIndex) from buffer.
+func (b *TypedChannelBuffer) ReadInt64ByIndex(startIndex, endIndex uint64) []int64 {
+	if b.DataType != common.DataTypeINT64 || len(b.Int64) == 0 {
+		return nil
+	}
+	blockStart := b.StartIndex
+	blockEnd := blockStart + uint64(len(b.Int64))
+	if blockEnd <= startIndex || blockStart >= endIndex {
+		return nil
+	}
+	from := uint64(0)
+	if startIndex > blockStart {
+		from = startIndex - blockStart
+	}
+	to := uint64(len(b.Int64))
+	if endIndex < blockEnd {
+		to = endIndex - blockStart
+	}
+	if from >= to {
+		return nil
+	}
+	out := make([]int64, to-from)
+	copy(out, b.Int64[from:to])
 	return out
 }
 
