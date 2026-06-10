@@ -32,14 +32,6 @@ HTTP_PORT="${EEGDB_PORT:-8080}"
 TCP_PORT="${EEGDB_TCP_PORT:-9090}"
 FLUSH_INTERVAL="${EEGDB_FLUSH_INTERVAL:-5m}"
 
-config_args() {
-  # Do not printf an empty array: bash emits one blank line, which Go flag.Parse
-  # treats as a positional arg and stops before -server / -server-tcp.
-  if [[ -n "$CONFIG_FILE" ]]; then
-    printf '%s\n' -config "$CONFIG_FILE"
-  fi
-}
-
 MAIN_PKG="./cmd/eegdb"
 BINARY="$BUILD_DIR/$BINARY_NAME"
 
@@ -128,13 +120,19 @@ cmd_run() {
   case "$mode" in
     server)
       echo ">> HTTP server http://localhost:${HTTP_PORT}  data=${DATA_DIR}"
-      mapfile -t _cfg < <(config_args)
-      exec "$BINARY" "${_cfg[@]}" -server -data "$DATA_DIR" -port "$HTTP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      if [[ -n "$CONFIG_FILE" ]]; then
+        exec "$BINARY" -config "$CONFIG_FILE" -server -data "$DATA_DIR" -port "$HTTP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      else
+        exec "$BINARY" -server -data "$DATA_DIR" -port "$HTTP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      fi
       ;;
     tcp)
       echo ">> TCP server port=${TCP_PORT}  data=${DATA_DIR}"
-      mapfile -t _cfg < <(config_args)
-      exec "$BINARY" "${_cfg[@]}" -server-tcp -data "$DATA_DIR" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      if [[ -n "$CONFIG_FILE" ]]; then
+        exec "$BINARY" -config "$CONFIG_FILE" -server-tcp -data "$DATA_DIR" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      else
+        exec "$BINARY" -server-tcp -data "$DATA_DIR" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      fi
       ;;
     import)
       local edf=""
