@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/compress"
@@ -30,6 +31,7 @@ type DB struct {
 	index       *meta.Index
 	eventIndex  *meta.EventIndex
 	auditLog    *audit.Logger
+	auth        *auth.Service
 	coldStore   coldstorage.Backend
 	ringbuf     *ringbuf.Manager
 	wal         *engine.WAL
@@ -64,6 +66,7 @@ type Options struct {
 	RingBufferWindowMs   int                 // multi-channel align window (0 = disabled)
 	ColdOffloadLevel     int                 // offload SSTables at this level+ (0 = disabled)
 	ColdStorage          ColdStorageOptions
+	AuthEnabled          bool
 }
 
 // DefaultOptions returns sensible defaults
@@ -145,6 +148,7 @@ func Open(opts Options) (*DB, error) {
 		index:       index,
 		eventIndex:  eventIndex,
 		auditLog:    auditLog,
+		auth:        auth.NewService(store.DB(), opts.AuthEnabled),
 		wal:         wal,
 		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
 		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
@@ -196,6 +200,11 @@ func Open(opts Options) (*DB, error) {
 		"block_duration_ms", opts.BlockDurationMs,
 		"flush_interval", opts.FlushInterval)
 	return db, nil
+}
+
+// Auth returns the API token auth service.
+func (db *DB) Auth() *auth.Service {
+	return db.auth
 }
 
 // recoverAllStudies recovers WAL data for all existing studies

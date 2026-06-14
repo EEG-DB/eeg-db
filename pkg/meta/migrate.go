@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 3
+const schemaVersion = 4
 
 const schemaV1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -61,6 +61,19 @@ CREATE INDEX IF NOT EXISTS idx_study_events_study_onset ON study_events(study_id
 CREATE INDEX IF NOT EXISTS idx_study_events_study_code ON study_events(study_id, code);
 `
 
+const schemaV4 = `
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash  TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL UNIQUE,
+    role        TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    revoked_at  TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_tokens_active ON api_tokens(revoked_at);
+`
+
 func migrate(db *sql.DB) error {
 	var userVersion int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
@@ -98,7 +111,17 @@ func migrate(db *sql.DB) error {
 		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (3)`); err != nil {
 			return fmt.Errorf("record migration v3: %w", err)
 		}
-		if _, err := db.Exec(`PRAGMA user_version = 3`); err != nil {
+		userVersion = 3
+	}
+
+	if userVersion == 3 {
+		if _, err := db.Exec(schemaV4); err != nil {
+			return fmt.Errorf("apply schema v4: %w", err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (4)`); err != nil {
+			return fmt.Errorf("record migration v4: %w", err)
+		}
+		if _, err := db.Exec(`PRAGMA user_version = 4`); err != nil {
 			return fmt.Errorf("set user_version: %w", err)
 		}
 	}

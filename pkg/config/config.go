@@ -21,6 +21,7 @@ type Config struct {
 	Storage      StorageConfig      `yaml:"storage"`
 	GC           GCConfig           `yaml:"gc"`
 	ColdStorage  ColdStorageConfig  `yaml:"cold_storage"`
+	Auth         AuthConfig         `yaml:"auth"`
 	Cluster      ClusterConfig      `yaml:"cluster"`
 	Logging      LoggingConfig      `yaml:"logging"`
 }
@@ -65,6 +66,10 @@ type S3StorageConfig struct {
 	Endpoint  string `yaml:"endpoint"`
 	AccessKey string `yaml:"access_key"`
 	SecretKey string `yaml:"secret_key"`
+}
+
+type AuthConfig struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 type GCConfig struct {
@@ -330,6 +335,7 @@ func (c *Config) DBOptions() (db.Options, error) {
 				SecretKey: c.ColdStorage.S3.SecretKey,
 			},
 		},
+		AuthEnabled: c.Auth.Enabled,
 	}, nil
 }
 

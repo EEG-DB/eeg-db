@@ -46,6 +46,12 @@ cold_storage:
     endpoint: ""      # set for MinIO, e.g. http://127.0.0.1:9000
     # access_key / secret_key optional (uses default AWS credential chain)
 
+# API token auth (tokens stored in meta SQLite; default off)
+# When enabled, clients must prove token possession via challenge-response;
+# plaintext tokens are never sent on the wire (HTTP or TCP).
+auth:
+  enabled: false
+
 cluster:
   # Snowflake node ID per process (0–1023); must be unique per machine in a cluster
   snowflake_node_id: 1

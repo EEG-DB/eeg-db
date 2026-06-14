@@ -1,0 +1,65 @@
+package auth
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func openTestAuth(t *testing.T, enabled bool) *Service {
+	t.Helper()
+	dir := t.TempDir()
+	store, err := meta.NewStore(filepath.Join(dir, "meta"))
+	require.NoError(t, err)
+	return NewService(store.DB(), enabled)
+}
+
+func TestCreateValidateRevokeProof(t *testing.T) {
+	svc := openTestAuth(t, true)
+	plain, rec, err := svc.CreateToken("uploader", RoleWrite)
+	require.NoError(t, err)
+	assert.True(t, stringsHasPrefix(plain, "eegdb_"))
+
+	nonce, err := svc.IssueNonce()
+	require.NoError(t, err)
+	proof := ClientProof(plain, nonce)
+
+	got, err := svc.ValidateProof("uploader", nonce, proof[:])
+	require.NoError(t, err)
+	assert.Equal(t, rec.ID, got.ID)
+	assert.Equal(t, "uploader", got.Name)
+
+	require.NoError(t, svc.RevokeByID(rec.ID))
+	nonce2, err := svc.IssueNonce()
+	require.NoError(t, err)
+	proof2 := ClientProof(plain, nonce2)
+	_, err = svc.ValidateProof("uploader", nonce2, proof2[:])
+	assert.Error(t, err)
+}
+
+func TestValidateTCPProof(t *testing.T) {
+	svc := openTestAuth(t, true)
+	plain, _, err := svc.CreateToken("tcp-user", RoleWrite)
+	require.NoError(t, err)
+
+	nonce, err := NewSessionNonce()
+	require.NoError(t, err)
+	proof := ClientProof(plain, nonce)
+	_, err = svc.ValidateTCPProof("tcp-user", nonce, proof[:])
+	require.NoError(t, err)
+}
+
+func TestAllowsRoles(t *testing.T) {
+	assert.True(t, Allows(RoleRead, "GET", "/api/v1/studies"))
+	assert.False(t, Allows(RoleRead, "POST", "/api/v1/studies"))
+	assert.True(t, Allows(RoleWrite, "POST", "/api/v1/studies"))
+	assert.False(t, Allows(RoleWrite, "POST", "/api/v1/admin/compact"))
+	assert.True(t, Allows(RoleAdmin, "POST", "/api/v1/admin/compact"))
+}
+
+func stringsHasPrefix(s, prefix string) bool {
+	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
+}

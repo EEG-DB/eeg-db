@@ -65,11 +65,36 @@ func TestHandshakeRoundTrip(t *testing.T) {
 }
 
 func TestHandshakeRespRoundTrip(t *testing.T) {
-	encoded := EncodeHandshakeResp(HandshakeOK, "eegdb-1.0")
-	status, version, err := DecodeHandshakeResp(encoded)
+	nonce := make([]byte, 32)
+	for i := range nonce {
+		nonce[i] = byte(i)
+	}
+	encoded := EncodeHandshakeResp(HandshakeOK, "eegdb-1.0", nonce)
+	status, version, gotNonce, err := DecodeHandshakeResp(encoded)
 	require.NoError(t, err)
 	assert.Equal(t, HandshakeOK, status)
 	assert.Equal(t, "eegdb-1.0", version)
+	assert.Equal(t, nonce, gotNonce)
+
+	encoded2 := EncodeHandshakeResp(HandshakeOK, "eegdb-1.0", nil)
+	status2, version2, nonce2, err := DecodeHandshakeResp(encoded2)
+	require.NoError(t, err)
+	assert.Equal(t, HandshakeOK, status2)
+	assert.Equal(t, "eegdb-1.0", version2)
+	assert.Empty(t, nonce2)
+}
+
+func TestAuthProofRoundTrip(t *testing.T) {
+	proof := make([]byte, 32)
+	for i := range proof {
+		proof[i] = byte(i + 1)
+	}
+	encoded, err := EncodeAuthProof("mytoken", proof)
+	require.NoError(t, err)
+	name, gotProof, err := DecodeAuthProof(encoded)
+	require.NoError(t, err)
+	assert.Equal(t, "mytoken", name)
+	assert.Equal(t, proof, gotProof)
 }
 
 func TestWriteSampleRoundTrip(t *testing.T) {

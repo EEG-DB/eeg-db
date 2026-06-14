@@ -20,6 +20,35 @@ eegdb -server [-port 8080] [-data ./data] [-flush-interval 5m]
 - 时间单位：微秒（us），除非另有说明
 - 采样点索引：从 0 开始的 uint64
 
+### 认证（可选）
+
+默认关闭。在 `config.yaml` 中设置 `auth.enabled: true` 后，需先用 CLI 创建 token：
+
+```bash
+eegdb -auth-token-create myclient -auth-token-role write
+# 明文 token 仅打印一次；服务端只存 SHA-256 哈希
+```
+
+**协议不传明文 token。** 客户端用 token **名称** + 本地保存的 **密钥** 对服务端 nonce 做证明：
+
+`proof = SHA256( SHA256(plaintext_token) || nonce )`
+
+**HTTP**
+
+1. `GET /api/v1/auth/nonce` → `{ "auth_enabled": true, "nonce": "<hex>", "ttl_sec": 60 }`
+2. 业务请求带头：
+   - `X-EEGDB-Nonce: <hex>`
+   - `Authorization: EEGDB-Proof <token_name>:<proof_hex>`
+
+`Bearer` / `X-API-Key` 会被拒绝。
+
+**TCP**
+
+1. `HandshakeReq`：仅版本 + 客户端名
+2. `HandshakeResp`：成功时附带 32 字节 nonce（auth 开启时）
+3. `MsgAuthProof (0x03)`：`[name_len][name][proof:32]`
+4. `MsgAuthResp (0x04)`：`[status]`（0=成功）
+
 ---
 
 ## 数据类型定义

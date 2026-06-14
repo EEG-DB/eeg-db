@@ -11,6 +11,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/auth"
 
 	httpSwagger "github.com/swaggo/http-swagger"
 )
@@ -50,9 +51,11 @@ func NewServer(database *db.DB, cfg HTTPServerConfig) *Server {
 	mux := http.NewServeMux()
 	s.registerRoutes(mux)
 
+	handler := auth.HTTPMiddleware(database.Auth(), mux)
+
 	s.http = &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
-		Handler:      loggingMiddleware(s.logger, mux),
+		Handler:      loggingMiddleware(s.logger, handler),
 		ReadTimeout:  readTO,
 		WriteTimeout: writeTO,
 	}
@@ -79,6 +82,11 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// Runtime logging (debug / perf)
 	mux.HandleFunc("/api/v1/admin/logging", s.handleAdminLogging)
 	mux.HandleFunc("/api/v1/admin/compact", s.handleAdminCompact)
+	mux.HandleFunc("/api/v1/admin/tokens", s.handleAdminTokens)
+	mux.HandleFunc("/api/v1/admin/tokens/", s.handleAdminTokenRevoke)
+
+	// Auth nonce (public when auth enabled)
+	mux.HandleFunc("/api/v1/auth/nonce", s.handleAuthNonce)
 
 	// Health check
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {

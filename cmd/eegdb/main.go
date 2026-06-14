@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/api/tcp"
 	"github.com/eegdb/eegdb/pkg/common"
@@ -45,6 +46,10 @@ func main() {
 		flushInt   = flag.Duration("flush-interval", -1, "Memtable flush interval (overrides config; 0 disables)")
 		serverTCP  = flag.Bool("server-tcp", false, "Run TCP binary protocol server")
 		tcpPort    = flag.Int("tcp-port", 0, "TCP server port (0 = use config)")
+		authCreate = flag.String("auth-token-create", "", "Create API token (name) and print secret once")
+		authRole   = flag.String("auth-token-role", "write", "Token role: read|write|admin")
+		authList   = flag.Bool("auth-token-list", false, "List API tokens")
+		authRevoke = flag.Int64("auth-token-revoke", 0, "Revoke API token by id")
 	)
 	flag.Parse()
 
@@ -76,6 +81,14 @@ func main() {
 
 	log := common.L("main")
 	log.Info("EEGDB starting")
+
+	if *authCreate != "" || *authList || *authRevoke > 0 {
+		if err := runAuthCLI(cfg, *authCreate, *authRole, *authList, *authRevoke); err != nil {
+			log.Error("auth command failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *server && *serverTCP {
 		if err := runCombinedServer(cfg); err != nil {
@@ -259,6 +272,9 @@ func runCombinedServer(cfg config.Config) error {
 		return fmt.Errorf("open db: %w", err)
 	}
 	defer dbInstance.Close()
+	if err := ensureAuthReady(dbInstance); err != nil {
+		return err
+	}
 
 	tcpPort := cfg.Server.TCPPort
 	tcpSrv := tcp.NewServer(dbInstance, tcpPort)
@@ -302,6 +318,9 @@ func runServer(cfg config.Config) error {
 		return fmt.Errorf("open db: %w", err)
 	}
 	defer dbInstance.Close()
+	if err := ensureAuthReady(dbInstance); err != nil {
+		return err
+	}
 
 	httpCfg, err := cfg.HTTPServerSettings(cfg.Server.HTTPPort)
 	if err != nil {
@@ -351,6 +370,9 @@ func runTCPServer(cfg config.Config) error {
 		return fmt.Errorf("open db: %w", err)
 	}
 	defer dbInstance.Close()
+	if err := ensureAuthReady(dbInstance); err != nil {
+		return err
+	}
 
 	port := cfg.Server.TCPPort
 	srv := tcp.NewServer(dbInstance, port)
@@ -366,4 +388,65 @@ func runTCPServer(cfg config.Config) error {
 		return fmt.Errorf("tcp server: %w", err)
 	}
 	return nil
+}
+
+func ensureAuthReady(d *db.DB) error {
+	svc := d.Auth()
+	if svc == nil || !svc.Enabled() {
+		return nil
+	}
+	n, err := svc.ActiveCount()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("auth enabled but no API tokens; create one: eegdb -auth-token-create bootstrap -auth-token-role admin")
+	}
+	return nil
+}
+
+func runAuthCLI(cfg config.Config, createName, role string, list bool, revokeID int64) error {
+	dbOpts, err := cfg.DBOptions()
+	if err != nil {
+		return err
+	}
+	dbOpts.FlushInterval = 0
+	dbOpts.GCInterval = 0
+	dbOpts.CompactionInterval = 0
+	d, err := db.Open(dbOpts)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	svc := d.Auth()
+	if createName != "" {
+		plain, rec, err := svc.CreateToken(createName, auth.Role(role))
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Token created (save this secret; it cannot be retrieved again):\n")
+		fmt.Printf("  id:    %d\n", rec.ID)
+		fmt.Printf("  name:  %s\n", rec.Name)
+		fmt.Printf("  role:  %s\n", rec.Role)
+		fmt.Printf("  token: %s\n", plain)
+		return nil
+	}
+	if list {
+		tokens, err := svc.ListTokens()
+		if err != nil {
+			return err
+		}
+		for _, t := range tokens {
+			rev := ""
+			if t.RevokedAt != nil {
+				rev = " revoked"
+			}
+			fmt.Printf("%d\t%s\t%s%s\t%s\n", t.ID, t.Name, t.Role, rev, t.CreatedAt.Format("2006-01-02"))
+		}
+		return nil
+	}
+	if revokeID > 0 {
+		return svc.RevokeByID(revokeID)
+	}
+	return fmt.Errorf("no auth command specified")
 }

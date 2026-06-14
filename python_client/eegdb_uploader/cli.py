@@ -24,6 +24,15 @@ def _load_source(path: str):
     raise SystemExit(f"unsupported file type: {ext}")
 
 
+def _tcp_client(args: argparse.Namespace) -> EEGDBTCPClient:
+    return EEGDBTCPClient(
+        args.host,
+        args.tcp_port,
+        token_name=args.token_name,
+        api_token=args.api_token,
+    )
+
+
 def cmd_upload(args: argparse.Namespace) -> None:
     source = _load_source(args.file)
     attrs = StudyAttrs(
@@ -35,7 +44,7 @@ def cmd_upload(args: argparse.Namespace) -> None:
     def progress(msg: str, frac: float) -> None:
         print(f"[{frac * 100:5.1f}%] {msg}")
 
-    with EEGDBTCPClient(args.host, args.tcp_port) as client:
+    with _tcp_client(args) as client:
         study_id = upload_source_file(
             client,
             source,
@@ -47,7 +56,7 @@ def cmd_upload(args: argparse.Namespace) -> None:
 
 
 def cmd_list(args: argparse.Namespace) -> None:
-    with EEGDBTCPClient(args.host, args.tcp_port) as client:
+    with _tcp_client(args) as client:
         studies = client.list_studies()
     for s in studies:
         print(
@@ -60,7 +69,7 @@ def cmd_download(args: argparse.Namespace) -> None:
     def progress(msg: str, frac: float) -> None:
         print(f"[{frac * 100:5.1f}%] {msg}")
 
-    with EEGDBTCPClient(args.host, args.tcp_port) as client:
+    with _tcp_client(args) as client:
         path = download_study(
             client,
             args.study_id,
@@ -73,7 +82,7 @@ def cmd_download(args: argparse.Namespace) -> None:
 
 def cmd_health(args: argparse.Namespace) -> None:
     base = f"http://{args.host}:{args.http_port}"
-    data = EEGDBHTTPClient(base).health()
+    data = EEGDBHTTPClient(base, token_name=args.token_name, api_token=args.api_token).health()
     print(data)
 
 
@@ -82,6 +91,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--tcp-port", type=int, default=8081)
     parser.add_argument("--http-port", type=int, default=8080)
+    parser.add_argument("--token-name", default="", help="API token name (when auth enabled)")
+    parser.add_argument("--api-token", default="", help="API token secret (when auth enabled)")
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
 

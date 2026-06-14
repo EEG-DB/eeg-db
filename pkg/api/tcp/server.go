@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 )
@@ -132,26 +133,61 @@ func (s *Server) handleConnection(conn net.Conn) {
 		return
 	}
 
-	s.logger.Info("handshake complete",
-		"remote", remoteAddr,
-		"client", clientName,
-		"version", version)
-
 	// Check protocol version (v1 upload-only clients remain compatible).
 	if version < ProtocolVersionMin || version > ProtocolVersion {
 		s.logger.Warn("version mismatch",
 			"remote", remoteAddr,
 			"client_version", version,
 			"server_version", ProtocolVersion)
-		WriteFrame(conn, MsgHandshakeResp, EncodeHandshakeResp(HandshakeVersionMismatch, "eegdb-1.0"))
+		WriteFrame(conn, MsgHandshakeResp, EncodeHandshakeResp(HandshakeVersionMismatch, "eegdb-1.0", nil))
 		return
 	}
 
-	// Send handshake response
-	if err := WriteFrame(conn, MsgHandshakeResp, EncodeHandshakeResp(HandshakeOK, "eegdb-1.0")); err != nil {
+	authSvc := s.database.Auth()
+	var tcpNonce []byte
+	if authSvc != nil && authSvc.Enabled() {
+		var err error
+		tcpNonce, err = auth.NewSessionNonce()
+		if err != nil {
+			s.logger.Warn("nonce generation failed", "remote", remoteAddr, "err", err)
+			return
+		}
+	}
+
+	if err := WriteFrame(conn, MsgHandshakeResp, EncodeHandshakeResp(HandshakeOK, "eegdb-1.0", tcpNonce)); err != nil {
 		s.logger.Warn("handshake response failed", "remote", remoteAddr, "err", err)
 		return
 	}
+
+	if authSvc != nil && authSvc.Enabled() {
+		authFrame, err := ReadFrame(conn)
+		if err != nil {
+			s.logger.Warn("auth proof read failed", "remote", remoteAddr, "err", err)
+			return
+		}
+		if authFrame.MsgType != MsgAuthProof {
+			WriteFrame(conn, MsgAuthResp, EncodeAuthResp(1))
+			return
+		}
+		tokenName, proof, err := DecodeAuthProof(authFrame.Payload)
+		if err != nil {
+			WriteFrame(conn, MsgAuthResp, EncodeAuthResp(1))
+			return
+		}
+		if _, err := authSvc.ValidateTCPProof(tokenName, tcpNonce, proof); err != nil {
+			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", clientName, "token_name", tokenName, "err", err)
+			WriteFrame(conn, MsgAuthResp, EncodeAuthResp(1))
+			return
+		}
+		if err := WriteFrame(conn, MsgAuthResp, EncodeAuthResp(0)); err != nil {
+			return
+		}
+	}
+
+	s.logger.Info("handshake complete",
+		"remote", remoteAddr,
+		"client", clientName,
+		"version", version)
 
 	// Clear read deadline after successful handshake
 	conn.SetReadDeadline(time.Time{})
