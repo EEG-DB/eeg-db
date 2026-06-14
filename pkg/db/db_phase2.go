@@ -100,7 +100,7 @@ func (db *DB) QueryChannelFloat32ByIndex(studyID string, channelID uint16, start
 		if effectiveStart < startIndex {
 			effectiveStart = startIndex
 		}
-		reader, err := sstable.NewReader(ref.FilePath)
+		reader, err := db.openSSTableReader(ref)
 		if err != nil {
 			continue
 		}
@@ -173,7 +173,7 @@ func (db *DB) QueryChannelFloat64ByIndex(studyID string, channelID uint16, start
 		if effectiveStart < startIndex {
 			effectiveStart = startIndex
 		}
-		reader, err := sstable.NewReader(ref.FilePath)
+		reader, err := db.openSSTableReader(ref)
 		if err != nil {
 			continue
 		}
@@ -246,7 +246,7 @@ func (db *DB) QueryChannelInt64ByIndex(studyID string, channelID uint16, startIn
 		if effectiveStart < startIndex {
 			effectiveStart = startIndex
 		}
-		reader, err := sstable.NewReader(ref.FilePath)
+		reader, err := db.openSSTableReader(ref)
 		if err != nil {
 			continue
 		}
@@ -351,6 +351,10 @@ func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*common.Study, 
 		}
 	}
 	study.SSTableFiles = append(study.SSTableFiles, newRef)
+	refIdx := len(study.SSTableFiles) - 1
+	if err := db.maybeOffloadSSTable(studyID, &study.SSTableFiles[refIdx]); err != nil {
+		return err
+	}
 	if err := db.store.Update(study); err != nil {
 		return err
 	}

@@ -142,6 +142,7 @@ type SSTableRef struct {
 	NumBlocks  int        `json:"num_blocks"`
 	DataSize   int64      `json:"data_size"`
 	Level      int        `json:"level"`                 // 0=L0 flush, 1=L1 compact, ...
+	RemoteKey  string     `json:"remote_key,omitempty"`  // cold tier object key (S3/local cold dir)
 	CreatedAt  time.Time  `json:"created_at,omitempty"`
 	Tombstone  bool       `json:"tombstone,omitempty"`
 }

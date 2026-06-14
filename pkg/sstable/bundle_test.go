@@ -57,4 +57,14 @@ func TestWriterBundleInt16RoundTrip(t *testing.T) {
 		require.NoError(t, err, "ch %d", ch)
 		assert.Equal(t, samples[ch], got)
 	}
+
+	// Partial range within block should match full decode slice.
+	midStart, midEnd := uint64(600), uint64(1200)
+	for ch := 0; ch < 4; ch++ {
+		full, err := r.ReadChannelByIndex(uint16(ch), 0, n)
+		require.NoError(t, err)
+		part, err := r.ReadChannelByIndex(uint16(ch), midStart, midEnd)
+		require.NoError(t, err)
+		assert.Equal(t, full[midStart:midEnd], part)
+	}
 }

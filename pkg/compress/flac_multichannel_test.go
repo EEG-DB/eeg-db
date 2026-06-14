@@ -28,6 +28,25 @@ func TestMCFBInt16RoundTrip(t *testing.T) {
 	assert.Equal(t, ch1, got1)
 }
 
+func TestMCFBPartialRangeMatchesFull(t *testing.T) {
+	const n = 2500
+	ch0 := synthInt16(n)
+	ch1 := make([]int16, n)
+	for i := range ch1 {
+		ch1[i] = int16(i % 17)
+	}
+	blob, err := EncodeMCFBInt16([][]int16{ch0, ch1}, []uint16{0, 1}, 250)
+	require.NoError(t, err)
+
+	for _, ch := range []int{0, 1} {
+		full, err := DecodeMCFBInt16Channel(blob, ch, 0, n)
+		require.NoError(t, err)
+		part, err := DecodeMCFBInt16Channel(blob, ch, 700, 1400)
+		require.NoError(t, err)
+		assert.Equal(t, full[700:1400], part)
+	}
+}
+
 func TestMCFBInt24RoundTrip(t *testing.T) {
 	const n = 400
 	ch0 := make([]int32, n)

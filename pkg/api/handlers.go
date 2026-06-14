@@ -461,6 +461,9 @@ func (s *Server) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-EEGDB-Source-File-Format", result.SourceFileFormat)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s%s\"", studyID, ext))
+	s.database.Audit("export_edf", studyID, map[string]interface{}{
+		"format": result.SourceFileFormat,
+	})
 	http.ServeFile(w, r, outputPath)
 }
 

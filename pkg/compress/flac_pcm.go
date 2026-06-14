@@ -118,12 +118,69 @@ func decodeFLACRange(wire []byte, numSamples, start, end int) ([]int32, error) {
 	if hdrSamples != numSamples {
 		return nil, fmt.Errorf("flac header sample mismatch: %d vs %d", hdrSamples, numSamples)
 	}
+	if start < 0 {
+		start = 0
+	}
+	if end <= 0 || end > numSamples {
+		end = numSamples
+	}
+	if start >= end {
+		return []int32{}, nil
+	}
+	if start == 0 && end == numSamples {
+		return decodeFLACRangeFull(wire, numSamples)
+	}
 
 	stream, err := flac.New(bytes.NewReader(wire[pcmHeaderSize:]))
 	if err != nil {
 		return nil, fmt.Errorf("flac open: %w", err)
 	}
 
+	out := make([]int32, 0, end-start)
+	pos := 0
+	for pos < end {
+		f, err := stream.ParseNext()
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			return nil, fmt.Errorf("flac parse frame: %w", err)
+		}
+		if len(f.Subframes) != 1 {
+			return nil, fmt.Errorf("flac: expected mono, got %d subframes", len(f.Subframes))
+		}
+		samples := f.Subframes[0].Samples
+		frameLen := len(samples)
+		frameEnd := pos + frameLen
+		if frameEnd <= start {
+			pos = frameEnd
+			continue
+		}
+		if pos >= end {
+			break
+		}
+		localStart := 0
+		localEnd := frameLen
+		if pos < start {
+			localStart = start - pos
+		}
+		if frameEnd > end {
+			localEnd = frameLen - (frameEnd - end)
+		}
+		out = append(out, samples[localStart:localEnd]...)
+		pos = frameEnd
+	}
+	if len(out) != end-start {
+		return nil, fmt.Errorf("flac range decode got %d samples, want %d", len(out), end-start)
+	}
+	return out, nil
+}
+
+func decodeFLACRangeFull(wire []byte, numSamples int) ([]int32, error) {
+	stream, err := flac.New(bytes.NewReader(wire[pcmHeaderSize:]))
+	if err != nil {
+		return nil, fmt.Errorf("flac open: %w", err)
+	}
 	all := make([]int32, 0, numSamples)
 	for {
 		f, err := stream.ParseNext()
@@ -141,13 +198,7 @@ func decodeFLACRange(wire []byte, numSamples, start, end int) ([]int32, error) {
 	if len(all) != numSamples {
 		return nil, fmt.Errorf("flac decoded %d samples, want %d", len(all), numSamples)
 	}
-	if start < 0 {
-		start = 0
-	}
-	if end > numSamples {
-		end = numSamples
-	}
-	return all[start:end], nil
+	return all, nil
 }
 
 func samplesToInt32(in []int16) []int32 {

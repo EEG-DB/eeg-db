@@ -22,8 +22,8 @@
 | L1→L2 Compaction | 扩展 `pkg/engine/compaction/`，合并 L1 为更少大文件 | L0→L1 ✅ | ✅ |
 | Bloom Filter | 写入 `FileFooter.BloomFilterOffset`；读路径跳过无关 Block | SSTable layout | ✅ |
 | Retention Policy | 按 Study/时间自动过期 + GC | GC ✅ | ✅ 配置 `gc.retention_days` |
-| Bundle 区间解码 (P1) | MCFB/FLAC 只解 `[start,end)` 样本 | MCFB P0 ✅ | `ReadChannelByIndex` 部分区间与全量一致 |
-| WavPack 区间优化 | `0x15/0x16` 避免全段解码 | wavpacknative ✅ | 大文件随机读延迟下降 |
+| Bundle 区间解码 (P1) | MCFB/FLAC 只解 `[start,end)` 样本 | MCFB P0 ✅ | ✅ 帧级跳过 + 测试 |
+| WavPack 区间优化 | `0x13` 避免全段分配 | wavpacknative ✅ | ✅ 增量 unpack + 测试 |
 
 ### P3-2 查询与 API
 
@@ -40,8 +40,8 @@
 |------|------|------|------|
 | Chunk Iterator | 滑动窗口 `(study, ch, window_samples, stride)` | Arrow 导出 ✅ | ✅ `db.NewChunkIterator` + 测试 |
 | NumPy 零拷贝 | Arrow → ndarray 无额外拷贝 | Arrow IPC ✅ | ✅ `query_channel_numpy` / `query_channels_numpy` |
-| PyTorch DataLoader | 薄封装 Chunk Iterator | Chunk Iterator | 训练 loop 示例 notebook |
-| S3 冷分层 | L2+ 文件 offload 到对象存储；读时 pull | L1→L2 | 本地只留热数据；冷读透明 |
+| PyTorch DataLoader | 薄封装 Chunk Iterator | Chunk Iterator | ✅ `pytorch_chunk_dataset.py` 示例 |
+| S3 冷分层 | L2+ 文件 offload 到对象存储；读时 pull | L1→L2 | ✅ `cold_storage` local/S3 + `RemoteKey` |
 
 ### P3-4 运维
 
@@ -58,7 +58,7 @@
 
 | 任务 | 说明 | 验收 |
 |------|------|------|
-| 环形缓冲区 | 多通道到达时间不一致时的对齐缓冲 | TCP 乱序到达仍正确 flush |
+| 环形缓冲区 | 多通道到达时间不一致时的对齐缓冲 | TCP 乱序到达仍正确 flush | ✅ `ring_buffer_window_ms` |
 | 采样率自动检测 | 实际上传速率 vs 声明采样率偏差告警 | admin metrics / log warn |
 
 ---

@@ -17,6 +17,8 @@ storage:
   segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
   # Legacy aliases: block_duration_ms, import_block_duration_ms
   flush_interval: 5m
+  # Multi-channel TCP align window (ms); 0 disables ring buffer
+  ring_buffer_window_ms: 0
   # Background L0→L1 compaction (0 disables)
   compaction_interval: 1h
   # Block-level compression selector (signal-level Delta+BitPack/Gorilla always on)
@@ -30,6 +32,19 @@ gc:
   grace_period: 24h
   # Delete studies older than N days (0 = disabled)
   retention_days: 0
+
+# L2+ SSTable cold tier (local dir or S3-compatible object storage)
+cold_storage:
+  enabled: false
+  provider: local   # local | s3
+  offload_level: 2
+  local_dir: ./data/cold
+  s3:
+    bucket: ""
+    region: us-east-1
+    prefix: sstables
+    endpoint: ""      # set for MinIO, e.g. http://127.0.0.1:9000
+    # access_key / secret_key optional (uses default AWS credential chain)
 
 cluster:
   # Snowflake node ID per process (0–1023); must be unique per machine in a cluster

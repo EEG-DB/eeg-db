@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/engine"
+	"github.com/eegdb/eegdb/pkg/engine/ringbuf"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/eegdb/eegdb/pkg/sstable"
@@ -28,6 +30,8 @@ type DB struct {
 	index       *meta.Index
 	eventIndex  *meta.EventIndex
 	auditLog    *audit.Logger
+	coldStore   coldstorage.Backend
+	ringbuf     *ringbuf.Manager
 	wal         *engine.WAL
 	memtables   *engine.MemTableManager
 	importer    *ingest.EDFImporter
@@ -57,6 +61,9 @@ type Options struct {
 	ImportLossyCodec   compress.LossyCodec // EDF import lossy transform (default none)
 	CompactBlockCodec    compress.BlockCodec // L0→L1 compaction (default Zstd)
 	SegmentDurationSec   float64             // delta+bitpack window in seconds (default 1s)
+	RingBufferWindowMs   int                 // multi-channel align window (0 = disabled)
+	ColdOffloadLevel     int                 // offload SSTables at this level+ (0 = disabled)
+	ColdStorage          ColdStorageOptions
 }
 
 // DefaultOptions returns sensible defaults
@@ -149,6 +156,15 @@ func Open(opts Options) (*DB, error) {
 	if err := db.ensureEventIndex(); err != nil {
 		return nil, fmt.Errorf("event index: %w", err)
 	}
+	if err := db.initColdStorage(opts.ColdStorage); err != nil {
+		return nil, fmt.Errorf("cold storage: %w", err)
+	}
+
+	if opts.RingBufferWindowMs > 0 {
+		window := ringbuf.WindowSamplesForMs(opts.RingBufferWindowMs, 512)
+		db.ringbuf = ringbuf.NewManager(window, db.writeInt16Direct)
+		db.logger.Info("ring buffer enabled", "window_ms", opts.RingBufferWindowMs, "window_samples", window)
+	}
 
 	// Set up flush callback to update study metadata after auto-flush
 	db.memtables.SetFlushCallback(func(studyID string, path string) error {
@@ -194,6 +210,13 @@ func (db *DB) recoverAllStudies() error {
 		// Cache channel defs so auto-flush during/after recovery writes valid SSTables.
 		if len(study.Channels) > 0 {
 			db.memtables.SetStudyChannels(study.StudyID, study.Channels)
+			if db.ringbuf != nil {
+				ids := make([]uint16, len(study.Channels))
+				for i, ch := range study.Channels {
+					ids[i] = ch.ChannelID
+				}
+				db.ringbuf.RegisterStudy(study.StudyID, ids)
+			}
 		}
 		if err := db.memtables.Recover(study.StudyID, study.Channels); err != nil {
 			dbLog.Warn("recover study failed", "study_id", study.StudyID, "err", err)
@@ -297,6 +320,13 @@ func (db *DB) CreateStudy(study *common.Study) error {
 	if len(study.Channels) > 0 {
 		db.memtables.SetStudyChannels(study.StudyID, study.Channels)
 	}
+	if db.ringbuf != nil && len(study.Channels) > 0 {
+		ids := make([]uint16, len(study.Channels))
+		for i, ch := range study.Channels {
+			ids[i] = ch.ChannelID
+		}
+		db.ringbuf.RegisterStudy(study.StudyID, ids)
+	}
 	db.logger.Info("study created", "study_id", study.StudyID)
 	db.auditLog.Log("create_study", study.StudyID, map[string]interface{}{
 		"channels": len(study.Channels),
@@ -378,6 +408,9 @@ func (db *DB) DeleteStudy(studyID string) error {
 		}
 	}
 	db.memtables.DropStudy(studyID)
+	if db.ringbuf != nil {
+		db.ringbuf.DropStudy(studyID)
+	}
 
 	if db.wal != nil {
 		if err := db.wal.RemoveStudy(studyID); err != nil {
@@ -486,11 +519,26 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 	return study, nil
 }
 
-// WriteSample writes a single sample by sample index (real-time path).
+func isContiguousIndices(indices []uint64) bool {
+	for i := 1; i < len(indices); i++ {
+		if indices[i] != indices[i-1]+1 {
+			return false
+		}
+	}
+	return true
+}
+
 // If sampleIndex is 0, auto-assigns the next available index for this channel.
 func (db *DB) WriteSample(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
 	if err := db.validateWriteTarget(studyID, channelID, common.DataTypeADC_RAW_INT16); err != nil {
 		return err
+	}
+	if db.ringbuf != nil {
+		if err := db.ringbuf.WriteInt16(studyID, channelID, sampleIndex, []int16{value}); err != nil {
+			return err
+		}
+		db.logger.Debug("sample written", "study_id", studyID, "channel_id", channelID, "sample_index", sampleIndex)
+		return nil
 	}
 	if err := db.memtables.Write(studyID, channelID, sampleIndex, value); err != nil {
 		db.logger.Error("write sample failed", "study_id", studyID, "channel_id", channelID, "err", err)
@@ -507,6 +555,13 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 	}
 	if err := db.validateWriteTarget(studyID, channelID, common.DataTypeADC_RAW_INT16); err != nil {
 		return 0, err
+	}
+
+	if db.ringbuf != nil && len(sampleIndices) > 0 && isContiguousIndices(sampleIndices) {
+		if err := db.ringbuf.WriteInt16(studyID, channelID, sampleIndices[0], values); err != nil {
+			return 0, err
+		}
+		return len(values), nil
 	}
 
 	if db.wal != nil {
@@ -543,6 +598,9 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 	// INT16 batch still uses WAL-backed sparse memtable path.
 	if dataType == common.DataTypeADC_RAW_INT16 {
 		if d, ok := data.([]int16); ok {
+			if db.ringbuf != nil {
+				return len(d), db.ringbuf.WriteInt16(studyID, channelID, startIndex, d)
+			}
 			count := len(d)
 			sampleIndices := make([]uint64, count)
 			for i := 0; i < count; i++ {
@@ -637,7 +695,7 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 		if effectiveStart < startIndex {
 			effectiveStart = startIndex
 		}
-		reader, err := sstable.NewReader(ref.FilePath)
+		reader, err := db.openSSTableReader(ref)
 		if err != nil {
 			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
 			continue
@@ -751,7 +809,7 @@ func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIn
 		if effectiveStart < startIndex {
 			effectiveStart = startIndex
 		}
-		reader, err := sstable.NewReader(ref.FilePath)
+		reader, err := db.openSSTableReader(ref)
 		if err != nil {
 			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
 			continue
@@ -816,6 +874,12 @@ func (db *DB) QueryChannelInt24Range(studyID string, channelID uint16, startTime
 // FlushMemTable flushes a study's memtable to SSTable
 func (db *DB) FlushMemTable(studyID string) error {
 	defer common.StartTimer(db.logger, "flush_memtable", "study_id", studyID)()
+
+	if db.ringbuf != nil {
+		if err := db.ringbuf.Flush(studyID); err != nil {
+			return fmt.Errorf("ringbuf flush: %w", err)
+		}
+	}
 
 	db.logger.Info("flushing memtable", "study_id", studyID)
 	study, err := db.store.Get(studyID)

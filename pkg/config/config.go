@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -16,11 +17,12 @@ import (
 
 // Config is the root EEGDB configuration file schema.
 type Config struct {
-	Server  ServerConfig  `yaml:"server"`
-	Storage StorageConfig `yaml:"storage"`
-	GC      GCConfig      `yaml:"gc"`
-	Cluster ClusterConfig `yaml:"cluster"`
-	Logging LoggingConfig `yaml:"logging"`
+	Server       ServerConfig       `yaml:"server"`
+	Storage      StorageConfig      `yaml:"storage"`
+	GC           GCConfig           `yaml:"gc"`
+	ColdStorage  ColdStorageConfig  `yaml:"cold_storage"`
+	Cluster      ClusterConfig      `yaml:"cluster"`
+	Logging      LoggingConfig      `yaml:"logging"`
 }
 
 type ServerConfig struct {
@@ -45,6 +47,24 @@ type StorageConfig struct {
 	CompactBlockCodec    string  `yaml:"compact_block_codec"`
 	ImportLossyCodec     string  `yaml:"import_lossy_codec"` // none | dwt | dct (transform-based lossy)
 	SegmentDurationSec   float64 `yaml:"segment_duration_sec"` // delta+bitpack window (seconds)
+	RingBufferWindowMs   int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
+}
+
+type ColdStorageConfig struct {
+	Enabled      bool   `yaml:"enabled"`
+	Provider     string `yaml:"provider"` // local | s3
+	OffloadLevel int    `yaml:"offload_level"`
+	LocalDir     string `yaml:"local_dir"`
+	S3           S3StorageConfig `yaml:"s3"`
+}
+
+type S3StorageConfig struct {
+	Bucket    string `yaml:"bucket"`
+	Region    string `yaml:"region"`
+	Prefix    string `yaml:"prefix"`
+	Endpoint  string `yaml:"endpoint"`
+	AccessKey string `yaml:"access_key"`
+	SecretKey string `yaml:"secret_key"`
 }
 
 type GCConfig struct {
@@ -290,12 +310,44 @@ func (c *Config) DBOptions() (db.Options, error) {
 		GCGracePeriod:         gcGrace,
 		RetentionDays:         c.GC.RetentionDays,
 		CompactionInterval:    compactInt,
-		FlushBlockCodec:    flushCodec,
-		ImportBlockCodec:   importCodec,
-		CompactBlockCodec:  compactCodec,
-		ImportLossyCodec:   lossyCodec,
-		SegmentDurationSec: segmentDurationOrDefault(c.Storage.SegmentDurationSec),
+		FlushBlockCodec:       flushCodec,
+		ImportBlockCodec:      importCodec,
+		CompactBlockCodec:     compactCodec,
+		ImportLossyCodec:      lossyCodec,
+		SegmentDurationSec:    segmentDurationOrDefault(c.Storage.SegmentDurationSec),
+		RingBufferWindowMs:    c.Storage.RingBufferWindowMs,
+		ColdStorage: db.ColdStorageOptions{
+			Enabled:      c.ColdStorage.Enabled,
+			Provider:     c.ColdStorage.Provider,
+			LocalDir:     coldLocalDir(c),
+			OffloadLevel: coldOffloadLevel(c),
+			S3: coldstorage.S3Config{
+				Bucket:    c.ColdStorage.S3.Bucket,
+				Region:    c.ColdStorage.S3.Region,
+				Prefix:    c.ColdStorage.S3.Prefix,
+				Endpoint:  c.ColdStorage.S3.Endpoint,
+				AccessKey: c.ColdStorage.S3.AccessKey,
+				SecretKey: c.ColdStorage.S3.SecretKey,
+			},
+		},
 	}, nil
+}
+
+func coldLocalDir(c *Config) string {
+	if c.ColdStorage.LocalDir != "" {
+		return c.ColdStorage.LocalDir
+	}
+	if c.Storage.DataDir != "" {
+		return c.Storage.DataDir + "/cold"
+	}
+	return "./data/cold"
+}
+
+func coldOffloadLevel(c *Config) int {
+	if c.ColdStorage.OffloadLevel > 0 {
+		return c.ColdStorage.OffloadLevel
+	}
+	return 2
 }
 
 func parseLossyCodecOr(s string, def compress.LossyCodec, field string) (compress.LossyCodec, error) {

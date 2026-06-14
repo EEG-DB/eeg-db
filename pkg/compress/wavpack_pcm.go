@@ -132,17 +132,11 @@ func decodeWavPackRange(wire []byte, numSamples, start, end int) ([]int32, int, 
 	version := int16(binary.LittleEndian.Uint32(wire[wvpHeaderStreamVersion:]))
 	data := wire[wvpHeaderSize:]
 
-	all, err := wavpacknative.DecodeMonoPCM(data, version, numSamples, bits)
+	all, err := wavpacknative.DecodeMonoPCMRange(data, version, numSamples, bits, start, end)
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if start < 0 {
-		start = 0
-	}
-	if end > numSamples {
-		end = numSamples
-	}
-	return all[start:end], bits, version, nil
+	return all, bits, version, nil
 }
 
 func int32ToWavPackBuffer(samples []int32, bytesPerSample int) []int {

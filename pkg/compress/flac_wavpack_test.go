@@ -41,6 +41,30 @@ func TestWavPackInt16RoundTrip(t *testing.T) {
 	assert.Equal(t, samples, got)
 }
 
+func TestFLACPartialRangeMatchesFull(t *testing.T) {
+	samples := synthInt16(2500)
+	payload, algo, err := EncodeInt16SamplesWithCodec(samples, BlockCodecFLAC, 250)
+	require.NoError(t, err)
+
+	full, err := DecodeInt16SamplesRange(payload, algo, len(samples), 0, len(samples))
+	require.NoError(t, err)
+	partial, err := DecodeInt16SamplesRange(payload, algo, len(samples), 600, 1200)
+	require.NoError(t, err)
+	assert.Equal(t, full[600:1200], partial)
+}
+
+func TestWavPackPartialRangeMatchesFull(t *testing.T) {
+	samples := synthInt16(2500)
+	payload, algo, err := EncodeInt16SamplesWithCodec(samples, BlockCodecWavPack, 250)
+	require.NoError(t, err)
+
+	full, err := DecodeInt16SamplesRange(payload, algo, len(samples), 0, len(samples))
+	require.NoError(t, err)
+	partial, err := DecodeInt16SamplesRange(payload, algo, len(samples), 800, 1600)
+	require.NoError(t, err)
+	assert.Equal(t, full[800:1600], partial)
+}
+
 func TestBestMaySelectFLACOrWavPack(t *testing.T) {
 	samples := synthInt16(1024)
 	for i := range samples {

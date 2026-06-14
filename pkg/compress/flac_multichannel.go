@@ -323,6 +323,51 @@ func decodeMCFBChannel(mcfb []byte, channelIndex int, sampleStart, sampleEnd int
 		return nil, fmt.Errorf("mcfb flac open: %w", err)
 	}
 
+	if sampleStart == 0 && sampleEnd == n {
+		return decodeMCFBChannelFull(stream, channelIndex, n)
+	}
+
+	out := make([]int32, 0, sampleEnd-sampleStart)
+	pos := 0
+	for pos < sampleEnd {
+		f, err := stream.ParseNext()
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			return nil, fmt.Errorf("mcfb flac parse: %w", err)
+		}
+		if channelIndex >= len(f.Subframes) {
+			return nil, fmt.Errorf("mcfb: frame has %d subframes, want index %d", len(f.Subframes), channelIndex)
+		}
+		samples := f.Subframes[channelIndex].Samples
+		frameLen := len(samples)
+		frameEnd := pos + frameLen
+		if frameEnd <= sampleStart {
+			pos = frameEnd
+			continue
+		}
+		if pos >= sampleEnd {
+			break
+		}
+		localStart := 0
+		localEnd := frameLen
+		if pos < sampleStart {
+			localStart = sampleStart - pos
+		}
+		if frameEnd > sampleEnd {
+			localEnd = frameLen - (frameEnd - sampleEnd)
+		}
+		out = append(out, samples[localStart:localEnd]...)
+		pos = frameEnd
+	}
+	if len(out) != sampleEnd-sampleStart {
+		return nil, fmt.Errorf("mcfb range decode got %d samples, want %d", len(out), sampleEnd-sampleStart)
+	}
+	return out, nil
+}
+
+func decodeMCFBChannelFull(stream *flac.Stream, channelIndex, n int) ([]int32, error) {
 	all := make([]int32, 0, n)
 	for {
 		f, err := stream.ParseNext()
@@ -340,5 +385,5 @@ func decodeMCFBChannel(mcfb []byte, channelIndex int, sampleStart, sampleEnd int
 	if len(all) != n {
 		return nil, fmt.Errorf("mcfb: decoded %d samples, want %d", len(all), n)
 	}
-	return all[sampleStart:sampleEnd], nil
+	return all, nil
 }

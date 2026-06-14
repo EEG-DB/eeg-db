@@ -1,0 +1,62 @@
+package db
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestColdStorageDownloadOnRead(t *testing.T) {
+	dir := t.TempDir()
+	coldDir := filepath.Join(dir, "cold")
+	opts := DefaultOptions()
+	opts.DataDir = dir
+	opts.FlushInterval = 0
+	opts.GCInterval = 0
+	opts.ColdStorage = ColdStorageOptions{
+		Enabled:      true,
+		Provider:     "local",
+		LocalDir:     coldDir,
+		OffloadLevel: 2,
+	}
+
+	db, err := Open(opts)
+	require.NoError(t, err)
+	defer db.Close()
+
+	study := &common.Study{
+		StudyID: "cold-read",
+		SSTableFiles: []common.SSTableRef{{
+			FilePath:   filepath.Join(dir, "sstables", "missing.edb"),
+			RemoteKey:  "cold-read/L2_test.edb",
+			Level:      2,
+			IndexRange: common.IndexRange{Start: 0, End: 1},
+		}},
+	}
+	require.NoError(t, db.store.Create(study))
+
+	payload := []byte("fake-sstable")
+	require.NoError(t, db.coldStore.Upload(
+		writeTempFile(t, payload),
+		study.SSTableFiles[0].RemoteKey,
+	))
+	_, err = os.Stat(study.SSTableFiles[0].FilePath)
+	assert.True(t, os.IsNotExist(err))
+
+	path, err := db.ensureSSTableLocal(study.SSTableFiles[0])
+	require.NoError(t, err)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, payload, data)
+}
+
+func writeTempFile(t *testing.T, data []byte) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "src.edb")
+	require.NoError(t, os.WriteFile(f, data, 0644))
+	return f
+}

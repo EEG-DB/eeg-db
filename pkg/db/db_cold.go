@@ -1,0 +1,66 @@
+package db
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/sstable"
+)
+
+func (db *DB) openSSTableReader(ref common.SSTableRef) (*sstable.Reader, error) {
+	path, err := db.ensureSSTableLocal(ref)
+	if err != nil {
+		return nil, err
+	}
+	return sstable.NewReader(path)
+}
+
+func (db *DB) ensureSSTableLocal(ref common.SSTableRef) (string, error) {
+	if ref.FilePath != "" {
+		if _, err := os.Stat(ref.FilePath); err == nil {
+			return ref.FilePath, nil
+		}
+	}
+	if ref.RemoteKey == "" || db.coldStore == nil {
+		if ref.FilePath != "" {
+			return "", fmt.Errorf("sstable not found: %s", ref.FilePath)
+		}
+		return "", fmt.Errorf("sstable %q not local and no remote key", ref.FilePath)
+	}
+	localPath := ref.FilePath
+	if localPath == "" {
+		localPath = filepath.Join(db.dataDir, "sstables", "cache", filepath.Base(ref.RemoteKey))
+	}
+	if _, err := os.Stat(localPath); err == nil {
+		return localPath, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(localPath), 0755); err != nil {
+		return "", err
+	}
+	if err := db.coldStore.Download(ref.RemoteKey, localPath); err != nil {
+		return "", fmt.Errorf("cold download %s: %w", ref.RemoteKey, err)
+	}
+	db.logger.Info("sstable pulled from cold storage", "key", ref.RemoteKey, "path", localPath)
+	return localPath, nil
+}
+
+func (db *DB) maybeOffloadSSTable(studyID string, ref *common.SSTableRef) error {
+	if db.coldStore == nil || db.opts.ColdOffloadLevel <= 0 {
+		return nil
+	}
+	if ref.Level < db.opts.ColdOffloadLevel || ref.RemoteKey != "" {
+		return nil
+	}
+	if ref.FilePath == "" {
+		return nil
+	}
+	key := studyID + "/" + filepath.Base(ref.FilePath)
+	if err := db.coldStore.Upload(ref.FilePath, key); err != nil {
+		return fmt.Errorf("cold upload: %w", err)
+	}
+	ref.RemoteKey = key
+	db.logger.Info("sstable offloaded to cold storage", "study_id", studyID, "key", key)
+	return nil
+}
