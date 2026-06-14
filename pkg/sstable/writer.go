@@ -19,6 +19,7 @@ type Writer struct {
 	channels         []common.ChannelDef
 	blockEntries     []BlockIndexEntry
 	channelEntries   []ChannelIndexEntry
+	blockChannels    map[int][]uint16 // block index → channel IDs present
 	blockCount       int
 	firstBlockOffset int64
 	currentOffset    int64
@@ -50,6 +51,7 @@ func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec compr
 		file:           file,
 		blockEntries:   make([]BlockIndexEntry, 0),
 		channelEntries: make([]ChannelIndexEntry, 0),
+		blockChannels:  make(map[int][]uint16),
 		blockCodec:     codec,
 		lossyCodec:     lossy,
 	}
@@ -189,6 +191,12 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 		Size:     uint32(blockSize),
 	})
 
+	blockChIDs := make([]uint16, 0, len(chunks))
+	for _, chunk := range chunks {
+		blockChIDs = append(blockChIDs, chunk.ChannelID)
+	}
+	w.blockChannels[w.blockCount] = blockChIDs
+
 	// Update channel index entries
 	for _, chunk := range chunks {
 		for i := range w.channelEntries {
@@ -293,12 +301,24 @@ func (w *Writer) Close() error {
 		w.currentOffset += ChannelIndexEntrySize
 	}
 
+	// Write per-channel Bloom filters
+	bloomOffset := uint64(0)
+	bloomTable := buildChannelBloomTable(w.blockEntries, w.channelEntries, w.blockChannels)
+	if bloomData := serializeChannelBloomTable(bloomTable); len(bloomData) > 0 {
+		bloomOffset = uint64(w.currentOffset)
+		if _, err := w.file.Write(bloomData); err != nil {
+			writerLogger.Error("write bloom filters failed", "err", err)
+			return fmt.Errorf("write bloom filters: %w", err)
+		}
+		w.currentOffset += int64(len(bloomData))
+	}
+
 	// Write Footer
 	footer := FileFooter{
 		BlockIndexOffset:   uint64(blockIndexOffset),
 		ChannelIndexOffset: uint64(channelIndexOffset),
-		EventIndexOffset:   0, // P0: no events
-		BloomFilterOffset:  0, // P0: no bloom filter
+		EventIndexOffset:   0,
+		BloomFilterOffset:  bloomOffset,
 	}
 	if _, err := w.file.Write(footer.Serialize()); err != nil {
 		writerLogger.Error("write footer failed", "err", err)

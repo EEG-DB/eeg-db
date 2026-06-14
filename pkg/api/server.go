@@ -129,9 +129,17 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 			s.handleQueryEvents(w, r)
 			return
 		case len(subPath) >= 10 && strings.HasPrefix(subPath, "/channels/"):
-			// /channels/{ch}/data
-			parts := subPath[1:] // remove leading /
+			parts := subPath[1:]
 			segments := splitPath(parts)
+			if len(segments) == 2 && segments[0] == "channels" && segments[1] == "data" {
+				if r.Method == http.MethodGet && r.URL.Query().Get("ids") != "" {
+					s.handleQueryMultiChannel(w, r)
+				} else {
+					writeError(w, http.StatusBadRequest, "use ?ids=0,1,2 for multi-channel query")
+				}
+				return
+			}
+			// /channels/{ch}/data
 			if len(segments) >= 3 && segments[0] == "channels" && segments[2] == "data" {
 				if r.Method == http.MethodGet {
 					s.handleQueryChannel(w, r)

@@ -729,6 +729,20 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	physical := query.Get("physical") == "1" || strings.EqualFold(query.Get("physical"), "true")
+	if physical {
+		study, stErr := s.database.GetStudy(studyID)
+		if stErr != nil {
+			writeError(w, http.StatusNotFound, stErr.Error())
+			return
+		}
+		resp := physicalResponse(study, channelID, samples)
+		resp["study_id"] = studyID
+		resp["channel_id"] = channelID
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"study_id":     studyID,
 		"channel_id":   channelID,

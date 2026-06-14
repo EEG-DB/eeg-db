@@ -22,6 +22,7 @@ type Reader struct {
 	channels       []common.ChannelDef
 	blockEntries   []BlockIndexEntry
 	channelEntries []ChannelIndexEntry
+	channelBlooms  channelBloomTable
 	footer         FileFooter
 	useMmap        bool
 }
@@ -170,8 +171,42 @@ func NewReader(path string) (*Reader, error) {
 		}
 	}
 
+	// Parse bloom filters (optional)
+	if r.footer.BloomFilterOffset > 0 {
+		bloomStart := int(r.footer.BloomFilterOffset)
+		bloomEnd := len(r.data) - FileFooterSize
+		if bloomStart < bloomEnd {
+			table, err := parseChannelBloomTable(r.data[bloomStart:bloomEnd])
+			if err != nil {
+				parseErr = fmt.Errorf("parse bloom filters: %w", err)
+				return nil, parseErr
+			}
+			r.channelBlooms = table
+		}
+	}
+
 	readerLogger.Debug("sstable opened", "path", path, "channels", r.header.NumChannels, "blocks", r.header.NumBlocks, "size", fileSize)
 	return r, nil
+}
+
+// MaybeHasChannelData returns false when the channel cannot contain samples in [startIndex, endIndex).
+func (r *Reader) MaybeHasChannelData(channelID uint16, startIndex, endIndex uint64) bool {
+	for _, ce := range r.channelEntries {
+		if ce.ChannelID != channelID {
+			continue
+		}
+		if ce.NumBlocks == 0 {
+			return false
+		}
+		if endIndex > 0 && ce.MinIndex >= endIndex {
+			return false
+		}
+		if ce.MaxIndex <= startIndex {
+			return false
+		}
+		return r.channelBlooms.maybeHasRange(channelID, startIndex, endIndex)
+	}
+	return false
 }
 
 // Channels returns channel definitions
@@ -234,6 +269,14 @@ func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint6
 		}
 		if entry.MaxIndex <= startIndex {
 			continue
+		}
+		if r.channelBlooms != nil {
+			if bf := r.channelBlooms[channelID]; bf != nil {
+				bucket := entry.MinIndex / bloomBucketSamples * bloomBucketSamples
+				if !bf.MaybeContains(bloomChannelKey(channelID, bucket)) {
+					continue
+				}
+			}
 		}
 
 		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID, startIndex, endIndex)

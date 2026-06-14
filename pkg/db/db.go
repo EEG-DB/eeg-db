@@ -615,6 +615,10 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
 			continue
 		}
+		if !reader.MaybeHasChannelData(channelID, effectiveStart, endIndex) {
+			reader.Close()
+			continue
+		}
 		samples, err := reader.ReadChannelByIndex(channelID, effectiveStart, endIndex)
 		reader.Close()
 		if err != nil {

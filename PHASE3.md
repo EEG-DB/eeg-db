@@ -19,8 +19,8 @@
 
 | 任务 | 说明 | 依赖 | 验收 |
 |------|------|------|------|
-| L1→L2 Compaction | 扩展 `pkg/engine/compaction/`，合并 L1 为更少大文件 | L0→L1 ✅ | ✅ 多轮 flush 后文件数下降；查询结果不变 |
-| Bloom Filter | 写入 `FileFooter.BloomFilterOffset`；读路径跳过无关 Block | SSTable layout | 随机查询减少 IO；`reader_test` |
+| L1→L2 Compaction | 扩展 `pkg/engine/compaction/`，合并 L1 为更少大文件 | L0→L1 ✅ | ✅ |
+| Bloom Filter | 写入 `FileFooter.BloomFilterOffset`；读路径跳过无关 Block | SSTable layout | ✅ |
 | Retention Policy | 按 Study/时间自动过期 + GC | GC ✅ | 配置 `retention_days` 后旧 shard 被 tombstone |
 | Bundle 区间解码 (P1) | MCFB/FLAC 只解 `[start,end)` 样本 | MCFB P0 ✅ | `ReadChannelByIndex` 部分区间与全量一致 |
 | WavPack 区间优化 | `0x15/0x16` 避免全段解码 | wavpacknative ✅ | 大文件随机读延迟下降 |
@@ -29,8 +29,8 @@
 
 | 任务 | 说明 | 依赖 | 验收 |
 |------|------|------|------|
-| 物理值转换 | 查询返回 μV（用 ChannelDef 的 physical min/max） | Channel Directory ✅ | HTTP `?physical=1` 返回 float μV |
-| 多通道并行查询 | 一次请求多 channel，服务端 goroutine 并行读 | 单通道查询 ✅ | `GET .../channels?ids=0,1,2` |
+| 物理值转换 | 查询返回 μV（用 ChannelDef 的 physical min/max） | Channel Directory ✅ | ✅ HTTP `?physical=1` |
+| 多通道并行查询 | 一次请求多 channel，服务端 goroutine 并行读 | 单通道查询 ✅ | ✅ `GET .../channels/data?ids=0,1,2` |
 | Event 倒排索引 | 加速 `QueryEvents` 按类型/时间过滤 | Event Block ✅ | 百万事件下 P99 查询 < 100ms |
 | 聚合查询 (PSD) | 频段能量、简单 PSD | 降采样 ✅ | `GET .../psd` 或 admin 工具 |
 
@@ -38,7 +38,7 @@
 
 | 任务 | 说明 | 依赖 | 验收 |
 |------|------|------|------|
-| Chunk Iterator | 滑动窗口 `(study, ch, window_samples, stride)` | Arrow 导出 ✅ | Go API + Python 示例脚本 |
+| Chunk Iterator | 滑动窗口 `(study, ch, window_samples, stride)` | Arrow 导出 ✅ | ✅ `db.NewChunkIterator` + 测试 |
 | NumPy 零拷贝 | Arrow → ndarray 无额外拷贝 | Arrow IPC ✅ | `eegdb_client.py` 示例 |
 | PyTorch DataLoader | 薄封装 Chunk Iterator | Chunk Iterator | 训练 loop 示例 notebook |
 | S3 冷分层 | L2+ 文件 offload 到对象存储；读时 pull | L1→L2 | 本地只留热数据；冷读透明 |
