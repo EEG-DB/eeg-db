@@ -22,6 +22,9 @@ func (db *DB) startBackgroundGC(interval time.Duration) {
 				if err := db.RunStorageGC(); err != nil {
 					db.logger.Warn("storage GC failed", "err", err)
 				}
+				if err := db.RunRetentionPolicy(); err != nil {
+					db.logger.Warn("retention policy failed", "err", err)
+				}
 			case <-db.gcStop:
 				db.logger.Info("background storage GC stopped")
 				return

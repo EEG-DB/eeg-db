@@ -35,7 +35,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 8080, cfg.Server.HTTPPort)
 	assert.Equal(t, 8081, cfg.Server.TCPPort)
 	assert.Equal(t, int64(67108864), cfg.Storage.MemTableSize)
-	assert.Equal(t, "0", cfg.Storage.CompactionInterval)
+	assert.Equal(t, "1h", cfg.Storage.CompactionInterval)
 
 	http, err := cfg.HTTPServerSettings(0)
 	require.NoError(t, err)

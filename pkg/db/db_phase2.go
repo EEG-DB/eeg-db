@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
@@ -310,32 +309,18 @@ func (db *DB) AppendEvents(studyID string, events []common.Event) error {
 	sort.Slice(study.Events, func(i, j int) bool {
 		return study.Events[i].Onset < study.Events[j].Onset
 	})
-	return db.store.Update(study)
+	if err := db.store.Update(study); err != nil {
+		return err
+	}
+	return db.eventIndex.ReplaceStudyEvents(studyID, study.Events)
 }
 
 // QueryEvents returns study events matching filter.
 func (db *DB) QueryEvents(studyID string, filter common.QueryEventsFilter) ([]common.Event, error) {
-	study, err := db.store.Get(studyID)
-	if err != nil {
+	if _, err := db.store.Get(studyID); err != nil {
 		return nil, err
 	}
-	var out []common.Event
-	for _, e := range study.Events {
-		if filter.StartUS > 0 && e.Onset < filter.StartUS {
-			continue
-		}
-		if filter.EndUS > 0 && e.Onset > filter.EndUS {
-			continue
-		}
-		if filter.ChannelID != nil && e.ChannelID != *filter.ChannelID {
-			continue
-		}
-		if filter.CodePrefix != "" && !strings.HasPrefix(e.Code, filter.CodePrefix) {
-			continue
-		}
-		out = append(out, e)
-	}
-	return out, nil
+	return db.eventIndex.Query(studyID, filter)
 }
 
 // CompactStudy merges SSTables for a study: L0→L1 then L1→L2 when each level has ≥2 files.
@@ -418,6 +403,9 @@ func (db *DB) ImportEDFResume(jobID string) (*common.Study, error) {
 	study.NumSamples = result.NumSamples
 	if err := db.store.Update(study); err != nil {
 		return nil, err
+	}
+	if len(study.Events) > 0 {
+		_ = db.eventIndex.ReplaceStudyEvents(job.StudyID, study.Events)
 	}
 	if result.Completed {
 		_ = ingest.DeleteImportJob(db.dataDir, jobID)

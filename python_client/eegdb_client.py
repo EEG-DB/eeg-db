@@ -144,7 +144,8 @@ class EEGDBClient:
                       idx_start: Optional[int] = None,
                       idx_end: Optional[int] = None,
                       start_time_us: Optional[int] = None,
-                      end_time_us: Optional[int] = None) -> dict:
+                      end_time_us: Optional[int] = None,
+                      physical: bool = False) -> dict:
         """查询通道数据"""
         params: Dict[str, Any] = {}
         if idx_start is not None:
@@ -155,12 +156,60 @@ class EEGDBClient:
             params["start"] = start_time_us
         if end_time_us is not None:
             params["end"] = end_time_us
+        if physical:
+            params["physical"] = "1"
         resp = self.session.get(
             f"{self.base_url}/api/v1/studies/{study_id}/channels/{channel_id}/data",
             params=params,
         )
         resp.raise_for_status()
         return resp.json()
+
+    def query_channel_numpy(self, study_id: str, channel_id: int,
+                            idx_start: Optional[int] = None,
+                            idx_end: Optional[int] = None,
+                            physical: bool = False) -> np.ndarray:
+        """查询通道数据并返回 NumPy 数组（physical=True 时为 float64 μV）"""
+        resp = self.query_channel(study_id, channel_id,
+                                  idx_start=idx_start, idx_end=idx_end,
+                                  physical=physical)
+        samples = resp.get("samples", [])
+        dtype = np.float64 if resp.get("data_type") == "physical" else np.int16
+        return np.asarray(samples, dtype=dtype)
+
+    def query_channels(self, study_id: str, channel_ids: List[int],
+                       idx_start: Optional[int] = None,
+                       idx_end: Optional[int] = None,
+                       physical: bool = False) -> dict:
+        """多通道并行查询: GET .../channels/data?ids=0,1,2"""
+        params: Dict[str, Any] = {"ids": ",".join(str(i) for i in channel_ids)}
+        if idx_start is not None:
+            params["idx_start"] = idx_start
+        if idx_end is not None:
+            params["idx_end"] = idx_end
+        if physical:
+            params["physical"] = "1"
+        resp = self.session.get(
+            f"{self.base_url}/api/v1/studies/{study_id}/channels/data",
+            params=params,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    def query_channels_numpy(self, study_id: str, channel_ids: List[int],
+                             idx_start: Optional[int] = None,
+                             idx_end: Optional[int] = None,
+                             physical: bool = False) -> Dict[int, np.ndarray]:
+        """多通道查询，返回 {channel_id: ndarray}"""
+        resp = self.query_channels(study_id, channel_ids,
+                                   idx_start=idx_start, idx_end=idx_end,
+                                   physical=physical)
+        out: Dict[int, np.ndarray] = {}
+        for ch in resp.get("channels", []):
+            cid = int(ch["channel_id"])
+            dtype = np.float64 if ch.get("data_type") == "physical" else np.int16
+            out[cid] = np.asarray(ch.get("samples", []), dtype=dtype)
+        return out
 
     def write_sample(self, study_id: str, channel_id: int,
                      sample_index: int, value: int) -> dict:

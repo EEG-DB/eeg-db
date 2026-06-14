@@ -1,7 +1,10 @@
 package db
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
@@ -62,4 +65,59 @@ func TestPhysicalConversion(t *testing.T) {
 	assert.InDelta(t, 0, phys[0], 0.01)
 	max := common.StorageInt16ToPhysical(32767, -500, 500)
 	assert.InDelta(t, 500, max, 0.5)
+}
+
+func TestEventIndexRebuildOnReopen(t *testing.T) {
+	dir := t.TempDir()
+	opts := DefaultOptions()
+	opts.DataDir = dir
+	opts.FlushInterval = 0
+	opts.GCInterval = 0
+
+	db1, err := Open(opts)
+	require.NoError(t, err)
+	study := &common.Study{
+		StudyID: "evt-study",
+		Events: []common.Event{
+			{Onset: 100, Code: "a", ChannelID: 0xFFFF},
+		},
+	}
+	require.NoError(t, db1.CreateStudy(study))
+	require.NoError(t, db1.Close())
+
+	db2, err := Open(opts)
+	require.NoError(t, err)
+	defer db2.Close()
+
+	got, err := db2.QueryEvents("evt-study", common.QueryEventsFilter{CodePrefix: "a"})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+}
+
+func TestRetentionPolicy(t *testing.T) {
+	dir := t.TempDir()
+	opts := DefaultOptions()
+	opts.DataDir = dir
+	opts.FlushInterval = 0
+	opts.GCInterval = 0
+	opts.RetentionDays = 7
+
+	db, err := Open(opts)
+	require.NoError(t, err)
+	defer db.Close()
+
+	old := &common.Study{
+		StudyID:   "old-study",
+		CreatedAt: time.Now().UTC().AddDate(0, 0, -30),
+	}
+	require.NoError(t, db.CreateStudy(old))
+	require.NoError(t, db.RunRetentionPolicy())
+
+	_, err = db.GetStudy("old-study")
+	assert.Error(t, err)
+
+	auditPath := filepath.Join(dir, "audit.log")
+	data, err := os.ReadFile(auditPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "retention_delete")
 }

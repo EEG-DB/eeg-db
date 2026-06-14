@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/engine"
@@ -25,6 +26,8 @@ type DB struct {
 	opts        Options
 	store       *meta.Store
 	index       *meta.Index
+	eventIndex  *meta.EventIndex
+	auditLog    *audit.Logger
 	wal         *engine.WAL
 	memtables   *engine.MemTableManager
 	importer    *ingest.EDFImporter
@@ -47,6 +50,7 @@ type Options struct {
 	SkipFlushOnClose   bool          // test hook: leave WAL data for recovery on next open
 	GCInterval         time.Duration // background physical GC interval (0 = disabled)
 	GCGracePeriod      time.Duration // delay after tombstone before os.Remove
+	RetentionDays      int           // delete studies older than this (0 = disabled)
 	CompactionInterval time.Duration // background L0→L1 compaction (0 = disabled)
 	FlushBlockCodec    compress.BlockCodec // memtable flush (default LZ4)
 	ImportBlockCodec   compress.BlockCodec // EDF import (default best)
@@ -119,6 +123,8 @@ func Open(opts Options) (*DB, error) {
 	}
 
 	index := meta.NewIndex(store.DB())
+	eventIndex := meta.NewEventIndex(store.DB())
+	auditLog := audit.NewLogger(filepath.Join(opts.DataDir, "audit.log"))
 
 	wal, err := engine.NewWAL(walDir)
 	if err != nil {
@@ -130,12 +136,18 @@ func Open(opts Options) (*DB, error) {
 		opts:        opts,
 		store:       store,
 		index:       index,
+		eventIndex:  eventIndex,
+		auditLog:    auditLog,
 		wal:         wal,
 		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
 		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
 		logger:      dbLog,
 		gcStop:      make(chan struct{}),
 		compactStop: make(chan struct{}),
+	}
+
+	if err := db.ensureEventIndex(); err != nil {
+		return nil, fmt.Errorf("event index: %w", err)
 	}
 
 	// Set up flush callback to update study metadata after auto-flush
@@ -275,12 +287,20 @@ func (db *DB) CreateStudy(study *common.Study) error {
 		db.logger.Error("create study failed", "study_id", study.StudyID, "err", err)
 		return fmt.Errorf("store study: %w", err)
 	}
+	if len(study.Events) > 0 {
+		if err := db.eventIndex.ReplaceStudyEvents(study.StudyID, study.Events); err != nil {
+			return fmt.Errorf("index events: %w", err)
+		}
+	}
 
 	// Cache channels so auto-flush can write a valid SSTable channel directory.
 	if len(study.Channels) > 0 {
 		db.memtables.SetStudyChannels(study.StudyID, study.Channels)
 	}
 	db.logger.Info("study created", "study_id", study.StudyID)
+	db.auditLog.Log("create_study", study.StudyID, map[string]interface{}{
+		"channels": len(study.Channels),
+	})
 	return nil
 }
 
@@ -370,7 +390,9 @@ func (db *DB) DeleteStudy(studyID string) error {
 		db.logger.Error("delete study failed", "study_id", studyID, "err", err)
 		return err
 	}
+	_ = db.eventIndex.DeleteStudy(studyID)
 	db.logger.Info("study deleted", "study_id", studyID)
+	db.auditLog.Log("delete_study", studyID, nil)
 	return nil
 }
 
@@ -456,6 +478,11 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 		"samples", result.NumSamples,
 		"blocks", result.NumBlocks,
 		"duration", result.Duration)
+	db.auditLog.Log("import_edf", studyID, map[string]interface{}{
+		"file":     filePath,
+		"channels": result.NumChannels,
+		"samples":  result.NumSamples,
+	})
 	return study, nil
 }
 

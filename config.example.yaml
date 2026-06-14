@@ -17,8 +17,8 @@ storage:
   segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
   # Legacy aliases: block_duration_ms, import_block_duration_ms
   flush_interval: 5m
-  # 0 disables background L0→L1 compaction
-  compaction_interval: 0
+  # Background L0→L1 compaction (0 disables)
+  compaction_interval: 1h
   # Block-level compression selector (signal-level Delta+BitPack/Gorilla always on)
   flush_block_codec: lz4    # hot memtable flush
   import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd/flac/wavpack
@@ -28,6 +28,8 @@ storage:
 gc:
   interval: 1h
   grace_period: 24h
+  # Delete studies older than N days (0 = disabled)
+  retention_days: 0
 
 cluster:
   # Snowflake node ID per process (0–1023); must be unique per machine in a cluster

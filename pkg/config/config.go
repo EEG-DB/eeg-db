@@ -48,8 +48,9 @@ type StorageConfig struct {
 }
 
 type GCConfig struct {
-	Interval    string `yaml:"interval"`
-	GracePeriod string `yaml:"grace_period"`
+	Interval       string `yaml:"interval"`
+	GracePeriod    string `yaml:"grace_period"`
+	RetentionDays  int    `yaml:"retention_days"` // 0 = disabled
 }
 
 type ClusterConfig struct {
@@ -83,6 +84,7 @@ func Default() Config {
 			ImportBlockDurationMs: common.DefaultImportBlockDurationMs,
 			SegmentDurationSec:    common.DefaultSegmentDurationSec,
 			FlushInterval:         "5m",
+			CompactionInterval:    "1h",
 		},
 		GC: GCConfig{
 			Interval:    "1h",
@@ -284,9 +286,10 @@ func (c *Config) DBOptions() (db.Options, error) {
 		BlockDurationMs:       flushMaxMs,
 		ImportBlockDurationMs: importBlockMs,
 		FlushInterval:         flush,
-		GCInterval:         gcInt,
-		GCGracePeriod:      gcGrace,
-		CompactionInterval: compactInt,
+		GCInterval:            gcInt,
+		GCGracePeriod:         gcGrace,
+		RetentionDays:         c.GC.RetentionDays,
+		CompactionInterval:    compactInt,
 		FlushBlockCodec:    flushCodec,
 		ImportBlockCodec:   importCodec,
 		CompactBlockCodec:  compactCodec,
