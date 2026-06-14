@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/engine/compaction"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/query"
@@ -337,13 +338,20 @@ func (db *DB) QueryEvents(studyID string, filter common.QueryEventsFilter) ([]co
 	return out, nil
 }
 
-// CompactStudy merges L0 SSTables into L1 for a study.
+// CompactStudy merges SSTables for a study: L0→L1 then L1→L2 when each level has ≥2 files.
 func (db *DB) CompactStudy(studyID string) error {
+	if err := db.compactStudyAtLevel(studyID, compaction.CompactStudyL0); err != nil {
+		return err
+	}
+	return db.compactStudyAtLevel(studyID, compaction.CompactStudyL1)
+}
+
+func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*common.Study, string, compress.BlockCodec) (string, common.SSTableRef, []string, error)) error {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return err
 	}
-	outPath, newRef, removed, err := compaction.CompactStudyL0(study, filepath.Join(db.dataDir, "sstables"), db.opts.CompactBlockCodec)
+	outPath, newRef, removed, err := compactFn(study, filepath.Join(db.dataDir, "sstables"), db.opts.CompactBlockCodec)
 	if err != nil {
 		return err
 	}

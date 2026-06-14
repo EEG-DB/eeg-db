@@ -210,6 +210,53 @@ func TestAppendEventsPersists(t *testing.T) {
 	assert.Len(t, reloaded.Events, 1)
 }
 
+func TestCompactStudyL1(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		},
+	})
+
+	write := func(start uint64, val int16) {
+		_, err := db.WriteSampleBatch(study.StudyID, 0, []uint64{start}, []int16{val})
+		require.NoError(t, err)
+	}
+
+	// Round 1: two L0 → one L1
+	write(0, 10)
+	write(1, 11)
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+	write(2, 20)
+	write(3, 21)
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.CompactStudy(study.StudyID))
+
+	// Round 2: two more L0 → second L1 (now two active L1 files)
+	write(4, 30)
+	write(5, 31)
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+	write(6, 40)
+	write(7, 41)
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.CompactStudy(study.StudyID))
+
+	study, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+
+	var l2 int
+	for _, ref := range study.SSTableFiles {
+		if ref.Level == 2 && !ref.Tombstone {
+			l2++
+		}
+	}
+	assert.Equal(t, 1, l2)
+
+	got, err := db.QueryChannelByIndex(study.StudyID, 0, 0, 8)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{10, 11, 20, 21, 30, 31, 40, 41}, got)
+}
+
 func TestCompactStudyNoOpSingleL0(t *testing.T) {
 	db := openTestDB(t)
 	study := mustCreateStudy(t, db, &common.Study{

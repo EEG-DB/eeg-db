@@ -106,7 +106,7 @@ func (s *Server) handleExportChannelArrow(w http.ResponseWriter, r *http.Request
 	_, _ = w.Write(data)
 }
 
-// handleAdminCompact triggers L0→L1 compaction for a study.
+// handleAdminCompact triggers L0→L1 and L1→L2 compaction for a study.
 func (s *Server) handleAdminCompact(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

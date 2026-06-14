@@ -31,7 +31,7 @@ func (db *DB) stopBackgroundCompaction() {
 	db.compactWg.Wait()
 }
 
-// RunCompactionAll compacts L0 SSTables for every study that has multiple L0 files.
+// RunCompactionAll compacts SSTables (L0→L1, then L1→L2) for every study.
 func (db *DB) RunCompactionAll() error {
 	for _, studyID := range db.store.List() {
 		if err := db.CompactStudy(studyID); err != nil {

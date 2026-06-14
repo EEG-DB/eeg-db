@@ -21,9 +21,19 @@ type openFile struct {
 // CompactStudyL0 merges level-0 SSTables for a study into a single L1 file.
 // Returns empty outPath when compaction is not needed (<2 L0 files).
 func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
-	var l0 []common.SSTableRef
+	return compactStudyLevel(study, outDir, blockCodec, 0, 1)
+}
+
+// CompactStudyL1 merges level-1 SSTables for a study into a single L2 file.
+// Returns empty outPath when compaction is not needed (<2 L1 files).
+func CompactStudyL1(study *common.Study, outDir string, blockCodec compress.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
+	return compactStudyLevel(study, outDir, blockCodec, 1, 2)
+}
+
+func compactStudyLevel(study *common.Study, outDir string, blockCodec compress.BlockCodec, srcLevel, dstLevel int) (outPath string, newRef common.SSTableRef, removed []string, err error) {
+	var src []common.SSTableRef
 	for _, ref := range study.SSTableFiles {
-		if ref.Tombstone || ref.Level > 0 {
+		if ref.Tombstone || ref.Level != srcLevel {
 			continue
 		}
 		if ref.FilePath == "" {
@@ -32,17 +42,17 @@ func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.Bloc
 		if _, statErr := os.Stat(ref.FilePath); statErr != nil {
 			continue
 		}
-		l0 = append(l0, ref)
+		src = append(src, ref)
 	}
-	if len(l0) < 2 {
+	if len(src) < 2 {
 		return "", common.SSTableRef{}, nil, nil
 	}
 
-	sort.Slice(l0, func(i, j int) bool {
-		if l0[i].CreatedAt.Equal(l0[j].CreatedAt) {
-			return l0[i].IndexRange.Start < l0[j].IndexRange.Start
+	sort.Slice(src, func(i, j int) bool {
+		if src[i].CreatedAt.Equal(src[j].CreatedAt) {
+			return src[i].IndexRange.Start < src[j].IndexRange.Start
 		}
-		return l0[i].CreatedAt.Before(l0[j].CreatedAt)
+		return src[i].CreatedAt.Before(src[j].CreatedAt)
 	})
 
 	var files []openFile
@@ -54,7 +64,7 @@ func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.Bloc
 		}
 	}()
 
-	for _, ref := range l0 {
+	for _, ref := range src {
 		r, openErr := sstable.NewReader(ref.FilePath)
 		if openErr != nil {
 			return "", common.SSTableRef{}, nil, fmt.Errorf("open %s: %w", ref.FilePath, openErr)
@@ -75,7 +85,7 @@ func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.Bloc
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return "", common.SSTableRef{}, nil, err
 	}
-	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L1_%d%s", study.StudyID, time.Now().UnixMilli(), common.SSTableFileExt))
+	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L%d_%d%s", study.StudyID, dstLevel, time.Now().UnixMilli(), common.SSTableFileExt))
 
 	if !compress.ValidBlockCodec(blockCodec) {
 		blockCodec = compress.BlockCodecZstd
@@ -102,7 +112,7 @@ func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.Bloc
 
 	minIndex := ^uint64(0)
 	maxIndex := uint64(0)
-	for _, ref := range l0 {
+	for _, ref := range src {
 		if ref.IndexRange.Start < minIndex {
 			minIndex = ref.IndexRange.Start
 		}
@@ -161,13 +171,13 @@ func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.Bloc
 		return "", common.SSTableRef{}, nil, err
 	}
 
-	for _, ref := range l0 {
+	for _, ref := range src {
 		removed = append(removed, ref.FilePath)
 	}
 
 	newRef = common.SSTableRef{
 		FilePath:  outPath,
-		Level:     1,
+		Level:     dstLevel,
 		CreatedAt: time.Now().UTC(),
 	}
 	if fi, statErr := os.Stat(outPath); statErr == nil {

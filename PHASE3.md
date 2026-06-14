@@ -19,7 +19,7 @@
 
 | 任务 | 说明 | 依赖 | 验收 |
 |------|------|------|------|
-| L1→L2 Compaction | 扩展 `pkg/engine/compaction/`，合并 L1 为更少大文件 | L0→L1 ✅ | 多轮 flush 后文件数下降；查询结果不变 |
+| L1→L2 Compaction | 扩展 `pkg/engine/compaction/`，合并 L1 为更少大文件 | L0→L1 ✅ | ✅ 多轮 flush 后文件数下降；查询结果不变 |
 | Bloom Filter | 写入 `FileFooter.BloomFilterOffset`；读路径跳过无关 Block | SSTable layout | 随机查询减少 IO；`reader_test` |
 | Retention Policy | 按 Study/时间自动过期 + GC | GC ✅ | 配置 `retention_days` 后旧 shard 被 tombstone |
 | Bundle 区间解码 (P1) | MCFB/FLAC 只解 `[start,end)` 样本 | MCFB P0 ✅ | `ReadChannelByIndex` 部分区间与全量一致 |
@@ -84,8 +84,8 @@
 | TCP 默认端口 8081 | ✅ | 避免 macOS ClashX 占用 9090 |
 | `run server` HTTP+TCP | ✅ | `./scripts/eegdb.sh run server` |
 | `eegdb.yaml` 不入库 | ✅ | `.gitignore` |
-| CI 拉 vendor | 待做 | `.github/workflows/test.yml` 增加 vendor 步骤 |
-| `run-server.sh` 打包脚本 | 待做 | dist 包内同时启动 HTTP+TCP |
+| CI 拉 vendor | ✅ | `.github/workflows/test.yml` 增加 vendor 步骤 |
+| `run-server.sh` 打包脚本 | ✅ | dist 包内同时启动 HTTP+TCP |
 
 ---
 
