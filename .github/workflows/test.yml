@@ -19,6 +19,9 @@ jobs:
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
 
+      - name: WavPack vendor headers
+        run: chmod +x scripts/setup-wavpack-vendor.sh && ./scripts/setup-wavpack-vendor.sh
+
       - name: Generate test fixtures
         env:
           CGO_ENABLED: '1'

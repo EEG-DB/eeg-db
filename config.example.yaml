@@ -3,7 +3,7 @@
 
 server:
   http_port: 8080
-  tcp_port: 9090
+  tcp_port: 8081
   read_timeout: 30s
   write_timeout: 30s
 

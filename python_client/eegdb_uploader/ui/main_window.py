@@ -82,7 +82,7 @@ class MainWindow(QMainWindow):
         self.host_edit = QLineEdit("127.0.0.1")
         self.tcp_port_spin = QSpinBox()
         self.tcp_port_spin.setRange(1, 65535)
-        self.tcp_port_spin.setValue(9090)
+        self.tcp_port_spin.setValue(8081)
         self.http_port_spin = QSpinBox()
         self.http_port_spin.setRange(1, 65535)
         self.http_port_spin.setValue(8080)

@@ -17,19 +17,23 @@ A specialized time-series database for EEG (electroencephalography) data.
 
 Requires **gcc** and **CGO** (`CGO_ENABLED=1`) for the [go-edflib](https://github.com/eegdb/go-edflib) module (pulled via `go mod`).
 
+WavPack decode also needs C headers under `pkg/compress/wavpacknative/vendor/` (gitignored). Fresh clones: `make vendor-wavpack` (or `make build`, which runs it automatically).
+
 ```bash
-make build          # 先 swag init 更新 docs/，再编译 bin/eegdb
+make build          # vendor-wavpack + swag + compile → bin/eegdb
 make swagger        # 仅重新生成 Swagger（docs/swagger.json 等）
 
 # 或一键脚本
 ./scripts/eegdb.sh build
 ./scripts/eegdb.sh package          # 生成 dist/eegdb-*.tar.gz
-./scripts/eegdb.sh run server       # HTTP API，默认 :8080
+./scripts/eegdb.sh run server       # HTTP :8080 + TCP :8081
 ```
 
 `make build` 会通过 `go run github.com/swaggo/swag/cmd/swag@v1.16.6 init ...` 生成文档，**无需**单独安装 `swag` 命令。注解写在 `pkg/api/handlers.go` 与 `cmd/eegdb/main.go`。
 
-详见 `./scripts/eegdb.sh help`。
+详见 `./scripts/eegdb.sh help`。后续路线图见 `PHASE3.md`。
+
+**macOS 说明**：系统自带 Bash 3.2；`eegdb.sh` 已兼容。TCP 默认 **8081**（避免 ClashX 等占用 9090）。
 
 ### Configuration
 
@@ -37,10 +41,12 @@ Copy `config.example.yaml` to `eegdb.yaml` and start the server with a config fi
 
 ```bash
 cp config.example.yaml eegdb.yaml
-./bin/eegdb -config eegdb.yaml -server
+./bin/eegdb -config eegdb.yaml -server -server-tcp
 ```
 
-CLI flags override the file (`-data`, `-port`, `-flush-interval`, etc.). One-shot import/query disable background flush, GC, and compaction regardless of config.
+CLI flags override the file (`-data`, `-port`, `-tcp-port`, `-flush-interval`, etc.). One-shot import/query disable background flush, GC, and compaction regardless of config.
+
+Default ports: HTTP **8080**, TCP **8081** (`server.tcp_port` in YAML).
 
 | Section | Keys |
 |---------|------|

@@ -80,7 +80,7 @@ def cmd_health(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="eegdb-uploader")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--tcp-port", type=int, default=9090)
+    parser.add_argument("--tcp-port", type=int, default=8081)
     parser.add_argument("--http-port", type=int, default=8080)
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)

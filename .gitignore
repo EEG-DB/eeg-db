@@ -79,3 +79,4 @@ python_client/venv/
 # Environment files
 .env
 .env.local
+eegdb.yaml

@@ -5,7 +5,9 @@
 #   ./scripts/eegdb.sh build      # runs swag init, then go build
 #   ./scripts/eegdb.sh swagger    # only regenerate docs/
 #   ./scripts/eegdb.sh package
-#   ./scripts/eegdb.sh run server
+#   ./scripts/eegdb.sh run server       # HTTP :8080 + TCP :8081
+#   ./scripts/eegdb.sh run http         # HTTP only
+#   ./scripts/eegdb.sh run tcp          # TCP only
 #   ./scripts/eegdb.sh run import --edf /path/to/file.edf
 #   ./scripts/eegdb.sh run query --study my_study --channel "EEG F3-C3"
 #   ./scripts/eegdb.sh test
@@ -15,7 +17,7 @@
 #   EEGDB_CONFIG     YAML config file (optional, passed as -config)
 #   EEGDB_DATA_DIR   data directory (default: <repo>/data)
 #   EEGDB_PORT       HTTP port (default: 8080)
-#   EEGDB_TCP_PORT   TCP port (default: 9090)
+#   EEGDB_TCP_PORT   TCP port (default: 8081)
 #   GOROOT / GOPATH  Go toolchain (auto-detected under $HOME/go if present)
 
 set -euo pipefail
@@ -29,7 +31,7 @@ DIST_DIR="${DIST_DIR:-$ROOT/dist}"
 CONFIG_FILE="${EEGDB_CONFIG:-}"
 DATA_DIR="${EEGDB_DATA_DIR:-$ROOT/data}"
 HTTP_PORT="${EEGDB_PORT:-8080}"
-TCP_PORT="${EEGDB_TCP_PORT:-9090}"
+TCP_PORT="${EEGDB_TCP_PORT:-8081}"
 FLUSH_INTERVAL="${EEGDB_FLUSH_INTERVAL:-5m}"
 
 MAIN_PKG="./cmd/eegdb"
@@ -74,6 +76,8 @@ cmd_swagger() {
 }
 
 cmd_build() {
+  chmod +x scripts/setup-wavpack-vendor.sh
+  ./scripts/setup-wavpack-vendor.sh
   cmd_swagger
   setup_go
   mkdir -p "$BUILD_DIR"
@@ -98,7 +102,10 @@ cmd_package() {
   cat >"$DIST_DIR/$name/run-server.sh" <<'EOF'
 #!/usr/bin/env bash
 DIR="$(cd "$(dirname "$0")" && pwd)"
-exec "$DIR/eegdb" -server -data "${EEGDB_DATA_DIR:-./data}" -port "${EEGDB_PORT:-8080}"
+exec "$DIR/eegdb" -server -server-tcp \
+  -data "${EEGDB_DATA_DIR:-./data}" \
+  -port "${EEGDB_PORT:-8080}" \
+  -tcp-port "${EEGDB_TCP_PORT:-8081}"
 EOF
   chmod +x "$DIST_DIR/$name/run-server.sh"
 
@@ -118,7 +125,15 @@ cmd_run() {
   mkdir -p "$DATA_DIR"
 
   case "$mode" in
-    server)
+    server|both)
+      echo ">> HTTP+TCP server http://localhost:${HTTP_PORT} tcp=${TCP_PORT}  data=${DATA_DIR}"
+      if [[ -n "$CONFIG_FILE" ]]; then
+        exec "$BINARY" -config "$CONFIG_FILE" -server -server-tcp -data "$DATA_DIR" -port "$HTTP_PORT" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      else
+        exec "$BINARY" -server -server-tcp -data "$DATA_DIR" -port "$HTTP_PORT" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
+      fi
+      ;;
+    http)
       echo ">> HTTP server http://localhost:${HTTP_PORT}  data=${DATA_DIR}"
       if [[ -n "$CONFIG_FILE" ]]; then
         exec "$BINARY" -config "$CONFIG_FILE" -server -data "$DATA_DIR" -port "$HTTP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
@@ -165,7 +180,7 @@ cmd_run() {
       exec "$BINARY" -data "$DATA_DIR" -query -study "$study" -channel "$channel" "$@"
       ;;
     *)
-      echo "unknown run mode: $mode (server|tcp|import|query)" >&2
+      echo "unknown run mode: $mode (server|both|http|tcp|import|query)" >&2
       exit 1
       ;;
   esac
@@ -192,8 +207,10 @@ Usage:
   $0 swagger            Regenerate docs/ (swag init)
   $0 build              Swagger + compile to $BINARY
   $0 package            Build + dist tarball under $DIST_DIR/
-  $0 run server         Start HTTP API (port \$EEGDB_PORT, default $HTTP_PORT)
-  $0 run tcp            Start TCP binary server
+  $0 run server         Start HTTP (:8080) + TCP (:8081)
+  $0 run both           Same as run server
+  $0 run http           HTTP API only
+  $0 run tcp            TCP binary server only
   $0 run import --edf F
   $0 run query --study ID --channel LABEL
   $0 test [go test args...]

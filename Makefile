@@ -1,4 +1,4 @@
-.PHONY: all build swagger test test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader-linux bench clean fmt vet \
+.PHONY: all build swagger vendor-wavpack test test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader-linux bench clean fmt vet \
 	script-build script-package script-server script-test script-clean
 
 BINARY_NAME=eegdb
@@ -16,8 +16,13 @@ all: build
 swagger:
 	$(SWAG_INIT)
 
+# Fetch WavPack C headers (gitignored under pkg/compress/wavpacknative/vendor/)
+vendor-wavpack:
+	@chmod +x scripts/setup-wavpack-vendor.sh
+	@./scripts/setup-wavpack-vendor.sh
+
 # Build the binary (refreshes Swagger docs first; requires gcc for EDFlib/cgo)
-build: swagger
+build: vendor-wavpack swagger
 	@mkdir -p $(BUILD_DIR)
 	CGO_ENABLED=1 go build -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/eegdb
 

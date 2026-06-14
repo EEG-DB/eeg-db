@@ -72,7 +72,7 @@ func Default() Config {
 	cfg := Config{
 		Server: ServerConfig{
 			HTTPPort:     8080,
-			TCPPort:      9090,
+			TCPPort:      8081,
 			ReadTimeout:  "30s",
 			WriteTimeout: "30s",
 		},
