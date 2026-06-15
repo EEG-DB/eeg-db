@@ -3,16 +3,8 @@ package common
 import (
 	"encoding/json"
 	"log/slog"
-	"os"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
-)
-
-const (
-	EnvPerfEnabled = "EEGDB_PERF_ENABLED"
-	EnvPerfVerbose = "EEGDB_PERF_VERBOSE"
 )
 
 // LogSettings is the runtime-adjustable logging configuration.
@@ -40,38 +32,8 @@ var (
 )
 
 func init() {
-	settings = settingsFromEnv()
+	settings = DefaultLogSettings()
 	applySettingsLocked(settings)
-}
-
-func settingsFromEnv() LogSettings {
-	s := DefaultLogSettings()
-	if v := os.Getenv(EnvLogLevel); v != "" {
-		s.Level = ParseLevel(v)
-	}
-	if v := os.Getenv(EnvPerfEnabled); v != "" {
-		s.PerfEnabled = parseBool(v, s.PerfEnabled)
-	}
-	if v := os.Getenv(EnvPerfVerbose); v != "" {
-		s.PerfVerbose = parseBool(v, s.PerfVerbose)
-	}
-	if v := os.Getenv(EnvSlowMS); v != "" {
-		if ms, err := strconv.ParseInt(v, 10, 64); err == nil && ms >= 0 {
-			s.SlowThresholdMS = ms
-		}
-	}
-	return s
-}
-
-func parseBool(v string, def bool) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "1", "true", "yes", "on":
-		return true
-	case "0", "false", "no", "off":
-		return false
-	default:
-		return def
-	}
 }
 
 // GetLogSettings returns a snapshot of the current configuration.

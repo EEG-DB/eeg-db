@@ -37,14 +37,14 @@ make swagger        # 仅重新生成 Swagger（docs/swagger.json 等）
 
 ### Configuration
 
-Copy `config.example.yaml` to `eegdb.yaml` and start the server with a config file:
+Copy `config.example.yaml` to `eegdb.yaml` and start the server:
 
 ```bash
 cp config.example.yaml eegdb.yaml
 ./bin/eegdb -config eegdb.yaml -server -server-tcp
 ```
 
-CLI flags override the file (`-data`, `-port`, `-tcp-port`, `-flush-interval`, etc.). One-shot import/query disable background flush, GC, and compaction regardless of config.
+All settings (ports, data directory, logging, etc.) come from the YAML file. One-shot import/query disable background flush, GC, and compaction regardless of config.
 
 Default ports: HTTP **8080**, TCP **8081** (`server.tcp_port` in YAML).
 
@@ -56,13 +56,13 @@ Default ports: HTTP **8080**, TCP **8081** (`server.tcp_port` in YAML).
 | `cluster` | `snowflake_node_id` |
 | `logging` | `level`, `format`, `perf_enabled`, `perf_verbose`, `slow_threshold_ms` |
 
-Logging env vars (`EEGDB_LOG_LEVEL`, …) still apply at startup; runtime tuning via `GET/PUT /api/v1/admin/logging`.
+Runtime tuning via `GET/PUT /api/v1/admin/logging` (overrides `logging` in YAML until restart).
 
 ### Import EDF
 
 ```bash
 # Study ID 由服务端分配（snowflake），导入完成后打印
-./bin/eegdb -import-edf /path/to/recording.edf
+./bin/eegdb -config eegdb.yaml -import-edf /path/to/recording.edf
 
 # HTTP：POST /api/v1/import/edf -F "file=@recording.edf"
 ```
@@ -70,7 +70,7 @@ Logging env vars (`EEGDB_LOG_LEVEL`, …) still apply at startup; runtime tuning
 ### Query Data
 
 ```bash
-./bin/eegdb -query -study subject_001_baseline -channel "EEG F3-C3"
+./bin/eegdb -config eegdb.yaml -query -study subject_001_baseline -channel "EEG F3-C3"
 ```
 
 ### Use as Library

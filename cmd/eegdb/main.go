@@ -34,18 +34,13 @@ import (
 
 func main() {
 	var (
-		configPath = flag.String("config", "", "YAML config file path")
-		dataDir    = flag.String("data", "", "Data directory (overrides config)")
+		configPath = flag.String("config", "", "YAML config file path (required)")
 		importEDF  = flag.String("import-edf", "", "Import EDF file path")
 		studyID    = flag.String("study", "", "Study ID")
 		query      = flag.Bool("query", false, "Query mode")
 		channel    = flag.String("channel", "", "Channel to query")
-		verbose    = flag.Bool("v", false, "Verbose logging")
 		server     = flag.Bool("server", false, "Run HTTP API server")
-		port       = flag.Int("port", 0, "HTTP server port (0 = use config)")
-		flushInt   = flag.Duration("flush-interval", -1, "Memtable flush interval (overrides config; 0 disables)")
 		serverTCP  = flag.Bool("server-tcp", false, "Run TCP binary protocol server")
-		tcpPort    = flag.Int("tcp-port", 0, "TCP server port (0 = use config)")
 		authCreate = flag.String("auth-token-create", "", "Create API token (name) and print secret once")
 		authRole   = flag.String("auth-token-role", "write", "Token role: read|write|admin")
 		authList   = flag.Bool("auth-token-list", false, "List API tokens")
@@ -59,20 +54,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	o := config.Overrides{DataDir: *dataDir, FlushInterval: *flushInt}
-	if *port != 0 {
-		o.HTTPPort = *port
-	}
-	if *tcpPort != 0 {
-		o.TCPPort = *tcpPort
-	}
-	if err := cfg.ApplyOverrides(o); err != nil {
-		fmt.Fprintf(os.Stderr, "config: %v\n", err)
-		os.Exit(1)
-	}
-
 	cfg.ApplyLogging()
-	cfg.SetVerbose(*verbose)
 
 	if err := cfg.InitCluster(); err != nil {
 		fmt.Fprintf(os.Stderr, "cluster: %v\n", err)
@@ -151,16 +133,15 @@ func main() {
 
 	fmt.Println("EEGDB - EEG Database")
 	fmt.Println("Usage:")
-	fmt.Println("  Server: eegdb -config eegdb.yaml -server")
-	fmt.Println("  Server: eegdb -server [-port 8080] [-data ./data]")
-	fmt.Println("  Import: eegdb -import-edf file.edf   (study ID assigned by server)")
-	fmt.Println("  Query:  eegdb -query -study study_001 -channel EEG_F3")
-	fmt.Println("  Verbose: eegdb -v -import-edf file.edf")
+	fmt.Println("  Server: eegdb -config eegdb.yaml -server [-server-tcp]")
+	fmt.Println("  Import: eegdb -config eegdb.yaml -import-edf file.edf")
+	fmt.Println("  Query:  eegdb -config eegdb.yaml -query -study study_001 -channel EEG_F3")
+	fmt.Println("  Auth:   eegdb -config eegdb.yaml -auth-token-create NAME")
 }
 
 func loadConfig(path string) (config.Config, error) {
 	if path == "" {
-		return config.Default(), nil
+		return config.Config{}, fmt.Errorf("-config is required (copy config.example.yaml to eegdb.yaml)")
 	}
 	return config.Load(path)
 }
@@ -400,7 +381,7 @@ func ensureAuthReady(d *db.DB) error {
 		return err
 	}
 	if n == 0 {
-		return fmt.Errorf("auth enabled but no API tokens; create one: eegdb -auth-token-create bootstrap -auth-token-role admin")
+		return fmt.Errorf("auth enabled but no API tokens; create one: eegdb -config <file> -auth-token-create bootstrap -auth-token-role admin")
 	}
 	return nil
 }

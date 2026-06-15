@@ -844,6 +844,10 @@ const docTemplate = `{
                 "num_blocks": {
                     "type": "integer"
                 },
+                "remote_key": {
+                    "description": "cold tier object key (S3/local cold dir)",
+                    "type": "string"
+                },
                 "shard_id": {
                     "type": "string"
                 },

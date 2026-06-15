@@ -42,33 +42,6 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 30*time.Second, http.ReadTimeout)
 }
 
-func TestApplyOverrides(t *testing.T) {
-	cfg := Default()
-	err := cfg.ApplyOverrides(Overrides{
-		DataDir:       "/var/eegdb",
-		HTTPPort:      9000,
-		FlushInterval: 1 * time.Minute,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "/var/eegdb", cfg.Storage.DataDir)
-	assert.Equal(t, 9000, cfg.Server.HTTPPort)
-	assert.Equal(t, "1m0s", cfg.Storage.FlushInterval)
-}
-
-func TestDefaultUsesLoggingEnv(t *testing.T) {
-	t.Setenv("EEGDB_LOG_LEVEL", "debug")
-	t.Setenv("EEGDB_LOG_FORMAT", "json")
-	t.Setenv("EEGDB_PERF_ENABLED", "false")
-	t.Setenv("EEGDB_SLOW_MS", "250")
-
-	cfg := Default()
-	assert.Equal(t, "debug", cfg.Logging.Level)
-	assert.Equal(t, "json", cfg.Logging.Format)
-	require.NotNil(t, cfg.Logging.PerfEnabled)
-	assert.False(t, *cfg.Logging.PerfEnabled)
-	assert.Equal(t, int64(250), cfg.Logging.SlowThresholdMS)
-}
-
 func TestLoadRejectsUnknownKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.yaml")
 	require.NoError(t, os.WriteFile(path, []byte("storage:\n  flush_intervall: 5m\n"), 0644))

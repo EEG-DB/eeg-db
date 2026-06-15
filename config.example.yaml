@@ -1,6 +1,4 @@
 # EEGDB configuration (copy to eegdb.yaml and pass: eegdb -config eegdb.yaml -server)
-# CLI flags override values from this file when both are set.
-
 server:
   http_port: 8080
   tcp_port: 8081

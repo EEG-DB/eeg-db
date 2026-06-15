@@ -14,10 +14,7 @@
 #   ./scripts/eegdb.sh clean
 #
 # Environment (optional):
-#   EEGDB_CONFIG     YAML config file (optional, passed as -config)
-#   EEGDB_DATA_DIR   data directory (default: <repo>/data)
-#   EEGDB_PORT       HTTP port (default: 8080)
-#   EEGDB_TCP_PORT   TCP port (default: 8081)
+#   EEGDB_CONFIG     YAML config file (default: <repo>/eegdb.yaml)
 #   GOROOT / GOPATH  Go toolchain (auto-detected under $HOME/go if present)
 
 set -euo pipefail
@@ -28,11 +25,7 @@ cd "$ROOT"
 BINARY_NAME="eegdb"
 BUILD_DIR="${BUILD_DIR:-$ROOT/bin}"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
-CONFIG_FILE="${EEGDB_CONFIG:-}"
-DATA_DIR="${EEGDB_DATA_DIR:-$ROOT/data}"
-HTTP_PORT="${EEGDB_PORT:-8080}"
-TCP_PORT="${EEGDB_TCP_PORT:-8081}"
-FLUSH_INTERVAL="${EEGDB_FLUSH_INTERVAL:-5m}"
+CONFIG_FILE="${EEGDB_CONFIG:-$ROOT/eegdb.yaml}"
 
 MAIN_PKG="./cmd/eegdb"
 BINARY="$BUILD_DIR/$BINARY_NAME"
@@ -63,6 +56,14 @@ version_string() {
 
 ldflags() {
   echo "-s -w"
+}
+
+require_config() {
+  if [[ ! -f "$CONFIG_FILE" ]]; then
+    echo "error: config file not found: $CONFIG_FILE" >&2
+    echo "hint: cp config.example.yaml eegdb.yaml" >&2
+    exit 1
+  fi
 }
 
 # --- Commands -----------------------------------------------------------------
@@ -98,14 +99,15 @@ cmd_package() {
   mkdir -p "$DIST_DIR/$name"
 
   cp "$BINARY" "$DIST_DIR/$name/"
-  cp README.md API.md "$DIST_DIR/$name/" 2>/dev/null || true
+  cp README.md API.md config.example.yaml "$DIST_DIR/$name/" 2>/dev/null || true
   cat >"$DIST_DIR/$name/run-server.sh" <<'EOF'
 #!/usr/bin/env bash
 DIR="$(cd "$(dirname "$0")" && pwd)"
-exec "$DIR/eegdb" -server -server-tcp \
-  -data "${EEGDB_DATA_DIR:-./data}" \
-  -port "${EEGDB_PORT:-8080}" \
-  -tcp-port "${EEGDB_TCP_PORT:-8081}"
+CONFIG="${EEGDB_CONFIG:-$DIR/eegdb.yaml}"
+if [[ ! -f "$CONFIG" ]]; then
+  CONFIG="$DIR/config.example.yaml"
+fi
+exec "$DIR/eegdb" -config "$CONFIG" -server -server-tcp
 EOF
   chmod +x "$DIST_DIR/$name/run-server.sh"
 
@@ -122,32 +124,20 @@ cmd_run() {
   if [[ ! -x "$BINARY" ]]; then
     cmd_build
   fi
-  mkdir -p "$DATA_DIR"
+  require_config
 
   case "$mode" in
     server|both)
-      echo ">> HTTP+TCP server http://localhost:${HTTP_PORT} tcp=${TCP_PORT}  data=${DATA_DIR}"
-      if [[ -n "$CONFIG_FILE" ]]; then
-        exec "$BINARY" -config "$CONFIG_FILE" -server -server-tcp -data "$DATA_DIR" -port "$HTTP_PORT" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
-      else
-        exec "$BINARY" -server -server-tcp -data "$DATA_DIR" -port "$HTTP_PORT" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
-      fi
+      echo ">> HTTP+TCP server  config=${CONFIG_FILE}"
+      exec "$BINARY" -config "$CONFIG_FILE" -server -server-tcp "$@"
       ;;
     http)
-      echo ">> HTTP server http://localhost:${HTTP_PORT}  data=${DATA_DIR}"
-      if [[ -n "$CONFIG_FILE" ]]; then
-        exec "$BINARY" -config "$CONFIG_FILE" -server -data "$DATA_DIR" -port "$HTTP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
-      else
-        exec "$BINARY" -server -data "$DATA_DIR" -port "$HTTP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
-      fi
+      echo ">> HTTP server  config=${CONFIG_FILE}"
+      exec "$BINARY" -config "$CONFIG_FILE" -server "$@"
       ;;
     tcp)
-      echo ">> TCP server port=${TCP_PORT}  data=${DATA_DIR}"
-      if [[ -n "$CONFIG_FILE" ]]; then
-        exec "$BINARY" -config "$CONFIG_FILE" -server-tcp -data "$DATA_DIR" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
-      else
-        exec "$BINARY" -server-tcp -data "$DATA_DIR" -tcp-port "$TCP_PORT" -flush-interval "$FLUSH_INTERVAL" "$@"
-      fi
+      echo ">> TCP server  config=${CONFIG_FILE}"
+      exec "$BINARY" -config "$CONFIG_FILE" -server-tcp "$@"
       ;;
     import)
       local edf=""
@@ -162,7 +152,7 @@ cmd_run() {
         echo "usage: $0 run import --edf FILE.edf" >&2
         exit 1
       fi
-      exec "$BINARY" -data "$DATA_DIR" -import-edf "$edf" "$@"
+      exec "$BINARY" -config "$CONFIG_FILE" -import-edf "$edf" "$@"
       ;;
     query)
       local study="" channel=""
@@ -177,7 +167,7 @@ cmd_run() {
         echo "usage: $0 run query --study STUDY_ID --channel CHANNEL_LABEL" >&2
         exit 1
       fi
-      exec "$BINARY" -data "$DATA_DIR" -query -study "$study" -channel "$channel" "$@"
+      exec "$BINARY" -config "$CONFIG_FILE" -query -study "$study" -channel "$channel" "$@"
       ;;
     *)
       echo "unknown run mode: $mode (server|both|http|tcp|import|query)" >&2
@@ -207,7 +197,7 @@ Usage:
   $0 swagger            Regenerate docs/ (swag init)
   $0 build              Swagger + compile to $BINARY
   $0 package            Build + dist tarball under $DIST_DIR/
-  $0 run server         Start HTTP (:8080) + TCP (:8081)
+  $0 run server         Start HTTP + TCP (requires eegdb.yaml)
   $0 run both           Same as run server
   $0 run http           HTTP API only
   $0 run tcp            TCP binary server only
@@ -217,9 +207,10 @@ Usage:
   $0 clean              Remove bin/ and dist/
 
 Examples:
+  cp config.example.yaml eegdb.yaml
   $0 build
   $0 run server
-  EEGDB_PORT=9000 $0 run server
+  EEGDB_CONFIG=/path/to/eegdb.yaml $0 run server
   $0 run import --edf /data/rec.edf
   $0 package
 

@@ -2,9 +2,7 @@ package config
 
 import (
 	"fmt"
-	"log/slog"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -126,43 +124,7 @@ func Default() Config {
 			SlowThresholdMS: 100,
 		},
 	}
-	applyEnvDefaults(&cfg)
 	return cfg
-}
-
-func applyEnvDefaults(cfg *Config) {
-	if v := os.Getenv(common.EnvLogLevel); v != "" {
-		cfg.Logging.Level = strings.ToLower(strings.TrimSpace(v))
-	}
-	if v := os.Getenv(common.EnvLogFormat); v != "" {
-		cfg.Logging.Format = strings.ToLower(strings.TrimSpace(v))
-	}
-	if v := os.Getenv(common.EnvPerfEnabled); v != "" {
-		if b, ok := parseBool(v); ok {
-			cfg.Logging.PerfEnabled = &b
-		}
-	}
-	if v := os.Getenv(common.EnvPerfVerbose); v != "" {
-		if b, ok := parseBool(v); ok {
-			cfg.Logging.PerfVerbose = &b
-		}
-	}
-	if v := os.Getenv(common.EnvSlowMS); v != "" {
-		if ms, err := strconv.ParseInt(v, 10, 64); err == nil && ms >= 0 {
-			cfg.Logging.SlowThresholdMS = ms
-		}
-	}
-}
-
-func parseBool(v string) (bool, bool) {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "1", "true", "yes", "on":
-		return true, true
-	case "0", "false", "no", "off":
-		return false, true
-	default:
-		return false, false
-	}
 }
 
 func validLogLevel(level string) bool {
@@ -435,40 +397,4 @@ func (c *Config) ApplyLogging() {
 // InitCluster configures the snowflake study ID generator.
 func (c *Config) InitCluster() error {
 	return common.InitIDGenerator(c.Cluster.SnowflakeNodeID)
-}
-
-// SetVerbose forces debug logging (CLI -v).
-func (c *Config) SetVerbose(verbose bool) {
-	if !verbose {
-		return
-	}
-	s := common.GetLogSettings()
-	s.Level = slog.LevelDebug
-	common.ApplyLogSettings(s)
-	common.SetLevel(slog.LevelDebug)
-}
-
-// Overrides applies CLI flag values over the config file.
-// Use FlushInterval >= 0 to override; negative means leave config unchanged.
-type Overrides struct {
-	DataDir       string
-	HTTPPort      int
-	TCPPort       int
-	FlushInterval time.Duration // >= 0 overrides storage.flush_interval
-}
-
-func (c *Config) ApplyOverrides(o Overrides) error {
-	if o.DataDir != "" {
-		c.Storage.DataDir = o.DataDir
-	}
-	if o.HTTPPort != 0 {
-		c.Server.HTTPPort = o.HTTPPort
-	}
-	if o.TCPPort != 0 {
-		c.Server.TCPPort = o.TCPPort
-	}
-	if o.FlushInterval >= 0 {
-		c.Storage.FlushInterval = o.FlushInterval.String()
-	}
-	return c.validate()
 }

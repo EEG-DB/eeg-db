@@ -8,7 +8,8 @@ EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF
 
 启动服务器：
 ```bash
-eegdb -server [-port 8080] [-data ./data] [-flush-interval 5m]
+cp config.example.yaml eegdb.yaml
+eegdb -config eegdb.yaml -server [-server-tcp]
 ```
 
 ---
@@ -25,7 +26,7 @@ eegdb -server [-port 8080] [-data ./data] [-flush-interval 5m]
 默认关闭。在 `config.yaml` 中设置 `auth.enabled: true` 后，需先用 CLI 创建 token：
 
 ```bash
-eegdb -auth-token-create myclient -auth-token-role write
+eegdb -config eegdb.yaml -auth-token-create myclient -auth-token-role write
 # 明文 token 仅打印一次；服务端只存 SHA-256 哈希
 ```
 
@@ -204,17 +205,7 @@ PATCH /api/v1/admin/logging
 }
 ```
 
-**启动时环境变量（与 PUT 等效，启动后仍可用 API 覆盖）：**
-
-| 变量 | 说明 |
-|------|------|
-| `EEGDB_LOG_LEVEL` | 同 `level` |
-| `EEGDB_LOG_FORMAT` | `text` 或 `json` |
-| `EEGDB_PERF_ENABLED` | `true` / `false` |
-| `EEGDB_PERF_VERBOSE` | `true` / `false` |
-| `EEGDB_SLOW_MS` | 同 `slow_threshold_ms` |
-
-**命令行：** `eegdb -v` 等价于启动时 `level=debug`。
+**运行时 API 覆盖：** 启动后可通过 `PUT /api/v1/admin/logging` 调整日志与性能设置（重启后恢复为 YAML 中的值）。
 
 **典型线上排查：**
 ```bash

@@ -8,12 +8,6 @@ import (
 	"sync"
 )
 
-const (
-	EnvLogLevel  = "EEGDB_LOG_LEVEL"
-	EnvLogFormat = "EEGDB_LOG_FORMAT"
-	EnvSlowMS    = "EEGDB_SLOW_MS"
-)
-
 // LogConfig configures the process-wide slog default logger (used at startup).
 type LogConfig struct {
 	Level     slog.Level
@@ -59,16 +53,6 @@ func Init(cfg LogConfig) {
 		levelVar.Set(cfg.Level)
 	}
 	settingsMu.Unlock()
-}
-
-// InitFromEnv initializes logging from environment variables.
-func InitFromEnv() {
-	s := settingsFromEnv()
-	Init(LogConfig{
-		Level:  s.Level,
-		Format: os.Getenv(EnvLogFormat),
-	})
-	ApplyLogSettings(s)
 }
 
 // ParseLevel parses debug|info|warn|error (default info).

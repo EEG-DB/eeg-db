@@ -52,10 +52,28 @@ if [[ ! -f "${ROOT}/testdata/sample_eeg.fif" ]]; then
 fi
 
 echo "Starting EEGDB server (HTTP ${HTTP_PORT}, TCP ${TCP_PORT})..."
-go run ./cmd/eegdb -server -server-tcp \
-  -data "${DATA_DIR}/db" \
-  -port "${HTTP_PORT}" \
-  -tcp-port "${TCP_PORT}" >"${DATA_DIR}/server.log" 2>&1 &
+CONFIG_YAML="${DATA_DIR}/eegdb.yaml"
+cat >"${CONFIG_YAML}" <<EOF
+server:
+  http_port: ${HTTP_PORT}
+  tcp_port: ${TCP_PORT}
+  read_timeout: 30s
+  write_timeout: 30s
+storage:
+  data_dir: ${DATA_DIR}/db
+  flush_interval: 0
+  compaction_interval: 0
+gc:
+  interval: 0
+  grace_period: 24h
+cluster:
+  snowflake_node_id: 1
+logging:
+  level: info
+  format: text
+EOF
+go run ./cmd/eegdb -config "${CONFIG_YAML}" -server -server-tcp \
+  >"${DATA_DIR}/server.log" 2>&1 &
 SERVER_PID=$!
 
 ready=0
