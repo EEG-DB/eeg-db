@@ -257,8 +257,13 @@ func runCombinedServer(cfg config.Config) error {
 		return err
 	}
 
+	allowed, err := cfg.AllowedIPList()
+	if err != nil {
+		return err
+	}
+
 	tcpPort := cfg.Server.TCPPort
-	tcpSrv := tcp.NewServer(dbInstance, tcpPort)
+	tcpSrv := tcp.NewServer(dbInstance, tcp.ServerConfig{AllowedIPs: allowed})
 	go func() {
 		log.Info("starting TCP server", "port", tcpPort)
 		fmt.Printf("EEGDB TCP server running on port %d\n", tcpPort)
@@ -275,6 +280,7 @@ func runCombinedServer(cfg config.Config) error {
 		Port:         httpCfg.Port,
 		ReadTimeout:  httpCfg.ReadTimeout,
 		WriteTimeout: httpCfg.WriteTimeout,
+		AllowedIPs:   allowed,
 	})
 
 	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
@@ -303,6 +309,11 @@ func runServer(cfg config.Config) error {
 		return err
 	}
 
+	allowed, err := cfg.AllowedIPList()
+	if err != nil {
+		return err
+	}
+
 	httpCfg, err := cfg.HTTPServerSettings(cfg.Server.HTTPPort)
 	if err != nil {
 		return err
@@ -311,6 +322,7 @@ func runServer(cfg config.Config) error {
 		Port:         httpCfg.Port,
 		ReadTimeout:  httpCfg.ReadTimeout,
 		WriteTimeout: httpCfg.WriteTimeout,
+		AllowedIPs:   allowed,
 	})
 
 	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
@@ -355,8 +367,13 @@ func runTCPServer(cfg config.Config) error {
 		return err
 	}
 
+	allowed, err := cfg.AllowedIPList()
+	if err != nil {
+		return err
+	}
+
 	port := cfg.Server.TCPPort
-	srv := tcp.NewServer(dbInstance, port)
+	srv := tcp.NewServer(dbInstance, tcp.ServerConfig{AllowedIPs: allowed})
 
 	log.Info("starting TCP server", "port", port)
 	fmt.Printf("EEGDB TCP server running on port %d\n", port)

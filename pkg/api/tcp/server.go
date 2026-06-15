@@ -13,11 +13,18 @@ import (
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/ipallow"
 )
+
+// ServerConfig configures the TCP server.
+type ServerConfig struct {
+	AllowedIPs ipallow.List
+}
 
 // Server is a TCP server for high-throughput EEG data ingestion.
 type Server struct {
 	database   *db.DB
+	allowed    ipallow.List
 	listener   net.Listener
 	logger     *slog.Logger
 	stopCh     chan struct{}
@@ -29,9 +36,10 @@ type Server struct {
 }
 
 // NewServer creates a new TCP server.
-func NewServer(database *db.DB, port int) *Server {
+func NewServer(database *db.DB, cfg ServerConfig) *Server {
 	return &Server{
 		database: database,
+		allowed:  cfg.AllowedIPs,
 		logger:   common.L("tcp"),
 		stopCh:   make(chan struct{}),
 	}
@@ -58,6 +66,12 @@ func (s *Server) Start(port int) error {
 				s.logger.Warn("accept error", "err", err)
 				continue
 			}
+		}
+
+		if !s.allowed.HostAllowed(conn.RemoteAddr().String()) {
+			s.logger.Warn("connection rejected by IP allowlist", "remote", conn.RemoteAddr())
+			conn.Close()
+			continue
 		}
 
 		s.wg.Add(1)

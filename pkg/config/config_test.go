@@ -42,6 +42,13 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 30*time.Second, http.ReadTimeout)
 }
 
+func TestLoadRejectsInvalidAllowedIP(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bad.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("server:\n  allowed_ips:\n    - not-an-ip\n"), 0644))
+	_, err := Load(path)
+	require.Error(t, err)
+}
+
 func TestLoadRejectsUnknownKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.yaml")
 	require.NoError(t, os.WriteFile(path, []byte("storage:\n  flush_intervall: 5m\n"), 0644))

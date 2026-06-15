@@ -3,11 +3,13 @@ package tcp
 import (
 	"encoding/json"
 	"net"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +26,7 @@ func TestTCPFloat32WriteBatchRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { ln.Close() })
 
-	srv := NewServer(database, 0)
+	srv := NewServer(database, ServerConfig{})
 	go func() {
 		conn, acceptErr := ln.Accept()
 		if acceptErr != nil {
@@ -288,7 +290,7 @@ func dialTCPStudyWithAttrs(t *testing.T, database *db.DB, channels []common.Chan
 	require.NoError(t, err)
 	t.Cleanup(func() { ln.Close() })
 
-	srv := NewServer(database, 0)
+	srv := NewServer(database, ServerConfig{})
 	go func() {
 		conn, acceptErr := ln.Accept()
 		if acceptErr != nil {
@@ -313,4 +315,43 @@ func dialTCPStudyWithAttrs(t *testing.T, database *db.DB, channels []common.Chan
 	studyID, err := DecodeCreateStudyResp(frame.Payload)
 	require.NoError(t, err)
 	return conn, studyID
+}
+
+func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
+	database, err := db.Open(db.Options{
+		DataDir:      t.TempDir(),
+		MemTableSize: 64 * 1024 * 1024,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	_, portStr, err := net.SplitHostPort(ln.Addr().String())
+	require.NoError(t, err)
+	require.NoError(t, ln.Close())
+
+	allowed, err := ipallow.New([]string{"10.0.0.0/8"})
+	require.NoError(t, err)
+	srv := NewServer(database, ServerConfig{AllowedIPs: allowed})
+	go func() { _ = srv.Start(mustAtoi(portStr)) }()
+	t.Cleanup(func() { _ = srv.Stop() })
+
+	time.Sleep(50 * time.Millisecond)
+
+	conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", portStr))
+	require.NoError(t, err)
+	defer conn.Close()
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(500*time.Millisecond)))
+	buf := make([]byte, 1)
+	_, readErr := conn.Read(buf)
+	assert.Error(t, readErr)
+}
+
+func mustAtoi(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		panic(err)
+	}
+	return n
 }

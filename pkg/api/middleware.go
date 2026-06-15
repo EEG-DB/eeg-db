@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/ipallow"
 )
 
 type responseWriter struct {
@@ -77,5 +78,16 @@ func loggingMiddleware(log *slog.Logger, next http.Handler) http.Handler {
 		} else {
 			log.Info("request", args...)
 		}
+	})
+}
+
+// ipAllowMiddleware rejects requests from hosts not in the allowlist.
+func ipAllowMiddleware(allow ipallow.List, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !allow.HostAllowed(r.RemoteAddr) {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }

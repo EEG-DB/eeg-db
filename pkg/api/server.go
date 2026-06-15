@@ -12,6 +12,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/eegdb/eegdb/pkg/ipallow"
 
 	httpSwagger "github.com/swaggo/http-swagger"
 )
@@ -21,6 +22,7 @@ type HTTPServerConfig struct {
 	Port         int
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
+	AllowedIPs   ipallow.List
 }
 
 // Server is the HTTP API server for EEGDB
@@ -52,10 +54,12 @@ func NewServer(database *db.DB, cfg HTTPServerConfig) *Server {
 	s.registerRoutes(mux)
 
 	handler := auth.HTTPMiddleware(database.Auth(), mux)
+	handler = loggingMiddleware(s.logger, handler)
+	handler = ipAllowMiddleware(cfg.AllowedIPs, handler)
 
 	s.http = &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
-		Handler:      loggingMiddleware(s.logger, handler),
+		Handler:      handler,
 		ReadTimeout:  readTO,
 		WriteTimeout: writeTO,
 	}

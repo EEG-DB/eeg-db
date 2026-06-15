@@ -4,6 +4,11 @@ server:
   tcp_port: 8081
   read_timeout: 30s
   write_timeout: 30s
+  # Client IP allowlist (empty = allow all). Applies to HTTP and TCP.
+  # allowed_ips:
+  #   - 127.0.0.1
+  #   - ::1
+  #   - 192.168.0.0/16
 
 storage:
   data_dir: ./data

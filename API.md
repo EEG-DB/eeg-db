@@ -6,11 +6,13 @@ EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF
 
 默认 HTTP 服务地址：`http://localhost:8080`
 
-启动服务器：
+启动服务器（配置见 `eegdb.yaml` 中 `server` 段）：
 ```bash
 cp config.example.yaml eegdb.yaml
 eegdb -config eegdb.yaml -server [-server-tcp]
 ```
+
+`server.allowed_ips` 可限制允许访问的客户端 IP（CIDR 或单 IP）；留空表示不限制，对 HTTP 与 TCP 均生效。
 
 ---
 

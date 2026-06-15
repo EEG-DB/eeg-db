@@ -10,6 +10,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/ipallow"
 	"gopkg.in/yaml.v3"
 )
 
@@ -25,10 +26,11 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	HTTPPort     int    `yaml:"http_port"`
-	TCPPort      int    `yaml:"tcp_port"`
-	ReadTimeout  string `yaml:"read_timeout"`
-	WriteTimeout string `yaml:"write_timeout"`
+	HTTPPort     int      `yaml:"http_port"`
+	TCPPort      int      `yaml:"tcp_port"`
+	ReadTimeout  string   `yaml:"read_timeout"`
+	WriteTimeout string   `yaml:"write_timeout"`
+	AllowedIPs   []string `yaml:"allowed_ips"`
 }
 
 type StorageConfig struct {
@@ -197,7 +199,15 @@ func (c *Config) validate() error {
 	if c.Logging.Format != "" && c.Logging.Format != "text" && c.Logging.Format != "json" {
 		return fmt.Errorf("logging.format must be text or json")
 	}
+	if _, err := c.AllowedIPList(); err != nil {
+		return err
+	}
 	return nil
+}
+
+// AllowedIPList parses server.allowed_ips for HTTP/TCP access control.
+func (c *Config) AllowedIPList() (ipallow.List, error) {
+	return ipallow.New(c.Server.AllowedIPs)
 }
 
 func parseDuration(s, field string) (time.Duration, error) {
