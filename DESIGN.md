@@ -426,6 +426,8 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 0x14 | FLAC PCM 多通道 Bundle（Block 级，见 §6.4） |
 | 0x15 | Haar DWT 有损（阈值置零 + 粗量化，见 §6.5） |
 | 0x16 | DCT-II 有损（按幅度保留系数，见 §6.5） |
+| 0x17 | 二阶预测 + Rice 残差编码（int16/int24 无损） |
+| 0x18 | 多通道参考残差 + Rice 编码（Block 级，int16/int24 无损） |
 
 **时间戳存储策略**：
 
@@ -754,6 +756,8 @@ ReadBlock(blockIdx):
 | `0x13` | Chunk | 单通道 | 同 `0x12`；多通道 WavPack Bundle 可另立 |
 | `0x15` | Chunk | 单通道 | Haar DWT 有损（§6.5） |
 | `0x16` | Chunk | 单通道 | DCT-II 有损（§6.5） |
+| `0x17` | Chunk | 单通道 | 二阶预测残差小的 int16/int24 EEG 段 |
+| `0x18` | Block | 多通道 | 同采样率/同长度通道，跨通道残差更小 |
 
 单通道 `0x12` **保留**，不删除：用于非 Bundle 块、单通道 Study、或 Bundle 候选不满足时。
 

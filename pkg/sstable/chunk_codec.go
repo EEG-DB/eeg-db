@@ -147,7 +147,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		switch header.CompressAlgo {
 		case common.CompressDWTLossy, common.CompressDCTLossy:
 			samples, err = compress.DecodeLossyInt16Range(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
-		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd, common.CompressFLAC, common.CompressWavPack:
+		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd, common.CompressFLAC, common.CompressWavPack, common.CompressPredictiveRice:
 			samples, err = compress.DecodeInt16SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressNone:
 			raw, err := decodeInt16Raw(compressed, n)
@@ -170,7 +170,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		switch header.CompressAlgo {
 		case common.CompressDWTLossy, common.CompressDCTLossy:
 			samples, err = compress.DecodeLossyInt32Range(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
-		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd, common.CompressFLAC, common.CompressWavPack:
+		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd, common.CompressFLAC, common.CompressWavPack, common.CompressPredictiveRice:
 			samples, err = compress.DecodeInt32SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressFrameBitPack:
 			samples, err = compress.FrameBitPackDecompressInt32Range(compressed, n, sampleStart, sampleEnd)
@@ -256,13 +256,29 @@ func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte
 	}
 	switch header.DataType {
 	case common.DataTypeADC_RAW_INT16:
-		samples, err := compress.DecodeMCFBInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		var samples []int16
+		switch header.CompressAlgo {
+		case common.CompressMultiChannelFLAC:
+			samples, err = compress.DecodeMCFBInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		case common.CompressMultiChannelRice:
+			samples, err = compress.DecodeMCRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		default:
+			return chunk, fmt.Errorf("bundle decode unsupported algo %d for int16", header.CompressAlgo)
+		}
 		if err != nil {
 			return chunk, err
 		}
 		chunk.Samples = samples
 	case common.DataTypeADC_RAW_INT24:
-		samples, err := compress.DecodeMCFBInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		var samples []int32
+		switch header.CompressAlgo {
+		case common.CompressMultiChannelFLAC:
+			samples, err = compress.DecodeMCFBInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		case common.CompressMultiChannelRice:
+			samples, err = compress.DecodeMCRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		default:
+			return chunk, fmt.Errorf("bundle decode unsupported algo %d for int24", header.CompressAlgo)
+		}
 		if err != nil {
 			return chunk, err
 		}

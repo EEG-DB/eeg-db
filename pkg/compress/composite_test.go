@@ -35,7 +35,7 @@ func TestEncodeInt16SamplesSmallDeltaUsesDeltaOnly(t *testing.T) {
 
 	payload, algo, err := EncodeInt16Samples(samples)
 	require.NoError(t, err)
-	assert.Contains(t, []uint8{commonCompressDeltaBitPack, commonCompressLZ4}, algo)
+	assert.Contains(t, []uint8{commonCompressDeltaBitPack, commonCompressLZ4, commonCompressPredictiveRice}, algo)
 	assert.Less(t, len(payload), len(samples)*2)
 
 	got, err := DecodeInt16Samples(payload, algo, len(samples))
@@ -72,6 +72,6 @@ func TestSine512LZ4SmallerThanDeltaOnly(t *testing.T) {
 
 	payload, algo, err := EncodeInt16Samples(samples)
 	require.NoError(t, err)
-	assert.Contains(t, []uint8{commonCompressLZ4, commonCompressZstd, commonCompressFLAC, commonCompressWavPack}, algo)
+	assert.Contains(t, []uint8{commonCompressLZ4, commonCompressZstd, commonCompressFLAC, commonCompressWavPack, commonCompressPredictiveRice}, algo)
 	assert.Less(t, len(payload), len(delta))
 }

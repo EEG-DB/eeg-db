@@ -26,7 +26,7 @@ storage:
   compaction_interval: 1h
   # Block-level compression selector (signal-level Delta+BitPack/Gorilla always on)
   flush_block_codec: lz4    # hot memtable flush
-  import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd/flac/wavpack
+  import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd/predictive-rice/multichannel-rice/flac/wavpack
   import_lossy_codec: none   # optional lossy transform: none | dwt | dct (overrides lossless for ADC)
   compact_block_codec: zstd # L1+ cold compaction
 

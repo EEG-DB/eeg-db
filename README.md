@@ -7,7 +7,7 @@ A specialized time-series database for EEG (electroencephalography) data.
 - **Study-centric data model**: Each EEG recording is a Study with searchable attributes
 - **SSTable storage engine**: Log-structured merge tree optimized for dense time-series
 - **EDF/BDF import/export**: Via [go-edflib](https://github.com/eegdb/go-edflib) (EDF, EDF+, BDF, BDF+, annotations)
-- **Full compression stack**: Delta+BitPack / Gorilla / DOD+Simple8b / event dictionary + LZ4 or Zstd block codec (tiered: import=best, flush=LZ4, compact=Zstd)
+- **Full compression stack**: Delta+BitPack / predictive Rice / multi-channel Rice / Gorilla / DOD+Simple8b / event dictionary + LZ4 or Zstd block codec (tiered: import=best, flush=LZ4, compact=Zstd)
 - **Strong time alignment**: Fixed-duration blocks with implicit timestamps
 - **Attribute indexing**: Fast lookup of studies by lab, paradigm, device, etc.
 
@@ -22,6 +22,7 @@ WavPack decode also needs C headers under `pkg/compress/wavpacknative/vendor/` (
 ```bash
 make build          # vendor-wavpack + swag + compile → bin/eegdb
 make swagger        # 仅重新生成 Swagger（docs/swagger.json 等）
+go run ./cmd/compare-compression /path/to/recording.edf
 
 # 或一键脚本
 ./scripts/eegdb.sh build

@@ -13,17 +13,19 @@ const blockInnerLenSize = 4
 
 // Algo codes mirrored from common.Compress* to avoid import cycle.
 const (
-	commonCompressNone            = 0x00
-	commonCompressDeltaBitPack    = 0x01
-	commonCompressDeltaOfDeltaS8b = 0x02
-	commonCompressGorilla         = 0x03
-	commonCompressRLE             = 0x04
-	commonCompressFrameBitPack    = 0x05
-	commonCompressLZ4             = 0x10
-	commonCompressZstd            = 0x11
-	commonCompressFLAC            = 0x12
-	commonCompressWavPack         = 0x13
+	commonCompressNone             = 0x00
+	commonCompressDeltaBitPack     = 0x01
+	commonCompressDeltaOfDeltaS8b  = 0x02
+	commonCompressGorilla          = 0x03
+	commonCompressRLE              = 0x04
+	commonCompressFrameBitPack     = 0x05
+	commonCompressLZ4              = 0x10
+	commonCompressZstd             = 0x11
+	commonCompressFLAC             = 0x12
+	commonCompressWavPack          = 0x13
 	commonCompressMultiChannelFLAC = 0x14
+	commonCompressPredictiveRice   = 0x17
+	commonCompressMultiChannelRice = 0x18
 )
 
 var (

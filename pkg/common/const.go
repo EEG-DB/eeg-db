@@ -19,19 +19,21 @@ const (
 
 // Compression algorithms
 const (
-	CompressNone            = 0x00
-	CompressDeltaBitPack    = 0x01
-	CompressDeltaOfDeltaS8b = 0x02
-	CompressGorillaXOR      = 0x03
-	CompressRLE             = 0x04
-	CompressFrameBitPack    = 0x05
-	CompressLZ4             = 0x10
-	CompressZstd            = 0x11
-	CompressFLAC            = 0x12
-	CompressWavPack         = 0x13
+	CompressNone             = 0x00
+	CompressDeltaBitPack     = 0x01
+	CompressDeltaOfDeltaS8b  = 0x02
+	CompressGorillaXOR       = 0x03
+	CompressRLE              = 0x04
+	CompressFrameBitPack     = 0x05
+	CompressLZ4              = 0x10
+	CompressZstd             = 0x11
+	CompressFLAC             = 0x12
+	CompressWavPack          = 0x13
 	CompressMultiChannelFLAC = 0x14
 	CompressDWTLossy         = 0x15 // Haar DWT + threshold + quantize (lossy)
 	CompressDCTLossy         = 0x16 // DCT-II + sparse coeffs (lossy)
+	CompressPredictiveRice   = 0x17 // second-order predictor + Rice residuals (lossless)
+	CompressMultiChannelRice = 0x18 // reference channel + predictive Rice residuals (lossless)
 )
 
 // Block duration defaults

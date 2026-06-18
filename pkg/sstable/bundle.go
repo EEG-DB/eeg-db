@@ -72,7 +72,7 @@ func bundleEligibleIndices(chunks []common.ColumnChunk, channels []common.Channe
 		}
 		indices = append(indices, i)
 	}
-	if len(indices) < 2 || len(indices) > 8 {
+	if len(indices) < 2 {
 		return nil
 	}
 	return indices
@@ -120,6 +120,45 @@ func (w *Writer) tryBuildMCFB(indices []int, chunks []common.ColumnChunk) ([]byt
 	}
 }
 
+func (w *Writer) tryBuildMCRice(indices []int, chunks []common.ColumnChunk) ([]byte, []uint16, uint8, error) {
+	if len(indices) < 2 {
+		return nil, nil, 0, fmt.Errorf("bundle: need >=2 channels")
+	}
+	ref := chunks[indices[0]]
+	dataType := ref.DataType
+	rate := w.sampleRateForChannel(ref.ChannelID)
+
+	ids := make([]uint16, len(indices))
+	switch dataType {
+	case common.DataTypeADC_RAW_INT16:
+		chData := make([][]int16, len(indices))
+		for j, idx := range indices {
+			ch := chunks[idx]
+			ids[j] = ch.ChannelID
+			chData[j] = append([]int16(nil), ch.Samples...)
+		}
+		blob, err := compress.EncodeMCRiceInt16(chData, ids, rate)
+		return blob, ids, dataType, err
+	case common.DataTypeADC_RAW_INT24:
+		chData := make([][]int32, len(indices))
+		for j, idx := range indices {
+			ch := chunks[idx]
+			ids[j] = ch.ChannelID
+			chData[j] = append([]int32(nil), ch.Samples24...)
+		}
+		blob, err := compress.EncodeMCRiceInt24(chData, ids, rate)
+		return blob, ids, dataType, err
+	default:
+		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
+	}
+}
+
+type bundleCandidate struct {
+	payload []byte
+	ids     []uint16
+	algo    uint8
+}
+
 func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk) ([]byte, bool, error) {
 	separate, err := w.encodeChunksSeparate(startIndex, chunks)
 	if err != nil {
@@ -134,12 +173,23 @@ func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk
 	bundleIdx := bundleEligibleIndices(chunks, w.channels)
 	useBundle := false
 	var bundlePayload []byte
+	var selectedBundleAlgo uint8
 	bundleMember := map[int]int{} // chunk index -> bundle channel index
 
 	if w.lossyCodec == compress.LossyCodecNone && bundleCodecEnabled(w.blockCodec) && len(bundleIdx) >= 2 {
-		payload, ids, _, err := w.tryBuildMCFB(bundleIdx, chunks)
-		if err == nil {
-			bundleTotal := len(payload)
+		var candidates []bundleCandidate
+		if payload, ids, _, err := w.tryBuildMCFB(bundleIdx, chunks); err == nil {
+			candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: common.CompressMultiChannelFLAC})
+		}
+		if w.blockCodec == compress.BlockCodecBest {
+			if payload, ids, _, err := w.tryBuildMCRice(bundleIdx, chunks); err == nil {
+				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: common.CompressMultiChannelRice})
+			}
+		}
+		bestBundleTotal := separateTotal
+		var bestCandidate *bundleCandidate
+		for _, cand := range candidates {
+			bundleTotal := len(cand.payload)
 			for i, ec := range separate {
 				if _, ok := indexOfBundleMember(bundleIdx, i); ok {
 					bundleTotal += ChunkHeaderSize + compress.BundleChannelDescSize
@@ -147,13 +197,19 @@ func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk
 					bundleTotal += ec.totalBytes
 				}
 			}
-			if bundleTotal < separateTotal {
-				useBundle = true
-				bundlePayload = payload
-				for j, chunkIdx := range bundleIdx {
-					bundleMember[chunkIdx] = j
-					_ = ids[j]
-				}
+			if bundleTotal < bestBundleTotal {
+				bestBundleTotal = bundleTotal
+				c := cand
+				bestCandidate = &c
+			}
+		}
+		if bestCandidate != nil {
+			useBundle = true
+			bundlePayload = bestCandidate.payload
+			selectedBundleAlgo = bestCandidate.algo
+			for j, chunkIdx := range bundleIdx {
+				bundleMember[chunkIdx] = j
+				_ = bestCandidate.ids[j]
 			}
 		}
 	}
@@ -190,7 +246,7 @@ func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk
 			continue
 		}
 		if bIdx, ok := bundleMember[i]; ok {
-			hdr, desc, err := w.encodeBundleRefChunk(ec.chunk, startIndex, bIdx, bundleOffset)
+			hdr, desc, err := w.encodeBundleRefChunk(ec.chunk, startIndex, bIdx, bundleOffset, selectedBundleAlgo)
 			if err != nil {
 				return nil, false, err
 			}
@@ -217,7 +273,7 @@ func indexOfBundleMember(indices []int, chunkIdx int) (int, bool) {
 	return 0, false
 }
 
-func (w *Writer) encodeBundleRefChunk(chunk common.ColumnChunk, blockStartIndex int64, bundleChannelIndex int, bundleOffset uint32) ([]byte, []byte, error) {
+func (w *Writer) encodeBundleRefChunk(chunk common.ColumnChunk, blockStartIndex int64, bundleChannelIndex int, bundleOffset uint32, algo uint8) ([]byte, []byte, error) {
 	numSamples := uint32(common.ColumnChunkCount(chunk))
 	var uncompressed uint32
 	switch chunk.DataType {
@@ -239,7 +295,7 @@ func (w *Writer) encodeBundleRefChunk(chunk common.ColumnChunk, blockStartIndex 
 	header := ChunkHeader{
 		ChannelID:         chunk.ChannelID,
 		DataType:          chunk.DataType,
-		CompressAlgo:      common.CompressMultiChannelFLAC,
+		CompressAlgo:      algo,
 		NumSamples:        numSamples,
 		CompressedSize:    uint32(len(desc)),
 		UncompressedSize:  uncompressed,
@@ -280,7 +336,9 @@ func extractBlockBundle(blockData []byte, hdr BlockHeader) ([]byte, int, error) 
 	}
 	bundle := blockData[offset:footerStart]
 	if _, err := compress.ParseMCFB(bundle); err != nil {
-		return nil, 0, err
+		if _, riceErr := compress.ParseMCRice(bundle); riceErr != nil {
+			return nil, 0, err
+		}
 	}
 	return bundle, offset, nil
 }

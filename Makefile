@@ -72,6 +72,9 @@ package-uploader-linux:
 bench:
 	CGO_ENABLED=1 go test -bench=. -benchmem ./pkg/compress ./pkg/sstable ./pkg/db
 
+bench-compression:
+	@echo "usage: go run ./cmd/compare-compression /path/to/recording.edf"
+
 # Run fuzzing (short)
 fuzz:
 	go test -fuzz=FuzzSSTable -fuzztime=1m ./pkg/sstable/

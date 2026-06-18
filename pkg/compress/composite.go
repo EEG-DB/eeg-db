@@ -43,6 +43,12 @@ func EncodeInt16SamplesWithCodec(samples []int16, codec BlockCodec, sampleRate f
 		candidates = append(candidates, pcmCandidate{p, a})
 	}
 
+	if codec == BlockCodecBest {
+		if p, err := EncodePredictiveRiceInt16(samples); err == nil {
+			candidates = append(candidates, pcmCandidate{p, commonCompressPredictiveRice})
+		}
+	}
+
 	if codec == BlockCodecFLAC || codec == BlockCodecBest {
 		if p, err := encodeFLACInt16(samples, sampleRate); err == nil {
 			candidates = append(candidates, pcmCandidate{p, commonCompressFLAC})
@@ -67,6 +73,8 @@ func DecodeInt16SamplesRange(payload []byte, algo uint8, numSamples, start, end 
 	switch algo {
 	case commonCompressDeltaBitPack:
 		return decodeSegmentedInt16Range(payload, numSamples, start, end)
+	case commonCompressPredictiveRice:
+		return DecodePredictiveRiceInt16Range(payload, numSamples, start, end)
 	case commonCompressLZ4, commonCompressZstd:
 		inner, err := unwrapBlock(payload, algo)
 		if err != nil {
@@ -104,6 +112,12 @@ func EncodeInt32SamplesWithCodec(samples []int32, codec BlockCodec, sampleRate f
 		candidates = append(candidates, pcmCandidate{p, a})
 	}
 
+	if codec == BlockCodecBest {
+		if p, err := EncodePredictiveRiceInt32(samples); err == nil {
+			candidates = append(candidates, pcmCandidate{p, commonCompressPredictiveRice})
+		}
+	}
+
 	if codec == BlockCodecFLAC || codec == BlockCodecBest {
 		if p, err := encodeFLACInt24(samples, sampleRate); err == nil {
 			candidates = append(candidates, pcmCandidate{p, commonCompressFLAC})
@@ -128,6 +142,8 @@ func DecodeInt32SamplesRange(payload []byte, algo uint8, numSamples, start, end 
 	switch algo {
 	case commonCompressDeltaBitPack:
 		return decodeSegmentedInt32Range(payload, numSamples, start, end)
+	case commonCompressPredictiveRice:
+		return DecodePredictiveRiceInt32Range(payload, numSamples, start, end)
 	case commonCompressFrameBitPack:
 		return FrameBitPackDecompressInt32Range(payload, numSamples, start, end)
 	case commonCompressLZ4, commonCompressZstd:

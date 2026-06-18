@@ -150,7 +150,7 @@ func Open(opts Options) (*DB, error) {
 		auditLog:    auditLog,
 		auth:        auth.NewService(store.DB(), opts.AuthEnabled),
 		wal:         wal,
-		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
+		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs, opts.FlushBlockCodec, compress.LossyCodecNone),
 		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
 		logger:      dbLog,
 		gcStop:      make(chan struct{}),
