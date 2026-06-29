@@ -378,7 +378,7 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 			}
 
 			var chunk common.ColumnChunk
-			if ch.CompressAlgo == common.CompressMultiChannelFLAC || ch.CompressAlgo == common.CompressMultiChannelRice {
+			if ch.CompressAlgo == common.CompressMultiChannelFLAC || ch.CompressAlgo == common.CompressMultiChannelRice || ch.CompressAlgo == common.CompressGraphRice {
 				if len(bundleData) == 0 {
 					return nil, fmt.Errorf("bundle chunk without bundle payload")
 				}

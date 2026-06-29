@@ -34,6 +34,7 @@ const (
 	CompressDCTLossy         = 0x16 // DCT-II + sparse coeffs (lossy)
 	CompressPredictiveRice   = 0x17 // second-order predictor + Rice residuals (lossless)
 	CompressMultiChannelRice = 0x18 // reference channel + predictive Rice residuals (lossless)
+	CompressGraphRice        = 0x19 // adaptive parent-channel residuals + predictive Rice (lossless)
 )
 
 // Block duration defaults

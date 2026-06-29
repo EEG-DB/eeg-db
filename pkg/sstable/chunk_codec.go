@@ -262,6 +262,8 @@ func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte
 			samples, err = compress.DecodeMCFBInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		case common.CompressMultiChannelRice:
 			samples, err = compress.DecodeMCRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		case common.CompressGraphRice:
+			samples, err = compress.DecodeGraphRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		default:
 			return chunk, fmt.Errorf("bundle decode unsupported algo %d for int16", header.CompressAlgo)
 		}
@@ -276,6 +278,8 @@ func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte
 			samples, err = compress.DecodeMCFBInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		case common.CompressMultiChannelRice:
 			samples, err = compress.DecodeMCRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		case common.CompressGraphRice:
+			samples, err = compress.DecodeGraphRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		default:
 			return chunk, fmt.Errorf("bundle decode unsupported algo %d for int24", header.CompressAlgo)
 		}

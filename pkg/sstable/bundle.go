@@ -153,6 +153,39 @@ func (w *Writer) tryBuildMCRice(indices []int, chunks []common.ColumnChunk) ([]b
 	}
 }
 
+func (w *Writer) tryBuildGraphRice(indices []int, chunks []common.ColumnChunk) ([]byte, []uint16, uint8, error) {
+	if len(indices) < 2 {
+		return nil, nil, 0, fmt.Errorf("bundle: need >=2 channels")
+	}
+	ref := chunks[indices[0]]
+	dataType := ref.DataType
+	rate := w.sampleRateForChannel(ref.ChannelID)
+
+	ids := make([]uint16, len(indices))
+	switch dataType {
+	case common.DataTypeADC_RAW_INT16:
+		chData := make([][]int16, len(indices))
+		for j, idx := range indices {
+			ch := chunks[idx]
+			ids[j] = ch.ChannelID
+			chData[j] = append([]int16(nil), ch.Samples...)
+		}
+		blob, err := compress.EncodeGraphRiceInt16(chData, ids, rate)
+		return blob, ids, dataType, err
+	case common.DataTypeADC_RAW_INT24:
+		chData := make([][]int32, len(indices))
+		for j, idx := range indices {
+			ch := chunks[idx]
+			ids[j] = ch.ChannelID
+			chData[j] = append([]int32(nil), ch.Samples24...)
+		}
+		blob, err := compress.EncodeGraphRiceInt24(chData, ids, rate)
+		return blob, ids, dataType, err
+	default:
+		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
+	}
+}
+
 type bundleCandidate struct {
 	payload []byte
 	ids     []uint16
@@ -184,6 +217,9 @@ func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk
 		if w.blockCodec == compress.BlockCodecBest {
 			if payload, ids, _, err := w.tryBuildMCRice(bundleIdx, chunks); err == nil {
 				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: common.CompressMultiChannelRice})
+			}
+			if payload, ids, _, err := w.tryBuildGraphRice(bundleIdx, chunks); err == nil {
+				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: common.CompressGraphRice})
 			}
 		}
 		bestBundleTotal := separateTotal
@@ -337,7 +373,9 @@ func extractBlockBundle(blockData []byte, hdr BlockHeader) ([]byte, int, error) 
 	bundle := blockData[offset:footerStart]
 	if _, err := compress.ParseMCFB(bundle); err != nil {
 		if _, riceErr := compress.ParseMCRice(bundle); riceErr != nil {
-			return nil, 0, err
+			if _, graphErr := compress.ParseGraphRice(bundle); graphErr != nil {
+				return nil, 0, err
+			}
 		}
 	}
 	return bundle, offset, nil

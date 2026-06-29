@@ -6,6 +6,7 @@ import (
 )
 
 const predictiveRiceMagic = "ERCE"
+const predictiveRicePartitionSize = 256
 
 func EncodePredictiveRiceInt16(samples []int16) ([]byte, error) {
 	values := make([]int32, len(samples))
@@ -40,6 +41,15 @@ func encodePredictiveRice(samples []int32, maxK uint8) ([]byte, error) {
 		return nil, fmt.Errorf("empty predictive rice samples")
 	}
 	residuals := predictiveRiceResiduals(samples)
+	v1 := encodePredictiveRiceV1(samples[0], residuals, maxK)
+	v2 := encodePredictiveRiceV2(samples[0], residuals, maxK, predictiveRicePartitionSize)
+	if len(v2) > 0 && len(v2) < len(v1) {
+		return v2, nil
+	}
+	return v1, nil
+}
+
+func encodePredictiveRiceV1(first int32, residuals []uint64, maxK uint8) []byte {
 	k := chooseRiceK(residuals, maxK)
 
 	bw := riceBitWriter{}
@@ -51,9 +61,50 @@ func encodePredictiveRice(samples []int32, maxK uint8) ([]byte, error) {
 	copy(out[:4], predictiveRiceMagic)
 	out[4] = 1 // wire version
 	out[5] = k
-	binary.LittleEndian.PutUint32(out[8:12], uint32(samples[0]))
+	binary.LittleEndian.PutUint32(out[8:12], uint32(first))
 	out = append(out, bw.bytes()...)
-	return out, nil
+	return out
+}
+
+func encodePredictiveRiceV2(first int32, residuals []uint64, maxK uint8, partSize int) []byte {
+	if len(residuals) == 0 || partSize <= 0 {
+		return nil
+	}
+	parts := (len(residuals) + partSize - 1) / partSize
+	if parts > 0xFFFF || partSize > 0xFFFF {
+		return nil
+	}
+
+	out := make([]byte, 16)
+	copy(out[:4], predictiveRiceMagic)
+	out[4] = 2
+	binary.LittleEndian.PutUint32(out[8:12], uint32(first))
+	binary.LittleEndian.PutUint16(out[12:14], uint16(partSize))
+	binary.LittleEndian.PutUint16(out[14:16], uint16(parts))
+
+	for i := 0; i < len(residuals); i += partSize {
+		end := i + partSize
+		if end > len(residuals) {
+			end = len(residuals)
+		}
+		part := residuals[i:end]
+		k := chooseRiceK(part, maxK)
+		bw := riceBitWriter{}
+		for _, v := range part {
+			writeRiceCode(&bw, v, k)
+		}
+		bits := bw.bytes()
+		if len(bits) > int(^uint32(0)) {
+			return nil
+		}
+		hdr := make([]byte, 8)
+		binary.LittleEndian.PutUint16(hdr[0:2], uint16(len(part)))
+		hdr[2] = k
+		binary.LittleEndian.PutUint32(hdr[4:8], uint32(len(bits)))
+		out = append(out, hdr...)
+		out = append(out, bits...)
+	}
+	return out
 }
 
 func decodePredictiveRice(payload []byte, numSamples, start, end int) ([]int32, error) {
@@ -66,9 +117,17 @@ func decodePredictiveRice(payload []byte, numSamples, start, end int) ([]int32, 
 	if len(payload) < 12 || string(payload[:4]) != predictiveRiceMagic {
 		return nil, fmt.Errorf("invalid predictive rice payload")
 	}
-	if payload[4] != 1 {
+	switch payload[4] {
+	case 1:
+		return decodePredictiveRiceV1(payload, numSamples, start, end)
+	case 2:
+		return decodePredictiveRiceV2(payload, numSamples, start, end)
+	default:
 		return nil, fmt.Errorf("unsupported predictive rice version: %d", payload[4])
 	}
+}
+
+func decodePredictiveRiceV1(payload []byte, numSamples, start, end int) ([]int32, error) {
 	k := payload[5]
 	first := int32(binary.LittleEndian.Uint32(payload[8:12]))
 	all := make([]int32, numSamples)
@@ -86,6 +145,59 @@ func decodePredictiveRice(payload []byte, numSamples, start, end int) ([]int32, 
 			}
 			all[i] = int32(pred + zigZagDecode64(mapped))
 		}
+	}
+	return all[start:end], nil
+}
+
+func decodePredictiveRiceV2(payload []byte, numSamples, start, end int) ([]int32, error) {
+	if len(payload) < 16 {
+		return nil, fmt.Errorf("partitioned predictive rice payload too short")
+	}
+	first := int32(binary.LittleEndian.Uint32(payload[8:12]))
+	partSize := int(binary.LittleEndian.Uint16(payload[12:14]))
+	parts := int(binary.LittleEndian.Uint16(payload[14:16]))
+	if partSize <= 0 || parts <= 0 {
+		return nil, fmt.Errorf("invalid partitioned predictive rice header")
+	}
+
+	all := make([]int32, numSamples)
+	all[0] = first
+	sample := 1
+	off := 16
+	for p := 0; p < parts; p++ {
+		if off+8 > len(payload) {
+			return nil, fmt.Errorf("partitioned predictive rice header truncated")
+		}
+		count := int(binary.LittleEndian.Uint16(payload[off : off+2]))
+		k := payload[off+2]
+		byteLen := int(binary.LittleEndian.Uint32(payload[off+4 : off+8]))
+		off += 8
+		if count <= 0 || count > partSize {
+			return nil, fmt.Errorf("invalid partitioned predictive rice count: %d", count)
+		}
+		if off+byteLen > len(payload) {
+			return nil, fmt.Errorf("partitioned predictive rice payload truncated")
+		}
+		br := riceBitReader{data: payload[off : off+byteLen]}
+		for i := 0; i < count; i++ {
+			if sample >= numSamples {
+				return nil, fmt.Errorf("partitioned predictive rice has too many samples")
+			}
+			mapped, err := readRiceCode(&br, k)
+			if err != nil {
+				return nil, err
+			}
+			pred := int64(all[sample-1])
+			if sample > 1 {
+				pred = 2*int64(all[sample-1]) - int64(all[sample-2])
+			}
+			all[sample] = int32(pred + zigZagDecode64(mapped))
+			sample++
+		}
+		off += byteLen
+	}
+	if sample != numSamples {
+		return nil, fmt.Errorf("partitioned predictive rice decoded %d samples, want %d", sample, numSamples)
 	}
 	return all[start:end], nil
 }

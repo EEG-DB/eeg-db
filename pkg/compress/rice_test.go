@@ -46,6 +46,30 @@ func TestPredictiveRiceInt32RoundTrip(t *testing.T) {
 	assert.Equal(t, samples[200:260], part)
 }
 
+func TestPredictiveRicePartitionedBeatsSingleK(t *testing.T) {
+	samples := make([]int32, 1024)
+	x := int32(1000)
+	for i := range samples {
+		if i < len(samples)/2 {
+			x += 1 + int32(i%3-1)
+		} else {
+			x += int32((i*37)%257) - 128
+		}
+		samples[i] = x
+	}
+
+	residuals := predictiveRiceResiduals(samples)
+	v1 := encodePredictiveRiceV1(samples[0], residuals, 31)
+	payload, err := EncodePredictiveRiceInt32(samples)
+	require.NoError(t, err)
+	assert.Equal(t, byte(2), payload[4], "partitioned Rice should be selected")
+	assert.Less(t, len(payload), len(v1))
+
+	got, err := DecodePredictiveRiceInt32Range(payload, len(samples), 123, 789)
+	require.NoError(t, err)
+	assert.Equal(t, samples[123:789], got)
+}
+
 func TestBestIncludesPredictiveRiceCandidate(t *testing.T) {
 	samples := make([]int16, 4096)
 	for i := range samples {

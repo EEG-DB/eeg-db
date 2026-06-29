@@ -118,3 +118,57 @@ func TestWriterMultiChannelRiceBundleManyChannelsRoundTrip(t *testing.T) {
 		assert.Equal(t, samples[c][300:600], part)
 	}
 }
+
+func TestWriterGraphRiceBundleRoundTrip(t *testing.T) {
+	const (
+		n  = 1800
+		ch = 5
+	)
+	samples := make([][]int16, ch)
+	chunks := make([]common.ColumnChunk, ch)
+	channels := make([]common.ChannelDef, ch)
+	for c := 0; c < ch; c++ {
+		samples[c] = make([]int16, n)
+	}
+	for i := 0; i < n; i++ {
+		samples[0][i] = int16(800 + i/5 + (i%19 - 9))
+		for c := 1; c < ch; c++ {
+			samples[c][i] = samples[c-1][i] + int16((i+c)%3-1)
+		}
+	}
+	for c := 0; c < ch; c++ {
+		chunks[c] = common.ColumnChunk{
+			ChannelID:  uint16(c),
+			DataType:   common.DataTypeADC_RAW_INT16,
+			StartIndex: 100,
+			Samples:    samples[c],
+		}
+		channels[c] = common.ChannelDef{
+			ChannelID:  uint16(c),
+			Label:      "EEG",
+			DataType:   common.DataTypeADC_RAW_INT16,
+			SampleRate: 300,
+		}
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "graph-rice-bundle.edb")
+	w, err := NewWriterWithCodec(path, 10000, compress.BlockCodecBest)
+	require.NoError(t, err)
+	require.NoError(t, w.WriteChannelDirectory(channels))
+	require.NoError(t, w.WriteBlock(100, chunks))
+	require.NoError(t, w.Close())
+
+	r, err := NewReader(path)
+	require.NoError(t, err)
+	defer r.Close()
+
+	for c := 0; c < ch; c++ {
+		got, err := r.ReadChannel(uint16(c))
+		require.NoError(t, err, "ch %d", c)
+		assert.Equal(t, samples[c], got)
+		part, err := r.ReadChannelByIndex(uint16(c), 500, 900)
+		require.NoError(t, err, "ch %d", c)
+		assert.Equal(t, samples[c][400:800], part)
+	}
+}

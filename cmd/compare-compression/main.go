@@ -217,6 +217,8 @@ func algoName(algo uint8) string {
 		return "rice"
 	case common.CompressMultiChannelRice:
 		return "mcrice"
+	case common.CompressGraphRice:
+		return "grrice"
 	default:
 		return fmt.Sprintf("0x%02x", algo)
 	}

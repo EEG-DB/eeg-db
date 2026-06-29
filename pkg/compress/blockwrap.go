@@ -26,6 +26,7 @@ const (
 	commonCompressMultiChannelFLAC = 0x14
 	commonCompressPredictiveRice   = 0x17
 	commonCompressMultiChannelRice = 0x18
+	commonCompressGraphRice        = 0x19
 )
 
 var (
@@ -37,7 +38,7 @@ var (
 func initZstd() {
 	zstdOnce.Do(func() {
 		var err error
-		zstdEnc, err = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedBetterCompression))
+		zstdEnc, err = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedBestCompression))
 		if err != nil {
 			panic(fmt.Sprintf("zstd encoder: %v", err))
 		}
