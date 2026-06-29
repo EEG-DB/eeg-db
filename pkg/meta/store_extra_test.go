@@ -10,8 +10,7 @@ import (
 
 func TestStoreGetAllEmpty(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	all := store.GetAll()
 	assert.Empty(t, all)
@@ -19,8 +18,7 @@ func TestStoreGetAllEmpty(t *testing.T) {
 
 func TestStoreGetAllMultiple(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	store.Create(makeTestStudy("s1"))
 	store.Create(makeTestStudy("s2"))
@@ -41,8 +39,7 @@ func TestStoreGetAllMultiple(t *testing.T) {
 
 func TestStoreGetAllReturnsCopies(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	store.Create(makeTestStudy("s1"))
 
@@ -59,8 +56,7 @@ func TestStoreGetAllReturnsCopies(t *testing.T) {
 
 func TestStoreGetAllWithSSTableRefs(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	store.Create(makeTestStudy("s1"))
 	store.Create(makeTestStudy("s2"))
@@ -90,8 +86,7 @@ func TestStoreGetAllWithSSTableRefs(t *testing.T) {
 
 func TestStoreGetAllAfterDelete(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	store.Create(makeTestStudy("s1"))
 	store.Create(makeTestStudy("s2"))
@@ -115,14 +110,13 @@ func TestStoreGetAllPersistence(t *testing.T) {
 	dir := t.TempDir()
 
 	// Create studies
-	store1, err := NewStore(dir)
-	require.NoError(t, err)
+	store1 := newStoreForTest(t, dir)
 	store1.Create(makeTestStudy("persist1"))
 	store1.Create(makeTestStudy("persist2"))
+	require.NoError(t, store1.Close())
 
 	// Reopen and verify GetAll works
-	store2, err := NewStore(dir)
-	require.NoError(t, err)
+	store2 := newStoreForTest(t, dir)
 
 	all := store2.GetAll()
 	assert.Len(t, all, 2)

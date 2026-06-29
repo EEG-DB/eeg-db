@@ -14,6 +14,7 @@ func openTestStore(t *testing.T) *Store {
 	dir := t.TempDir()
 	store, err := NewStore(filepath.Join(dir, "meta"))
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	return store
 }
 

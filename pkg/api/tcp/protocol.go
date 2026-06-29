@@ -63,26 +63,27 @@ import (
 )
 
 const (
-	MagicByte1 = 0x45 // 'E'
-	MagicByte2 = 0x45 // 'E'
-	HeaderSize = 7    // Magic(2) + Length(4) + MsgType(1)
-	FooterSize = 4    // CRC32(4)
+	MagicByte1   = 0x45 // 'E'
+	MagicByte2   = 0x45 // 'E'
+	HeaderSize   = 7    // Magic(2) + Length(4) + MsgType(1)
+	FooterSize   = 4    // CRC32(4)
 	MinFrameSize = HeaderSize + FooterSize
+	MaxFrameSize = 64 << 20 // 64 MiB
 )
 
 // Message types
 const (
-	MsgHandshakeReq  = uint8(0x01)
-	MsgHandshakeResp = uint8(0x02)
-	MsgAuthProof     = uint8(0x03)
-	MsgAuthResp      = uint8(0x04)
-	MsgWriteSample   = uint8(0x10)
-	MsgWriteBatch    = uint8(0x11)
-	MsgCreateStudy   = uint8(0x12)
-	MsgWriteEvents   = uint8(0x13)
-	MsgFlushStudy    = uint8(0x14)
-	MsgHeartbeatReq  = uint8(0x20)
-	MsgHeartbeatResp = uint8(0x21)
+	MsgHandshakeReq      = uint8(0x01)
+	MsgHandshakeResp     = uint8(0x02)
+	MsgAuthProof         = uint8(0x03)
+	MsgAuthResp          = uint8(0x04)
+	MsgWriteSample       = uint8(0x10)
+	MsgWriteBatch        = uint8(0x11)
+	MsgCreateStudy       = uint8(0x12)
+	MsgWriteEvents       = uint8(0x13)
+	MsgFlushStudy        = uint8(0x14)
+	MsgHeartbeatReq      = uint8(0x20)
+	MsgHeartbeatResp     = uint8(0x21)
 	MsgListStudiesReq    = uint8(0x40)
 	MsgListStudiesResp   = uint8(0x41)
 	MsgGetStudyReq       = uint8(0x42)
@@ -93,13 +94,13 @@ const (
 	MsgReadBatchResp     = uint8(0x47)
 	MsgReadEventsReq     = uint8(0x48)
 	MsgReadEventsResp    = uint8(0x49)
-	MsgError         = uint8(0x30)
-	MsgClose         = uint8(0xFF)
+	MsgError             = uint8(0x30)
+	MsgClose             = uint8(0xFF)
 )
 
 // Handshake status
 const (
-	HandshakeOK             = uint8(0)
+	HandshakeOK              = uint8(0)
 	HandshakeVersionMismatch = uint8(1)
 	HandshakeAuthFailed      = uint8(2)
 )
@@ -137,6 +138,9 @@ func ReadFrame(r io.Reader) (*Frame, error) {
 	frameLen := binary.LittleEndian.Uint32(lenBuf)
 	if frameLen < MinFrameSize {
 		return nil, fmt.Errorf("frame too short: %d", frameLen)
+	}
+	if frameLen > MaxFrameSize {
+		return nil, fmt.Errorf("frame too large: %d > %d", frameLen, MaxFrameSize)
 	}
 
 	// Read the rest of the frame (msgType + payload + crc)

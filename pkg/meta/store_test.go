@@ -24,13 +24,20 @@ func makeTestStudy(id string) *common.Study {
 	}
 }
 
-func TestStoreCreateAndGet(t *testing.T) {
-	dir := t.TempDir()
+func newStoreForTest(t *testing.T, dir string) *Store {
+	t.Helper()
 	store, err := NewStore(dir)
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	return store
+}
+
+func TestStoreCreateAndGet(t *testing.T) {
+	dir := t.TempDir()
+	store := newStoreForTest(t, dir)
 
 	study := makeTestStudy("study_001")
-	err = store.Create(study)
+	err := store.Create(study)
 	require.NoError(t, err)
 
 	got, err := store.Get("study_001")
@@ -42,43 +49,39 @@ func TestStoreCreateAndGet(t *testing.T) {
 
 func TestStoreCreateDuplicate(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	study := makeTestStudy("dup_study")
 	store.Create(study)
-	err = store.Create(study)
+	err := store.Create(study)
 	assert.Error(t, err)
 }
 
 func TestStoreCreateEmptyID(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
-	err = store.Create(&common.Study{})
+	err := store.Create(&common.Study{})
 	assert.Error(t, err)
 }
 
 func TestStoreGetNotFound(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
-	_, err = store.Get("nonexistent")
+	_, err := store.Get("nonexistent")
 	assert.Error(t, err)
 }
 
 func TestStoreUpdate(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	study := makeTestStudy("study_upd")
 	store.Create(study)
 
 	study.Attributes.Paradigm = "resting"
-	err = store.Update(study)
+	err := store.Update(study)
 	require.NoError(t, err)
 
 	got, _ := store.Get("study_upd")
@@ -87,20 +90,18 @@ func TestStoreUpdate(t *testing.T) {
 
 func TestStoreUpdateNotFound(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
-	err = store.Update(&common.Study{StudyID: "ghost"})
+	err := store.Update(&common.Study{StudyID: "ghost"})
 	assert.Error(t, err)
 }
 
 func TestStoreDelete(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	store.Create(makeTestStudy("study_del"))
-	err = store.Delete("study_del")
+	err := store.Delete("study_del")
 	require.NoError(t, err)
 
 	_, err = store.Get("study_del")
@@ -110,8 +111,7 @@ func TestStoreDelete(t *testing.T) {
 
 func TestStoreList(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	store.Create(makeTestStudy("s1"))
 	store.Create(makeTestStudy("s2"))
@@ -123,8 +123,7 @@ func TestStoreList(t *testing.T) {
 
 func TestStoreCount(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	assert.Equal(t, 0, store.Count())
 	store.Create(makeTestStudy("s1"))
@@ -135,8 +134,7 @@ func TestStoreCount(t *testing.T) {
 
 func TestStoreAddSSTableRef(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	store.Create(makeTestStudy("study_sst"))
 
@@ -144,7 +142,7 @@ func TestStoreAddSSTableRef(t *testing.T) {
 		FilePath:  "/data/test.edb",
 		NumBlocks: 10,
 	}
-	err = store.AddSSTableRef("study_sst", ref)
+	err := store.AddSSTableRef("study_sst", ref)
 	require.NoError(t, err)
 
 	got, _ := store.Get("study_sst")
@@ -157,14 +155,13 @@ func TestStorePersistence(t *testing.T) {
 	dir := t.TempDir()
 
 	// Create and populate
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 	store.Create(makeTestStudy("persist_001"))
 	store.Create(makeTestStudy("persist_002"))
+	require.NoError(t, store.Close())
 
-	// Reopen — should load from disk
-	store2, err := NewStore(dir)
-	require.NoError(t, err)
+	// Reopen should load from disk.
+	store2 := newStoreForTest(t, dir)
 	assert.Equal(t, 2, store2.Count())
 
 	got, err := store2.Get("persist_001")
@@ -174,8 +171,7 @@ func TestStorePersistence(t *testing.T) {
 
 func TestStoreGetReturnsCopy(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
 	store.Create(makeTestStudy("study_copy"))
 	got, _ := store.Get("study_copy")

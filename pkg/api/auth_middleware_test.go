@@ -19,6 +19,7 @@ func openTestAuthService(t *testing.T, enabled bool) *auth.Service {
 	dir := t.TempDir()
 	store, err := meta.NewStore(filepath.Join(dir, "meta"))
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	return auth.NewService(store.DB(), enabled)
 }
 

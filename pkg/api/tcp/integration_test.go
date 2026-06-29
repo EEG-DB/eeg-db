@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ipallow"
@@ -65,6 +66,19 @@ func TestTCPFloat32WriteBatchRoundTrip(t *testing.T) {
 	got, err := database.QueryChannelFloat32ByIndex(studyID, 0, 0, 3)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
+}
+
+func TestTCPMessageAuthorization(t *testing.T) {
+	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgReadBatchReq))
+	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgListStudiesReq))
+	assert.False(t, allowsTCPMessage(auth.RoleRead, MsgWriteBatch))
+	assert.False(t, allowsTCPMessage(auth.RoleRead, MsgCreateStudy))
+
+	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgWriteBatch))
+	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgReadBatchReq))
+	assert.False(t, allowsTCPMessage(auth.RoleWrite, MsgAuthProof))
+
+	assert.True(t, allowsTCPMessage(auth.RoleAdmin, MsgAuthProof))
 }
 
 func TestTCPInt24WriteBatchRoundTrip(t *testing.T) {

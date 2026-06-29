@@ -159,6 +159,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 
 	authSvc := s.database.Auth()
 	var tcpNonce []byte
+	role := auth.RoleAdmin
 	if authSvc != nil && authSvc.Enabled() {
 		var err error
 		tcpNonce, err = auth.NewSessionNonce()
@@ -188,11 +189,13 @@ func (s *Server) handleConnection(conn net.Conn) {
 			WriteFrame(conn, MsgAuthResp, EncodeAuthResp(1))
 			return
 		}
-		if _, err := authSvc.ValidateTCPProof(tokenName, tcpNonce, proof); err != nil {
+		rec, err := authSvc.ValidateTCPProof(tokenName, tcpNonce, proof)
+		if err != nil {
 			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", clientName, "token_name", tokenName, "err", err)
 			WriteFrame(conn, MsgAuthResp, EncodeAuthResp(1))
 			return
 		}
+		role = rec.Role
 		if err := WriteFrame(conn, MsgAuthResp, EncodeAuthResp(0)); err != nil {
 			return
 		}
@@ -223,6 +226,12 @@ func (s *Server) handleConnection(conn net.Conn) {
 				s.logger.Warn("read error", "remote", remoteAddr, "err", err)
 			}
 			return
+		}
+
+		if !allowsTCPMessage(role, frame.MsgType) {
+			s.logger.Warn("tcp forbidden", "remote", remoteAddr, "client", clientName, "role", role, "msg_type", frame.MsgType)
+			WriteFrame(conn, MsgError, EncodeError(0x04, "forbidden"))
+			continue
 		}
 
 		switch frame.MsgType {
@@ -258,6 +267,20 @@ func (s *Server) handleConnection(conn net.Conn) {
 			s.logger.Warn("unknown message type", "remote", remoteAddr, "msg_type", frame.MsgType)
 			WriteFrame(conn, MsgError, EncodeError(0x03, fmt.Sprintf("unknown msg type: %02x", frame.MsgType)))
 		}
+	}
+}
+
+func allowsTCPMessage(role auth.Role, msgType uint8) bool {
+	if role == auth.RoleAdmin {
+		return true
+	}
+	switch msgType {
+	case MsgHeartbeatReq, MsgListStudiesReq, MsgGetStudyReq, MsgSearchStudiesReq, MsgReadBatchReq, MsgReadEventsReq, MsgClose:
+		return role == auth.RoleRead || role == auth.RoleWrite
+	case MsgWriteSample, MsgWriteBatch, MsgCreateStudy, MsgWriteEvents, MsgFlushStudy:
+		return role == auth.RoleWrite
+	default:
+		return false
 	}
 }
 

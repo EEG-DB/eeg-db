@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Backend stores cold SSTable files off the local hot tier.
@@ -27,7 +28,10 @@ func NewLocalBackend(root string) (*LocalBackend, error) {
 }
 
 func (b *LocalBackend) Upload(localPath, key string) error {
-	dst := filepath.Join(b.Root, filepath.FromSlash(key))
+	dst, err := b.pathForKey(key)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
 		return err
 	}
@@ -35,7 +39,10 @@ func (b *LocalBackend) Upload(localPath, key string) error {
 }
 
 func (b *LocalBackend) Download(key, localPath string) error {
-	src := filepath.Join(b.Root, filepath.FromSlash(key))
+	src, err := b.pathForKey(key)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(localPath), 0755); err != nil {
 		return err
 	}
@@ -43,11 +50,38 @@ func (b *LocalBackend) Download(key, localPath string) error {
 }
 
 func (b *LocalBackend) Delete(key string) error {
-	err := os.Remove(filepath.Join(b.Root, filepath.FromSlash(key)))
+	path, err := b.pathForKey(key)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
 	return err
+}
+
+func (b *LocalBackend) pathForKey(key string) (string, error) {
+	if strings.TrimSpace(key) == "" {
+		return "", fmt.Errorf("cold storage key is required")
+	}
+	rel := filepath.Clean(filepath.FromSlash(key))
+	if filepath.IsAbs(rel) || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("invalid cold storage key: %q", key)
+	}
+	root, err := filepath.Abs(b.Root)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(root, rel)
+	cleanPath, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	if cleanPath != root && !strings.HasPrefix(cleanPath, root+string(filepath.Separator)) {
+		return "", fmt.Errorf("cold storage key escapes root: %q", key)
+	}
+	return cleanPath, nil
 }
 
 func copyFile(src, dst string) error {

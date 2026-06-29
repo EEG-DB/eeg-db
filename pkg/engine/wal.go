@@ -24,7 +24,7 @@ type WALRecord struct {
 }
 
 const (
-	walRecordHeaderSize = 28 // 8(seq) + 2(ch) + 8(idx) + 2(val) + 4(len) + 4(crc)
+	walRecordHeaderSize = 28               // 8(seq) + 2(ch) + 8(idx) + 2(val) + 4(len) + 4(crc)
 	walMaxFileSize      = 64 * 1024 * 1024 // 64MB
 )
 
@@ -401,6 +401,12 @@ func (w *WAL) Checkpoint(studyID string) error {
 	if err != nil {
 		return err
 	}
+	if wf, ok := w.files[studyID]; ok {
+		if err := wf.close(); err != nil {
+			return fmt.Errorf("close active wal before checkpoint: %w", err)
+		}
+		delete(w.files, studyID)
+	}
 	if err := writeCheckpoint(studyDir, maxSeq); err != nil {
 		return err
 	}
@@ -421,13 +427,6 @@ func (w *WAL) Checkpoint(studyID string) error {
 			continue
 		}
 		deleted++
-	}
-
-	if wf, ok := w.files[studyID]; ok {
-		if err := wf.close(); err != nil {
-			walLogger.Warn("close active wal failed", "study_id", studyID, "err", err)
-		}
-		delete(w.files, studyID)
 	}
 
 	w.lastSeq[studyID] = maxSeq

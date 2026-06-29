@@ -33,10 +33,9 @@ func TestMigrateCreatesSchema(t *testing.T) {
 
 func TestNewStoreRunsMigrate(t *testing.T) {
 	dir := t.TempDir()
-	store, err := NewStore(dir)
-	require.NoError(t, err)
+	store := newStoreForTest(t, dir)
 
-	_, err = os.Stat(filepath.Join(dir, "meta.db"))
+	_, err := os.Stat(filepath.Join(dir, "meta.db"))
 	require.NoError(t, err)
 	assert.Equal(t, 0, store.Count())
 }

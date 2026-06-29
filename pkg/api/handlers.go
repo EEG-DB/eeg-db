@@ -17,6 +17,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
+const maxImportEDFUploadBytes int64 = 2 << 30 // 2 GiB
+
 // response helpers
 
 func writeJSON(w http.ResponseWriter, status int, data interface{}) {
@@ -339,6 +341,7 @@ func (s *Server) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxImportEDFUploadBytes)
 	if err := r.ParseMultipartForm(100 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid multipart form: "+err.Error())
 		return
@@ -374,7 +377,10 @@ func (s *Server) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 
 	tmpDir := filepath.Join(s.database.DataDir(), "tmp")
-	_ = osMkdirAll(tmpDir, 0755)
+	if err := osMkdirAll(tmpDir, 0755); err != nil {
+		writeError(w, http.StatusInternalServerError, "create tmp dir: "+err.Error())
+		return
+	}
 	// Use Base to strip any directory components and prevent path traversal.
 	tmpPath := filepath.Join(tmpDir, filepath.Base(header.Filename))
 

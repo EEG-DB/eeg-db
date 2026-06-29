@@ -13,6 +13,7 @@ func newTestIndex(t *testing.T) *Index {
 	dir := t.TempDir()
 	store, err := NewStore(dir)
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	return NewIndex(store.DB())
 }
 
@@ -20,15 +21,15 @@ func TestIndexSingleAttribute(t *testing.T) {
 	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{
-		StudyID: "s1",
+		StudyID:    "s1",
 		Attributes: common.StudyAttrs{Lab: "PKU"},
 	})
 	idx.IndexStudy(&common.Study{
-		StudyID: "s2",
+		StudyID:    "s2",
 		Attributes: common.StudyAttrs{Lab: "PKU"},
 	})
 	idx.IndexStudy(&common.Study{
-		StudyID: "s3",
+		StudyID:    "s3",
 		Attributes: common.StudyAttrs{Lab: "THU"},
 	})
 
@@ -46,15 +47,15 @@ func TestIndexANDSemantics(t *testing.T) {
 	idx := newTestIndex(t)
 
 	idx.IndexStudy(&common.Study{
-		StudyID: "s1",
+		StudyID:    "s1",
 		Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"},
 	})
 	idx.IndexStudy(&common.Study{
-		StudyID: "s2",
+		StudyID:    "s2",
 		Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "resting"},
 	})
 	idx.IndexStudy(&common.Study{
-		StudyID: "s3",
+		StudyID:    "s3",
 		Attributes: common.StudyAttrs{Lab: "THU", Paradigm: "oddball"},
 	})
 

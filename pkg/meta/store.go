@@ -50,6 +50,14 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
+// Close releases the underlying SQLite handle.
+func (s *Store) Close() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	return s.db.Close()
+}
+
 // Create creates a new study.
 func (s *Store) Create(study *common.Study) error {
 	if study.StudyID == "" {

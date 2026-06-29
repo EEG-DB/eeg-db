@@ -48,42 +48,42 @@ type DB struct {
 
 // Options configures the database
 type Options struct {
-	DataDir            string
-	MemTableSize       int64         // max memtable size in bytes
-	BlockDurationMs       uint32 // max memtable/stream block span (ms); continuous data fills one block up to this
-	ImportBlockDurationMs uint32 // max EDF import block span (ms); continuous import uses one block up to this
-	FlushInterval         time.Duration // automatic flush interval (0 = disabled)
-	SkipFlushOnClose   bool          // test hook: leave WAL data for recovery on next open
-	GCInterval         time.Duration // background physical GC interval (0 = disabled)
-	GCGracePeriod      time.Duration // delay after tombstone before os.Remove
-	RetentionDays      int           // delete studies older than this (0 = disabled)
-	CompactionInterval time.Duration // background L0→L1 compaction (0 = disabled)
-	FlushBlockCodec    compress.BlockCodec // memtable flush (default LZ4)
-	ImportBlockCodec   compress.BlockCodec // EDF import (default best)
-	ImportLossyCodec   compress.LossyCodec // EDF import lossy transform (default none)
-	CompactBlockCodec    compress.BlockCodec // L0→L1 compaction (default Zstd)
-	SegmentDurationSec   float64             // delta+bitpack window in seconds (default 1s)
-	RingBufferWindowMs   int                 // multi-channel align window (0 = disabled)
-	ColdOffloadLevel     int                 // offload SSTables at this level+ (0 = disabled)
-	ColdStorage          ColdStorageOptions
-	AuthEnabled          bool
+	DataDir               string
+	MemTableSize          int64               // max memtable size in bytes
+	BlockDurationMs       uint32              // max memtable/stream block span (ms); continuous data fills one block up to this
+	ImportBlockDurationMs uint32              // max EDF import block span (ms); continuous import uses one block up to this
+	FlushInterval         time.Duration       // automatic flush interval (0 = disabled)
+	SkipFlushOnClose      bool                // test hook: leave WAL data for recovery on next open
+	GCInterval            time.Duration       // background physical GC interval (0 = disabled)
+	GCGracePeriod         time.Duration       // delay after tombstone before os.Remove
+	RetentionDays         int                 // delete studies older than this (0 = disabled)
+	CompactionInterval    time.Duration       // background L0→L1 compaction (0 = disabled)
+	FlushBlockCodec       compress.BlockCodec // memtable flush (default LZ4)
+	ImportBlockCodec      compress.BlockCodec // EDF import (default best)
+	ImportLossyCodec      compress.LossyCodec // EDF import lossy transform (default none)
+	CompactBlockCodec     compress.BlockCodec // L0→L1 compaction (default Zstd)
+	SegmentDurationSec    float64             // delta+bitpack window in seconds (default 1s)
+	RingBufferWindowMs    int                 // multi-channel align window (0 = disabled)
+	ColdOffloadLevel      int                 // offload SSTables at this level+ (0 = disabled)
+	ColdStorage           ColdStorageOptions
+	AuthEnabled           bool
 }
 
 // DefaultOptions returns sensible defaults
 func DefaultOptions() Options {
 	return Options{
-		DataDir:         "./data",
-		MemTableSize:    64 * 1024 * 1024, // 64MB
+		DataDir:               "./data",
+		MemTableSize:          64 * 1024 * 1024, // 64MB
 		BlockDurationMs:       common.DefaultBlockDurationMs,
 		ImportBlockDurationMs: common.DefaultImportBlockDurationMs,
 		FlushInterval:         5 * time.Minute, // auto-flush every 5 minutes
-		GCInterval:        time.Hour,
-		GCGracePeriod:     24 * time.Hour,
-		FlushBlockCodec:   compress.BlockCodecLZ4,
-		ImportBlockCodec:  compress.BlockCodecBest,
-		ImportLossyCodec:  compress.LossyCodecNone,
-		CompactBlockCodec:  compress.BlockCodecZstd,
-		SegmentDurationSec: common.DefaultSegmentDurationSec,
+		GCInterval:            time.Hour,
+		GCGracePeriod:         24 * time.Hour,
+		FlushBlockCodec:       compress.BlockCodecLZ4,
+		ImportBlockCodec:      compress.BlockCodecBest,
+		ImportLossyCodec:      compress.LossyCodecNone,
+		CompactBlockCodec:     compress.BlockCodecZstd,
+		SegmentDurationSec:    common.DefaultSegmentDurationSec,
 	}
 }
 
@@ -294,6 +294,11 @@ func (db *DB) Close() error {
 	if db.wal != nil {
 		if err := db.wal.Close(); err != nil {
 			db.logger.Warn("wal close error", "err", err)
+		}
+	}
+	if db.store != nil {
+		if err := db.store.Close(); err != nil {
+			db.logger.Warn("meta store close error", "err", err)
 		}
 	}
 	db.logger.Info("database closed")

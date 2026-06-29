@@ -146,6 +146,7 @@ func TestDataTypeUnsupportedWrite(t *testing.T) {
 	t.Parallel()
 	w, err := NewWriter(filepath.Join(t.TempDir(), "bad.edb"), common.DefaultBlockDurationMs)
 	require.NoError(t, err)
+	defer w.file.Close()
 	require.NoError(t, w.WriteChannelDirectory([]common.ChannelDef{
 		{ChannelID: 0, Label: "X", DataType: 0x99, SampleRate: 1},
 	}))

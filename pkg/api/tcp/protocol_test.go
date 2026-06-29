@@ -2,6 +2,7 @@ package tcp
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -47,6 +48,18 @@ func TestFrameCRCMismatch(t *testing.T) {
 	_, err = ReadFrame(bytes.NewReader(data))
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "crc mismatch")
+}
+
+func TestReadFrameRejectsOversizedFrame(t *testing.T) {
+	var buf bytes.Buffer
+	buf.Write([]byte{MagicByte1, MagicByte2})
+	var lenBuf [4]byte
+	binary.LittleEndian.PutUint32(lenBuf[:], MaxFrameSize+1)
+	buf.Write(lenBuf[:])
+
+	_, err := ReadFrame(&buf)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "frame too large")
 }
 
 func TestFrameInvalidMagic(t *testing.T) {
