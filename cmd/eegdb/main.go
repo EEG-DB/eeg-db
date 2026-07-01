@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/api/tcp"
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -38,6 +38,9 @@ func main() {
 		importEDF  = flag.String("import-edf", "", "Import EDF file path")
 		studyID    = flag.String("study", "", "Study ID")
 		query      = flag.Bool("query", false, "Query mode")
+		check      = flag.Bool("check", false, "Run read-only database integrity check")
+		backupDir  = flag.String("backup", "", "Create a checked backup in the given directory")
+		restoreDir = flag.String("restore-backup", "", "Restore a backup directory into storage.data_dir (must be empty)")
 		channel    = flag.String("channel", "", "Channel to query")
 		server     = flag.Bool("server", false, "Run HTTP API server")
 		serverTCP  = flag.Bool("server-tcp", false, "Run TCP binary protocol server")
@@ -106,6 +109,19 @@ func main() {
 	dbOpts.GCInterval = 0
 	dbOpts.CompactionInterval = 0
 
+	if *restoreDir != "" {
+		manifest, err := db.RestoreBackup(*restoreDir, dbOpts.DataDir)
+		if err != nil {
+			log.Error("restore failed", "err", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Restore complete:\n")
+		fmt.Printf("  Backup: %s\n", *restoreDir)
+		fmt.Printf("  Data dir: %s\n", dbOpts.DataDir)
+		fmt.Printf("  Files: %d\n", len(manifest.Files))
+		return
+	}
+
 	if *importEDF != "" {
 		if *studyID != "" {
 			log.Warn("ignoring -study for import; study ID is assigned by the server")
@@ -131,11 +147,38 @@ func main() {
 		return
 	}
 
+	if *check {
+		ok, err := runCheck(dbOpts)
+		if err != nil {
+			log.Error("check failed", "err", err)
+			os.Exit(1)
+		}
+		if !ok {
+			os.Exit(2)
+		}
+		return
+	}
+
+	if *backupDir != "" {
+		manifest, err := runBackup(dbOpts, *backupDir)
+		if err != nil {
+			log.Error("backup failed", "err", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Backup complete:\n")
+		fmt.Printf("  Destination: %s\n", *backupDir)
+		fmt.Printf("  Files: %d\n", len(manifest.Files))
+		return
+	}
+
 	fmt.Println("EEGDB - EEG Database")
 	fmt.Println("Usage:")
 	fmt.Println("  Server: eegdb -config eegdb.yaml -server [-server-tcp]")
 	fmt.Println("  Import: eegdb -config eegdb.yaml -import-edf file.edf")
 	fmt.Println("  Query:  eegdb -config eegdb.yaml -query -study study_001 -channel EEG_F3")
+	fmt.Println("  Check:  eegdb -config eegdb.yaml -check")
+	fmt.Println("  Backup: eegdb -config eegdb.yaml -backup backup-dir")
+	fmt.Println("  Restore:eegdb -config eegdb.yaml -restore-backup backup-dir")
 	fmt.Println("  Auth:   eegdb -config eegdb.yaml -auth-token-create NAME")
 }
 
@@ -241,6 +284,49 @@ func max(a, b int) int {
 	return b
 }
 
+func runCheck(dbOpts db.Options) (bool, error) {
+	d, err := db.Open(dbOpts)
+	if err != nil {
+		return false, fmt.Errorf("open database: %w", err)
+	}
+	defer d.Close()
+
+	result, err := d.Check()
+	if err != nil {
+		return false, err
+	}
+
+	fmt.Println("EEGDB integrity check")
+	fmt.Printf("  OK: %v\n", result.OK)
+	fmt.Printf("  Studies: %d\n", result.Studies)
+	fmt.Printf("  Referenced SSTables: %d\n", result.ReferencedSSTables)
+	fmt.Printf("  Checked SSTables: %d\n", result.CheckedSSTables)
+	fmt.Printf("  Missing SSTables: %d\n", result.MissingSSTables)
+	fmt.Printf("  Corrupt SSTables: %d\n", result.CorruptSSTables)
+	fmt.Printf("  Remote-only SSTables: %d\n", result.RemoteOnlySSTables)
+	fmt.Printf("  Orphan SSTables: %d\n", result.OrphanSSTables)
+	if len(result.Issues) > 0 {
+		fmt.Println("  Issues:")
+		for _, issue := range result.Issues {
+			if issue.StudyID != "" {
+				fmt.Printf("    [%s] study=%s path=%s %s\n", issue.Severity, issue.StudyID, issue.FilePath, issue.Message)
+			} else {
+				fmt.Printf("    [%s] path=%s %s\n", issue.Severity, issue.FilePath, issue.Message)
+			}
+		}
+	}
+	return result.OK, nil
+}
+
+func runBackup(dbOpts db.Options, destDir string) (*db.BackupManifest, error) {
+	d, err := db.Open(dbOpts)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	defer d.Close()
+	return d.Backup(destDir)
+}
+
 func runCombinedServer(cfg config.Config) error {
 	log := common.L("main")
 
@@ -277,10 +363,12 @@ func runCombinedServer(cfg config.Config) error {
 		return err
 	}
 	srv := api.NewServer(dbInstance, api.HTTPServerConfig{
-		Port:         httpCfg.Port,
-		ReadTimeout:  httpCfg.ReadTimeout,
-		WriteTimeout: httpCfg.WriteTimeout,
-		AllowedIPs:   allowed,
+		Port:               httpCfg.Port,
+		ReadTimeout:        httpCfg.ReadTimeout,
+		WriteTimeout:       httpCfg.WriteTimeout,
+		AllowedIPs:         allowed,
+		MaxQuerySamples:    httpCfg.MaxQuerySamples,
+		MaxQueryConcurrent: httpCfg.MaxQueryConcurrent,
 	})
 
 	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
@@ -319,16 +407,19 @@ func runServer(cfg config.Config) error {
 		return err
 	}
 	srv := api.NewServer(dbInstance, api.HTTPServerConfig{
-		Port:         httpCfg.Port,
-		ReadTimeout:  httpCfg.ReadTimeout,
-		WriteTimeout: httpCfg.WriteTimeout,
-		AllowedIPs:   allowed,
+		Port:               httpCfg.Port,
+		ReadTimeout:        httpCfg.ReadTimeout,
+		WriteTimeout:       httpCfg.WriteTimeout,
+		AllowedIPs:         allowed,
+		MaxQuerySamples:    httpCfg.MaxQuerySamples,
+		MaxQueryConcurrent: httpCfg.MaxQueryConcurrent,
 	})
 
 	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
 	fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", httpCfg.Port)
 	fmt.Println("Endpoints:")
 	fmt.Println("  GET    /health")
+	fmt.Println("  GET    /metrics")
 	fmt.Println("  GET    /api/v1/stats")
 	fmt.Println("  GET    /api/v1/studies")
 	fmt.Println("  POST   /api/v1/studies")
@@ -342,6 +433,7 @@ func runServer(cfg config.Config) error {
 	fmt.Println("  POST   /api/v1/studies/{id}/channels/{ch}/data")
 	fmt.Println("  POST   /api/v1/studies/{id}/flush")
 	fmt.Println("  GET/PUT /api/v1/admin/logging  (runtime debug/perf settings)")
+	fmt.Println("  GET    /api/v1/admin/check     (read-only integrity check)")
 	fmt.Println()
 	fmt.Println("Press Ctrl+C to stop")
 

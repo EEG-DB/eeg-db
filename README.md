@@ -28,6 +28,7 @@ go run ./cmd/compare-compression /path/to/recording.edf
 ./scripts/eegdb.sh build
 ./scripts/eegdb.sh package          # 生成 dist/eegdb-*.tar.gz
 ./scripts/eegdb.sh run server       # HTTP :8080 + TCP :8081
+./bin/eegdb -config eegdb.yaml -check  # 只读完整性检查
 ```
 
 `make build` 会通过 `go run github.com/swaggo/swag/cmd/swag@v1.16.6 init ...` 生成文档，**无需**单独安装 `swag` 命令。注解写在 `pkg/api/handlers.go` 与 `cmd/eegdb/main.go`。
@@ -53,11 +54,14 @@ Default ports: HTTP **8080**, TCP **8081** (`server.tcp_port` in YAML).
 |---------|------|
 | `server` | `http_port`, `tcp_port`, `read_timeout`, `write_timeout`, `allowed_ips` |
 | `storage` | `data_dir`, `memtable_size`, `block_duration_ms`, `flush_interval`, `compaction_interval` |
+| `query` | `max_samples`, `max_concurrent` |
 | `gc` | `interval`, `grace_period` |
 | `cluster` | `snowflake_node_id` |
 | `logging` | `level`, `format`, `perf_enabled`, `perf_verbose`, `slow_threshold_ms` |
 
 Runtime tuning via `GET/PUT /api/v1/admin/logging` (overrides `logging` in YAML until restart).
+Prometheus-compatible metrics are exposed at `GET /metrics`.
+Read-only integrity checks are available via CLI `-check` or `GET /api/v1/admin/check`.
 
 ### Import EDF
 
@@ -72,6 +76,19 @@ Runtime tuning via `GET/PUT /api/v1/admin/logging` (overrides `logging` in YAML 
 
 ```bash
 ./bin/eegdb -config eegdb.yaml -query -study subject_001_baseline -channel "EEG F3-C3"
+```
+
+### Operations
+
+```bash
+# Read-only integrity check
+./bin/eegdb -config eegdb.yaml -check
+
+# Create a checked directory backup: backup-dir/manifest.json + backup-dir/data/...
+./bin/eegdb -config eegdb.yaml -backup ./backup-20260701
+
+# Restore into storage.data_dir from eegdb.yaml. The target directory must be empty.
+./bin/eegdb -config restored.yaml -restore-backup ./backup-20260701
 ```
 
 ### Use as Library

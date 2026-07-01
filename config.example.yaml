@@ -30,6 +30,13 @@ storage:
   import_lossy_codec: none   # optional lossy transform: none | dwt | dct (overrides lossless for ADC)
   compact_block_codec: zstd # L1+ cold compaction
 
+query:
+  # Max total samples returned by one HTTP query (0 = unlimited).
+  # Use idx_start/idx_end, downsample, or Arrow export for large reads.
+  max_samples: 1000000
+  # Max concurrent HTTP data queries (0 = unlimited).
+  max_concurrent: 16
+
 gc:
   interval: 1h
   grace_period: 24h

@@ -505,6 +505,11 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	release, ok := s.acquireQuerySlot(w)
+	if !ok {
+		return
+	}
+	defer release()
 
 	// Path: /api/v1/studies/{id}/channels/{ch}/data
 	studyID, channelID, ok := extractStudyAndChannel(r.URL.Path)
@@ -553,6 +558,9 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		}
 		useIndex = true
 	}
+	if useIndex && s.rejectIndexWindowTooLarge(w, startIndex, endIndex, 1) {
+		return
+	}
 
 	// Downsample query (int16 channels only).
 	if dsStr := query.Get("downsample"); dsStr != "" {
@@ -580,6 +588,9 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		samples, effectiveRate, err := s.database.QueryChannelDownsample(studyID, channelID, startIndex, endIndex, factor, method)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if s.rejectIfQueryTooLarge(w, len(samples)) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -615,6 +626,9 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		if s.rejectIfQueryTooLarge(w, len(samples)) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":     studyID,
 			"channel_id":   channelID,
@@ -646,6 +660,9 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if s.rejectIfQueryTooLarge(w, len(samples)) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -681,6 +698,9 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		if s.rejectIfQueryTooLarge(w, len(samples)) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":     studyID,
 			"channel_id":   channelID,
@@ -714,6 +734,9 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		if s.rejectIfQueryTooLarge(w, len(samples)) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":     studyID,
 			"channel_id":   channelID,
@@ -735,6 +758,9 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if s.rejectIfQueryTooLarge(w, len(samples)) {
 		return
 	}
 

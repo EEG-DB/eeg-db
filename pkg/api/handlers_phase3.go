@@ -15,6 +15,11 @@ func (s *Server) handleQueryMultiChannel(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	release, ok := s.acquireQuerySlot(w)
+	if !ok {
+		return
+	}
+	defer release()
 
 	studyID, ok := extractStudyIDFromChannelsDataPath(r.URL.Path)
 	if !ok {
@@ -51,12 +56,22 @@ func (s *Server) handleQueryMultiChannel(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if s.rejectIndexWindowTooLarge(w, startIndex, endIndex, len(channelIDs)) {
+		return
+	}
 
 	physical := q.Get("physical") == "1" || strings.EqualFold(q.Get("physical"), "true")
 
 	results, err := s.database.QueryChannelsByIndex(studyID, channelIDs, startIndex, endIndex, physical)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	totalSamples := 0
+	for _, res := range results {
+		totalSamples += res.SampleCount
+	}
+	if s.rejectIfQueryTooLarge(w, totalSamples) {
 		return
 	}
 

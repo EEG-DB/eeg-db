@@ -1,0 +1,295 @@
+package db
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+const backupManifestName = "manifest.json"
+
+// BackupManifest describes a portable single-node EEGDB directory backup.
+type BackupManifest struct {
+	Version       int          `json:"version"`
+	CreatedAt     time.Time    `json:"created_at"`
+	SourceDataDir string       `json:"source_data_dir"`
+	Files         []BackupFile `json:"files"`
+}
+
+// BackupFile records one copied file in a backup.
+type BackupFile struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// Backup creates a checked directory snapshot at destDir.
+func (db *DB) Backup(destDir string) (*BackupManifest, error) {
+	if strings.TrimSpace(destDir) == "" {
+		return nil, fmt.Errorf("backup destination is required")
+	}
+	if isSubpath(db.dataDir, destDir) {
+		return nil, fmt.Errorf("backup destination must not be inside data_dir")
+	}
+	if err := ensureEmptyDir(destDir); err != nil {
+		return nil, err
+	}
+
+	for _, studyID := range db.memtables.GetAllStudyIDs() {
+		if err := db.FlushMemTable(studyID); err != nil {
+			return nil, fmt.Errorf("flush %s before backup: %w", studyID, err)
+		}
+	}
+	if _, err := db.store.DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		return nil, fmt.Errorf("sqlite checkpoint: %w", err)
+	}
+	check, err := db.Check()
+	if err != nil {
+		return nil, fmt.Errorf("pre-backup check: %w", err)
+	}
+	if !check.OK {
+		return nil, fmt.Errorf("pre-backup check failed: missing=%d corrupt=%d", check.MissingSSTables, check.CorruptSSTables)
+	}
+
+	dataDest := filepath.Join(destDir, "data")
+	if err := os.MkdirAll(dataDest, 0755); err != nil {
+		return nil, err
+	}
+	manifest := &BackupManifest{
+		Version:       1,
+		CreatedAt:     time.Now().UTC(),
+		SourceDataDir: db.dataDir,
+	}
+	if err := copyBackupTree(db.dataDir, dataDest, manifest); err != nil {
+		return nil, err
+	}
+	sort.Slice(manifest.Files, func(i, j int) bool {
+		return manifest.Files[i].Path < manifest.Files[j].Path
+	})
+	if err := writeBackupManifest(destDir, manifest); err != nil {
+		return nil, err
+	}
+	return manifest, nil
+}
+
+// RestoreBackup restores a backup into an empty data directory.
+func RestoreBackup(backupDir, destDataDir string) (*BackupManifest, error) {
+	if strings.TrimSpace(backupDir) == "" || strings.TrimSpace(destDataDir) == "" {
+		return nil, fmt.Errorf("backup source and destination are required")
+	}
+	manifest, err := ReadBackupManifest(backupDir)
+	if err != nil {
+		return nil, err
+	}
+	if manifest.Version != 1 {
+		return nil, fmt.Errorf("unsupported backup version %d", manifest.Version)
+	}
+	if err := verifyBackupFiles(backupDir, manifest); err != nil {
+		return nil, err
+	}
+	if err := ensureEmptyDir(destDataDir); err != nil {
+		return nil, err
+	}
+	srcData := filepath.Join(backupDir, "data")
+	if err := copyRestoreTree(srcData, destDataDir); err != nil {
+		return nil, err
+	}
+	return manifest, nil
+}
+
+// ReadBackupManifest reads backup metadata.
+func ReadBackupManifest(backupDir string) (*BackupManifest, error) {
+	f, err := os.Open(filepath.Join(backupDir, backupManifestName))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var manifest BackupManifest
+	if err := json.NewDecoder(f).Decode(&manifest); err != nil {
+		return nil, err
+	}
+	return &manifest, nil
+}
+
+func ensureEmptyDir(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err == nil {
+		if len(entries) > 0 {
+			return fmt.Errorf("directory is not empty: %s", dir)
+		}
+		return nil
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	return os.MkdirAll(dir, 0755)
+}
+
+func isSubpath(parent, child string) bool {
+	parentAbs, err := filepath.Abs(parent)
+	if err != nil {
+		return false
+	}
+	childAbs, err := filepath.Abs(child)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(parentAbs, childAbs)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+func copyBackupTree(srcRoot, dstRoot string, manifest *BackupManifest) error {
+	return filepath.WalkDir(srcRoot, func(src string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(srcRoot, src)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		if shouldSkipBackupPath(rel, d) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		dst := filepath.Join(dstRoot, rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0755)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		sum, err := copyFileWithHash(src, dst, info.Mode())
+		if err != nil {
+			return err
+		}
+		manifest.Files = append(manifest.Files, BackupFile{
+			Path:   filepath.ToSlash(rel),
+			Size:   info.Size(),
+			SHA256: sum,
+		})
+		return nil
+	})
+}
+
+func shouldSkipBackupPath(rel string, d os.DirEntry) bool {
+	base := filepath.Base(rel)
+	if strings.HasSuffix(base, ".tmp") || strings.HasSuffix(base, ".tmp.edb") {
+		return true
+	}
+	if strings.HasPrefix(base, ".") && base != "." {
+		return true
+	}
+	return false
+}
+
+func copyRestoreTree(srcRoot, dstRoot string) error {
+	return filepath.WalkDir(srcRoot, func(src string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(srcRoot, src)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		dst := filepath.Join(dstRoot, rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0755)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		_, err = copyFileWithHash(src, dst, info.Mode())
+		return err
+	})
+}
+
+func verifyBackupFiles(backupDir string, manifest *BackupManifest) error {
+	for _, file := range manifest.Files {
+		path := filepath.Join(backupDir, "data", filepath.FromSlash(file.Path))
+		info, err := os.Stat(path)
+		if err != nil {
+			return fmt.Errorf("backup file missing %s: %w", file.Path, err)
+		}
+		if info.Size() != file.Size {
+			return fmt.Errorf("backup file size mismatch %s: manifest=%d actual=%d", file.Path, file.Size, info.Size())
+		}
+		sum, err := fileSHA256(path)
+		if err != nil {
+			return err
+		}
+		if sum != file.SHA256 {
+			return fmt.Errorf("backup file checksum mismatch %s", file.Path)
+		}
+	}
+	return nil
+}
+
+func writeBackupManifest(destDir string, manifest *BackupManifest) error {
+	path := filepath.Join(destDir, backupManifestName)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	enc := json.NewEncoder(f)
+	enc.SetIndent("", "  ")
+	return enc.Encode(manifest)
+}
+
+func copyFileWithHash(src, dst string, mode os.FileMode) (string, error) {
+	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+		return "", err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode.Perm())
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	_, copyErr := io.Copy(io.MultiWriter(out, h), in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return "", copyErr
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}

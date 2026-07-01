@@ -90,6 +90,35 @@ func TestQueryChannelFloat32RoundTrip(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+func TestFloat32BatchPersistsAfterReopen(t *testing.T) {
+	dir := t.TempDir()
+	opts := DefaultOptions()
+	opts.DataDir = dir
+	opts.FlushInterval = 0
+	opts.GCInterval = 0
+	opts.CompactionInterval = 0
+	d, err := Open(opts)
+	require.NoError(t, err)
+	study := mustCreateStudy(t, d, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 512},
+		},
+	})
+
+	want := []float32{1.25, 2.25, 3.25}
+	n, err := d.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT32, want)
+	require.NoError(t, err)
+	require.Equal(t, len(want), n)
+	require.NoError(t, d.Close())
+
+	reopened, err := Open(opts)
+	require.NoError(t, err)
+	t.Cleanup(func() { reopened.Close() })
+	got, err := reopened.QueryChannelFloat32ByIndex(study.StudyID, 0, 0, uint64(len(want)))
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
 func TestQueryChannelDownsample(t *testing.T) {
 	db := openTestDB(t)
 	study := mustCreateStudy(t, db, &common.Study{

@@ -1,11 +1,13 @@
 package db
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,7 +109,129 @@ func TestDBStatsExtra(t *testing.T) {
 	stats := db.Stats()
 	assert.Equal(t, 2, stats["studies"])
 	assert.Contains(t, stats, "index_stats")
+	assert.Contains(t, stats, "storage_stats")
 	assert.Contains(t, stats, "data_dir")
+}
+
+func TestDBCheckValidReferencedSSTable(t *testing.T) {
+	db, dir := openTestDBExtra(t)
+	path := writeCheckSSTable(t, dir, "valid.edb")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+
+	study := &common.Study{
+		Name: "check valid",
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		},
+		SSTableFiles: []common.SSTableRef{{
+			FilePath:  path,
+			NumBlocks: 1,
+			DataSize:  info.Size(),
+		}},
+	}
+	mustCreateStudy(t, db, study)
+
+	result, err := db.Check()
+	require.NoError(t, err)
+	assert.True(t, result.OK)
+	assert.Equal(t, 1, result.ReferencedSSTables)
+	assert.Equal(t, 1, result.CheckedSSTables)
+	assert.Empty(t, result.Issues)
+}
+
+func TestDBCheckDetectsMissingAndOrphanSSTables(t *testing.T) {
+	db, dir := openTestDBExtra(t)
+	orphanPath := writeCheckSSTable(t, dir, "orphan.edb")
+	require.FileExists(t, orphanPath)
+
+	study := &common.Study{
+		Name: "check missing",
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		},
+		SSTableFiles: []common.SSTableRef{{
+			FilePath: filepath.Join(dir, "sstables", "missing.edb"),
+		}},
+	}
+	mustCreateStudy(t, db, study)
+
+	result, err := db.Check()
+	require.NoError(t, err)
+	assert.False(t, result.OK)
+	assert.Equal(t, 1, result.MissingSSTables)
+	assert.Equal(t, 1, result.OrphanSSTables)
+	assert.Len(t, result.Issues, 2)
+}
+
+func TestDBBackupRestoreRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	dataDir := filepath.Join(root, "data")
+	backupDir := filepath.Join(root, "backup")
+	restoreDir := filepath.Join(root, "restore")
+	database, err := Open(Options{
+		DataDir:      dataDir,
+		MemTableSize: 64 * 1024 * 1024,
+	})
+	require.NoError(t, err)
+
+	study := mustCreateStudy(t, database, &common.Study{
+		Name: "backup",
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		},
+	})
+	_, err = database.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT16, []int16{7, 8, 9})
+	require.NoError(t, err)
+	manifest, err := database.Backup(backupDir)
+	require.NoError(t, err)
+	require.NotEmpty(t, manifest.Files)
+	require.NoError(t, database.Close())
+
+	restoredManifest, err := RestoreBackup(backupDir, restoreDir)
+	require.NoError(t, err)
+	assert.Equal(t, len(manifest.Files), len(restoredManifest.Files))
+
+	restored, err := Open(Options{
+		DataDir:      restoreDir,
+		MemTableSize: 64 * 1024 * 1024,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { restored.Close() })
+	got, err := restored.QueryChannelByIndex(study.StudyID, 0, 0, 3)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{7, 8, 9}, got)
+}
+
+func TestRestoreBackupRejectsChecksumMismatch(t *testing.T) {
+	root := t.TempDir()
+	dataDir := filepath.Join(root, "data")
+	backupDir := filepath.Join(root, "backup")
+	restoreDir := filepath.Join(root, "restore")
+	database, err := Open(Options{
+		DataDir:      dataDir,
+		MemTableSize: 64 * 1024 * 1024,
+	})
+	require.NoError(t, err)
+	study := mustCreateStudy(t, database, &common.Study{
+		Name: "backup bad checksum",
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		},
+	})
+	_, err = database.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT16, []int16{1})
+	require.NoError(t, err)
+	manifest, err := database.Backup(backupDir)
+	require.NoError(t, err)
+	require.NoError(t, database.Close())
+	require.NotEmpty(t, manifest.Files)
+
+	target := filepath.Join(backupDir, "data", filepath.FromSlash(manifest.Files[0].Path))
+	require.NoError(t, os.WriteFile(target, []byte("tampered"), 0644))
+
+	_, err = RestoreBackup(backupDir, restoreDir)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "mismatch")
 }
 
 func TestDBFindStudiesEmpty(t *testing.T) {
@@ -117,6 +241,24 @@ func TestDBFindStudiesEmpty(t *testing.T) {
 	results, err := db.FindStudies(map[string]string{"lab": "lab1"})
 	require.NoError(t, err)
 	assert.Empty(t, results)
+}
+
+func writeCheckSSTable(t *testing.T, dataDir, name string) string {
+	t.Helper()
+	path := filepath.Join(dataDir, "sstables", name)
+	writer, err := sstable.NewWriter(path, common.DefaultBlockDurationMs)
+	require.NoError(t, err)
+	channels := []common.ChannelDef{
+		{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+	}
+	require.NoError(t, writer.WriteChannelDirectory(channels))
+	require.NoError(t, writer.WriteBlock(0, []common.ColumnChunk{{
+		ChannelID: 0,
+		DataType:  common.DataTypeADC_RAW_INT16,
+		Samples:   []int16{1, 2, 3},
+	}}))
+	require.NoError(t, writer.Close())
+	return path
 }
 
 func TestDBFindStudiesNonExistentAttribute(t *testing.T) {

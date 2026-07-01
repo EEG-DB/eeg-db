@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 
 	httpSwagger "github.com/swaggo/http-swagger"
@@ -19,17 +19,21 @@ import (
 
 // HTTPServerConfig configures the HTTP API server.
 type HTTPServerConfig struct {
-	Port         int
-	ReadTimeout  time.Duration
-	WriteTimeout time.Duration
-	AllowedIPs   ipallow.List
+	Port               int
+	ReadTimeout        time.Duration
+	WriteTimeout       time.Duration
+	AllowedIPs         ipallow.List
+	MaxQuerySamples    int
+	MaxQueryConcurrent int
 }
 
 // Server is the HTTP API server for EEGDB
 type Server struct {
-	database *db.DB
-	logger   *slog.Logger
-	http     *http.Server
+	database        *db.DB
+	logger          *slog.Logger
+	http            *http.Server
+	maxQuerySamples int
+	querySem        chan struct{}
 }
 
 // NewServer creates a new API server.
@@ -46,8 +50,12 @@ func NewServer(database *db.DB, cfg HTTPServerConfig) *Server {
 	}
 
 	s := &Server{
-		database: database,
-		logger:   logger,
+		database:        database,
+		logger:          logger,
+		maxQuerySamples: cfg.MaxQuerySamples,
+	}
+	if cfg.MaxQueryConcurrent > 0 {
+		s.querySem = make(chan struct{}, cfg.MaxQueryConcurrent)
 	}
 
 	mux := http.NewServeMux()
@@ -82,9 +90,11 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 
 	// Stats
 	mux.HandleFunc("/api/v1/stats", s.handleStats)
+	mux.HandleFunc("/metrics", s.handleMetrics)
 
 	// Runtime logging (debug / perf)
 	mux.HandleFunc("/api/v1/admin/logging", s.handleAdminLogging)
+	mux.HandleFunc("/api/v1/admin/check", s.handleAdminCheck)
 	mux.HandleFunc("/api/v1/admin/compact", s.handleAdminCompact)
 	mux.HandleFunc("/api/v1/admin/tokens", s.handleAdminTokens)
 	mux.HandleFunc("/api/v1/admin/tokens/", s.handleAdminTokenRevoke)

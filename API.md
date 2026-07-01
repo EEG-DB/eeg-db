@@ -168,7 +168,17 @@ GET /api/v1/stats
 
 ---
 
-### 3. 运行时日志配置（Debug / 性能）
+### 3. Prometheus 指标
+
+```
+GET /metrics
+```
+
+返回 Prometheus text format，包含 Study 数、活跃 MemTable 数、各 Study MemTable 字节数、HTTP 查询样本上限等基础指标。
+
+---
+
+### 4. 运行时日志配置（Debug / 性能）
 
 无需重启即可调整日志，便于线上排查。
 
@@ -229,9 +239,19 @@ curl -X PUT http://localhost:8080/api/v1/admin/logging \
 
 ---
 
-### 4. 研究管理
+### 5. 数据完整性检查
 
-#### 3.1 创建研究
+```
+GET /api/v1/admin/check
+```
+
+执行只读巡检：检查 Study 元数据引用的 SSTable 是否存在且可打开，报告本地缺失、不可读、remote-only 和孤儿 `.edb` 文件。正常返回 `200`；发现 error 级问题时返回 `409`，响应体仍包含完整检查结果。
+
+---
+
+### 6. 研究管理
+
+#### 6.1 创建研究
 
 ```
 POST /api/v1/studies
@@ -272,7 +292,7 @@ Content-Type: application/json
 
 ---
 
-#### 3.2 列出所有研究
+#### 6.2 列出所有研究
 
 ```
 GET /api/v1/studies
@@ -288,7 +308,7 @@ GET /api/v1/studies
 
 ---
 
-#### 3.3 获取研究详情
+#### 6.3 获取研究详情
 
 ```
 GET /api/v1/studies/{id}
@@ -298,7 +318,7 @@ GET /api/v1/studies/{id}
 
 ---
 
-#### 3.4 更新研究
+#### 6.4 更新研究
 
 ```
 PUT /api/v1/studies/{id}
@@ -320,7 +340,7 @@ Content-Type: application/json
 
 ---
 
-#### 3.5 删除研究
+#### 6.5 删除研究
 
 ```
 DELETE /api/v1/studies/{id}
@@ -333,7 +353,7 @@ DELETE /api/v1/studies/{id}
 
 ---
 
-#### 3.6 搜索研究
+#### 6.6 搜索研究
 
 ```
 GET /api/v1/studies/search?lab=NeuroLab&paradigm=Resting%20State
@@ -351,9 +371,9 @@ GET /api/v1/studies/search?lab=NeuroLab&paradigm=Resting%20State
 
 ---
 
-### 5. EDF 导入导出
+### 7. EDF 导入导出
 
-#### 4.1 导入 EDF 文件
+#### 7.1 导入 EDF 文件
 
 ```
 POST /api/v1/import/edf
@@ -382,7 +402,7 @@ curl -X POST http://localhost:8080/api/v1/import/edf \
 
 ---
 
-#### 4.2 导出 EDF 文件
+#### 7.2 导出 EDF 文件
 
 ```
 POST /api/v1/studies/{id}/export
@@ -394,9 +414,9 @@ POST /api/v1/studies/{id}/export
 
 ---
 
-### 6. 通道数据操作
+### 8. 通道数据操作
 
-#### 5.1 查询通道数据
+#### 8.1 查询通道数据
 
 ```
 GET /api/v1/studies/{id}/channels/{ch}/data
@@ -422,7 +442,7 @@ GET /api/v1/studies/{id}/channels/{ch}/data
 
 ---
 
-#### 5.2 写入单个采样点
+#### 8.2 写入单个采样点
 
 ```
 POST /api/v1/studies/{id}/channels/{ch}/data
@@ -453,7 +473,7 @@ Content-Type: `application/x-protobuf`
 
 ---
 
-#### 5.3 批量写入采样点
+#### 8.3 批量写入采样点
 
 ```
 POST /api/v1/studies/{id}/batch?channel={ch_id}
@@ -495,7 +515,7 @@ message WriteBatchRequest {
 
 ---
 
-#### 5.4 刷新 MemTable
+#### 8.4 刷新 MemTable
 
 ```
 POST /api/v1/studies/{id}/flush

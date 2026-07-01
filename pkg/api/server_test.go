@@ -116,6 +116,94 @@ func TestAPIListStudies(t *testing.T) {
 	assert.Equal(t, float64(2), resp["count"])
 }
 
+func TestMetricsEndpoint(t *testing.T) {
+	server, _ := setupTestServer(t)
+	postStudy(t, server, map[string]interface{}{"name": "metrics"})
+
+	rr := makeRequest(t, server, http.MethodGet, "/metrics", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	assert.Contains(t, rr.Header().Get("Content-Type"), "text/plain")
+	assert.Contains(t, rr.Body.String(), "eegdb_studies_total 1")
+	assert.Contains(t, rr.Body.String(), "eegdb_query_max_samples 0")
+	assert.Contains(t, rr.Body.String(), "eegdb_sstables_referenced_total 0")
+	assert.Contains(t, rr.Body.String(), "eegdb_sstable_referenced_bytes 0")
+}
+
+func TestAdminCheckEndpoint(t *testing.T) {
+	server, _ := setupTestServer(t)
+	postStudy(t, server, map[string]interface{}{"name": "check"})
+
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/admin/check", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, true, resp["ok"])
+	assert.Equal(t, float64(1), resp["studies"])
+}
+
+func TestAPIQueryRejectsTooLargeIndexWindow(t *testing.T) {
+	tmpDir := t.TempDir()
+	database, err := db.Open(db.Options{
+		DataDir:      tmpDir,
+		MemTableSize: 64 * 1024 * 1024,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+	server := NewServer(database, HTTPServerConfig{Port: 0, MaxQuerySamples: 2})
+
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "limited",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "EEG_F3", "sample_rate": 512},
+		},
+	})
+
+	rr := makeRequest(t, server, http.MethodGet,
+		"/api/v1/studies/"+study.StudyID+"/channels/0/data?idx_start=0&idx_end=3", nil)
+	require.Equal(t, http.StatusRequestEntityTooLarge, rr.Code, rr.Body.String())
+	assert.Contains(t, rr.Body.String(), "query.max_samples=2")
+}
+
+func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
+	tmpDir := t.TempDir()
+	database, err := db.Open(db.Options{
+		DataDir:      tmpDir,
+		MemTableSize: 64 * 1024 * 1024,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+	server := NewServer(database, HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1})
+	server.querySem <- struct{}{}
+
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/study/channels/0/data", nil)
+	require.Equal(t, http.StatusTooManyRequests, rr.Code, rr.Body.String())
+	assert.Contains(t, rr.Body.String(), "too many concurrent queries")
+}
+
+func TestAPIMultiChannelQueryRejectsTooLargeIndexWindow(t *testing.T) {
+	tmpDir := t.TempDir()
+	database, err := db.Open(db.Options{
+		DataDir:      tmpDir,
+		MemTableSize: 64 * 1024 * 1024,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+	server := NewServer(database, HTTPServerConfig{Port: 0, MaxQuerySamples: 3})
+
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "limited-multi",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "EEG_F3", "sample_rate": 512},
+			{"channel_id": 1, "label": "EEG_F4", "sample_rate": 512},
+		},
+	})
+
+	rr := makeRequest(t, server, http.MethodGet,
+		"/api/v1/studies/"+study.StudyID+"/channels/data?ids=0,1&idx_start=0&idx_end=2", nil)
+	require.Equal(t, http.StatusRequestEntityTooLarge, rr.Code, rr.Body.String())
+	assert.Contains(t, rr.Body.String(), "query.max_samples=3")
+}
+
 func TestAPIGetStudy(t *testing.T) {
 	server, _ := setupTestServer(t)
 

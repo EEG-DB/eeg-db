@@ -13,6 +13,12 @@ func (s *Server) handleQueryEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	release, ok := s.acquireQuerySlot(w)
+	if !ok {
+		return
+	}
+	defer release()
+
 	studyID := extractStudyIDFromPath(r.URL.Path, "/events")
 	if studyID == "" {
 		writeError(w, http.StatusBadRequest, "study_id is required")
@@ -65,6 +71,12 @@ func (s *Server) handleExportChannelArrow(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	release, ok := s.acquireQuerySlot(w)
+	if !ok {
+		return
+	}
+	defer release()
+
 	studyID, channelID, ok := extractStudyAndChannel(r.URL.Path)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid path")

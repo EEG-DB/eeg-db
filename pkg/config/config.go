@@ -16,13 +16,14 @@ import (
 
 // Config is the root EEGDB configuration file schema.
 type Config struct {
-	Server       ServerConfig       `yaml:"server"`
-	Storage      StorageConfig      `yaml:"storage"`
-	GC           GCConfig           `yaml:"gc"`
-	ColdStorage  ColdStorageConfig  `yaml:"cold_storage"`
-	Auth         AuthConfig         `yaml:"auth"`
-	Cluster      ClusterConfig      `yaml:"cluster"`
-	Logging      LoggingConfig      `yaml:"logging"`
+	Server      ServerConfig      `yaml:"server"`
+	Storage     StorageConfig     `yaml:"storage"`
+	Query       QueryConfig       `yaml:"query"`
+	GC          GCConfig          `yaml:"gc"`
+	ColdStorage ColdStorageConfig `yaml:"cold_storage"`
+	Auth        AuthConfig        `yaml:"auth"`
+	Cluster     ClusterConfig     `yaml:"cluster"`
+	Logging     LoggingConfig     `yaml:"logging"`
 }
 
 type ServerConfig struct {
@@ -34,28 +35,33 @@ type ServerConfig struct {
 }
 
 type StorageConfig struct {
-	DataDir            string `yaml:"data_dir"`
-	MemTableSize       int64  `yaml:"memtable_size"`
-	BlockDurationMs        uint32 `yaml:"block_duration_ms"`         // max flush block span (ms)
-	ImportBlockDurationMs  uint32 `yaml:"import_block_duration_ms"`  // max import block span (ms)
-	MaxBlockDurationMs     uint32 `yaml:"max_block_duration_ms"`     // alias for block_duration_ms
+	DataDir                  string `yaml:"data_dir"`
+	MemTableSize             int64  `yaml:"memtable_size"`
+	BlockDurationMs          uint32 `yaml:"block_duration_ms"`            // max flush block span (ms)
+	ImportBlockDurationMs    uint32 `yaml:"import_block_duration_ms"`     // max import block span (ms)
+	MaxBlockDurationMs       uint32 `yaml:"max_block_duration_ms"`        // alias for block_duration_ms
 	ImportMaxBlockDurationMs uint32 `yaml:"import_max_block_duration_ms"` // alias for import_block_duration_ms
-	FlushInterval          string `yaml:"flush_interval"`
-	CompactionInterval string `yaml:"compaction_interval"`
+	FlushInterval            string `yaml:"flush_interval"`
+	CompactionInterval       string `yaml:"compaction_interval"`
 	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
-	FlushBlockCodec    string `yaml:"flush_block_codec"`
-	ImportBlockCodec   string `yaml:"import_block_codec"`
-	CompactBlockCodec    string  `yaml:"compact_block_codec"`
-	ImportLossyCodec     string  `yaml:"import_lossy_codec"` // none | dwt | dct (transform-based lossy)
-	SegmentDurationSec   float64 `yaml:"segment_duration_sec"` // delta+bitpack window (seconds)
-	RingBufferWindowMs   int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
+	FlushBlockCodec    string  `yaml:"flush_block_codec"`
+	ImportBlockCodec   string  `yaml:"import_block_codec"`
+	CompactBlockCodec  string  `yaml:"compact_block_codec"`
+	ImportLossyCodec   string  `yaml:"import_lossy_codec"`    // none | dwt | dct (transform-based lossy)
+	SegmentDurationSec float64 `yaml:"segment_duration_sec"`  // delta+bitpack window (seconds)
+	RingBufferWindowMs int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
+}
+
+type QueryConfig struct {
+	MaxSamples    int `yaml:"max_samples"`    // 0 = unlimited
+	MaxConcurrent int `yaml:"max_concurrent"` // 0 = unlimited
 }
 
 type ColdStorageConfig struct {
-	Enabled      bool   `yaml:"enabled"`
-	Provider     string `yaml:"provider"` // local | s3
-	OffloadLevel int    `yaml:"offload_level"`
-	LocalDir     string `yaml:"local_dir"`
+	Enabled      bool            `yaml:"enabled"`
+	Provider     string          `yaml:"provider"` // local | s3
+	OffloadLevel int             `yaml:"offload_level"`
+	LocalDir     string          `yaml:"local_dir"`
 	S3           S3StorageConfig `yaml:"s3"`
 }
 
@@ -73,9 +79,9 @@ type AuthConfig struct {
 }
 
 type GCConfig struct {
-	Interval       string `yaml:"interval"`
-	GracePeriod    string `yaml:"grace_period"`
-	RetentionDays  int    `yaml:"retention_days"` // 0 = disabled
+	Interval      string `yaml:"interval"`
+	GracePeriod   string `yaml:"grace_period"`
+	RetentionDays int    `yaml:"retention_days"` // 0 = disabled
 }
 
 type ClusterConfig struct {
@@ -110,6 +116,10 @@ func Default() Config {
 			SegmentDurationSec:    common.DefaultSegmentDurationSec,
 			FlushInterval:         "5m",
 			CompactionInterval:    "1h",
+		},
+		Query: QueryConfig{
+			MaxSamples:    1000000,
+			MaxConcurrent: 16,
 		},
 		GC: GCConfig{
 			Interval:    "1h",
@@ -168,6 +178,12 @@ func (c *Config) validate() error {
 	}
 	if c.Storage.MemTableSize <= 0 {
 		return fmt.Errorf("storage.memtable_size must be positive")
+	}
+	if c.Query.MaxSamples < 0 {
+		return fmt.Errorf("query.max_samples must be non-negative")
+	}
+	if c.Query.MaxConcurrent < 0 {
+		return fmt.Errorf("query.max_concurrent must be non-negative")
 	}
 	if c.Storage.BlockDurationMs == 0 {
 		c.Storage.BlockDurationMs = common.DefaultBlockDurationMs
@@ -371,17 +387,21 @@ func (c *Config) HTTPServerSettings(port int) (HTTPServerSettings, error) {
 		port = c.Server.HTTPPort
 	}
 	return HTTPServerSettings{
-		Port:         port,
-		ReadTimeout:  read,
-		WriteTimeout: write,
+		Port:               port,
+		ReadTimeout:        read,
+		WriteTimeout:       write,
+		MaxQuerySamples:    c.Query.MaxSamples,
+		MaxQueryConcurrent: c.Query.MaxConcurrent,
 	}, nil
 }
 
 // HTTPServerSettings is passed to api.NewServer.
 type HTTPServerSettings struct {
-	Port         int
-	ReadTimeout  time.Duration
-	WriteTimeout time.Duration
+	Port               int
+	ReadTimeout        time.Duration
+	WriteTimeout       time.Duration
+	MaxQuerySamples    int
+	MaxQueryConcurrent int
 }
 
 // ApplyLogging configures slog and runtime perf settings from the logging section.
