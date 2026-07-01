@@ -104,6 +104,9 @@ func RestoreBackup(backupDir, destDataDir string) (*BackupManifest, error) {
 	if err := copyRestoreTree(srcData, destDataDir); err != nil {
 		return nil, err
 	}
+	if err := verifyRestoredDataDir(destDataDir); err != nil {
+		return nil, err
+	}
 	return manifest, nil
 }
 
@@ -243,6 +246,27 @@ func verifyBackupFiles(backupDir string, manifest *BackupManifest) error {
 		if sum != file.SHA256 {
 			return fmt.Errorf("backup file checksum mismatch %s", file.Path)
 		}
+	}
+	return nil
+}
+
+func verifyRestoredDataDir(dataDir string) error {
+	d, err := Open(Options{
+		DataDir:            dataDir,
+		FlushInterval:      0,
+		GCInterval:         0,
+		CompactionInterval: 0,
+	})
+	if err != nil {
+		return fmt.Errorf("open restored database: %w", err)
+	}
+	defer d.Close()
+	result, err := d.Check()
+	if err != nil {
+		return fmt.Errorf("check restored database: %w", err)
+	}
+	if !result.OK {
+		return fmt.Errorf("restored database check failed: missing=%d corrupt=%d", result.MissingSSTables, result.CorruptSSTables)
 	}
 	return nil
 }
