@@ -35,6 +35,7 @@ type Server struct {
 	http            *http.Server
 	maxQuerySamples int
 	querySem        chan struct{}
+	checkJobs       *checkJobStore
 }
 
 // NewServer creates a new API server.
@@ -54,6 +55,7 @@ func NewServer(database *db.DB, cfg HTTPServerConfig) *Server {
 		database:        database,
 		logger:          logger,
 		maxQuerySamples: cfg.MaxQuerySamples,
+		checkJobs:       newCheckJobStore(),
 	}
 	if cfg.MaxQueryConcurrent > 0 {
 		s.querySem = make(chan struct{}, cfg.MaxQueryConcurrent)
@@ -99,6 +101,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// Runtime logging (debug / perf)
 	mux.HandleFunc("/api/v1/admin/logging", s.handleAdminLogging)
 	mux.HandleFunc("/api/v1/admin/check", s.handleAdminCheck)
+	mux.HandleFunc("/api/v1/admin/check/jobs/", s.handleAdminCheckJob)
 	mux.HandleFunc("/api/v1/admin/compact", s.handleAdminCompact)
 	mux.HandleFunc("/api/v1/admin/tokens", s.handleAdminTokens)
 	mux.HandleFunc("/api/v1/admin/tokens/", s.handleAdminTokenRevoke)

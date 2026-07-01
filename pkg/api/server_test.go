@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -150,6 +151,32 @@ func TestAdminCheckEndpointQuickMode(t *testing.T) {
 	var resp map[string]interface{}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	assert.Equal(t, float64(0), resp["checked_sstables"])
+}
+
+func TestAdminCheckEndpointAsyncJob(t *testing.T) {
+	server, _ := setupTestServer(t)
+	postStudy(t, server, map[string]interface{}{"name": "async check"})
+
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/admin/check?async=1&quick=1", nil)
+	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+	var started map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &started))
+	jobID, ok := started["job_id"].(string)
+	require.True(t, ok)
+	require.NotEmpty(t, jobID)
+
+	var got map[string]interface{}
+	for i := 0; i < 20; i++ {
+		rr = makeRequest(t, server, http.MethodGet, "/api/v1/admin/check/jobs/"+jobID, nil)
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &got))
+		if got["status"] == "completed" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	require.Equal(t, "completed", got["status"])
+	assert.NotNil(t, got["result"])
 }
 
 func TestAPIQueryRejectsTooLargeIndexWindow(t *testing.T) {

@@ -247,6 +247,13 @@ GET /api/v1/admin/check
 
 执行只读巡检：检查 Study 元数据引用的 SSTable 是否存在且可打开，报告本地缺失、不可读、remote-only 和孤儿 `.edb` 文件。可加 `?quick=1` 只做元数据/文件存在性检查，不打开 SSTable。正常返回 `200`；发现 error 级问题时返回 `409`，响应体仍包含完整检查结果。
 
+大库建议使用异步模式：
+
+```
+GET /api/v1/admin/check?async=1&quick=1
+GET /api/v1/admin/check/jobs/{job_id}
+```
+
 ---
 
 ### 6. 研究管理
