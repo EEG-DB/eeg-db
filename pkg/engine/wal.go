@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"math"
 	"os"
 	"path/filepath"
@@ -391,12 +392,8 @@ func serializeWALRecord(rec WALRecord) []byte {
 	binary.LittleEndian.PutUint32(buf[24:28], uint32(len(studyIDBytes)))
 	copy(buf[28:28+len(studyIDBytes)], studyIDBytes)
 
-	// Simple checksum (sum of bytes)
-	var crc uint32
-	for _, b := range buf[:28+len(studyIDBytes)] {
-		crc += uint32(b)
-	}
-	binary.LittleEndian.PutUint32(buf[28+len(studyIDBytes):], crc)
+	crcEnd := 28 + len(studyIDBytes)
+	binary.LittleEndian.PutUint32(buf[crcEnd:], walChecksum(buf[:crcEnd]))
 
 	return buf
 }
@@ -415,11 +412,8 @@ func serializeTypedWALRecord(rec WALRecord) []byte {
 	binary.LittleEndian.PutUint32(buf[31:35], uint32(len(studyIDBytes)))
 	copy(buf[35:35+len(studyIDBytes)], studyIDBytes)
 
-	var crc uint32
-	for _, b := range buf[:35+len(studyIDBytes)] {
-		crc += uint32(b)
-	}
-	binary.LittleEndian.PutUint32(buf[35+len(studyIDBytes):], crc)
+	crcEnd := 35 + len(studyIDBytes)
+	binary.LittleEndian.PutUint32(buf[crcEnd:], walChecksum(buf[:crcEnd]))
 
 	return buf
 }
@@ -441,6 +435,10 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 	studyLen := binary.LittleEndian.Uint32(data[24:28])
 
 	if uint32(len(data)) >= 28+studyLen+4 && recLen == 28+studyLen+4 {
+		checksumEnd := 28 + int(studyLen)
+		if err := validateWALChecksum(data[:checksumEnd], binary.LittleEndian.Uint32(data[checksumEnd:checksumEnd+4])); err != nil {
+			return WALRecord{}, err
+		}
 		studyID := string(data[28 : 28+studyLen])
 		return WALRecord{
 			Sequence:    seq,
@@ -462,6 +460,10 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 	if uint32(len(data)) < 35+typedStudyLen+4 || recLen != 35+typedStudyLen+4 {
 		return WALRecord{}, fmt.Errorf("incomplete typed study ID")
 	}
+	checksumEnd := 35 + int(typedStudyLen)
+	if err := validateWALChecksum(data[:checksumEnd], binary.LittleEndian.Uint32(data[checksumEnd:checksumEnd+4])); err != nil {
+		return WALRecord{}, err
+	}
 	studyID := string(data[35 : 35+typedStudyLen])
 	rec := WALRecord{
 		Sequence:    seq,
@@ -475,6 +477,28 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 		rec.Value = int16(uint16(raw))
 	}
 	return rec, nil
+}
+
+func walChecksum(data []byte) uint32 {
+	return crc32.ChecksumIEEE(data)
+}
+
+func validateWALChecksum(data []byte, got uint32) error {
+	if walChecksum(data) == got {
+		return nil
+	}
+	if legacyWALChecksum(data) == got {
+		return nil
+	}
+	return fmt.Errorf("wal checksum mismatch")
+}
+
+func legacyWALChecksum(data []byte) uint32 {
+	var sum uint32
+	for _, b := range data {
+		sum += uint32(b)
+	}
+	return sum
 }
 
 func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
