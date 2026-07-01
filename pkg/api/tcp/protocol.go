@@ -73,29 +73,31 @@ const (
 
 // Message types
 const (
-	MsgHandshakeReq      = uint8(0x01)
-	MsgHandshakeResp     = uint8(0x02)
-	MsgAuthProof         = uint8(0x03)
-	MsgAuthResp          = uint8(0x04)
-	MsgWriteSample       = uint8(0x10)
-	MsgWriteBatch        = uint8(0x11)
-	MsgCreateStudy       = uint8(0x12)
-	MsgWriteEvents       = uint8(0x13)
-	MsgFlushStudy        = uint8(0x14)
-	MsgHeartbeatReq      = uint8(0x20)
-	MsgHeartbeatResp     = uint8(0x21)
-	MsgListStudiesReq    = uint8(0x40)
-	MsgListStudiesResp   = uint8(0x41)
-	MsgGetStudyReq       = uint8(0x42)
-	MsgGetStudyResp      = uint8(0x43)
-	MsgSearchStudiesReq  = uint8(0x44)
-	MsgSearchStudiesResp = uint8(0x45)
-	MsgReadBatchReq      = uint8(0x46)
-	MsgReadBatchResp     = uint8(0x47)
-	MsgReadEventsReq     = uint8(0x48)
-	MsgReadEventsResp    = uint8(0x49)
-	MsgError             = uint8(0x30)
-	MsgClose             = uint8(0xFF)
+	MsgHandshakeReq            = uint8(0x01)
+	MsgHandshakeResp           = uint8(0x02)
+	MsgAuthProof               = uint8(0x03)
+	MsgAuthResp                = uint8(0x04)
+	MsgWriteSample             = uint8(0x10)
+	MsgWriteBatch              = uint8(0x11)
+	MsgCreateStudy             = uint8(0x12)
+	MsgWriteEvents             = uint8(0x13)
+	MsgFlushStudy              = uint8(0x14)
+	MsgHeartbeatReq            = uint8(0x20)
+	MsgHeartbeatResp           = uint8(0x21)
+	MsgListStudiesReq          = uint8(0x40)
+	MsgListStudiesResp         = uint8(0x41)
+	MsgGetStudyReq             = uint8(0x42)
+	MsgGetStudyResp            = uint8(0x43)
+	MsgSearchStudiesReq        = uint8(0x44)
+	MsgSearchStudiesResp       = uint8(0x45)
+	MsgReadBatchReq            = uint8(0x46)
+	MsgReadBatchResp           = uint8(0x47)
+	MsgReadEventsReq           = uint8(0x48)
+	MsgReadEventsResp          = uint8(0x49)
+	MsgReadCompressedBatchReq  = uint8(0x4A)
+	MsgReadCompressedBatchResp = uint8(0x4B)
+	MsgError                   = uint8(0x30)
+	MsgClose                   = uint8(0xFF)
 )
 
 // Handshake status
@@ -737,6 +739,100 @@ func EncodeReadBatchReq(studyID string, channelID uint16, dataType uint8, startI
 	off += 8
 	binary.LittleEndian.PutUint32(out[off:off+4], sampleCount)
 	return out
+}
+
+// DecodeReadCompressedBatchReq decodes a compressed read batch request.
+func DecodeReadCompressedBatchReq(data []byte) (studyID string, channelID uint16, dataType uint8, startIndex uint64, sampleCount uint32, codec uint8, err error) {
+	if len(data) < 1+2+1+8+4+1 {
+		return "", 0, 0, 0, 0, 0, fmt.Errorf("read compressed batch req too short")
+	}
+	idLen := int(data[0])
+	if 1+idLen+2+1+8+4+1 > len(data) {
+		return "", 0, 0, 0, 0, 0, fmt.Errorf("truncated read compressed batch header")
+	}
+	studyID = string(data[1 : 1+idLen])
+	off := 1 + idLen
+	channelID = binary.LittleEndian.Uint16(data[off : off+2])
+	off += 2
+	dataType = data[off]
+	off++
+	startIndex = binary.LittleEndian.Uint64(data[off : off+8])
+	off += 8
+	sampleCount = binary.LittleEndian.Uint32(data[off : off+4])
+	off += 4
+	codec = data[off]
+	return studyID, channelID, dataType, startIndex, sampleCount, codec, nil
+}
+
+// EncodeReadCompressedBatchReq encodes a compressed read batch request.
+func EncodeReadCompressedBatchReq(studyID string, channelID uint16, dataType uint8, startIndex uint64, sampleCount uint32, codec uint8) []byte {
+	id := []byte(studyID)
+	out := make([]byte, 1+len(id)+2+1+8+4+1)
+	out[0] = uint8(len(id))
+	copy(out[1:], id)
+	off := 1 + len(id)
+	binary.LittleEndian.PutUint16(out[off:off+2], channelID)
+	off += 2
+	out[off] = dataType
+	off++
+	binary.LittleEndian.PutUint64(out[off:off+8], startIndex)
+	off += 8
+	binary.LittleEndian.PutUint32(out[off:off+4], sampleCount)
+	off += 4
+	out[off] = codec
+	return out
+}
+
+// EncodeReadCompressedBatchResp encodes compressed read batch response.
+func EncodeReadCompressedBatchResp(studyID string, channelID uint16, dataType uint8, startIndex uint64, sampleCount uint32, algo uint8, payload []byte) []byte {
+	id := []byte(studyID)
+	out := make([]byte, 1+len(id)+2+1+8+4+1+4+len(payload))
+	out[0] = uint8(len(id))
+	copy(out[1:], id)
+	off := 1 + len(id)
+	binary.LittleEndian.PutUint16(out[off:off+2], channelID)
+	off += 2
+	out[off] = dataType
+	off++
+	binary.LittleEndian.PutUint64(out[off:off+8], startIndex)
+	off += 8
+	binary.LittleEndian.PutUint32(out[off:off+4], sampleCount)
+	off += 4
+	out[off] = algo
+	off++
+	binary.LittleEndian.PutUint32(out[off:off+4], uint32(len(payload)))
+	off += 4
+	copy(out[off:], payload)
+	return out
+}
+
+// DecodeReadCompressedBatchResp decodes compressed read batch response.
+func DecodeReadCompressedBatchResp(data []byte) (studyID string, channelID uint16, dataType uint8, startIndex uint64, sampleCount uint32, algo uint8, payload []byte, err error) {
+	if len(data) < 1+2+1+8+4+1+4 {
+		return "", 0, 0, 0, 0, 0, nil, fmt.Errorf("read compressed batch resp too short")
+	}
+	idLen := int(data[0])
+	if 1+idLen+2+1+8+4+1+4 > len(data) {
+		return "", 0, 0, 0, 0, 0, nil, fmt.Errorf("truncated read compressed batch resp header")
+	}
+	studyID = string(data[1 : 1+idLen])
+	off := 1 + idLen
+	channelID = binary.LittleEndian.Uint16(data[off : off+2])
+	off += 2
+	dataType = data[off]
+	off++
+	startIndex = binary.LittleEndian.Uint64(data[off : off+8])
+	off += 8
+	sampleCount = binary.LittleEndian.Uint32(data[off : off+4])
+	off += 4
+	algo = data[off]
+	off++
+	payloadLen := int(binary.LittleEndian.Uint32(data[off : off+4]))
+	off += 4
+	if payloadLen < 0 || off+payloadLen > len(data) {
+		return "", 0, 0, 0, 0, 0, nil, fmt.Errorf("truncated compressed payload")
+	}
+	return studyID, channelID, dataType, startIndex, sampleCount, algo, data[off : off+payloadLen], nil
 }
 
 // EncodeReadBatchResp encodes read batch response (same layout as WriteBatch payload).

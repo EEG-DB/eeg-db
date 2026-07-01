@@ -53,3 +53,30 @@ func TestAPIMultiChannelQuery(t *testing.T) {
 	require.True(t, ok)
 	assert.Len(t, channels, 2)
 }
+
+func TestAPIQueryChannelRereference(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "reref",
+		"channels": []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
+			{ChannelID: 1, Label: "M1", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
+		},
+	})
+	makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/channels/0/data", map[string]interface{}{
+		"sample_index": uint64(0), "value": int16(100),
+	})
+	makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/channels/1/data", map[string]interface{}{
+		"sample_index": uint64(0), "value": int16(25),
+	})
+
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+study.StudyID+"/channels/0/data?reference=1&idx_start=0&idx_end=1", nil)
+	require.Equal(t, http.StatusOK, rr.Code)
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, "rereferenced", resp["data_type"])
+	samples, ok := resp["samples"].([]interface{})
+	require.True(t, ok)
+	require.Len(t, samples, 1)
+	assert.InDelta(t, 75, samples[0].(float64), 0.01)
+}

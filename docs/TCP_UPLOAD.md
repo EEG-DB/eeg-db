@@ -115,6 +115,52 @@ Request: `[study_id_len:1][study_id]`
 
 Response: `[json_len:4][json]` — full `common.Study` JSON (without SSTable paths or inline events).
 
+## Compressed Download + Local Decode
+
+Protocol v2 also supports downloading compressed batches for Python-side decode:
+
+| Msg | Direction | Purpose |
+|-----|-----------|---------|
+| `0x4A` | client → server | `ReadCompressedBatchReq` |
+| `0x4B` | server → client | `ReadCompressedBatchResp` |
+
+Request payload:
+
+```text
+[study_id_len:1][study_id:N]
+[channel_id:2][data_type:1][start_index:8][sample_count:4][codec:1]
+```
+
+`codec` is the block codec selector used by Go:
+
+| Value | Codec |
+|-------|-------|
+| `0` | lz4 |
+| `1` | zstd |
+| `2` | flac |
+| `3` | wavpack |
+| `4` | best |
+
+Response payload:
+
+```text
+[study_id_len:1][study_id:N]
+[channel_id:2][data_type:1][start_index:8][sample_count:4]
+[algo:1][payload_len:4][compressed_payload:N]
+```
+
+Python clients can decode `compressed_payload` locally through the optional Go
+codec shared library:
+
+```bash
+go build -buildmode=c-shared -o bin/eegdbcodec.dll ./cmd/eegdb-codec
+# Linux:  bin/libeegdbcodec.so
+# macOS:  bin/libeegdbcodec.dylib
+```
+
+Set `EEGDB_CODEC_LIB` if the library is not in the current directory or
+`bin/`.
+
 ### SearchStudies (`0x44` / `0x45`)
 
 Request: `[json_len:4][attrs_json]` — flat string map (AND semantics), same as HTTP `/search`.

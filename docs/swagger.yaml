@@ -286,8 +286,8 @@ info:
   description: EEG Database HTTP REST API - Specialized time-series database for EEG
     data
   license:
-    name: MIT
-    url: https://opensource.org/licenses/MIT
+    name: PolyForm Noncommercial License 1.0.0
+    url: https://polyformproject.org/licenses/noncommercial/1.0.0/
   termsOfService: http://swagger.io/terms/
   title: EEGDB API
   version: "1.0"
@@ -581,6 +581,10 @@ paths:
         in: query
         name: idx_end
         type: integer
+      - description: Reference channel IDs for query-time rereference, e.g. 1 or 1,2
+        in: query
+        name: reference
+        type: string
       produces:
       - application/json
       responses:

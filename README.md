@@ -1,180 +1,419 @@
 # EEGDB
 
-A specialized time-series database for EEG (electroencephalography) data.
+[中文说明](README.zh-CN.md)
 
-## Features (P0)
+EEGDB is a specialized time-series database for EEG recordings. It stores
+study-centered metadata, dense multi-channel signal data, events, and EDF/BDF
+imports in an SSTable-based storage engine designed for neuroscience research
+workloads.
 
-- **Study-centric data model**: Each EEG recording is a Study with searchable attributes
-- **SSTable storage engine**: Log-structured merge tree optimized for dense time-series
-- **EDF/BDF import/export**: Via [go-edflib](https://github.com/eegdb/go-edflib) (EDF, EDF+, BDF, BDF+, annotations)
-- **Full compression stack**: Delta+BitPack / predictive Rice / multi-channel Rice / Gorilla / DOD+Simple8b / event dictionary + LZ4 or Zstd block codec (tiered: import=best, flush=LZ4, compact=Zstd)
-- **Strong time alignment**: Fixed-duration blocks with implicit timestamps
-- **Attribute indexing**: Fast lookup of studies by lab, paradigm, device, etc.
+The project is currently source-available for research, education, personal,
+and other non-commercial use.
+
+## License
+
+EEGDB is licensed under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use is not
+permitted without a separate commercial license from the copyright holder.
+
+This is a non-commercial source-available license, not an OSI-approved open
+source license.
+
+## What It Does
+
+- Stores each recording as a searchable `Study` with lab, paradigm, device,
+  subject/session, and custom attributes.
+- Imports and exports EDF, EDF+, BDF, and BDF+ through
+  [go-edflib](https://github.com/eegdb/go-edflib), including EDF+ annotations.
+- Supports HTTP and TCP ingestion for real-time or client-side converted data.
+- Stores `INT16`, `INT24`, `FLOAT32`, `FLOAT64`, `INT64`, and `EVENT` channel
+  data.
+- Uses SSTable files with WAL, MemTable flush, background compaction,
+  tombstones, retention, and delayed storage GC.
+- Includes multiple compression paths: Delta+BitPack, predictive Rice,
+  multi-channel Rice, Gorilla, FLAC, WavPack, LZ4, Zstd, DCT/DWT lossy options,
+  and event dictionary encoding.
+- Provides indexed range reads, downsampling, physical value conversion,
+  multi-channel queries, event queries, Arrow export, NumPy helpers, and a
+  PyTorch dataset example.
+- Supports optional challenge-response API token auth for HTTP and TCP; plaintext
+  tokens are never sent on the wire.
+- Provides admin endpoints for metrics, runtime logging, integrity checks,
+  compaction, token management, backup, restore, and cold-tier offload.
+
+## Current Status
+
+The single-node research database path is implemented. Phase 2 is complete and
+Phase 3 is mostly complete. Remaining tracked work lives in [PHASE3.md](PHASE3.md):
+
+- PSD / band-power aggregate query API
+- Sampling-rate drift detection for live uploads
+- Longer-term distributed / enterprise work
+
+## Requirements
+
+- Go 1.25 or newer
+- `gcc` and `CGO_ENABLED=1` for EDFlib and WavPack native code
+- Bash for helper scripts
+- Python 3.10+ for the optional uploader / client tools
+
+Fresh clones also need WavPack C headers under
+`pkg/compress/wavpacknative/vendor/`. `make build` fetches them automatically.
 
 ## Quick Start
 
-### Build
-
-Requires **gcc** and **CGO** (`CGO_ENABLED=1`) for the [go-edflib](https://github.com/eegdb/go-edflib) module (pulled via `go mod`).
-
-WavPack decode also needs C headers under `pkg/compress/wavpacknative/vendor/` (gitignored). Fresh clones: `make vendor-wavpack` (or `make build`, which runs it automatically).
-
 ```bash
-make build          # vendor-wavpack + swag + compile → bin/eegdb
-make swagger        # 仅重新生成 Swagger（docs/swagger.json 等）
-go run ./cmd/compare-compression /path/to/recording.edf
-
-# 或一键脚本
-./scripts/eegdb.sh build
-./scripts/eegdb.sh package          # 生成 dist/eegdb-*.tar.gz
-./scripts/eegdb.sh run server       # HTTP :8080 + TCP :8081
-./bin/eegdb -config eegdb.yaml -check  # 只读完整性检查
-```
-
-`make build` 会通过 `go run github.com/swaggo/swag/cmd/swag@v1.16.6 init ...` 生成文档，**无需**单独安装 `swag` 命令。注解写在 `pkg/api/handlers.go` 与 `cmd/eegdb/main.go`。
-
-详见 `./scripts/eegdb.sh help`。后续路线图见 `PHASE3.md`。
-
-**macOS 说明**：系统自带 Bash 3.2；`eegdb.sh` 已兼容。TCP 默认 **8081**（避免 ClashX 等占用 9090）。
-
-### Configuration
-
-Copy `config.example.yaml` to `eegdb.yaml` and start the server:
-
-```bash
+make build
 cp config.example.yaml eegdb.yaml
 ./bin/eegdb -config eegdb.yaml -server -server-tcp
 ```
 
-All settings (ports, data directory, logging, etc.) come from the YAML file. One-shot import/query disable background flush, GC, and compaction regardless of config.
+Default ports:
 
-Default ports: HTTP **8080**, TCP **8081** (`server.tcp_port` in YAML).
+- HTTP API: `http://localhost:8080`
+- TCP binary protocol: `localhost:8081`
+- Swagger UI: `http://localhost:8080/swagger/index.html`
 
-| Section | Keys |
-|---------|------|
-| `server` | `http_port`, `tcp_port`, `read_timeout`, `write_timeout`, `allowed_ips` |
-| `storage` | `data_dir`, `memtable_size`, `block_duration_ms`, `flush_interval`, `compaction_interval` |
-| `query` | `max_samples`, `max_concurrent`, `timeout` |
-| `gc` | `interval`, `grace_period` |
-| `cluster` | `snowflake_node_id` |
-| `logging` | `level`, `format`, `perf_enabled`, `perf_verbose`, `slow_threshold_ms` |
-
-Runtime tuning via `GET/PUT /api/v1/admin/logging` (overrides `logging` in YAML until restart).
-Prometheus-compatible metrics are exposed at `GET /metrics`.
-Read-only integrity checks are available via CLI `-check` or `GET /api/v1/admin/check`.
-
-### Import EDF
+The helper script exposes the same workflow:
 
 ```bash
-# Study ID 由服务端分配（snowflake），导入完成后打印
+./scripts/eegdb.sh build
+./scripts/eegdb.sh run server
+./scripts/eegdb.sh package
+```
+
+Build the optional Go codec shared library for Python-side local decode:
+
+```bash
+go build -buildmode=c-shared -o bin/eegdbcodec.dll ./cmd/eegdb-codec
+# Linux: go build -buildmode=c-shared -o bin/libeegdbcodec.so ./cmd/eegdb-codec
+# macOS: go build -buildmode=c-shared -o bin/libeegdbcodec.dylib ./cmd/eegdb-codec
+```
+
+## Import An EDF/BDF File
+
+CLI import:
+
+```bash
 ./bin/eegdb -config eegdb.yaml -import-edf /path/to/recording.edf
-
-# HTTP：POST /api/v1/import/edf -F "file=@recording.edf"
 ```
 
-### Query Data
+HTTP import:
 
 ```bash
-./bin/eegdb -config eegdb.yaml -query -study subject_001_baseline -channel "EEG F3-C3"
+curl -X POST http://localhost:8080/api/v1/import/edf \
+  -F "file=@/path/to/recording.edf" \
+  -F "lab=NeuroLab" \
+  -F "paradigm=RestingState"
 ```
 
-### Operations
+The server assigns the `study_id` and returns it in the response.
+
+## Query Data
+
+Query one channel by index:
 
 ```bash
-# Read-only integrity check
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
+```
+
+Return physical values in microvolts:
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
+```
+
+Downsample on read:
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
+```
+
+Query multiple channels:
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
+```
+
+Re-reference at query time:
+
+```bash
+# Channel 0 minus reference channel 1
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
+
+# Channel 0 minus the average of channels 1 and 2
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
+```
+
+Query events:
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/events?start=0&end=10000000"
+```
+
+Export EDF:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/export \
+  -o exported.edf
+```
+
+## Write Streaming Data
+
+Create a study:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/studies \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Realtime EEG",
+    "attributes": {"lab": "NeuroLab", "paradigm": "monitoring"},
+    "channels": [
+      {
+        "channel_id": 0,
+        "label": "Cz",
+        "type": "EEG",
+        "unit": "uV",
+        "data_type": 1,
+        "sample_rate": 256,
+        "physical_min": -500,
+        "physical_max": 500,
+        "digital_min": -32768,
+        "digital_max": 32767
+      }
+    ]
+  }'
+```
+
+Batch write samples:
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/studies/STUDY_ID/batch?channel=0" \
+  -H "Content-Type: application/json" \
+  -d '{"start_index":0,"values":[10,11,12,13,14]}'
+```
+
+Flush in-memory data:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/flush
+```
+
+For high-throughput ingestion, use the TCP protocol documented in
+[docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md). The Python uploader can read EDF/FIF
+locally and stream converted channel data to the server.
+
+## Python Tools
+
+The repository includes two Python entry points:
+
+- [python_client/eegdb_client.py](python_client/eegdb_client.py): HTTP client
+  helpers for upload, query, download, NumPy conversion, and EDF reconstruction.
+- [python_client/eegdb_uploader](python_client/eegdb_uploader): TCP/HTTP uploader
+  package with EDF/FIF readers, CLI, and a small GUI.
+
+Install optional Python dependencies from:
+
+```bash
+pip install -r python_client/eegdb_uploader/requirements.txt
+```
+
+PyTorch users can start from
+[python_client/pytorch_chunk_dataset.py](python_client/pytorch_chunk_dataset.py).
+
+Download over TCP and write local research formats:
+
+```bash
+python -m eegdb_uploader.cli --host 127.0.0.1 download STUDY_ID \
+  --format npz \
+  --local-decode \
+  --codec lz4 \
+  -o subject01.npz
+```
+
+`--local-decode` downloads compressed TCP batches and calls the Go codec shared
+library locally from Python. Output formats include `edf`, `bdf`, `fif`, and
+`npz`.
+
+## Configuration
+
+Copy [config.example.yaml](config.example.yaml) to `eegdb.yaml`. Important
+sections:
+
+| Section | Purpose |
+|---------|---------|
+| `server` | HTTP/TCP ports, timeouts, IP allowlist |
+| `storage` | data directory, MemTable, block sizing, flush, compaction, codecs |
+| `query` | HTTP sample limits, concurrent query limits, request timeout |
+| `gc` | storage GC interval, grace period, retention days |
+| `cold_storage` | local or S3-compatible L2+ SSTable offload |
+| `auth` | optional token challenge-response auth |
+| `cluster` | Snowflake node ID for generated study/job IDs |
+| `logging` | text/JSON logs and performance logging thresholds |
+
+Runtime logging can be changed without restarting:
+
+```bash
+curl -X PUT http://localhost:8080/api/v1/admin/logging \
+  -H "Content-Type: application/json" \
+  -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
+```
+
+## Authentication
+
+Auth is off by default. Enable it with:
+
+```yaml
+auth:
+  enabled: true
+```
+
+Create a token:
+
+```bash
+./bin/eegdb -config eegdb.yaml -auth-token-create myclient -auth-token-role write
+```
+
+The plaintext token is printed once. Clients authenticate by signing a server
+nonce with a local token hash. HTTP uses `X-EEGDB-Nonce` plus
+`Authorization: EEGDB-Proof <token_name>:<proof_hex>`. TCP uses the binary auth
+message described in [API.md](API.md).
+
+## Operations
+
+Health, metrics, and inspection:
+
+```bash
+curl http://localhost:8080/health
+curl http://localhost:8080/metrics
 ./bin/eegdb -config eegdb.yaml -check
+curl "http://localhost:8080/api/v1/admin/check?async=1&quick=1"
+```
 
-# Create a checked directory backup: backup-dir/manifest.json + backup-dir/data/...
+Manual compaction:
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
+```
+
+Backup and restore:
+
+```bash
 ./bin/eegdb -config eegdb.yaml -backup ./backup-20260701
-
-# Restore into storage.data_dir from eegdb.yaml. The target directory must be empty.
 ./bin/eegdb -config restored.yaml -restore-backup ./backup-20260701
 ```
 
-### Use as Library
+The restore target from `restored.yaml` must be empty.
+
+## Use As A Go Library
 
 ```go
 package main
 
 import (
-    "log"
-    "github.com/eegdb/eegdb/pkg/common"
-    "github.com/eegdb/eegdb/pkg/db"
+	"log"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/db"
 )
 
 func main() {
-    d, err := db.Open(db.DefaultOptions())
-    if err != nil {
-        log.Fatal(err)
-    }
-    defer d.Close()
+	d, err := db.Open(db.DefaultOptions())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer d.Close()
 
-    // Create a study (ID assigned by server)
-    study := &common.Study{
-        Attributes: common.StudyAttrs{
-            Lab: "PKU",
-            Paradigm: "oddball",
-        },
-    }
-    d.CreateStudy(study)
+	study, err := d.ImportEDF("/path/to/recording.edf", common.StudyAttrs{
+		Lab:      "NeuroLab",
+		Paradigm: "RestingState",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
 
-    // Import EDF (ID also server-assigned)
-    imported, _ := d.ImportEDF("/path/to/file.edf", study.Attributes)
+	samples, err := d.QueryChannelByIndex(study.StudyID, 0, 0, 1024)
+	if err != nil {
+		log.Fatal(err)
+	}
 
-    // Query channel data
-    samples, _ := d.QueryChannel(imported.StudyID, 0)
+	log.Printf("read %d samples", len(samples))
 }
 ```
 
 ## Architecture
 
-```
-Study (with Attributes)
-    └── SSTable Files (.edb)
-            ├── File Header (64B)
-            ├── Channel Directory (256B × N channels)
-            ├── Data Blocks (1-second windows)
-            │       └── Column Chunks (per-channel, compressed)
-            ├── Block Index
-            ├── Channel Index
-            └── File Footer (32B)
-```
-
-## Project Structure
-
-```
-eegdb/
-├── cmd/eegdb/          CLI entry point
-├── pkg/
-│   ├── common/         Types, constants, helpers
-│   ├── compress/       Compression algorithms (Delta+BitPack)
-│   ├── sstable/        SSTable read/write
-│   ├── engine/         WAL, MemTable
-│   ├── meta/           Study storage and index
-│   ├── ingest/         EDF/FIF/CDT importers
-│   └── db/             Top-level database API
-├── DESIGN.md           Architecture design document
-├── TESTING.md          Testing strategy
-└── Makefile
+```text
+Study metadata + attributes + channel definitions
+    ├── SQLite metadata store and secondary indexes
+    ├── MemTable + WAL for live writes
+    └── SSTable files (.edb)
+        ├── file header
+        ├── channel directory
+        ├── compressed data blocks
+        ├── block/channel indexes
+        ├── bloom filters
+        └── footer
 ```
 
-## Testing
+Cold-tier SSTables can be offloaded to local storage or S3-compatible object
+storage and pulled back on read.
+
+## Repository Layout
+
+```text
+cmd/eegdb/                 CLI and server entry point
+cmd/compare-compression/   EDF compression comparison tool
+cmd/inspect-edb/           SSTable inspection tool
+docs/                      generated Swagger/OpenAPI docs
+pkg/api/                   HTTP API, middleware, metrics, auth handlers
+pkg/api/tcp/               TCP binary protocol server
+pkg/auth/                  token service and proof calculation
+pkg/coldstorage/           local/S3 cold-tier backends
+pkg/common/                shared types, IDs, logging, conversion helpers
+pkg/compress/              signal, event, block, lossy, FLAC/WavPack codecs
+pkg/db/                    public DB API, import/export, compaction, GC
+pkg/engine/                WAL, MemTable, ring buffer, compaction engine
+pkg/ingest/                EDF/BDF import/export and validation
+pkg/meta/                  SQLite metadata, indexes, event index, migrations
+pkg/query/                 downsampling and query helpers
+pkg/sstable/               SSTable reader/writer, bloom, bundle decoding
+python_client/             HTTP client, uploader, GUI, PyTorch example
+scripts/                   build, packaging, vendor, and E2E scripts
+testdata/                  generated and sample test fixtures
+```
+
+## Development
 
 ```bash
-# Unit tests
-make test
-
-# With race detector
-make test-race
-
-# Benchmarks
-make bench
-
-# Coverage
-make coverage
+make test          # generate fixtures, then run all Go tests
+make test-race     # race detector
+make bench         # compression / SSTable / DB benchmarks
+make coverage      # coverage.out and coverage.html
+make fmt
+make vet
 ```
 
-## Design Documents
+End-to-end uploader tests:
 
-- [DESIGN.md](DESIGN.md) - Full architecture specification
-- [TESTING.md](TESTING.md) - Testing strategy and module-level test plans
+```bash
+make e2e-uploader
+make e2e-uploader-edf
+make e2e-uploader-fif
+```
+
+Regenerate Swagger docs:
+
+```bash
+make swagger
+```
+
+## Documentation
+
+- [API.md](API.md): HTTP/TCP API details, auth, examples
+- [DESIGN.md](DESIGN.md): architecture and design notes
+- [TESTING.md](TESTING.md): testing strategy
+- [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md): TCP upload protocol
+- [docs/EDF_COMPRESSION_BENCHMARK.md](docs/EDF_COMPRESSION_BENCHMARK.md):
+  compression benchmark notes
+- [PHASE3.md](PHASE3.md): remaining roadmap

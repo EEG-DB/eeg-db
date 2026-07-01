@@ -9,6 +9,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/stretchr/testify/assert"
@@ -219,6 +220,38 @@ func TestTCPReadBatchRoundTrip(t *testing.T) {
 	for i := 0; i < count; i++ {
 		got[i] = int16(data[i*2]) | int16(data[i*2+1])<<8
 	}
+	assert.Equal(t, want, got)
+}
+
+func TestTCPReadCompressedBatchRoundTrip(t *testing.T) {
+	database, err := db.Open(db.Options{DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+
+	conn, studyID := dialTCPStudy(t, database, []common.ChannelDef{
+		{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	})
+	defer conn.Close()
+
+	want := []int16{10, 20, 30, 40}
+	payload, err := EncodeWriteBatch(studyID, 0, common.DataTypeADC_RAW_INT16, 0, want)
+	require.NoError(t, err)
+	require.NoError(t, WriteFrame(conn, MsgWriteBatch, payload))
+	require.NoError(t, WriteFrame(conn, MsgFlushStudy, EncodeFlushStudy(studyID)))
+	time.Sleep(50 * time.Millisecond)
+
+	req := EncodeReadCompressedBatchReq(studyID, 0, common.DataTypeADC_RAW_INT16, 0, 4, uint8(compress.BlockCodecLZ4))
+	require.NoError(t, WriteFrame(conn, MsgReadCompressedBatchReq, req))
+	frame, err := ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgReadCompressedBatchResp, frame.MsgType)
+
+	_, _, dataType, _, count, algo, compressedPayload, err := DecodeReadCompressedBatchResp(frame.Payload)
+	require.NoError(t, err)
+	require.Equal(t, uint8(common.DataTypeADC_RAW_INT16), dataType)
+	require.Equal(t, uint32(4), count)
+	got, err := compress.DecodeInt16SamplesRange(compressedPayload, algo, int(count), 0, int(count))
+	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
 

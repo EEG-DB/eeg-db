@@ -258,6 +258,8 @@ func (s *Server) handleConnection(conn net.Conn) {
 			s.handleSearchStudies(conn, frame.Payload)
 		case MsgReadBatchReq:
 			s.handleReadBatch(conn, frame.Payload)
+		case MsgReadCompressedBatchReq:
+			s.handleReadCompressedBatch(conn, frame.Payload)
 		case MsgReadEventsReq:
 			s.handleReadEvents(conn, frame.Payload)
 		case MsgClose:
@@ -275,7 +277,7 @@ func allowsTCPMessage(role auth.Role, msgType uint8) bool {
 		return true
 	}
 	switch msgType {
-	case MsgHeartbeatReq, MsgListStudiesReq, MsgGetStudyReq, MsgSearchStudiesReq, MsgReadBatchReq, MsgReadEventsReq, MsgClose:
+	case MsgHeartbeatReq, MsgListStudiesReq, MsgGetStudyReq, MsgSearchStudiesReq, MsgReadBatchReq, MsgReadCompressedBatchReq, MsgReadEventsReq, MsgClose:
 		return role == auth.RoleRead || role == auth.RoleWrite
 	case MsgWriteSample, MsgWriteBatch, MsgCreateStudy, MsgWriteEvents, MsgFlushStudy:
 		return role == auth.RoleWrite

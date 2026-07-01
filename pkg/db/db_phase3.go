@@ -74,11 +74,13 @@ type ChannelQueryResult struct {
 	ChannelID   uint16      `json:"channel_id"`
 	SampleCount int         `json:"sample_count"`
 	DataType    string      `json:"data_type"`
+	Unit        string      `json:"unit,omitempty"`
+	References  []uint16    `json:"references,omitempty"`
 	Samples     interface{} `json:"samples"`
 }
 
 // QueryChannelsByIndex loads multiple channels in parallel (int16 path).
-func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool) ([]ChannelQueryResult, error) {
+func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error) {
 	type item struct {
 		idx    int
 		result ChannelQueryResult
@@ -87,6 +89,23 @@ func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startInd
 	ch := make(chan item, len(channelIDs))
 	for i, cid := range channelIDs {
 		go func(idx int, channelID uint16) {
+			if len(referenceIDs) > 0 {
+				samples, unit, err := db.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, startIndex, endIndex)
+				if err != nil {
+					ch <- item{idx: idx, err: err}
+					return
+				}
+				ch <- item{idx: idx, result: ChannelQueryResult{
+					ChannelID:   channelID,
+					SampleCount: len(samples),
+					DataType:    "rereferenced",
+					Unit:        unit,
+					References:  append([]uint16(nil), referenceIDs...),
+					Samples:     samples,
+				}}
+				return
+			}
+
 			samples, err := db.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
 			if err != nil {
 				ch <- item{idx: idx, err: err}
@@ -113,6 +132,7 @@ func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startInd
 				}
 				phys := common.Int16SamplesToPhysical(samples, physMin, physMax)
 				res.DataType = "physical"
+				res.Unit = "uV"
 				res.Samples = phys
 			}
 			ch <- item{idx: idx, result: res}
@@ -127,4 +147,92 @@ func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startInd
 		out[it.idx] = it.result
 	}
 	return out, nil
+}
+
+// QueryChannelRereferenceByIndex returns target channel physical values after
+// subtracting the average physical value of one or more reference channels.
+func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error) {
+	if len(referenceIDs) == 0 {
+		return nil, "", fmt.Errorf("at least one reference channel is required")
+	}
+	study, err := db.GetStudy(studyID)
+	if err != nil {
+		return nil, "", err
+	}
+	targetDef, ok := findChannelDef(study, channelID)
+	if !ok {
+		return nil, "", fmt.Errorf("channel %d not found", channelID)
+	}
+	if targetDef.DataType != common.DataTypeADC_RAW_INT16 {
+		return nil, "", fmt.Errorf("rereference requires int16 channel %d", channelID)
+	}
+
+	targetRaw, err := db.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+	if err != nil {
+		return nil, "", err
+	}
+	targetPhys := common.Int16SamplesToPhysical(targetRaw, targetDef.PhysicalMin, targetDef.PhysicalMax)
+	minLen := len(targetPhys)
+	refPhys := make([][]float64, 0, len(referenceIDs))
+	for _, refID := range referenceIDs {
+		refDef, ok := findChannelDef(study, refID)
+		if !ok {
+			return nil, "", fmt.Errorf("reference channel %d not found", refID)
+		}
+		if refDef.DataType != common.DataTypeADC_RAW_INT16 {
+			return nil, "", fmt.Errorf("rereference requires int16 reference channel %d", refID)
+		}
+		raw, err := db.QueryChannelByIndex(studyID, refID, startIndex, endIndex)
+		if err != nil {
+			return nil, "", err
+		}
+		phys := common.Int16SamplesToPhysical(raw, refDef.PhysicalMin, refDef.PhysicalMax)
+		if len(phys) < minLen {
+			minLen = len(phys)
+		}
+		refPhys = append(refPhys, phys)
+	}
+
+	out := make([]float64, minLen)
+	for i := 0; i < minLen; i++ {
+		refSum := 0.0
+		for _, ref := range refPhys {
+			refSum += ref[i]
+		}
+		out[i] = targetPhys[i] - refSum/float64(len(refPhys))
+	}
+	unit := targetDef.Unit
+	if unit == "" {
+		unit = "uV"
+	}
+	return out, unit, nil
+}
+
+// QueryChannelRereferenceRange reads a time range in microseconds and applies
+// query-time re-referencing.
+func (db *DB) QueryChannelRereferenceRange(studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error) {
+	study, err := db.GetStudy(studyID)
+	if err != nil {
+		return nil, "", err
+	}
+	targetDef, ok := findChannelDef(study, channelID)
+	if !ok {
+		return nil, "", fmt.Errorf("channel %d not found", channelID)
+	}
+	sampleRate := targetDef.SampleRate
+	if sampleRate <= 0 {
+		sampleRate = 512
+	}
+	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
+	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
+	return db.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, startIndex, endIndex)
+}
+
+func findChannelDef(study *common.Study, channelID uint16) (common.ChannelDef, bool) {
+	for _, ch := range study.Channels {
+		if ch.ChannelID == channelID {
+			return ch, true
+		}
+	}
+	return common.ChannelDef{}, false
 }

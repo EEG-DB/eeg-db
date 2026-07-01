@@ -1,0 +1,387 @@
+# EEGDB
+
+[English](README.md)
+
+EEGDB 是一个面向 EEG 脑电数据的专用时序数据库。它以 Study 为中心组织元数据、密集多通道信号、事件和 EDF/BDF 导入数据，并使用针对科研工作负载设计的 SSTable 存储引擎。
+
+本项目目前以“源码可见、非商业使用”的方式发布，适合科研、教育、个人学习和其他非商业场景。
+
+## 授权
+
+EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版权持有人另行授予商业许可，不允许商业使用。
+
+注意：这是一个非商业 source-available 许可证，不是 OSI 认可的开源许可证。
+
+## 功能概览
+
+- 以 `Study` 为核心管理 EEG 记录，支持实验室、范式、设备、受试者/会话和自定义属性检索。
+- 通过 [go-edflib](https://github.com/eegdb/go-edflib) 导入和导出 EDF、EDF+、BDF、BDF+，包括 EDF+ annotations。
+- 支持 HTTP 和 TCP 写入，既可用于实时采集，也可用于客户端转换后的数据上传。
+- 支持 `INT16`、`INT24`、`FLOAT32`、`FLOAT64`、`INT64` 和 `EVENT` 数据类型。
+- 使用 SSTable、WAL、MemTable flush、后台 compaction、tombstone、retention 和延迟 GC。
+- 包含多种压缩路径：Delta+BitPack、predictive Rice、多通道 Rice、Gorilla、FLAC、WavPack、LZ4、Zstd、DCT/DWT 有损压缩和事件字典编码。
+- 支持索引范围读取、降采样、物理值转换、多通道查询、事件查询、Arrow 导出、NumPy helper 和 PyTorch Dataset 示例。
+- 支持可选的 HTTP/TCP challenge-response token 认证，明文 token 不会在网络上传输。
+- 提供 metrics、运行时日志配置、完整性检查、compaction、token 管理、备份恢复和冷分层 offload 等运维能力。
+
+## 当前状态
+
+单机科研数据库主路径已经实现。Phase 2 已完成，Phase 3 大部分已完成。剩余路线图见 [PHASE3.md](PHASE3.md)：
+
+- PSD / 频段能量聚合查询 API
+- 实时上传采样率漂移检测
+- 更长期的分布式 / 企业级能力
+
+## 环境要求
+
+- Go 1.25 或更新版本
+- `gcc` 和 `CGO_ENABLED=1`，用于 EDFlib 和 WavPack native 代码
+- Bash，用于辅助脚本
+- Python 3.10+，用于可选的上传器和客户端工具
+
+新 clone 的仓库还需要 `pkg/compress/wavpacknative/vendor/` 下的 WavPack C headers。`make build` 会自动获取。
+
+## 快速开始
+
+```bash
+make build
+cp config.example.yaml eegdb.yaml
+./bin/eegdb -config eegdb.yaml -server -server-tcp
+```
+
+默认端口：
+
+- HTTP API：`http://localhost:8080`
+- TCP 二进制协议：`localhost:8081`
+- Swagger UI：`http://localhost:8080/swagger/index.html`
+
+也可以使用封装脚本：
+
+```bash
+./scripts/eegdb.sh build
+./scripts/eegdb.sh run server
+./scripts/eegdb.sh package
+```
+
+构建可选的 Go codec 动态库，用于 Python 本地解压：
+
+```bash
+go build -buildmode=c-shared -o bin/eegdbcodec.dll ./cmd/eegdb-codec
+# Linux: go build -buildmode=c-shared -o bin/libeegdbcodec.so ./cmd/eegdb-codec
+# macOS: go build -buildmode=c-shared -o bin/libeegdbcodec.dylib ./cmd/eegdb-codec
+```
+
+## 导入 EDF/BDF 文件
+
+CLI 导入：
+
+```bash
+./bin/eegdb -config eegdb.yaml -import-edf /path/to/recording.edf
+```
+
+HTTP 导入：
+
+```bash
+curl -X POST http://localhost:8080/api/v1/import/edf \
+  -F "file=@/path/to/recording.edf" \
+  -F "lab=NeuroLab" \
+  -F "paradigm=RestingState"
+```
+
+服务端会自动分配 `study_id`，并在响应中返回。
+
+## 查询数据
+
+按采样点索引查询单通道：
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
+```
+
+返回微伏物理值：
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
+```
+
+查询时降采样：
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
+```
+
+多通道查询：
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
+```
+
+查询时重参考：
+
+```bash
+# 通道 0 减去参考通道 1
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
+
+# 通道 0 减去通道 1 和 2 的平均参考
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
+```
+
+查询事件：
+
+```bash
+curl "http://localhost:8080/api/v1/studies/STUDY_ID/events?start=0&end=10000000"
+```
+
+导出 EDF：
+
+```bash
+curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/export \
+  -o exported.edf
+```
+
+## 写入实时数据
+
+创建 Study：
+
+```bash
+curl -X POST http://localhost:8080/api/v1/studies \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Realtime EEG",
+    "attributes": {"lab": "NeuroLab", "paradigm": "monitoring"},
+    "channels": [
+      {
+        "channel_id": 0,
+        "label": "Cz",
+        "type": "EEG",
+        "unit": "uV",
+        "data_type": 1,
+        "sample_rate": 256,
+        "physical_min": -500,
+        "physical_max": 500,
+        "digital_min": -32768,
+        "digital_max": 32767
+      }
+    ]
+  }'
+```
+
+批量写入采样点：
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/studies/STUDY_ID/batch?channel=0" \
+  -H "Content-Type: application/json" \
+  -d '{"start_index":0,"values":[10,11,12,13,14]}'
+```
+
+将内存数据 flush 到磁盘：
+
+```bash
+curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/flush
+```
+
+高吞吐写入建议使用 [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md) 中的 TCP 协议。Python uploader 可以在本地读取 EDF/FIF，并将转换后的通道数据上传到服务端。
+
+## Python 工具
+
+仓库包含两个 Python 入口：
+
+- [python_client/eegdb_client.py](python_client/eegdb_client.py)：HTTP client helper，支持上传、查询、下载、NumPy 转换和 EDF 重建。
+- [python_client/eegdb_uploader](python_client/eegdb_uploader)：TCP/HTTP uploader 包，包含 EDF/FIF reader、CLI 和简单 GUI。
+
+安装可选 Python 依赖：
+
+```bash
+pip install -r python_client/eegdb_uploader/requirements.txt
+```
+
+PyTorch 用户可以参考 [python_client/pytorch_chunk_dataset.py](python_client/pytorch_chunk_dataset.py)。
+
+通过 TCP 下载并写出本地科研格式：
+
+```bash
+python -m eegdb_uploader.cli --host 127.0.0.1 download STUDY_ID \
+  --format npz \
+  --local-decode \
+  --codec lz4 \
+  -o subject01.npz
+```
+
+`--local-decode` 会通过 TCP 下载压缩 batch，并在 Python 本地调用 Go codec 动态库解压。输出格式支持 `edf`、`bdf`、`fif` 和 `npz`。
+
+## 配置
+
+复制 [config.example.yaml](config.example.yaml) 为 `eegdb.yaml`。主要配置段：
+
+| 配置段 | 用途 |
+|--------|------|
+| `server` | HTTP/TCP 端口、超时、IP allowlist |
+| `storage` | 数据目录、MemTable、block 大小、flush、compaction、codec |
+| `query` | HTTP 查询样本数限制、并发限制、请求超时 |
+| `gc` | 存储 GC 周期、grace period、retention days |
+| `cold_storage` | local 或 S3 兼容的 L2+ SSTable offload |
+| `auth` | 可选 token challenge-response 认证 |
+| `cluster` | Snowflake node ID，用于生成 study/job ID |
+| `logging` | text/JSON 日志和性能日志阈值 |
+
+运行时调整日志，无需重启：
+
+```bash
+curl -X PUT http://localhost:8080/api/v1/admin/logging \
+  -H "Content-Type: application/json" \
+  -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
+```
+
+## 认证
+
+认证默认关闭。开启方式：
+
+```yaml
+auth:
+  enabled: true
+```
+
+创建 token：
+
+```bash
+./bin/eegdb -config eegdb.yaml -auth-token-create myclient -auth-token-role write
+```
+
+明文 token 只会打印一次。客户端通过服务端 nonce 和本地 token hash 生成 proof。HTTP 使用 `X-EEGDB-Nonce` 与 `Authorization: EEGDB-Proof <token_name>:<proof_hex>`；TCP 使用 [API.md](API.md) 中描述的二进制认证消息。
+
+## 运维
+
+健康检查、metrics 和巡检：
+
+```bash
+curl http://localhost:8080/health
+curl http://localhost:8080/metrics
+./bin/eegdb -config eegdb.yaml -check
+curl "http://localhost:8080/api/v1/admin/check?async=1&quick=1"
+```
+
+手动 compaction：
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
+```
+
+备份与恢复：
+
+```bash
+./bin/eegdb -config eegdb.yaml -backup ./backup-20260701
+./bin/eegdb -config restored.yaml -restore-backup ./backup-20260701
+```
+
+恢复目标目录必须为空。
+
+## 作为 Go 库使用
+
+```go
+package main
+
+import (
+	"log"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/db"
+)
+
+func main() {
+	d, err := db.Open(db.DefaultOptions())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer d.Close()
+
+	study, err := d.ImportEDF("/path/to/recording.edf", common.StudyAttrs{
+		Lab:      "NeuroLab",
+		Paradigm: "RestingState",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	samples, err := d.QueryChannelByIndex(study.StudyID, 0, 0, 1024)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Printf("read %d samples", len(samples))
+}
+```
+
+## 架构概览
+
+```text
+Study metadata + attributes + channel definitions
+    ├── SQLite metadata store and secondary indexes
+    ├── MemTable + WAL for live writes
+    └── SSTable files (.edb)
+        ├── file header
+        ├── channel directory
+        ├── compressed data blocks
+        ├── block/channel indexes
+        ├── bloom filters
+        └── footer
+```
+
+冷分层 SSTable 可以 offload 到本地目录或 S3 兼容对象存储，并在读取时拉回本地缓存。
+
+## 仓库结构
+
+```text
+cmd/eegdb/                 CLI 和服务端入口
+cmd/compare-compression/   EDF 压缩对比工具
+cmd/inspect-edb/           SSTable 检查工具
+docs/                      生成的 Swagger/OpenAPI 文档
+pkg/api/                   HTTP API、middleware、metrics、auth handlers
+pkg/api/tcp/               TCP 二进制协议服务端
+pkg/auth/                  token 服务和 proof 计算
+pkg/coldstorage/           local/S3 冷分层后端
+pkg/common/                共享类型、ID、日志、转换 helper
+pkg/compress/              信号、事件、block、有损、FLAC/WavPack codec
+pkg/db/                    public DB API、导入导出、compaction、GC
+pkg/engine/                WAL、MemTable、ring buffer、compaction engine
+pkg/ingest/                EDF/BDF 导入导出和校验
+pkg/meta/                  SQLite 元数据、索引、事件索引、migration
+pkg/query/                 降采样和查询 helper
+pkg/sstable/               SSTable reader/writer、bloom、bundle decoding
+python_client/             HTTP client、uploader、GUI、PyTorch 示例
+scripts/                   构建、打包、vendor、E2E 脚本
+testdata/                  生成或示例测试 fixture
+```
+
+## 开发
+
+```bash
+make test          # 生成 fixture 后运行全部 Go 测试
+make test-race     # race detector
+make bench         # compression / SSTable / DB benchmark
+make coverage      # coverage.out 和 coverage.html
+make fmt
+make vet
+```
+
+端到端 uploader 测试：
+
+```bash
+make e2e-uploader
+make e2e-uploader-edf
+make e2e-uploader-fif
+```
+
+重新生成 Swagger 文档：
+
+```bash
+make swagger
+```
+
+## 文档
+
+- [API.md](API.md)：HTTP/TCP API、认证和示例
+- [DESIGN.md](DESIGN.md)：架构与设计说明
+- [TESTING.md](TESTING.md)：测试策略
+- [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md)：TCP 上传协议
+- [docs/EDF_COMPRESSION_BENCHMARK.md](docs/EDF_COMPRESSION_BENCHMARK.md)：压缩 benchmark 记录
+- [PHASE3.md](PHASE3.md)：剩余路线图

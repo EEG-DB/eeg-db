@@ -6,6 +6,7 @@ import (
 	"net"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/compress"
 )
 
 const maxReadBatchSamples = 65536
@@ -163,6 +164,79 @@ func (s *Server) handleReadBatch(conn net.Conn, payload []byte) {
 	WriteFrame(conn, MsgReadBatchResp, resp)
 }
 
+func (s *Server) handleReadCompressedBatch(conn net.Conn, payload []byte) {
+	studyID, channelID, dataType, startIndex, sampleCount, codecID, err := DecodeReadCompressedBatchReq(payload)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x71, "invalid compressed read batch"))
+		return
+	}
+	if sampleCount == 0 || sampleCount > maxReadBatchSamples {
+		WriteFrame(conn, MsgError, EncodeError(0x72, fmt.Sprintf("sample count out of range: %d", sampleCount)))
+		return
+	}
+	codec := compress.BlockCodec(codecID)
+	if !compress.ValidBlockCodec(codec) {
+		WriteFrame(conn, MsgError, EncodeError(0x73, fmt.Sprintf("invalid codec: %d", codecID)))
+		return
+	}
+	endIndex := startIndex + uint64(sampleCount)
+	sampleRate := s.channelSampleRate(studyID, channelID)
+
+	var compressed []byte
+	var algo uint8
+	switch dataType {
+	case common.DataTypeADC_RAW_INT16:
+		samples, qerr := s.database.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+		if qerr != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
+			return
+		}
+		compressed, algo, err = compress.EncodeInt16SamplesWithCodec(samples, codec, sampleRate)
+		sampleCount = uint32(len(samples))
+	case common.DataTypeADC_RAW_INT24:
+		samples, qerr := s.database.QueryChannelInt24ByIndex(studyID, channelID, startIndex, endIndex)
+		if qerr != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
+			return
+		}
+		compressed, algo, err = compress.EncodeInt32SamplesWithCodec(samples, codec, sampleRate)
+		sampleCount = uint32(len(samples))
+	case common.DataTypeFLOAT32:
+		samples, qerr := s.database.QueryChannelFloat32ByIndex(studyID, channelID, startIndex, endIndex)
+		if qerr != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
+			return
+		}
+		compressed, algo, err = compress.EncodeFloat32SamplesWithCodec(samples, codec)
+		sampleCount = uint32(len(samples))
+	case common.DataTypeFLOAT64:
+		samples, qerr := s.database.QueryChannelFloat64ByIndex(studyID, channelID, startIndex, endIndex)
+		if qerr != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
+			return
+		}
+		compressed, algo, err = compress.EncodeFloat64SamplesWithCodec(samples, codec)
+		sampleCount = uint32(len(samples))
+	case common.DataTypeINT64:
+		samples, qerr := s.database.QueryChannelInt64ByIndex(studyID, channelID, startIndex, endIndex)
+		if qerr != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
+			return
+		}
+		compressed, algo, err = compress.EncodeInt64SamplesWithCodec(samples, codec)
+		sampleCount = uint32(len(samples))
+	default:
+		WriteFrame(conn, MsgError, EncodeError(0x75, fmt.Sprintf("unsupported data type: %d", dataType)))
+		return
+	}
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x76, err.Error()))
+		return
+	}
+	resp := EncodeReadCompressedBatchResp(studyID, channelID, dataType, startIndex, sampleCount, algo, compressed)
+	WriteFrame(conn, MsgReadCompressedBatchResp, resp)
+}
+
 func (s *Server) handleReadEvents(conn net.Conn, payload []byte) {
 	studyID, filterJSON, err := DecodeReadEventsReq(payload)
 	if err != nil {
@@ -204,4 +278,17 @@ func studyToSummary(study *common.Study) StudySummary {
 		Attributes:       study.Attributes,
 		SourceFileFormat: study.SourceFileFormat,
 	}
+}
+
+func (s *Server) channelSampleRate(studyID string, channelID uint16) float64 {
+	study, err := s.database.GetStudy(studyID)
+	if err != nil {
+		return 0
+	}
+	for _, ch := range study.Channels {
+		if ch.ChannelID == channelID {
+			return ch.SampleRate
+		}
+	}
+	return 0
 }

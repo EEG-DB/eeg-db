@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 
 from ..auth_proof import compute_proof
+from ..codec import EEGDBCodec
 from ..models import DT_FLOAT32, DT_FLOAT64, DT_INT16, DT_INT24, DT_INT64, Event
 
 MAGIC = b"EE"
@@ -37,9 +38,19 @@ MSG_READ_BATCH_REQ = 0x46
 MSG_READ_BATCH_RESP = 0x47
 MSG_READ_EVENTS_REQ = 0x48
 MSG_READ_EVENTS_RESP = 0x49
+MSG_READ_COMPRESSED_BATCH_REQ = 0x4A
+MSG_READ_COMPRESSED_BATCH_RESP = 0x4B
 MSG_CLOSE = 0xFF
 
 MAX_READ_BATCH = 65536
+
+BLOCK_CODEC = {
+    "lz4": 0,
+    "zstd": 1,
+    "flac": 2,
+    "wavpack": 3,
+    "best": 4,
+}
 
 
 class TCPError(RuntimeError):
@@ -64,6 +75,7 @@ class EEGDBTCPClient:
         self.token_name = token_name
         self.api_token = api_token
         self._sock: Optional[socket.socket] = None
+        self._codec: Optional[EEGDBCodec] = None
 
     def connect(self) -> None:
         self.close()
@@ -208,6 +220,35 @@ class EEGDBTCPClient:
             raise TCPError(0, f"unexpected msg {msg_type:#04x}")
         return self._decode_write_batch(resp)
 
+    def read_compressed_batch(
+        self,
+        study_id: str,
+        channel_id: int,
+        data_type: int,
+        start_index: int,
+        sample_count: int,
+        codec: str = "lz4",
+    ) -> Tuple[int, np.ndarray]:
+        if sample_count <= 0 or sample_count > MAX_READ_BATCH:
+            raise ValueError(f"sample_count must be 1..{MAX_READ_BATCH}")
+        codec_id = BLOCK_CODEC.get(codec)
+        if codec_id is None:
+            raise ValueError(f"unsupported codec {codec!r}; choose one of {sorted(BLOCK_CODEC)}")
+        payload = self._encode_read_compressed_batch_req(
+            study_id, channel_id, data_type, start_index, sample_count, codec_id
+        )
+        self._write_frame(MSG_READ_COMPRESSED_BATCH_REQ, payload)
+        msg_type, resp = self._read_frame()
+        if msg_type == MSG_ERROR:
+            raise self._parse_error(resp)
+        if msg_type != MSG_READ_COMPRESSED_BATCH_RESP:
+            raise TCPError(0, f"unexpected msg {msg_type:#04x}")
+        start, dtype, count, algo, compressed = self._decode_read_compressed_batch_resp(resp)
+        if self._codec is None:
+            self._codec = EEGDBCodec()
+        arr = self._codec.decode(dtype, algo, count, compressed)
+        return start, arr
+
     def read_events(self, study_id: str, filter_json: Optional[Dict[str, Any]] = None) -> List[Event]:
         fj = json.dumps(filter_json or {}).encode("utf-8")
         sid = study_id.encode("utf-8")
@@ -233,6 +274,26 @@ class EEGDBTCPClient:
         while start < total_samples:
             count = min(batch_size, total_samples - start)
             _, arr = self.read_batch(study_id, channel_id, data_type, start, count)
+            chunks.append(arr)
+            start += count
+        if not chunks:
+            return np.array([], dtype=self._numpy_dtype(data_type))
+        return np.concatenate(chunks)
+
+    def read_channel_all_compressed(
+        self,
+        study_id: str,
+        channel_id: int,
+        data_type: int,
+        total_samples: int,
+        batch_size: int = 8192,
+        codec: str = "lz4",
+    ) -> np.ndarray:
+        chunks: List[np.ndarray] = []
+        start = 0
+        while start < total_samples:
+            count = min(batch_size, total_samples - start)
+            _, arr = self.read_compressed_batch(study_id, channel_id, data_type, start, count, codec)
             chunks.append(arr)
             start += count
         if not chunks:
@@ -373,6 +434,18 @@ class EEGDBTCPClient:
             + struct.pack("<I", sample_count)
         )
 
+    @staticmethod
+    def _encode_read_compressed_batch_req(
+        study_id: str, channel_id: int, data_type: int, start_index: int, sample_count: int, codec_id: int
+    ) -> bytes:
+        sid = study_id.encode("utf-8")
+        return (
+            struct.pack("<B", len(sid))
+            + sid
+            + struct.pack("<HBQ", channel_id, data_type, start_index)
+            + struct.pack("<IB", sample_count, codec_id)
+        )
+
     def _decode_write_batch(self, data: bytes) -> Tuple[int, np.ndarray]:
         off = 0
         id_len = data[off]
@@ -385,6 +458,22 @@ class EEGDBTCPClient:
         dtype = self._numpy_dtype(data_type)
         arr = np.frombuffer(raw, dtype=dtype, count=sample_count)
         return start_index, arr.copy()
+
+    @staticmethod
+    def _decode_read_compressed_batch_resp(data: bytes) -> Tuple[int, int, int, int, bytes]:
+        off = 0
+        id_len = data[off]
+        off += 1 + id_len
+        _channel_id, data_type, start_index = struct.unpack_from("<HBQ", data, off)
+        off += 11
+        sample_count = struct.unpack_from("<I", data, off)[0]
+        off += 4
+        algo = data[off]
+        off += 1
+        payload_len = struct.unpack_from("<I", data, off)[0]
+        off += 4
+        payload = data[off : off + payload_len]
+        return start_index, data_type, sample_count, algo, payload
 
     @staticmethod
     def _encode_events(events: List[Event]) -> bytes:

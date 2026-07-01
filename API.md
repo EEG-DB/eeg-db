@@ -435,6 +435,7 @@ GET /api/v1/studies/{id}/channels/{ch}/data
 |---|---|---|
 | `start`, `end` | int64 | 时间范围（微秒） |
 | `idx_start`, `idx_end` | uint64 | 采样点索引范围 |
+| `reference` / `ref` | string | 查询时重参考；如 `reference=1` 或 `reference=1,2`，返回目标通道物理值减去参考通道物理值均值 |
 | （无） | - | 返回该通道全部数据 |
 
 **响应：**
@@ -446,6 +447,21 @@ GET /api/v1/studies/{id}/channels/{ch}/data
   "samples": [10, 20, 30, ...]
 }
 ```
+
+**重参考响应示例：**
+```json
+{
+  "study_id": "study-001",
+  "channel_id": 0,
+  "sample_count": 2560,
+  "data_type": "rereferenced",
+  "unit": "uV",
+  "references": [1, 2],
+  "samples": [12.3, 13.1, 11.8]
+}
+```
+
+重参考目前支持 int16 EEG 通道；计算在查询时完成，不修改原始存储数据。
 
 ---
 

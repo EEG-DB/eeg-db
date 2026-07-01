@@ -16,8 +16,8 @@ const docTemplate = `{
             "email": "support@eegdb.dev"
         },
         "license": {
-            "name": "MIT",
-            "url": "https://opensource.org/licenses/MIT"
+            "name": "PolyForm Noncommercial License 1.0.0",
+            "url": "https://polyformproject.org/licenses/noncommercial/1.0.0/"
         },
         "version": "{{.Version}}"
     },
@@ -526,6 +526,12 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "End sample index",
                         "name": "idx_end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Reference channel IDs for query-time rereference, e.g. 1 or 1,2",
+                        "name": "reference",
                         "in": "query"
                     }
                 ],

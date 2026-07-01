@@ -61,8 +61,13 @@ func (s *Server) handleQueryMultiChannel(w http.ResponseWriter, r *http.Request)
 	}
 
 	physical := q.Get("physical") == "1" || strings.EqualFold(q.Get("physical"), "true")
+	referenceIDs, err := parseReferenceQuery(q)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-	results, err := s.database.QueryChannelsByIndex(studyID, channelIDs, startIndex, endIndex, physical)
+	results, err := s.database.QueryChannelsByIndex(studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -118,6 +123,39 @@ func parseIndexRangeQuery(q url.Values) (startIndex, endIndex uint64, err error)
 		endIndex = ^uint64(0)
 	}
 	return startIndex, endIndex, nil
+}
+
+func parseReferenceQuery(q url.Values) ([]uint16, error) {
+	refStr := q.Get("reference")
+	if refStr == "" {
+		refStr = q.Get("ref")
+	}
+	if refStr == "" {
+		return nil, nil
+	}
+	parts := strings.Split(refStr, ",")
+	ids := make([]uint16, 0, len(parts))
+	seen := make(map[uint16]struct{}, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		id, err := strconv.ParseUint(part, 10, 16)
+		if err != nil {
+			return nil, err
+		}
+		refID := uint16(id)
+		if _, ok := seen[refID]; ok {
+			continue
+		}
+		seen[refID] = struct{}{}
+		ids = append(ids, refID)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return ids, nil
 }
 
 func physicalResponse(study *common.Study, channelID uint16, samples []int16) map[string]interface{} {

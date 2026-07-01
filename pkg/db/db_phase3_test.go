@@ -52,12 +52,33 @@ func TestQueryChannelsByIndexPhysical(t *testing.T) {
 	require.NoError(t, db.WriteSample(study.StudyID, 1, 0, 1000))
 	require.NoError(t, db.FlushMemTable(study.StudyID))
 
-	results, err := db.QueryChannelsByIndex(study.StudyID, []uint16{0, 1}, 0, 2, true)
+	results, err := db.QueryChannelsByIndex(study.StudyID, []uint16{0, 1}, 0, 2, true, nil)
 	require.NoError(t, err)
 	require.Len(t, results, 2)
 	phys0, ok := results[0].Samples.([]float64)
 	require.True(t, ok)
 	assert.InDelta(t, 0, phys0[0], 0.01)
+}
+
+func TestQueryChannelRereferenceByIndex(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
+			{ChannelID: 1, Label: "M1", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
+			{ChannelID: 2, Label: "M2", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
+		},
+	})
+	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 100))
+	require.NoError(t, db.WriteSample(study.StudyID, 1, 0, 20))
+	require.NoError(t, db.WriteSample(study.StudyID, 2, 0, 40))
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	got, unit, err := db.QueryChannelRereferenceByIndex(study.StudyID, 0, []uint16{1, 2}, 0, 1)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "uV", unit)
+	assert.InDelta(t, 70, got[0], 0.01)
 }
 
 func TestPhysicalConversion(t *testing.T) {

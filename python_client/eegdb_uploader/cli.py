@@ -75,6 +75,8 @@ def cmd_download(args: argparse.Namespace) -> None:
             args.study_id,
             args.output,
             fmt=args.format,
+            local_decode=args.local_decode,
+            codec=args.codec,
             on_progress=progress if args.verbose else None,
         )
     print(path)
@@ -113,7 +115,13 @@ def main(argv: list[str] | None = None) -> None:
     p_dl = sub.add_parser("download", help="Download study via TCP")
     p_dl.add_argument("study_id")
     p_dl.add_argument("-o", "--output", required=True)
-    p_dl.add_argument("-f", "--format", default="edf", choices=["edf", "bdf", "fif"])
+    p_dl.add_argument("-f", "--format", default="edf", choices=["edf", "bdf", "fif", "npz"])
+    p_dl.add_argument(
+        "--local-decode",
+        action="store_true",
+        help="download compressed TCP batches and decode locally with the Go codec shared library",
+    )
+    p_dl.add_argument("--codec", default="lz4", choices=["lz4", "zstd", "flac", "wavpack", "best"])
     p_dl.set_defaults(func=cmd_download)
 
     args = parser.parse_args(argv)

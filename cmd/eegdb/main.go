@@ -24,8 +24,8 @@ import (
 // @contact.url    https://github.com/eegdb/eegdb
 // @contact.email  support@eegdb.dev
 
-// @license.name  MIT
-// @license.url   https://opensource.org/licenses/MIT
+// @license.name  PolyForm Noncommercial License 1.0.0
+// @license.url   https://polyformproject.org/licenses/noncommercial/1.0.0/
 
 // @host      localhost:8080
 // @BasePath  /

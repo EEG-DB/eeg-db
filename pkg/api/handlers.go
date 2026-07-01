@@ -496,6 +496,7 @@ type ChannelDataResponse struct {
 // @Param        end        query     int     false  "End timestamp (us since epoch)"
 // @Param        idx_start  query     int     false  "Start sample index"
 // @Param        idx_end    query     int     false  "End sample index"
+// @Param        reference  query     string  false  "Reference channel IDs for query-time rereference, e.g. 1 or 1,2"
 // @Success      200        {object}  ChannelDataResponse
 // @Failure      400        {object}  map[string]string
 // @Failure      404        {object}  map[string]string
@@ -561,9 +562,18 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	if useIndex && s.rejectIndexWindowTooLarge(w, startIndex, endIndex, 1) {
 		return
 	}
+	referenceIDs, refErr := parseReferenceQuery(query)
+	if refErr != nil {
+		writeError(w, http.StatusBadRequest, "invalid reference param: "+refErr.Error())
+		return
+	}
 
 	// Downsample query (int16 channels only).
 	if dsStr := query.Get("downsample"); dsStr != "" {
+		if len(referenceIDs) > 0 {
+			writeError(w, http.StatusBadRequest, "reference cannot be combined with downsample")
+			return
+		}
 		factor, parseErr := strconv.Atoi(dsStr)
 		if parseErr != nil || factor < 1 {
 			writeError(w, http.StatusBadRequest, "invalid downsample param")
@@ -613,6 +623,10 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if dataType == common.DataTypeADC_RAW_INT24 {
+		if len(referenceIDs) > 0 {
+			writeError(w, http.StatusBadRequest, "reference is only supported for int16 channels")
+			return
+		}
 		var samples []int32
 		var err error
 		if useIndex {
@@ -640,6 +654,10 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if dataType == common.DataTypeFLOAT32 {
+		if len(referenceIDs) > 0 {
+			writeError(w, http.StatusBadRequest, "reference is only supported for int16 channels")
+			return
+		}
 		var samples []float32
 		var err error
 		if useIndex {
@@ -676,6 +694,10 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if dataType == common.DataTypeFLOAT64 {
+		if len(referenceIDs) > 0 {
+			writeError(w, http.StatusBadRequest, "reference is only supported for int16 channels")
+			return
+		}
 		var samples []float64
 		var err error
 		if useIndex {
@@ -712,6 +734,10 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if dataType == common.DataTypeINT64 {
+		if len(referenceIDs) > 0 {
+			writeError(w, http.StatusBadRequest, "reference is only supported for int16 channels")
+			return
+		}
 		var samples []int64
 		var err error
 		if useIndex {
@@ -742,6 +768,45 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 			"channel_id":   channelID,
 			"sample_count": len(samples),
 			"data_type":    "int64",
+			"samples":      samples,
+		})
+		return
+	}
+
+	if len(referenceIDs) > 0 {
+		var samples []float64
+		var unit string
+		var err error
+		if useIndex {
+			samples, unit, err = s.database.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, startIndex, endIndex)
+		} else if startTime != 0 || endTime != 0 {
+			samples, unit, err = s.database.QueryChannelRereferenceRange(studyID, channelID, referenceIDs, startTime, endTime)
+		} else {
+			study, stErr := s.database.GetStudy(studyID)
+			if stErr != nil {
+				writeError(w, http.StatusNotFound, stErr.Error())
+				return
+			}
+			end := study.EndIndex
+			if end == 0 {
+				end = ^uint64(0)
+			}
+			samples, unit, err = s.database.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, study.StartIndex, end)
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if s.rejectIfQueryTooLarge(w, len(samples)) {
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"study_id":     studyID,
+			"channel_id":   channelID,
+			"sample_count": len(samples),
+			"data_type":    "rereferenced",
+			"unit":         unit,
+			"references":   referenceIDs,
 			"samples":      samples,
 		})
 		return
