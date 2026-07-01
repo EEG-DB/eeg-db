@@ -1,6 +1,11 @@
 package api
 
-import "net/http"
+import (
+	"net/http"
+	"strings"
+
+	"github.com/eegdb/eegdb/pkg/db"
+)
 
 // handleAdminCheck runs a read-only integrity check.
 func (s *Server) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
@@ -8,7 +13,10 @@ func (s *Server) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	result, err := s.database.Check()
+	quick := r.URL.Query().Get("quick")
+	result, err := s.database.CheckWithOptions(db.CheckOptions{
+		Quick: quick == "1" || strings.EqualFold(quick, "true"),
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

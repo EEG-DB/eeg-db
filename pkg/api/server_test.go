@@ -141,6 +141,17 @@ func TestAdminCheckEndpoint(t *testing.T) {
 	assert.Equal(t, float64(1), resp["studies"])
 }
 
+func TestAdminCheckEndpointQuickMode(t *testing.T) {
+	server, _ := setupTestServer(t)
+	postStudy(t, server, map[string]interface{}{"name": "quick check"})
+
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/admin/check?quick=1", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, float64(0), resp["checked_sstables"])
+}
+
 func TestAPIQueryRejectsTooLargeIndexWindow(t *testing.T) {
 	tmpDir := t.TempDir()
 	database, err := db.Open(db.Options{

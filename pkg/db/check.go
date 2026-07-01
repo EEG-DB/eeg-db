@@ -29,8 +29,18 @@ type CheckResult struct {
 	Issues             []CheckIssue `json:"issues"`
 }
 
+// CheckOptions controls integrity check depth.
+type CheckOptions struct {
+	Quick bool
+}
+
 // Check validates metadata references and local SSTable readability.
 func (db *DB) Check() (*CheckResult, error) {
+	return db.CheckWithOptions(CheckOptions{})
+}
+
+// CheckWithOptions validates metadata references and optionally local SSTable readability.
+func (db *DB) CheckWithOptions(opts CheckOptions) (*CheckResult, error) {
 	res := &CheckResult{OK: true}
 	referenced := make(map[string]struct{})
 
@@ -70,23 +80,25 @@ func (db *DB) Check() (*CheckResult, error) {
 					fmt.Sprintf("metadata data_size=%d but file size=%d", ref.DataSize, info.Size()))
 			}
 
-			r, err := sstable.NewReader(path)
-			if err != nil {
-				res.CorruptSSTables++
-				res.addIssue("error", study.StudyID, path, fmt.Sprintf("sstable unreadable: %v", err))
-				continue
+			if !opts.Quick {
+				r, err := sstable.NewReader(path)
+				if err != nil {
+					res.CorruptSSTables++
+					res.addIssue("error", study.StudyID, path, fmt.Sprintf("sstable unreadable: %v", err))
+					continue
+				}
+				header := r.Header()
+				if ref.NumBlocks > 0 && int(header.NumBlocks) != ref.NumBlocks {
+					res.addIssue("warning", study.StudyID, path,
+						fmt.Sprintf("metadata num_blocks=%d but file header num_blocks=%d", ref.NumBlocks, header.NumBlocks))
+				}
+				if len(study.Channels) > 0 && int(header.NumChannels) != len(study.Channels) {
+					res.addIssue("warning", study.StudyID, path,
+						fmt.Sprintf("study channels=%d but file header channels=%d", len(study.Channels), header.NumChannels))
+				}
+				_ = r.Close()
+				res.CheckedSSTables++
 			}
-			header := r.Header()
-			if ref.NumBlocks > 0 && int(header.NumBlocks) != ref.NumBlocks {
-				res.addIssue("warning", study.StudyID, path,
-					fmt.Sprintf("metadata num_blocks=%d but file header num_blocks=%d", ref.NumBlocks, header.NumBlocks))
-			}
-			if len(study.Channels) > 0 && int(header.NumChannels) != len(study.Channels) {
-				res.addIssue("warning", study.StudyID, path,
-					fmt.Sprintf("study channels=%d but file header channels=%d", len(study.Channels), header.NumChannels))
-			}
-			_ = r.Close()
-			res.CheckedSSTables++
 		}
 	}
 
