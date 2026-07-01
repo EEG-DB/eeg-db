@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -690,7 +691,13 @@ func (mm *MemTableManager) Recover(studyID string, channels []common.ChannelDef)
 	mm.mu.Unlock()
 
 	for _, rec := range records {
-		mt.Write(rec.ChannelID, rec.SampleIndex, rec.Value)
+		if rec.DataType == 0 || rec.DataType == common.DataTypeADC_RAW_INT16 {
+			mt.Write(rec.ChannelID, rec.SampleIndex, rec.Value)
+			continue
+		}
+		if err := writeRecoveredTypedRecord(mt, rec); err != nil {
+			return err
+		}
 	}
 
 	memtableLogger.Info("recovered WAL records into memtable", "records", len(records), "study_id", studyID)
@@ -709,6 +716,21 @@ func (mm *MemTableManager) Recover(studyID string, channels []common.ChannelDef)
 	}
 
 	return nil
+}
+
+func writeRecoveredTypedRecord(mt *MemTable, rec WALRecord) error {
+	switch rec.DataType {
+	case common.DataTypeADC_RAW_INT24:
+		return mt.WriteTypedContinuous(rec.ChannelID, rec.SampleIndex, rec.DataType, []int32{int32(uint32(rec.RawValue))})
+	case common.DataTypeFLOAT32:
+		return mt.WriteTypedContinuous(rec.ChannelID, rec.SampleIndex, rec.DataType, []float32{math.Float32frombits(uint32(rec.RawValue))})
+	case common.DataTypeFLOAT64:
+		return mt.WriteTypedContinuous(rec.ChannelID, rec.SampleIndex, rec.DataType, []float64{math.Float64frombits(rec.RawValue)})
+	case common.DataTypeINT64:
+		return mt.WriteTypedContinuous(rec.ChannelID, rec.SampleIndex, rec.DataType, []int64{int64(rec.RawValue)})
+	default:
+		return fmt.Errorf("unsupported WAL data type: %d", rec.DataType)
+	}
 }
 
 // WriteContinuousBatch appends a contiguous typed batch to a study memtable.

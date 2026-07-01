@@ -38,6 +38,7 @@ type DB struct {
 	memtables   *engine.MemTableManager
 	importer    *ingest.EDFImporter
 	logger      *slog.Logger
+	opMu        sync.RWMutex
 	gcStop      chan struct{}
 	gcOnce      sync.Once
 	gcWg        sync.WaitGroup
@@ -308,6 +309,12 @@ func (db *DB) Close() error {
 // CreateStudy creates a new study. If study.StudyID is empty the server assigns
 // a snowflake ID; otherwise the caller-supplied ID is used as-is (internal use only).
 func (db *DB) CreateStudy(study *common.Study) error {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+	return db.createStudy(study)
+}
+
+func (db *DB) createStudy(study *common.Study) error {
 	if study.StudyID == "" {
 		studyID, err := common.GenerateStudyID()
 		if err != nil {
@@ -361,6 +368,9 @@ func (db *DB) GetStudy(studyID string) (*common.Study, error) {
 
 // UpdateStudy updates a study
 func (db *DB) UpdateStudy(study *common.Study) error {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	if err := db.store.UpdateWithIndex(study, db.index); err != nil {
 		db.logger.Error("update study failed", "study_id", study.StudyID, "err", err)
 		return err
@@ -392,6 +402,9 @@ func (db *DB) validateWriteTarget(studyID string, channelID uint16, dataType uin
 // DeleteStudy logically deletes a study: tombstones SSTable files, enqueues
 // physical GC, drops the memtable, then removes catalog metadata.
 func (db *DB) DeleteStudy(studyID string) error {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	study, err := db.store.Get(studyID)
 	if err == nil {
 		if flushErr := db.FlushMemTable(studyID); flushErr != nil {
@@ -461,6 +474,9 @@ func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
 
 // ImportEDF imports an EDF file as a new study. StudyID is assigned by the server.
 func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study, error) {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	studyID, err := common.GenerateStudyID()
 	if err != nil {
 		return nil, fmt.Errorf("generate study ID: %w", err)
@@ -509,7 +525,7 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 		}},
 	}
 
-	if err := db.CreateStudy(study); err != nil {
+	if err := db.createStudy(study); err != nil {
 		_ = os.Remove(result.SSTablePath)
 		return nil, fmt.Errorf("create study: %w", err)
 	}
@@ -544,6 +560,9 @@ func isContiguousIndices(indices []uint64) bool {
 
 // If sampleIndex is 0, auto-assigns the next available index for this channel.
 func (db *DB) WriteSample(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	if err := db.validateWriteTarget(studyID, channelID, common.DataTypeADC_RAW_INT16); err != nil {
 		return err
 	}
@@ -564,6 +583,9 @@ func (db *DB) WriteSample(studyID string, channelID uint16, sampleIndex uint64, 
 
 // WriteSampleBatch writes multiple int16 samples with explicit sample indices.
 func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error) {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	if len(sampleIndices) != len(values) {
 		return 0, fmt.Errorf("sampleIndices and values length mismatch")
 	}
@@ -605,6 +627,9 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 
 // WriteContinuousBatch writes a contiguous block of samples starting at startIndex.
 func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	if err := db.validateWriteTarget(studyID, channelID, dataType); err != nil {
 		return 0, err
 	}
@@ -635,6 +660,12 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 				}
 			}
 			return count, nil
+		}
+	}
+
+	if db.wal != nil {
+		if err := db.wal.WriteTypedBatch(studyID, channelID, startIndex, dataType, data); err != nil {
+			return 0, err
 		}
 	}
 

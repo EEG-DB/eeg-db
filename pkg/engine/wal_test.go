@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"math"
 	"path/filepath"
 	"testing"
 
+	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -60,6 +62,25 @@ func TestWALWriteBatchAndRecover(t *testing.T) {
 	assert.Equal(t, int16(100), records[0].Value)
 	assert.Equal(t, int16(200), records[1].Value)
 	assert.Equal(t, int16(300), records[2].Value)
+}
+
+func TestWALWriteTypedBatchAndRecover(t *testing.T) {
+	basePath := t.TempDir()
+	wal, err := NewWAL(basePath)
+	require.NoError(t, err)
+	defer wal.Close()
+
+	values := []float32{1.5, -2.25, 3.75}
+	require.NoError(t, wal.WriteTypedBatch("study_float", 3, 10, common.DataTypeFLOAT32, values))
+	require.NoError(t, wal.Sync("study_float"))
+
+	records, err := wal.Recover("study_float")
+	require.NoError(t, err)
+	require.Len(t, records, 3)
+	assert.Equal(t, uint8(common.DataTypeFLOAT32), records[0].DataType)
+	assert.Equal(t, uint64(10), records[0].SampleIndex)
+	assert.Equal(t, uint64(math.Float32bits(values[0])), records[0].RawValue)
+	assert.Equal(t, uint64(12), records[2].SampleIndex)
 }
 
 func TestWALRecoverEmpty(t *testing.T) {

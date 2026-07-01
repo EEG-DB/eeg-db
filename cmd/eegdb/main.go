@@ -369,6 +369,7 @@ func runCombinedServer(cfg config.Config) error {
 		AllowedIPs:         allowed,
 		MaxQuerySamples:    httpCfg.MaxQuerySamples,
 		MaxQueryConcurrent: httpCfg.MaxQueryConcurrent,
+		QueryTimeout:       httpCfg.QueryTimeout,
 	})
 
 	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
@@ -413,6 +414,7 @@ func runServer(cfg config.Config) error {
 		AllowedIPs:         allowed,
 		MaxQuerySamples:    httpCfg.MaxQuerySamples,
 		MaxQueryConcurrent: httpCfg.MaxQueryConcurrent,
+		QueryTimeout:       httpCfg.QueryTimeout,
 	})
 
 	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))

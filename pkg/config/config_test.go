@@ -38,12 +38,14 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, "1h", cfg.Storage.CompactionInterval)
 	assert.Equal(t, 1000000, cfg.Query.MaxSamples)
 	assert.Equal(t, 16, cfg.Query.MaxConcurrent)
+	assert.Equal(t, "30s", cfg.Query.Timeout)
 
 	http, err := cfg.HTTPServerSettings(0)
 	require.NoError(t, err)
 	assert.Equal(t, 30*time.Second, http.ReadTimeout)
 	assert.Equal(t, 1000000, http.MaxQuerySamples)
 	assert.Equal(t, 16, http.MaxQueryConcurrent)
+	assert.Equal(t, 30*time.Second, http.QueryTimeout)
 }
 
 func TestLoadRejectsInvalidAllowedIP(t *testing.T) {
@@ -69,6 +71,7 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 		"bad log level":         "logging:\n  level: noisy\n",
 		"bad query limit":       "query:\n  max_samples: -1\n",
 		"bad query concurrency": "query:\n  max_concurrent: -1\n",
+		"bad query timeout":     "query:\n  timeout: -1s\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.yaml")

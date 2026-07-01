@@ -38,6 +38,9 @@ func (db *DB) Backup(destDir string) (*BackupManifest, error) {
 	if isSubpath(db.dataDir, destDir) {
 		return nil, fmt.Errorf("backup destination must not be inside data_dir")
 	}
+	db.opMu.Lock()
+	defer db.opMu.Unlock()
+
 	if err := ensureEmptyDir(destDir); err != nil {
 		return nil, err
 	}

@@ -53,8 +53,9 @@ type StorageConfig struct {
 }
 
 type QueryConfig struct {
-	MaxSamples    int `yaml:"max_samples"`    // 0 = unlimited
-	MaxConcurrent int `yaml:"max_concurrent"` // 0 = unlimited
+	MaxSamples    int    `yaml:"max_samples"`    // 0 = unlimited
+	MaxConcurrent int    `yaml:"max_concurrent"` // 0 = unlimited
+	Timeout       string `yaml:"timeout"`        // 0 = disabled
 }
 
 type ColdStorageConfig struct {
@@ -120,6 +121,7 @@ func Default() Config {
 		Query: QueryConfig{
 			MaxSamples:    1000000,
 			MaxConcurrent: 16,
+			Timeout:       "30s",
 		},
 		GC: GCConfig{
 			Interval:    "1h",
@@ -207,6 +209,9 @@ func (c *Config) validate() error {
 		return err
 	}
 	if _, err := parseNonNegativeDuration(c.Server.WriteTimeout, "server.write_timeout"); err != nil {
+		return err
+	}
+	if _, err := parseNonNegativeDuration(c.Query.Timeout, "query.timeout"); err != nil {
 		return err
 	}
 	if c.Logging.Level != "" && !validLogLevel(c.Logging.Level) {
@@ -383,6 +388,10 @@ func (c *Config) HTTPServerSettings(port int) (HTTPServerSettings, error) {
 	if err != nil {
 		return HTTPServerSettings{}, err
 	}
+	queryTimeout, err := parseNonNegativeDuration(c.Query.Timeout, "query.timeout")
+	if err != nil {
+		return HTTPServerSettings{}, err
+	}
 	if port == 0 {
 		port = c.Server.HTTPPort
 	}
@@ -392,6 +401,7 @@ func (c *Config) HTTPServerSettings(port int) (HTTPServerSettings, error) {
 		WriteTimeout:       write,
 		MaxQuerySamples:    c.Query.MaxSamples,
 		MaxQueryConcurrent: c.Query.MaxConcurrent,
+		QueryTimeout:       queryTimeout,
 	}, nil
 }
 
@@ -402,6 +412,7 @@ type HTTPServerSettings struct {
 	WriteTimeout       time.Duration
 	MaxQuerySamples    int
 	MaxQueryConcurrent int
+	QueryTimeout       time.Duration
 }
 
 // ApplyLogging configures slog and runtime perf settings from the logging section.

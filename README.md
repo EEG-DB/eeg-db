@@ -54,7 +54,7 @@ Default ports: HTTP **8080**, TCP **8081** (`server.tcp_port` in YAML).
 |---------|------|
 | `server` | `http_port`, `tcp_port`, `read_timeout`, `write_timeout`, `allowed_ips` |
 | `storage` | `data_dir`, `memtable_size`, `block_duration_ms`, `flush_interval`, `compaction_interval` |
-| `query` | `max_samples`, `max_concurrent` |
+| `query` | `max_samples`, `max_concurrent`, `timeout` |
 | `gc` | `interval`, `grace_period` |
 | `cluster` | `snowflake_node_id` |
 | `logging` | `level`, `format`, `perf_enabled`, `perf_verbose`, `slow_threshold_ms` |

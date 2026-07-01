@@ -36,6 +36,8 @@ query:
   max_samples: 1000000
   # Max concurrent HTTP data queries (0 = unlimited).
   max_concurrent: 16
+  # HTTP request timeout for API requests (0 = disabled).
+  timeout: 30s
 
 gc:
   interval: 1h

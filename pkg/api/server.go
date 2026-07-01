@@ -25,6 +25,7 @@ type HTTPServerConfig struct {
 	AllowedIPs         ipallow.List
 	MaxQuerySamples    int
 	MaxQueryConcurrent int
+	QueryTimeout       time.Duration
 }
 
 // Server is the HTTP API server for EEGDB
@@ -64,6 +65,9 @@ func NewServer(database *db.DB, cfg HTTPServerConfig) *Server {
 	handler := auth.HTTPMiddleware(database.Auth(), mux)
 	handler = loggingMiddleware(s.logger, handler)
 	handler = ipAllowMiddleware(cfg.AllowedIPs, handler)
+	if cfg.QueryTimeout > 0 {
+		handler = http.TimeoutHandler(handler, cfg.QueryTimeout, `{"error":"request timeout"}`)
+	}
 
 	s.http = &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),

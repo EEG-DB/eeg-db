@@ -97,7 +97,7 @@ onset int64 | duration int64 | channel_id uint16 | code_len uint16 | code | desc
 
 ## Notes
 
-- INT16 batches use WAL. Non-INT16 typed batches are flushed to SSTable before a successful response; if the request fails, retry the batch.
+- INT16 and non-INT16 typed batches use WAL. Typed batches are also flushed to SSTable before a successful response; if the request fails, retry the batch.
 - Study ID is server-assigned via CreateStudy; do not reuse IDs across sessions.
 
 ## Query / Download (v2)

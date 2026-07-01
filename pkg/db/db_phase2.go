@@ -325,6 +325,9 @@ func (db *DB) QueryEvents(studyID string, filter common.QueryEventsFilter) ([]co
 
 // CompactStudy merges SSTables for a study: L0→L1 then L1→L2 when each level has ≥2 files.
 func (db *DB) CompactStudy(studyID string) error {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	if err := db.compactStudyAtLevel(studyID, compaction.CompactStudyL0); err != nil {
 		return err
 	}
@@ -372,6 +375,9 @@ func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*common.Study, 
 
 // ImportEDFResume continues a paused EDF import job.
 func (db *DB) ImportEDFResume(jobID string) (*common.Study, error) {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	job, err := ingest.LoadImportJob(db.dataDir, jobID)
 	if err != nil {
 		return nil, err
@@ -425,6 +431,9 @@ func (db *DB) ImportEDFResume(jobID string) (*common.Study, error) {
 
 // ImportEDFPartial imports at most maxRecords EDF data records and saves a resume job if incomplete.
 func (db *DB) ImportEDFPartial(filePath string, attrs common.StudyAttrs, maxRecords int) (*common.Study, string, error) {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+
 	studyID, err := common.GenerateStudyID()
 	if err != nil {
 		return nil, "", fmt.Errorf("generate study ID: %w", err)
@@ -434,7 +443,7 @@ func (db *DB) ImportEDFPartial(filePath string, attrs common.StudyAttrs, maxReco
 		return nil, "", err
 	}
 	study := buildStudyFromImportResult(studyID, attrs, result)
-	if err := db.CreateStudy(study); err != nil {
+	if err := db.createStudy(study); err != nil {
 		_ = os.Remove(result.SSTablePath)
 		return nil, "", err
 	}

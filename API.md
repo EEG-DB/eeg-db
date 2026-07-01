@@ -174,7 +174,7 @@ GET /api/v1/stats
 GET /metrics
 ```
 
-返回 Prometheus text format，包含 Study 数、活跃 MemTable 数、各 Study MemTable 字节数、HTTP 查询样本上限等基础指标。
+返回 Prometheus text format，包含 Study 数、活跃 MemTable 数、各 Study MemTable 字节数、HTTP 查询样本上限、查询并发上限、SSTable 引用数等基础指标。
 
 ---
 

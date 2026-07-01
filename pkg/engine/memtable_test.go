@@ -47,6 +47,26 @@ func TestMemTableWriteBatchMismatch(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestMemTableManagerRecoverTypedWAL(t *testing.T) {
+	dir := t.TempDir()
+	wal, err := NewWAL(filepath.Join(dir, "wal"))
+	require.NoError(t, err)
+	values := []float32{0.5, 1.5, 2.5}
+	require.NoError(t, wal.WriteTypedBatch("study_typed", 0, 0, common.DataTypeFLOAT32, values))
+	require.NoError(t, wal.Sync("study_typed"))
+	require.NoError(t, wal.Close())
+
+	wal2, err := NewWAL(filepath.Join(dir, "wal"))
+	require.NoError(t, err)
+	defer wal2.Close()
+	mm := NewMemTableManager(wal2, filepath.Join(dir, "sstables"), 1024*1024, common.DefaultBlockDurationMs, compress.BlockCodecLZ4, compress.LossyCodecNone)
+	require.NoError(t, mm.Recover("study_typed", []common.ChannelDef{
+		{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 512},
+	}))
+	got := mm.GetMemTable("study_typed").ReadTypedFloat32Range(0, 0, 3)
+	assert.Equal(t, values, got)
+}
+
 func TestMemTableReadChannelRange(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
 

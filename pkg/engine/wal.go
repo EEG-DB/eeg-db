@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -21,6 +22,8 @@ type WALRecord struct {
 	ChannelID   uint16
 	SampleIndex uint64 // per-channel sample index (0-based)
 	Value       int16
+	DataType    uint8
+	RawValue    uint64
 }
 
 const (
@@ -74,6 +77,8 @@ func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value 
 		ChannelID:   channelID,
 		SampleIndex: sampleIndex,
 		Value:       value,
+		DataType:    common.DataTypeADC_RAW_INT16,
+		RawValue:    uint64(uint16(value)),
 	}
 
 	if err := wf.write(rec); err != nil {
@@ -111,6 +116,8 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint6
 			ChannelID:   channelID,
 			SampleIndex: sampleIndices[i],
 			Value:       values[i],
+			DataType:    common.DataTypeADC_RAW_INT16,
+			RawValue:    uint64(uint16(values[i])),
 		}
 		if err := wf.write(rec); err != nil {
 			walLogger.Error("write batch wal record failed", "study_id", studyID, "err", err)
@@ -119,6 +126,49 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint6
 	}
 
 	walLogger.Debug("wrote batch records", "count", len(sampleIndices), "study_id", studyID)
+	return nil
+}
+
+// WriteTypedBatch writes typed contiguous records to the WAL.
+func (w *WAL) WriteTypedBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) error {
+	values, err := typedValuesToRaw(dataType, data)
+	if err != nil {
+		return err
+	}
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	wf, ok := w.files[studyID]
+	if !ok {
+		var err error
+		wf, err = w.openWalFile(studyID)
+		if err != nil {
+			walLogger.Error("open wal file failed", "study_id", studyID, "err", err)
+			return err
+		}
+		w.files[studyID] = wf
+	}
+
+	for i, raw := range values {
+		rec := WALRecord{
+			Sequence:    w.bumpSequenceLocked(studyID),
+			StudyID:     studyID,
+			ChannelID:   channelID,
+			SampleIndex: startIndex + uint64(i),
+			DataType:    dataType,
+			RawValue:    raw,
+		}
+		if dataType == common.DataTypeADC_RAW_INT16 {
+			rec.Value = int16(uint16(raw))
+		}
+		if err := wf.write(rec); err != nil {
+			walLogger.Error("write typed wal record failed", "study_id", studyID, "err", err)
+			return err
+		}
+	}
+
+	walLogger.Debug("wrote typed batch records", "count", len(values), "study_id", studyID, "data_type", dataType)
 	return nil
 }
 
@@ -325,6 +375,9 @@ func (wf *walFile) close() error {
 }
 
 func serializeWALRecord(rec WALRecord) []byte {
+	if rec.DataType != 0 && rec.DataType != common.DataTypeADC_RAW_INT16 {
+		return serializeTypedWALRecord(rec)
+	}
 	studyIDBytes := []byte(rec.StudyID)
 	// recLen = total record size including the 4-byte length prefix
 	recLen := uint32(4 + 8 + 2 + 8 + 2 + 4 + len(studyIDBytes) + 4) // len + seq + ch + idx + val + studyIDLen + studyID + crc
@@ -348,6 +401,29 @@ func serializeWALRecord(rec WALRecord) []byte {
 	return buf
 }
 
+func serializeTypedWALRecord(rec WALRecord) []byte {
+	studyIDBytes := []byte(rec.StudyID)
+	recLen := uint32(4 + 8 + 2 + 8 + 1 + 8 + 4 + len(studyIDBytes) + 4)
+
+	buf := make([]byte, recLen)
+	binary.LittleEndian.PutUint32(buf[0:4], recLen)
+	binary.LittleEndian.PutUint64(buf[4:12], rec.Sequence)
+	binary.LittleEndian.PutUint16(buf[12:14], rec.ChannelID)
+	binary.LittleEndian.PutUint64(buf[14:22], rec.SampleIndex)
+	buf[22] = rec.DataType
+	binary.LittleEndian.PutUint64(buf[23:31], rec.RawValue)
+	binary.LittleEndian.PutUint32(buf[31:35], uint32(len(studyIDBytes)))
+	copy(buf[35:35+len(studyIDBytes)], studyIDBytes)
+
+	var crc uint32
+	for _, b := range buf[:35+len(studyIDBytes)] {
+		crc += uint32(b)
+	}
+	binary.LittleEndian.PutUint32(buf[35+len(studyIDBytes):], crc)
+
+	return buf
+}
+
 func parseWALRecord(data []byte) (WALRecord, error) {
 	if len(data) < walRecordHeaderSize {
 		return WALRecord{}, fmt.Errorf("record too short")
@@ -364,19 +440,98 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 	val := int16(binary.LittleEndian.Uint16(data[22:24]))
 	studyLen := binary.LittleEndian.Uint32(data[24:28])
 
-	if uint32(len(data)) < 28+studyLen+4 {
-		return WALRecord{}, fmt.Errorf("incomplete study ID")
+	if uint32(len(data)) >= 28+studyLen+4 && recLen == 28+studyLen+4 {
+		studyID := string(data[28 : 28+studyLen])
+		return WALRecord{
+			Sequence:    seq,
+			StudyID:     studyID,
+			ChannelID:   chID,
+			SampleIndex: idx,
+			Value:       val,
+			DataType:    common.DataTypeADC_RAW_INT16,
+			RawValue:    uint64(uint16(val)),
+		}, nil
 	}
 
-	studyID := string(data[28 : 28+studyLen])
-
-	return WALRecord{
+	if len(data) < 35 {
+		return WALRecord{}, fmt.Errorf("typed record too short")
+	}
+	dataType := data[22]
+	raw := binary.LittleEndian.Uint64(data[23:31])
+	typedStudyLen := binary.LittleEndian.Uint32(data[31:35])
+	if uint32(len(data)) < 35+typedStudyLen+4 || recLen != 35+typedStudyLen+4 {
+		return WALRecord{}, fmt.Errorf("incomplete typed study ID")
+	}
+	studyID := string(data[35 : 35+typedStudyLen])
+	rec := WALRecord{
 		Sequence:    seq,
 		StudyID:     studyID,
 		ChannelID:   chID,
 		SampleIndex: idx,
-		Value:       val,
-	}, nil
+		DataType:    dataType,
+		RawValue:    raw,
+	}
+	if dataType == common.DataTypeADC_RAW_INT16 {
+		rec.Value = int16(uint16(raw))
+	}
+	return rec, nil
+}
+
+func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
+	switch dataType {
+	case common.DataTypeADC_RAW_INT16:
+		v, ok := data.([]int16)
+		if !ok {
+			return nil, fmt.Errorf("expected []int16")
+		}
+		out := make([]uint64, len(v))
+		for i, x := range v {
+			out[i] = uint64(uint16(x))
+		}
+		return out, nil
+	case common.DataTypeADC_RAW_INT24:
+		v, ok := data.([]int32)
+		if !ok {
+			return nil, fmt.Errorf("expected []int32")
+		}
+		out := make([]uint64, len(v))
+		for i, x := range v {
+			out[i] = uint64(uint32(x))
+		}
+		return out, nil
+	case common.DataTypeFLOAT32:
+		v, ok := data.([]float32)
+		if !ok {
+			return nil, fmt.Errorf("expected []float32")
+		}
+		out := make([]uint64, len(v))
+		for i, x := range v {
+			out[i] = uint64(math.Float32bits(x))
+		}
+		return out, nil
+	case common.DataTypeFLOAT64:
+		v, ok := data.([]float64)
+		if !ok {
+			return nil, fmt.Errorf("expected []float64")
+		}
+		out := make([]uint64, len(v))
+		for i, x := range v {
+			out[i] = math.Float64bits(x)
+		}
+		return out, nil
+	case common.DataTypeINT64:
+		v, ok := data.([]int64)
+		if !ok {
+			return nil, fmt.Errorf("expected []int64")
+		}
+		out := make([]uint64, len(v))
+		for i, x := range v {
+			out[i] = uint64(x)
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("unsupported typed data type: %d", dataType)
+	}
 }
 
 // Checkpoint persists flushed data by recording the max WAL sequence and removing old WAL files.
