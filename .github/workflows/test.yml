@@ -11,6 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: eegdb
+
+      - uses: actions/checkout@v4
+        with:
+          repository: eegdb/eegdb-codec
+          path: eegdb-codec
 
       - uses: actions/setup-go@v5
         with:
@@ -19,18 +26,22 @@ jobs:
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
 
-      - name: WavPack vendor headers
-        run: chmod +x scripts/setup-wavpack-vendor.sh && ./scripts/setup-wavpack-vendor.sh
+      - name: Use local codec checkout
+        working-directory: eegdb
+        run: go mod edit -replace=github.com/eegdb/eegdb-codec=../eegdb-codec
 
       - name: Generate test fixtures
+        working-directory: eegdb
         env:
           CGO_ENABLED: '1'
         run: go run ./cmd/gentestfixtures
 
       - name: Unit tests
+        working-directory: eegdb
         env:
           CGO_ENABLED: '1'
         run: go test -race -short -coverprofile=coverage.out ./...
 
       - name: Coverage summary
+        working-directory: eegdb
         run: go tool cover -func=coverage.out
