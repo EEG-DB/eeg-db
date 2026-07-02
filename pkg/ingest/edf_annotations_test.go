@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb-codec/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

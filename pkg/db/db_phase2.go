@@ -7,8 +7,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/eegdb/eegdb-codec/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/engine/compaction"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/query"

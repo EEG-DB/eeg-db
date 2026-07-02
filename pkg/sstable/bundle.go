@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"hash/crc32"
 
+	"github.com/eegdb/eegdb-codec/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 )
 
 const blockFlagHasBundle uint32 = 1

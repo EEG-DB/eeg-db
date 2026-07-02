@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eegdb/eegdb-codec/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"gopkg.in/yaml.v3"

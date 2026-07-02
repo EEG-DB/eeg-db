@@ -39,7 +39,7 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 - Bash，用于辅助脚本
 - Python 3.10+，用于可选的上传器和客户端工具
 
-新 clone 的仓库还需要 `pkg/compress/wavpacknative/vendor/` 下的 WavPack C headers。`make build` 会自动获取。
+WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源码提供。
 
 ## 快速开始
 
@@ -63,12 +63,13 @@ cp config.example.yaml eegdb.yaml
 ./scripts/eegdb.sh package
 ```
 
-构建可选的 Go codec 动态库，用于 Python 本地解压：
+从 codec 仓库构建可选的 Python read codec，用于本地解压：
 
 ```bash
-go build -buildmode=c-shared -o bin/eegdbcodec.dll ./cmd/eegdb-codec
-# Linux: go build -buildmode=c-shared -o bin/libeegdbcodec.so ./cmd/eegdb-codec
-# macOS: go build -buildmode=c-shared -o bin/libeegdbcodec.dylib ./cmd/eegdb-codec
+git clone git@github.com:eegdb/eegdb-codec.git
+cd eegdb-codec
+make codec-wheel
+python -m pip install dist/python/eegdb_codec-*.whl
 ```
 
 ## 导入 EDF/BDF 文件
@@ -207,7 +208,7 @@ python -m eegdb_uploader.cli --host 127.0.0.1 download STUDY_ID \
   -o subject01.npz
 ```
 
-`--local-decode` 会通过 TCP 下载压缩 batch，并在 Python 本地调用 Go codec 动态库解压。输出格式支持 `edf`、`bdf`、`fif` 和 `npz`。
+`--local-decode` 会通过 TCP 下载压缩 batch，并在 Python 本地调用 `eegdb-codec` native read codec 解压。输出格式支持 `edf`、`bdf`、`fif` 和 `npz`。
 
 ## 配置
 
@@ -340,7 +341,8 @@ pkg/api/tcp/               TCP 二进制协议服务端
 pkg/auth/                  token 服务和 proof 计算
 pkg/coldstorage/           local/S3 冷分层后端
 pkg/common/                共享类型、ID、日志、转换 helper
-pkg/compress/              信号、事件、block、有损、FLAC/WavPack codec
+github.com/eegdb/eegdb-codec
+                           信号、事件、block、有损、FLAC/WavPack codec
 pkg/db/                    public DB API、导入导出、compaction、GC
 pkg/engine/                WAL、MemTable、ring buffer、compaction engine
 pkg/ingest/                EDF/BDF 导入导出和校验

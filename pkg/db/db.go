@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eegdb/eegdb-codec/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/engine/ringbuf"
 	"github.com/eegdb/eegdb/pkg/ingest"

@@ -15,9 +15,11 @@ pyinstaller --noconfirm --clean --windowed `
   --name EEGDBUploader `
   --paths $Client `
   --hidden-import eegdb_uploader `
+  --hidden-import eegdb_codec `
   --hidden-import eegdb_uploader.cli `
   --hidden-import eegdb_uploader.ui.main_window `
   --hidden-import eegdb_uploader.ui.attrs_form `
+  --collect-binaries eegdb_codec `
   --collect-all mne `
   --collect-all PyQt6 `
   --collect-all pyedflib `

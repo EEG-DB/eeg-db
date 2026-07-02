@@ -1,20 +1,9 @@
-.PHONY: all build codec-shared swagger vendor-wavpack test test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader-linux bench clean fmt vet \
+.PHONY: all build swagger test test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader-linux bench clean fmt vet \
 	script-build script-package script-server script-test script-clean
 
 BINARY_NAME=eegdb
 BUILD_DIR=bin
 DATA_DIR=data
-
-ifeq ($(OS),Windows_NT)
-CODEC_SHARED=$(BUILD_DIR)/eegdbcodec.dll
-else
-UNAME_S := $(shell uname -s)
-ifeq ($(UNAME_S),Darwin)
-CODEC_SHARED=$(BUILD_DIR)/libeegdbcodec.dylib
-else
-CODEC_SHARED=$(BUILD_DIR)/libeegdbcodec.so
-endif
-endif
 
 # swag version should match github.com/swaggo/swag in go.mod
 SWAG_PKG := github.com/swaggo/swag/cmd/swag@v1.16.6
@@ -27,20 +16,10 @@ all: build
 swagger:
 	$(SWAG_INIT)
 
-# Fetch WavPack C headers (gitignored under pkg/compress/wavpacknative/vendor/)
-vendor-wavpack:
-	@chmod +x scripts/setup-wavpack-vendor.sh
-	@./scripts/setup-wavpack-vendor.sh
-
 # Build the binary (refreshes Swagger docs first; requires gcc for EDFlib/cgo)
-build: vendor-wavpack swagger
+build: swagger
 	@mkdir -p $(BUILD_DIR)
 	CGO_ENABLED=1 go build -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/eegdb
-
-# Build the optional Go codec shared library used by the Python downloader.
-codec-shared:
-	@mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=1 go build -buildmode=c-shared -o $(CODEC_SHARED) ./cmd/eegdb-codec
 
 # Build / package / run via scripts/eegdb.sh
 script-build:
@@ -86,7 +65,7 @@ package-uploader-linux:
 
 # Run benchmarks
 bench:
-	CGO_ENABLED=1 go test -bench=. -benchmem ./pkg/compress ./pkg/sstable ./pkg/db
+	CGO_ENABLED=1 go test -bench=. -benchmem ./pkg/sstable ./pkg/db
 
 bench-compression:
 	@echo "usage: go run ./cmd/compare-compression /path/to/recording.edf"

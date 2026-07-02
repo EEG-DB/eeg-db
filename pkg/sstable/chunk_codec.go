@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"math"
 
+	codeccommon "github.com/eegdb/eegdb-codec/pkg/common"
+	"github.com/eegdb/eegdb-codec/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 )
 
 func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sampleRate float64, lossy compress.LossyCodec) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
@@ -110,7 +111,7 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 		if len(chunk.Events) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty events for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = compress.EncodeEventsWithCodec(chunk.Events, codec)
+		compressed, algo, err = compress.EncodeEventsWithCodec(toCodecEvents(chunk.Events), codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -233,13 +234,41 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		if err != nil {
 			return chunk, err
 		}
-		chunk.Events = events
+		chunk.Events = fromCodecEvents(events)
 
 	default:
 		return chunk, fmt.Errorf("unsupported data type: %d", header.DataType)
 	}
 
 	return chunk, nil
+}
+
+func toCodecEvents(events []common.Event) []codeccommon.Event {
+	out := make([]codeccommon.Event, len(events))
+	for i, e := range events {
+		out[i] = codeccommon.Event{
+			Onset:       e.Onset,
+			Duration:    e.Duration,
+			ChannelID:   e.ChannelID,
+			Code:        e.Code,
+			Description: e.Description,
+		}
+	}
+	return out
+}
+
+func fromCodecEvents(events []codeccommon.Event) []common.Event {
+	out := make([]common.Event, len(events))
+	for i, e := range events {
+		out[i] = common.Event{
+			Onset:       e.Onset,
+			Duration:    e.Duration,
+			ChannelID:   e.ChannelID,
+			Code:        e.Code,
+			Description: e.Description,
+		}
+	}
+	return out
 }
 
 func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte, sampleStart, sampleEnd int) (common.ColumnChunk, error) {

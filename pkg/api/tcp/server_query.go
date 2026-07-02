@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net"
 
+	"github.com/eegdb/eegdb-codec/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 )
 
 const maxReadBatchSamples = 65536

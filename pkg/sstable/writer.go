@@ -5,8 +5,8 @@ import (
 	"hash/crc32"
 	"os"
 
+	"github.com/eegdb/eegdb-codec/pkg/compress"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/compress"
 )
 
 var writerLogger = common.L("sstable.writer")

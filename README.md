@@ -58,7 +58,7 @@ Phase 3 is mostly complete. Remaining tracked work lives in [PHASE3.md](PHASE3.m
 - Python 3.10+ for the optional uploader / client tools
 
 Fresh clones also need WavPack C headers under
-`pkg/compress/wavpacknative/vendor/`. `make build` fetches them automatically.
+the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C headers.
 
 ## Quick Start
 
@@ -82,12 +82,13 @@ The helper script exposes the same workflow:
 ./scripts/eegdb.sh package
 ```
 
-Build the optional Go codec shared library for Python-side local decode:
+Build the optional Python read codec from the codec repository for local decode:
 
 ```bash
-go build -buildmode=c-shared -o bin/eegdbcodec.dll ./cmd/eegdb-codec
-# Linux: go build -buildmode=c-shared -o bin/libeegdbcodec.so ./cmd/eegdb-codec
-# macOS: go build -buildmode=c-shared -o bin/libeegdbcodec.dylib ./cmd/eegdb-codec
+git clone git@github.com:eegdb/eegdb-codec.git
+cd eegdb-codec
+make codec-wheel
+python -m pip install dist/python/eegdb_codec-*.whl
 ```
 
 ## Import An EDF/BDF File
@@ -231,9 +232,9 @@ python -m eegdb_uploader.cli --host 127.0.0.1 download STUDY_ID \
   -o subject01.npz
 ```
 
-`--local-decode` downloads compressed TCP batches and calls the Go codec shared
-library locally from Python. Output formats include `edf`, `bdf`, `fif`, and
-`npz`.
+`--local-decode` downloads compressed TCP batches and calls the `eegdb-codec`
+native read codec locally from Python. Output formats include `edf`, `bdf`,
+`fif`, and `npz`.
 
 ## Configuration
 
@@ -371,7 +372,8 @@ pkg/api/tcp/               TCP binary protocol server
 pkg/auth/                  token service and proof calculation
 pkg/coldstorage/           local/S3 cold-tier backends
 pkg/common/                shared types, IDs, logging, conversion helpers
-pkg/compress/              signal, event, block, lossy, FLAC/WavPack codecs
+github.com/eegdb/eegdb-codec
+                           signal, event, block, lossy, FLAC/WavPack codecs
 pkg/db/                    public DB API, import/export, compaction, GC
 pkg/engine/                WAL, MemTable, ring buffer, compaction engine
 pkg/ingest/                EDF/BDF import/export and validation

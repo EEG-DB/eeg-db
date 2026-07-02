@@ -77,8 +77,6 @@ cmd_swagger() {
 }
 
 cmd_build() {
-  chmod +x scripts/setup-wavpack-vendor.sh
-  ./scripts/setup-wavpack-vendor.sh
   cmd_swagger
   setup_go
   mkdir -p "$BUILD_DIR"

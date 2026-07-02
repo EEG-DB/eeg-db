@@ -149,17 +149,17 @@ Response payload:
 [algo:1][payload_len:4][compressed_payload:N]
 ```
 
-Python clients can decode `compressed_payload` locally through the optional Go
-codec shared library:
+Python clients can decode `compressed_payload` locally through the optional
+`eegdb-codec` native read codec:
 
 ```bash
-go build -buildmode=c-shared -o bin/eegdbcodec.dll ./cmd/eegdb-codec
-# Linux:  bin/libeegdbcodec.so
-# macOS:  bin/libeegdbcodec.dylib
+git clone git@github.com:eegdb/eegdb-codec.git
+cd eegdb-codec
+make codec-wheel
+python -m pip install dist/python/eegdb_codec-*.whl
 ```
 
-Set `EEGDB_CODEC_LIB` if the library is not in the current directory or
-`bin/`.
+Set `EEGDB_CODEC_LIB` only when loading an unpackaged shared library directly.
 
 ### SearchStudies (`0x44` / `0x45`)
 
