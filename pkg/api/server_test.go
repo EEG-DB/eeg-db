@@ -2,13 +2,16 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -516,10 +519,64 @@ func TestAPIImportEDF(t *testing.T) {
 	assert.NotEmpty(t, study.StudyID)
 	assert.Regexp(t, `^\d+$`, study.StudyID)
 	assert.Len(t, study.Channels, 2)
+	require.NotNil(t, study.SourceFile)
+	assert.NotEmpty(t, study.SourceFile.SHA256)
+	assert.Equal(t, "test.edf", study.SourceFile.OriginalName)
+	assert.Equal(t, common.EEGDBVersion, study.SourceFile.SoftwareVersion)
 
 	got, err := server.database.GetStudy(study.StudyID)
 	require.NoError(t, err)
 	assert.Equal(t, study.StudyID, got.StudyID)
+	require.NotNil(t, got.SourceFile)
+	assert.Equal(t, study.SourceFile.SHA256, got.SourceFile.SHA256)
+}
+
+func TestAPIImportStoresSourceHashAndAuditsOperations(t *testing.T) {
+	server, dataDir := setupTestServer(t)
+	edfPath := createTestEDFFile(t, t.TempDir(), 2, 10, 100)
+	data, err := os.ReadFile(edfPath)
+	require.NoError(t, err)
+	wantHash := fmt.Sprintf("%x", sha256.Sum256(data))
+
+	var b bytes.Buffer
+	writer := multipart.NewWriter(&b)
+	fw, err := writer.CreateFormFile("file", "source-name.edf")
+	require.NoError(t, err)
+	_, err = fw.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, writer.WriteField("source_uri", "device://lab-a/session-1/source-name.edf"))
+	require.NoError(t, writer.Close())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/import/edf", &b)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("X-EEGDB-Operator", "tech-a")
+	rr := httptest.NewRecorder()
+	server.http.Handler.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
+
+	var importResp ImportEDFResponse
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &importResp))
+	require.NotNil(t, importResp.SourceFile)
+	assert.Equal(t, wantHash, importResp.SourceFile.SHA256)
+	assert.Equal(t, "source-name.edf", importResp.SourceFile.OriginalName)
+	assert.Equal(t, "device://lab-a/session-1/source-name.edf", importResp.SourceFile.SourceURI)
+	assert.Equal(t, "tech-a", importResp.SourceFile.ImportedBy)
+
+	rr = makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+importResp.StudyID+"/channels/0/data?idx_start=0&idx_end=1", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	rr = makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+importResp.StudyID+"/export", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	rr = makeRequest(t, server, http.MethodDelete, "/api/v1/studies/"+importResp.StudyID, nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	auditData, err := os.ReadFile(filepath.Join(dataDir, "audit.log"))
+	require.NoError(t, err)
+	audit := string(auditData)
+	assert.Contains(t, audit, `"action":"import_edf"`)
+	assert.Contains(t, audit, wantHash)
+	assert.Contains(t, audit, `"action":"query_channel"`)
+	assert.Contains(t, audit, `"action":"export_edf"`)
+	assert.Contains(t, audit, `"action":"delete_study"`)
 }
 
 func TestAPIImportEDFRejectsClientStudyID(t *testing.T) {

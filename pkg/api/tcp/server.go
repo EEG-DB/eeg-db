@@ -250,18 +250,26 @@ func (s *Server) handleConnection(conn net.Conn) {
 				s.logger.Warn("heartbeat response failed", "remote", remoteAddr, "err", err)
 				return
 			}
+		case MsgStatsReq:
+			s.handleStats(conn)
 		case MsgListStudiesReq:
 			s.handleListStudies(conn)
 		case MsgGetStudyReq:
 			s.handleGetStudy(conn, frame.Payload)
 		case MsgSearchStudiesReq:
 			s.handleSearchStudies(conn, frame.Payload)
+		case MsgDeleteStudyReq:
+			s.handleDeleteStudy(conn, frame.Payload)
+		case MsgUpdateStudyReq:
+			s.handleUpdateStudy(conn, frame.Payload)
 		case MsgReadBatchReq:
 			s.handleReadBatch(conn, frame.Payload)
 		case MsgReadCompressedBatchReq:
 			s.handleReadCompressedBatch(conn, frame.Payload)
 		case MsgReadEventsReq:
 			s.handleReadEvents(conn, frame.Payload)
+		case MsgQueryChannelReq:
+			s.handleQueryChannel(conn, frame.Payload)
 		case MsgClose:
 			s.logger.Debug("close received", "remote", remoteAddr)
 			return
@@ -277,9 +285,9 @@ func allowsTCPMessage(role auth.Role, msgType uint8) bool {
 		return true
 	}
 	switch msgType {
-	case MsgHeartbeatReq, MsgListStudiesReq, MsgGetStudyReq, MsgSearchStudiesReq, MsgReadBatchReq, MsgReadCompressedBatchReq, MsgReadEventsReq, MsgClose:
+	case MsgHeartbeatReq, MsgStatsReq, MsgListStudiesReq, MsgGetStudyReq, MsgSearchStudiesReq, MsgReadBatchReq, MsgReadCompressedBatchReq, MsgReadEventsReq, MsgQueryChannelReq, MsgClose:
 		return role == auth.RoleRead || role == auth.RoleWrite
-	case MsgWriteSample, MsgWriteBatch, MsgCreateStudy, MsgWriteEvents, MsgFlushStudy:
+	case MsgWriteSample, MsgWriteBatch, MsgCreateStudy, MsgWriteEvents, MsgFlushStudy, MsgDeleteStudyReq, MsgUpdateStudyReq:
 		return role == auth.RoleWrite
 	default:
 		return false
@@ -390,7 +398,7 @@ func (s *Server) handleWriteBatch(conn net.Conn, payload []byte) {
 }
 
 func (s *Server) handleCreateStudy(conn net.Conn, payload []byte) {
-	name, channelsJSON, attrsJSON, err := DecodeCreateStudy(payload)
+	name, channelsJSON, attrsJSON, sourceFileJSON, err := DecodeCreateStudyWithSource(payload)
 	if err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x30, "invalid create study"))
 		return
@@ -407,6 +415,21 @@ func (s *Server) handleCreateStudy(conn net.Conn, payload []byte) {
 			return
 		}
 	}
+	var sourceFile *common.SourceFileMetadata
+	if len(sourceFileJSON) > 0 {
+		var meta common.SourceFileMetadata
+		if err := json.Unmarshal(sourceFileJSON, &meta); err != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x35, "invalid source_file json"))
+			return
+		}
+		if meta.ImportedAt.IsZero() {
+			meta.ImportedAt = time.Now().UTC()
+		}
+		if meta.SoftwareVersion == "" {
+			meta.SoftwareVersion = common.EEGDBVersion
+		}
+		sourceFile = &meta
+	}
 	studyID, err := common.GenerateStudyID()
 	if err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x32, err.Error()))
@@ -417,6 +440,7 @@ func (s *Server) handleCreateStudy(conn net.Conn, payload []byte) {
 		Name:       name,
 		Channels:   channels,
 		Attributes: attrs,
+		SourceFile: sourceFile,
 		CreatedAt:  time.Now().UTC(),
 	}
 	if err := s.database.CreateStudy(study); err != nil {

@@ -116,12 +116,12 @@ endif
 
 # PyInstaller bundle (Linux/macOS)
 package-uploader-linux:
-	cd python_client/eegdb_uploader && chmod +x scripts/build_linux.sh && ./scripts/build_linux.sh
+	cd ../eegdb_client_py && chmod +x scripts/build_linux.sh && ./scripts/build_linux.sh
 
 package-uploader: $(PACKAGE_UPLOADER_TARGET)
 
 package-uploader-windows:
-	$(PS) -File python_client/eegdb_uploader/scripts/build_windows.ps1
+	$(PS) -File ../eegdb_client_py/scripts/build_windows.ps1
 
 # Run benchmarks
 bench:

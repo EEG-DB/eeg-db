@@ -7,6 +7,8 @@ const (
 	SSTableFileExt = ".edb" // on-disk SSTable filename extension
 )
 
+const EEGDBVersion = "1.0"
+
 // DataType encodings
 const (
 	DataTypeADC_RAW_INT16 = 0x01

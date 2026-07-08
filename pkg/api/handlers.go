@@ -36,9 +36,10 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 // CreateStudyRequest represents the request body for creating a study
 // @Description Request body for creating a new study
 type CreateStudyRequest struct {
-	Name       string              `json:"name" example:"Baseline Recording"`
-	Attributes common.StudyAttrs   `json:"attributes"`
-	Channels   []common.ChannelDef `json:"channels"`
+	Name       string                     `json:"name" example:"Baseline Recording"`
+	Attributes common.StudyAttrs          `json:"attributes"`
+	Channels   []common.ChannelDef        `json:"channels"`
+	SourceFile *common.SourceFileMetadata `json:"source_file,omitempty"`
 }
 
 // handleCreateStudy creates a new study
@@ -75,7 +76,19 @@ func (s *Server) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 		Name:       req.CreateStudyRequest.Name,
 		Attributes: req.CreateStudyRequest.Attributes,
 		Channels:   req.CreateStudyRequest.Channels,
+		SourceFile: req.CreateStudyRequest.SourceFile,
 		CreatedAt:  time.Now().UTC(),
+	}
+	if study.SourceFile != nil {
+		if study.SourceFile.ImportedBy == "" {
+			study.SourceFile.ImportedBy = requestOperator(r)
+		}
+		if study.SourceFile.SoftwareVersion == "" {
+			study.SourceFile.SoftwareVersion = common.EEGDBVersion
+		}
+		if study.SourceFile.ImportedAt.IsZero() {
+			study.SourceFile.ImportedAt = time.Now().UTC()
+		}
 	}
 
 	if err := s.database.CreateStudy(study); err != nil {
@@ -101,6 +114,9 @@ func (s *Server) handleListStudies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ids := s.database.ListStudies()
+	s.auditRequest(r, "list_studies", "", map[string]interface{}{
+		"count": len(ids),
+	})
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"study_ids": ids,
 		"count":     len(ids),
@@ -137,6 +153,7 @@ func (s *Server) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.auditRequest(r, "get_study", studyID, nil)
 	writeJSON(w, http.StatusOK, study)
 }
 
@@ -231,7 +248,7 @@ func (s *Server) handleDeleteStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.database.DeleteStudy(studyID); err != nil {
+	if err := s.database.DeleteStudyWithAuditDetail(studyID, requestAuditDetail(r)); err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
@@ -279,6 +296,10 @@ func (s *Server) handleSearchStudies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.auditRequest(r, "search_studies", "", map[string]interface{}{
+		"attrs": attrs,
+		"count": len(results),
+	})
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"studies": results,
 		"count":   len(results),
@@ -291,17 +312,18 @@ func (s *Server) handleSearchStudies(w http.ResponseWriter, r *http.Request) {
 // study_id is assigned by the server in the response body (not a required upload field).
 // @Description Import result; study_id is always server-generated and returned in the response.
 type ImportEDFResponse struct {
-	StudyID             string              `json:"study_id" example:"1792181234567892992"`
-	Name                string              `json:"name" example:"1792181234567892992"`
-	Channels            []common.ChannelDef `json:"channels"`
-	NumSamples          int64               `json:"num_samples" example:"153600"`
-	StartIndex          uint64              `json:"start_index"`
-	EndIndex            uint64              `json:"end_index"`
-	SSTablePath         string              `json:"sstable_path,omitempty"`
-	Attributes          common.StudyAttrs   `json:"attributes"`
-	SourceFileFormat    string              `json:"source_file_format" example:"bdfplus"` // from EDFlib content, not filename
-	SourceFormatWarning string              `json:"source_format_warning,omitempty"`
-	ResumeJobID         string              `json:"resume_job_id,omitempty"`
+	StudyID             string                     `json:"study_id" example:"1792181234567892992"`
+	Name                string                     `json:"name" example:"1792181234567892992"`
+	Channels            []common.ChannelDef        `json:"channels"`
+	NumSamples          int64                      `json:"num_samples" example:"153600"`
+	StartIndex          uint64                     `json:"start_index"`
+	EndIndex            uint64                     `json:"end_index"`
+	SSTablePath         string                     `json:"sstable_path,omitempty"`
+	Attributes          common.StudyAttrs          `json:"attributes"`
+	SourceFileFormat    string                     `json:"source_file_format" example:"bdfplus"` // from EDFlib content, not filename
+	SourceFormatWarning string                     `json:"source_format_warning,omitempty"`
+	SourceFile          *common.SourceFileMetadata `json:"source_file,omitempty"`
+	ResumeJobID         string                     `json:"resume_job_id,omitempty"`
 }
 
 func toImportEDFResponse(study *common.Study) ImportEDFResponse {
@@ -315,6 +337,7 @@ func toImportEDFResponse(study *common.Study) ImportEDFResponse {
 		Attributes:          study.Attributes,
 		SourceFileFormat:    study.SourceFileFormat,
 		SourceFormatWarning: study.SourceFormatWarning,
+		SourceFile:          study.SourceFile,
 	}
 	if len(study.SSTableFiles) > 0 {
 		resp.SSTablePath = study.SSTableFiles[0].FilePath
@@ -402,7 +425,8 @@ func (s *Server) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 		Paradigm:   r.FormValue("paradigm"),
 	}
 
-	study, err := s.database.ImportEDF(tmpPath, attrs)
+	source := sourceFileFromRequest(r, header.Filename, tmpPath)
+	study, err := s.database.ImportEDFWithSource(tmpPath, attrs, source)
 	if err != nil {
 		var inc *db.ImportIncompleteError
 		if errors.As(err, &inc) {
@@ -467,8 +491,9 @@ func (s *Server) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-EEGDB-Source-File-Format", result.SourceFileFormat)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s%s\"", studyID, ext))
-	s.database.Audit("export_edf", studyID, map[string]interface{}{
+	s.auditRequest(r, "export_edf", studyID, map[string]interface{}{
 		"format": result.SourceFileFormat,
+		"output": filepath.Base(outputPath),
 	})
 	http.ServeFile(w, r, outputPath)
 }
@@ -603,6 +628,15 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		if s.rejectIfQueryTooLarge(w, len(samples)) {
 			return
 		}
+		s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+			"channel_id":        channelID,
+			"idx_start":         startIndex,
+			"idx_end":           endIndex,
+			"sample_count":      len(samples),
+			"data_type":         "int16",
+			"downsample_factor": factor,
+			"method":            method,
+		})
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":              studyID,
 			"channel_id":            channelID,
@@ -643,6 +677,13 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		if s.rejectIfQueryTooLarge(w, len(samples)) {
 			return
 		}
+		s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+			"channel_id":   channelID,
+			"idx_start":    startIndex,
+			"idx_end":      endIndex,
+			"sample_count": len(samples),
+			"data_type":    "int24",
+		})
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":     studyID,
 			"channel_id":   channelID,
@@ -683,6 +724,13 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		if s.rejectIfQueryTooLarge(w, len(samples)) {
 			return
 		}
+		s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+			"channel_id":   channelID,
+			"idx_start":    startIndex,
+			"idx_end":      endIndex,
+			"sample_count": len(samples),
+			"data_type":    "float32",
+		})
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":     studyID,
 			"channel_id":   channelID,
@@ -723,6 +771,13 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		if s.rejectIfQueryTooLarge(w, len(samples)) {
 			return
 		}
+		s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+			"channel_id":   channelID,
+			"idx_start":    startIndex,
+			"idx_end":      endIndex,
+			"sample_count": len(samples),
+			"data_type":    "float64",
+		})
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":     studyID,
 			"channel_id":   channelID,
@@ -763,6 +818,13 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		if s.rejectIfQueryTooLarge(w, len(samples)) {
 			return
 		}
+		s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+			"channel_id":   channelID,
+			"idx_start":    startIndex,
+			"idx_end":      endIndex,
+			"sample_count": len(samples),
+			"data_type":    "int64",
+		})
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":     studyID,
 			"channel_id":   channelID,
@@ -800,6 +862,14 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		if s.rejectIfQueryTooLarge(w, len(samples)) {
 			return
 		}
+		s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+			"channel_id":   channelID,
+			"idx_start":    startIndex,
+			"idx_end":      endIndex,
+			"sample_count": len(samples),
+			"data_type":    "rereferenced",
+			"references":   referenceIDs,
+		})
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"study_id":     studyID,
 			"channel_id":   channelID,
@@ -839,10 +909,24 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		resp := physicalResponse(study, channelID, samples)
 		resp["study_id"] = studyID
 		resp["channel_id"] = channelID
+		s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+			"channel_id":   channelID,
+			"idx_start":    startIndex,
+			"idx_end":      endIndex,
+			"sample_count": len(samples),
+			"data_type":    "physical",
+		})
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 
+	s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+		"channel_id":   channelID,
+		"idx_start":    startIndex,
+		"idx_end":      endIndex,
+		"sample_count": len(samples),
+		"data_type":    "int16",
+	})
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"study_id":     studyID,
 		"channel_id":   channelID,

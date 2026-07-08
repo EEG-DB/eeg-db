@@ -1,19 +1,16 @@
-// Package tcp implements a binary TCP protocol for high-throughput EEG data ingestion.
+// Package tcp implements a length-prefixed TCP protocol whose transport-level
+// envelope uses protobuf wire format.
 //
-// Protocol Frame Format:
+// On the wire:
 //
-//	+--------+--------+-----------------+----------+--------+
-//	| Magic  | Length | Message Type    | Payload  | CRC32  |
-//	| 2B     | 4B     | 1B              | N bytes  | 4B     |
-//	+--------+--------+-----------------+----------+--------+
-//	| "EE"   | uint32 | uint8           | data     | uint32 |
-//	+--------+--------+-----------------+----------+--------+
+//	+--------+-----------------------------+
+//	| Length | Protobuf Envelope           |
+//	| 4B LE  | N bytes                     |
+//	+--------+-----------------------------+
 //
-// Magic:      "EE" (0x45 0x45) - EEGDB TCP protocol identifier
-// Length:     Total frame length including Magic and CRC (so Length >= 2+4+1+4 = 11)
-// MsgType:    Message type identifier
-// Payload:    Message-specific data (can be 0 bytes)
-// CRC32:      IEEE CRC32 of [Length:4][MsgType:1][Payload:N]
+// The envelope stores protocol version, message kind, optional request id, and
+// a payload bytes field. Existing message-specific payload encodings can remain
+// unchanged while the outer transport has moved to protobuf.
 //
 // Message Types:
 //
@@ -55,21 +52,13 @@ package tcp
 import (
 	"encoding/binary"
 	"fmt"
-	"hash/crc32"
 	"io"
 	"math"
 
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
-const (
-	MagicByte1   = 0x45 // 'E'
-	MagicByte2   = 0x45 // 'E'
-	HeaderSize   = 7    // Magic(2) + Length(4) + MsgType(1)
-	FooterSize   = 4    // CRC32(4)
-	MinFrameSize = HeaderSize + FooterSize
-	MaxFrameSize = 64 << 20 // 64 MiB
-)
+const MaxFrameSize = 64 << 20 // 64 MiB
 
 // Message types
 const (
@@ -96,6 +85,14 @@ const (
 	MsgReadEventsResp          = uint8(0x49)
 	MsgReadCompressedBatchReq  = uint8(0x4A)
 	MsgReadCompressedBatchResp = uint8(0x4B)
+	MsgStatsReq                = uint8(0x4C)
+	MsgStatsResp               = uint8(0x4D)
+	MsgDeleteStudyReq          = uint8(0x4E)
+	MsgDeleteStudyResp         = uint8(0x4F)
+	MsgUpdateStudyReq          = uint8(0x50)
+	MsgUpdateStudyResp         = uint8(0x51)
+	MsgQueryChannelReq         = uint8(0x52)
+	MsgQueryChannelResp        = uint8(0x53)
 	MsgError                   = uint8(0x30)
 	MsgClose                   = uint8(0xFF)
 )
@@ -117,89 +114,162 @@ type Frame struct {
 	Payload []byte
 }
 
-// ReadFrame reads a complete frame from the reader.
+// ReadFrame reads a complete protobuf-envelope message from the reader.
 // Returns io.EOF if the connection is closed gracefully.
 func ReadFrame(r io.Reader) (*Frame, error) {
-	// Read magic bytes
-	magic := make([]byte, 2)
-	if _, err := io.ReadFull(r, magic); err != nil {
+	lenBuf := make([]byte, 4)
+	if _, err := io.ReadFull(r, lenBuf); err != nil {
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			return nil, io.EOF
 		}
-		return nil, fmt.Errorf("read magic: %w", err)
-	}
-	if magic[0] != MagicByte1 || magic[1] != MagicByte2 {
-		return nil, fmt.Errorf("invalid magic: %02x %02x", magic[0], magic[1])
-	}
-
-	// Read length (4 bytes)
-	lenBuf := make([]byte, 4)
-	if _, err := io.ReadFull(r, lenBuf); err != nil {
-		return nil, fmt.Errorf("read length: %w", err)
+		return nil, fmt.Errorf("read frame length: %w", err)
 	}
 	frameLen := binary.LittleEndian.Uint32(lenBuf)
-	if frameLen < MinFrameSize {
+	if frameLen == 0 {
 		return nil, fmt.Errorf("frame too short: %d", frameLen)
 	}
 	if frameLen > MaxFrameSize {
 		return nil, fmt.Errorf("frame too large: %d > %d", frameLen, MaxFrameSize)
 	}
-
-	// Read the rest of the frame (msgType + payload + crc)
-	// frameLen includes Magic(2) + Length(4) + MsgType(1) + Payload(N) + CRC(4)
-	// We've already read Magic(2) + Length(4), so remaining = frameLen - 6
-	remaining := int(frameLen) - 6
-	if remaining < 0 {
-		return nil, fmt.Errorf("invalid frame length: %d", frameLen)
+	wire := make([]byte, frameLen)
+	if _, err := io.ReadFull(r, wire); err != nil {
+		return nil, fmt.Errorf("read frame payload: %w", err)
 	}
-	rest := make([]byte, remaining)
-	if _, err := io.ReadFull(r, rest); err != nil {
-		return nil, fmt.Errorf("read payload: %w", err)
-	}
-
-	msgType := rest[0]
-	payloadEnd := len(rest) - FooterSize
-	if payloadEnd < 0 {
-		return nil, fmt.Errorf("frame too short for crc")
-	}
-	payload := rest[1:payloadEnd]
-	receivedCRC := binary.LittleEndian.Uint32(rest[payloadEnd:])
-
-	// Verify CRC32 over [length:4][msgType:1][payload:N]
-	crcData := make([]byte, 4+1+len(payload))
-	copy(crcData[0:4], lenBuf)
-	crcData[4] = msgType
-	copy(crcData[5:], payload)
-	calculatedCRC := crc32.ChecksumIEEE(crcData)
-
-	if calculatedCRC != receivedCRC {
-		return nil, fmt.Errorf("crc mismatch: calculated=%08x received=%08x", calculatedCRC, receivedCRC)
-	}
-
-	return &Frame{MsgType: msgType, Payload: payload}, nil
+	return decodeFrameEnvelope(wire)
 }
 
-// WriteFrame writes a frame to the writer.
+// WriteFrame writes a protobuf-envelope message to the writer.
 func WriteFrame(w io.Writer, msgType uint8, payload []byte) error {
-	// Build CRC data: [length:4][msgType:1][payload:N]
-	frameLen := uint32(MinFrameSize + len(payload))
-	crcData := make([]byte, 4+1+len(payload))
-	binary.LittleEndian.PutUint32(crcData[0:4], frameLen)
-	crcData[4] = msgType
-	copy(crcData[5:], payload)
-	crc := crc32.ChecksumIEEE(crcData)
-
-	// Build full frame
-	frame := make([]byte, 2+len(crcData)+4)
-	frame[0] = MagicByte1
-	frame[1] = MagicByte2
-	copy(frame[2:], crcData)
-	binary.LittleEndian.PutUint32(frame[2+len(crcData):], crc)
-
+	wire := encodeFrameEnvelope(msgType, payload)
+	frame := make([]byte, 4+len(wire))
+	binary.LittleEndian.PutUint32(frame[:4], uint32(len(wire)))
+	copy(frame[4:], wire)
 	if _, err := w.Write(frame); err != nil {
 		return fmt.Errorf("write frame: %w", err)
 	}
 	return nil
+}
+
+func encodeFrameEnvelope(msgType uint8, payload []byte) []byte {
+	out := make([]byte, 0, 12+len(payload))
+	out = appendProtoVarintField(out, 1, uint64(ProtocolVersion))
+	out = appendProtoVarintField(out, 2, uint64(msgType))
+	if len(payload) > 0 {
+		out = appendProtoBytesField(out, 4, payload)
+	}
+	return out
+}
+
+func decodeFrameEnvelope(data []byte) (*Frame, error) {
+	var (
+		msgType uint8
+		payload []byte
+	)
+	for len(data) > 0 {
+		fieldNum, wireType, n, err := consumeProtoTag(data)
+		if err != nil {
+			return nil, err
+		}
+		data = data[n:]
+		switch fieldNum {
+		case 1, 2, 3:
+			if wireType != 0 {
+				return nil, fmt.Errorf("field %d has invalid wire type %d", fieldNum, wireType)
+			}
+			value, m, err := consumeProtoVarint(data)
+			if err != nil {
+				return nil, err
+			}
+			if fieldNum == 2 {
+				msgType = uint8(value)
+			}
+			data = data[m:]
+		case 4:
+			if wireType != 2 {
+				return nil, fmt.Errorf("payload has invalid wire type %d", wireType)
+			}
+			value, m, err := consumeProtoBytes(data)
+			if err != nil {
+				return nil, err
+			}
+			payload = append([]byte(nil), value...)
+			data = data[m:]
+		default:
+			skip, err := consumeUnknownProtoField(data, wireType)
+			if err != nil {
+				return nil, err
+			}
+			data = data[skip:]
+		}
+	}
+	if msgType == 0 {
+		return nil, fmt.Errorf("envelope missing message type")
+	}
+	return &Frame{MsgType: msgType, Payload: payload}, nil
+}
+
+func appendProtoVarintField(dst []byte, fieldNum int, value uint64) []byte {
+	dst = appendProtoUvarint(dst, uint64(fieldNum<<3))
+	return appendProtoUvarint(dst, value)
+}
+
+func appendProtoBytesField(dst []byte, fieldNum int, value []byte) []byte {
+	dst = appendProtoUvarint(dst, uint64(fieldNum<<3|2))
+	dst = appendProtoUvarint(dst, uint64(len(value)))
+	return append(dst, value...)
+}
+
+func appendProtoUvarint(dst []byte, value uint64) []byte {
+	for value >= 0x80 {
+		dst = append(dst, byte(value)|0x80)
+		value >>= 7
+	}
+	return append(dst, byte(value))
+}
+
+func consumeProtoTag(data []byte) (fieldNum int, wireType int, n int, err error) {
+	value, n, err := consumeProtoVarint(data)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return int(value >> 3), int(value & 0x7), n, nil
+}
+
+func consumeProtoVarint(data []byte) (uint64, int, error) {
+	var value uint64
+	for i := 0; i < len(data) && i < 10; i++ {
+		b := data[i]
+		value |= uint64(b&0x7F) << (7 * i)
+		if b < 0x80 {
+			return value, i + 1, nil
+		}
+	}
+	return 0, 0, fmt.Errorf("invalid protobuf varint")
+}
+
+func consumeProtoBytes(data []byte) ([]byte, int, error) {
+	n, m, err := consumeProtoVarint(data)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := m + int(n)
+	if total > len(data) {
+		return nil, 0, fmt.Errorf("truncated protobuf bytes field")
+	}
+	return data[m:total], total, nil
+}
+
+func consumeUnknownProtoField(data []byte, wireType int) (int, error) {
+	switch wireType {
+	case 0:
+		_, n, err := consumeProtoVarint(data)
+		return n, err
+	case 2:
+		_, n, err := consumeProtoBytes(data)
+		return n, err
+	default:
+		return 0, fmt.Errorf("unsupported protobuf wire type %d", wireType)
+	}
 }
 
 // EncodeHandshakeReq encodes a handshake request (no credentials; auth uses MsgAuthProof).
@@ -470,8 +540,14 @@ func DecodeError(data []byte) (code uint8, msg string, err error) {
 // EncodeCreateStudy encodes a create-study request.
 // attrsJSON may be nil or empty; it is a JSON object matching common.StudyAttrs.
 func EncodeCreateStudy(name string, channelsJSON, attrsJSON []byte) []byte {
+	return EncodeCreateStudyWithSource(name, channelsJSON, attrsJSON, nil)
+}
+
+// EncodeCreateStudyWithSource encodes a create-study request with optional
+// source_file JSON metadata matching common.SourceFileMetadata.
+func EncodeCreateStudyWithSource(name string, channelsJSON, attrsJSON, sourceFileJSON []byte) []byte {
 	nameBytes := []byte(name)
-	buf := make([]byte, 1+len(nameBytes)+4+len(channelsJSON)+4+len(attrsJSON))
+	buf := make([]byte, 1+len(nameBytes)+4+len(channelsJSON)+4+len(attrsJSON)+4+len(sourceFileJSON))
 	buf[0] = uint8(len(nameBytes))
 	copy(buf[1:], nameBytes)
 	offset := 1 + len(nameBytes)
@@ -482,39 +558,62 @@ func EncodeCreateStudy(name string, channelsJSON, attrsJSON []byte) []byte {
 	binary.LittleEndian.PutUint32(buf[offset:], uint32(len(attrsJSON)))
 	offset += 4
 	copy(buf[offset:], attrsJSON)
+	offset += len(attrsJSON)
+	binary.LittleEndian.PutUint32(buf[offset:], uint32(len(sourceFileJSON)))
+	offset += 4
+	copy(buf[offset:], sourceFileJSON)
 	return buf
 }
 
 // DecodeCreateStudy decodes a create-study request.
 func DecodeCreateStudy(data []byte) (name string, channelsJSON, attrsJSON []byte, err error) {
+	name, channelsJSON, attrsJSON, _, err = DecodeCreateStudyWithSource(data)
+	return name, channelsJSON, attrsJSON, err
+}
+
+// DecodeCreateStudyWithSource decodes a create-study request with optional source_file metadata.
+func DecodeCreateStudyWithSource(data []byte) (name string, channelsJSON, attrsJSON, sourceFileJSON []byte, err error) {
 	if len(data) < 1+4 {
-		return "", nil, nil, fmt.Errorf("create study too short")
+		return "", nil, nil, nil, fmt.Errorf("create study too short")
 	}
 	nameLen := int(data[0])
 	if len(data) < 1+nameLen+4 {
-		return "", nil, nil, fmt.Errorf("create study name truncated")
+		return "", nil, nil, nil, fmt.Errorf("create study name truncated")
 	}
 	name = string(data[1 : 1+nameLen])
 	offset := 1 + nameLen
 	jsonLen := int(binary.LittleEndian.Uint32(data[offset : offset+4]))
 	offset += 4
 	if len(data) < offset+jsonLen {
-		return "", nil, nil, fmt.Errorf("create study channels truncated")
+		return "", nil, nil, nil, fmt.Errorf("create study channels truncated")
 	}
 	channelsJSON = data[offset : offset+jsonLen]
 	offset += jsonLen
 	if len(data) == offset {
-		return name, channelsJSON, nil, nil
+		return name, channelsJSON, nil, nil, nil
 	}
 	if len(data) < offset+4 {
-		return "", nil, nil, fmt.Errorf("create study attrs truncated")
+		return "", nil, nil, nil, fmt.Errorf("create study attrs truncated")
 	}
 	attrsLen := int(binary.LittleEndian.Uint32(data[offset : offset+4]))
 	offset += 4
 	if len(data) < offset+attrsLen {
-		return "", nil, nil, fmt.Errorf("create study attrs payload truncated")
+		return "", nil, nil, nil, fmt.Errorf("create study attrs payload truncated")
 	}
-	return name, channelsJSON, data[offset : offset+attrsLen], nil
+	attrsJSON = data[offset : offset+attrsLen]
+	offset += attrsLen
+	if len(data) == offset {
+		return name, channelsJSON, attrsJSON, nil, nil
+	}
+	if len(data) < offset+4 {
+		return "", nil, nil, nil, fmt.Errorf("create study source_file truncated")
+	}
+	sourceLen := int(binary.LittleEndian.Uint32(data[offset : offset+4]))
+	offset += 4
+	if len(data) < offset+sourceLen {
+		return "", nil, nil, nil, fmt.Errorf("create study source_file payload truncated")
+	}
+	return name, channelsJSON, attrsJSON, data[offset : offset+sourceLen], nil
 }
 
 // EncodeWriteEvents encodes an event batch for a study.

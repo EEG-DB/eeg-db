@@ -9,7 +9,7 @@ $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $Root
 
 $DataDir = Join-Path ([System.IO.Path]::GetTempPath()) ("eegdb-e2e-" + [System.Guid]::NewGuid().ToString("N"))
-$PyRoot = Join-Path $Root "python_client"
+$PyRoot = Join-Path $Root "..\eegdb_client_py"
 $Python = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } else { throw "python not found" }
 $env:PYTHONPATH = $PyRoot
 $ServerProcess = $null
@@ -65,7 +65,7 @@ try {
 
     if (-not (Test-PythonImport "numpy, pyedflib, mne")) {
         Write-Host "Installing Python dependencies..."
-        & $Python -m pip install -q -r (Join-Path $PyRoot "eegdb_uploader/requirements.txt")
+        & $Python -m pip install -q -r (Join-Path $PyRoot "requirements.txt")
     }
 
     $env:CGO_ENABLED = "1"
@@ -75,7 +75,7 @@ try {
     }
     if (-not (Test-Path (Join-Path $Root "testdata/sample_eeg.fif"))) {
         Write-Host "Generating FIF fixture..."
-        & $Python (Join-Path $PyRoot "eegdb_uploader/scripts/gen_fif_fixture.py") -o (Join-Path $Root "testdata/sample_eeg.fif")
+        & $Python (Join-Path $PyRoot "scripts/gen_fif_fixture.py") -o (Join-Path $Root "testdata/sample_eeg.fif")
     }
 
     $HttpPort = Get-FreePort
@@ -139,9 +139,9 @@ logging:
         $src = Join-Path $Root "testdata/sample.edf"
         $out = Join-Path $DataDir "roundtrip.edf"
         Write-Host "=== EDF round-trip ==="
-        $studyId = (& $Python -m eegdb_uploader --host 127.0.0.1 --tcp-port $TcpPort upload --lab e2e --paradigm edf-roundtrip --device test-edf $src).Trim()
+        $studyId = (& $Python -m eegdb_client --host 127.0.0.1 --tcp-port $TcpPort upload --lab e2e --paradigm edf-roundtrip --device test-edf $src).Trim()
         Write-Host "Study ID: $studyId"
-        & $Python -m eegdb_uploader --host 127.0.0.1 --tcp-port $TcpPort download $studyId -o $out -f edf
+        & $Python -m eegdb_client --host 127.0.0.1 --tcp-port $TcpPort download $studyId -o $out -f edf
         $code = @"
 import pyedflib
 src = pyedflib.EdfReader(r"$src")
@@ -164,9 +164,9 @@ finally:
         $src = Join-Path $Root "testdata/sample_eeg.fif"
         $out = Join-Path $DataDir "roundtrip.fif"
         Write-Host "=== FIF round-trip ==="
-        $studyId = (& $Python -m eegdb_uploader --host 127.0.0.1 --tcp-port $TcpPort upload --lab e2e --paradigm fif-roundtrip --device test-fif $src).Trim()
+        $studyId = (& $Python -m eegdb_client --host 127.0.0.1 --tcp-port $TcpPort upload --lab e2e --paradigm fif-roundtrip --device test-fif $src).Trim()
         Write-Host "Study ID: $studyId"
-        & $Python -m eegdb_uploader --host 127.0.0.1 --tcp-port $TcpPort download $studyId -o $out -f fif
+        & $Python -m eegdb_client --host 127.0.0.1 --tcp-port $TcpPort download $studyId -o $out -f fif
         $code = @"
 import mne
 import numpy as np

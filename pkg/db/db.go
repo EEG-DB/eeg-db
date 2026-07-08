@@ -1,8 +1,11 @@
 package db
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -349,9 +352,19 @@ func (db *DB) createStudy(study *common.Study) error {
 		db.ringbuf.RegisterStudy(study.StudyID, ids)
 	}
 	db.logger.Info("study created", "study_id", study.StudyID)
-	db.auditLog.Log("create_study", study.StudyID, map[string]interface{}{
+	auditDetail := map[string]interface{}{
 		"channels": len(study.Channels),
-	})
+	}
+	if study.SourceFile != nil {
+		auditDetail["source_uri"] = study.SourceFile.SourceURI
+		auditDetail["original_name"] = study.SourceFile.OriginalName
+		auditDetail["sha256"] = study.SourceFile.SHA256
+		auditDetail["size_bytes"] = study.SourceFile.SizeBytes
+		auditDetail["imported_by"] = study.SourceFile.ImportedBy
+		auditDetail["software_version"] = study.SourceFile.SoftwareVersion
+		auditDetail["format"] = study.SourceFile.Format
+	}
+	db.auditLog.Log("create_study", study.StudyID, auditDetail)
 	return nil
 }
 
@@ -402,11 +415,22 @@ func (db *DB) validateWriteTarget(studyID string, channelID uint16, dataType uin
 // DeleteStudy logically deletes a study: tombstones SSTable files, enqueues
 // physical GC, drops the memtable, then removes catalog metadata.
 func (db *DB) DeleteStudy(studyID string) error {
+	return db.DeleteStudyWithAuditDetail(studyID, nil)
+}
+
+// DeleteStudyWithAuditDetail deletes a study and appends extra context to the audit record.
+func (db *DB) DeleteStudyWithAuditDetail(studyID string, detail map[string]interface{}) error {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
 	study, err := db.store.Get(studyID)
+	sstableCount := 0
+	var sourceHash string
 	if err == nil {
+		sstableCount = len(study.SSTableFiles)
+		if study.SourceFile != nil {
+			sourceHash = study.SourceFile.SHA256
+		}
 		if flushErr := db.FlushMemTable(studyID); flushErr != nil {
 			db.logger.Error("flush before delete failed", "study_id", studyID, "err", flushErr)
 			return fmt.Errorf("flush before delete: %w", flushErr)
@@ -452,7 +476,16 @@ func (db *DB) DeleteStudy(studyID string) error {
 	}
 	_ = db.eventIndex.DeleteStudy(studyID)
 	db.logger.Info("study deleted", "study_id", studyID)
-	db.auditLog.Log("delete_study", studyID, nil)
+	auditDetail := map[string]interface{}{
+		"sstable_count": sstableCount,
+	}
+	if sourceHash != "" {
+		auditDetail["source_sha256"] = sourceHash
+	}
+	for k, v := range detail {
+		auditDetail[k] = v
+	}
+	db.auditLog.Log("delete_study", studyID, auditDetail)
 	return nil
 }
 
@@ -474,6 +507,11 @@ func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
 
 // ImportEDF imports an EDF file as a new study. StudyID is assigned by the server.
 func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study, error) {
+	return db.ImportEDFWithSource(filePath, attrs, nil)
+}
+
+// ImportEDFWithSource imports an EDF/BDF file and records source provenance.
+func (db *DB) ImportEDFWithSource(filePath string, attrs common.StudyAttrs, source *common.SourceFileMetadata) (*common.Study, error) {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
@@ -497,6 +535,9 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 		return nil, fmt.Errorf("import edf: %w", err)
 	}
 
+	sourceMeta := db.sourceFileMetadata(filePath, source)
+	sourceMeta.Format = result.SourceFileFormat
+
 	var dataSize int64
 	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
 		dataSize = fi.Size()
@@ -514,6 +555,7 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 		RecordStartTime:     result.StartTime,
 		SourceFileFormat:    result.SourceFileFormat,
 		SourceFormatWarning: result.SourceFormatWarning,
+		SourceFile:          sourceMeta,
 		StartIndex:          result.StartIndex,
 		EndIndex:            result.EndIndex,
 		NumSamples:          result.NumSamples,
@@ -542,11 +584,63 @@ func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study
 		"blocks", result.NumBlocks,
 		"duration", result.Duration)
 	db.auditLog.Log("import_edf", studyID, map[string]interface{}{
-		"file":     filePath,
-		"channels": result.NumChannels,
-		"samples":  result.NumSamples,
+		"file":             filePath,
+		"source_uri":       sourceMeta.SourceURI,
+		"original_name":    sourceMeta.OriginalName,
+		"sha256":           sourceMeta.SHA256,
+		"size_bytes":       sourceMeta.SizeBytes,
+		"imported_by":      sourceMeta.ImportedBy,
+		"software_version": sourceMeta.SoftwareVersion,
+		"format":           sourceMeta.Format,
+		"channels":         result.NumChannels,
+		"samples":          result.NumSamples,
 	})
 	return study, nil
+}
+
+func (db *DB) sourceFileMetadata(filePath string, source *common.SourceFileMetadata) *common.SourceFileMetadata {
+	meta := &common.SourceFileMetadata{}
+	if source != nil {
+		*meta = *source
+	}
+	if meta.StoredPath == "" {
+		meta.StoredPath = filePath
+	}
+	if meta.SourceURI == "" {
+		meta.SourceURI = filePath
+	}
+	if meta.OriginalName == "" {
+		meta.OriginalName = filepath.Base(filePath)
+	}
+	if meta.ImportedAt.IsZero() {
+		meta.ImportedAt = time.Now().UTC()
+	}
+	if meta.SoftwareVersion == "" {
+		meta.SoftwareVersion = common.EEGDBVersion
+	}
+	if fi, err := os.Stat(filePath); err == nil {
+		meta.SizeBytes = fi.Size()
+		meta.ModifiedAt = fi.ModTime().UTC()
+	}
+	if meta.SHA256 == "" {
+		if sum, err := fileSHA256(filePath); err == nil {
+			meta.SHA256 = sum
+		}
+	}
+	return meta
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func isContiguousIndices(indices []uint64) bool {

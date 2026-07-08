@@ -206,26 +206,27 @@ locally and stream converted channel data to the server.
 
 ## Python Tools
 
-The repository includes two Python entry points:
+The Python client now lives in the sibling repository
+[`../eegdb_client_py`](../eegdb_client_py), which includes:
 
-- [python_client/eegdb_client.py](python_client/eegdb_client.py): HTTP client
-  helpers for upload, query, download, NumPy conversion, and EDF reconstruction.
-- [python_client/eegdb_uploader](python_client/eegdb_uploader): TCP/HTTP uploader
-  package with EDF/FIF readers, CLI, and a small GUI.
+- `eegdb_client/`: desktop GUI plus TCP upload/download CLI
+- `examples/http_api_demo.py`: HTTP client helpers for upload, query, download,
+  NumPy conversion, and EDF reconstruction
+- `examples/pytorch_chunk_dataset.py`: PyTorch sliding-window dataset example
 
 Install optional Python dependencies from:
 
 ```bash
-pip install -r python_client/eegdb_uploader/requirements.txt
+pip install -r ../eegdb_client_py/requirements.txt
 ```
 
 PyTorch users can start from
-[python_client/pytorch_chunk_dataset.py](python_client/pytorch_chunk_dataset.py).
+[../eegdb_client_py/examples/pytorch_chunk_dataset.py](../eegdb_client_py/examples/pytorch_chunk_dataset.py).
 
 Download over TCP and write local research formats:
 
 ```bash
-python -m eegdb_uploader.cli --host 127.0.0.1 download STUDY_ID \
+python -m eegdb_client --host 127.0.0.1 download STUDY_ID \
   --format npz \
   --local-decode \
   --codec lz4 \
@@ -380,7 +381,7 @@ pkg/ingest/                EDF/BDF import/export and validation
 pkg/meta/                  SQLite metadata, indexes, event index, migrations
 pkg/query/                 downsampling and query helpers
 pkg/sstable/               SSTable reader/writer, bloom, bundle decoding
-python_client/             HTTP client, uploader, GUI, PyTorch example
+../eegdb_client_py/        Python GUI/CLI client, HTTP demo, PyTorch example
 scripts/                   build, packaging, vendor, and E2E scripts
 testdata/                  generated and sample test fixtures
 ```

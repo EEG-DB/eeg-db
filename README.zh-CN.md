@@ -185,23 +185,25 @@ curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/flush
 
 ## Python 工具
 
-仓库包含两个 Python 入口：
+Python 客户端现在收敛到了同级仓库
+[`../eegdb_client_py`](../eegdb_client_py)，其中包含：
 
-- [python_client/eegdb_client.py](python_client/eegdb_client.py)：HTTP client helper，支持上传、查询、下载、NumPy 转换和 EDF 重建。
-- [python_client/eegdb_uploader](python_client/eegdb_uploader)：TCP/HTTP uploader 包，包含 EDF/FIF reader、CLI 和简单 GUI。
+- `eegdb_client/`：桌面 GUI 和 TCP 上传/下载 CLI
+- `examples/http_api_demo.py`：HTTP client helper，支持上传、查询、下载、NumPy 转换和 EDF 重建
+- `examples/pytorch_chunk_dataset.py`：PyTorch 滑窗数据集示例
 
 安装可选 Python 依赖：
 
 ```bash
-pip install -r python_client/eegdb_uploader/requirements.txt
+pip install -r ../eegdb_client_py/requirements.txt
 ```
 
-PyTorch 用户可以参考 [python_client/pytorch_chunk_dataset.py](python_client/pytorch_chunk_dataset.py)。
+PyTorch 用户可以参考 [../eegdb_client_py/examples/pytorch_chunk_dataset.py](../eegdb_client_py/examples/pytorch_chunk_dataset.py)。
 
 通过 TCP 下载并写出本地科研格式：
 
 ```bash
-python -m eegdb_uploader.cli --host 127.0.0.1 download STUDY_ID \
+python -m eegdb_client --host 127.0.0.1 download STUDY_ID \
   --format npz \
   --local-decode \
   --codec lz4 \
@@ -349,7 +351,7 @@ pkg/ingest/                EDF/BDF 导入导出和校验
 pkg/meta/                  SQLite 元数据、索引、事件索引、migration
 pkg/query/                 降采样和查询 helper
 pkg/sstable/               SSTable reader/writer、bloom、bundle decoding
-python_client/             HTTP client、uploader、GUI、PyTorch 示例
+../eegdb_client_py/        Python GUI/CLI client、HTTP demo、PyTorch 示例
 scripts/                   构建、打包、vendor、E2E 脚本
 testdata/                  生成或示例测试 fixture
 ```

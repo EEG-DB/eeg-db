@@ -72,11 +72,15 @@ func TestTCPFloat32WriteBatchRoundTrip(t *testing.T) {
 func TestTCPMessageAuthorization(t *testing.T) {
 	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgReadBatchReq))
 	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgListStudiesReq))
+	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgStatsReq))
+	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgQueryChannelReq))
 	assert.False(t, allowsTCPMessage(auth.RoleRead, MsgWriteBatch))
 	assert.False(t, allowsTCPMessage(auth.RoleRead, MsgCreateStudy))
 
 	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgWriteBatch))
 	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgReadBatchReq))
+	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgDeleteStudyReq))
+	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgUpdateStudyReq))
 	assert.False(t, allowsTCPMessage(auth.RoleWrite, MsgAuthProof))
 
 	assert.True(t, allowsTCPMessage(auth.RoleAdmin, MsgAuthProof))
@@ -190,6 +194,39 @@ func TestTCPCreateStudyAttrsRoundTrip(t *testing.T) {
 	assert.Equal(t, "PKU", study.Attributes.Lab)
 	assert.Equal(t, "oddball", study.Attributes.Paradigm)
 	_ = conn
+}
+
+func TestTCPCreateStudySourceFileRoundTrip(t *testing.T) {
+	database, err := db.Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+
+	source := common.SourceFileMetadata{
+		OriginalName:    "sample_eeg.fif",
+		SourceURI:       "file:///data/sample_eeg.fif",
+		Format:          "fif",
+		SHA256:          "abc123",
+		SizeBytes:       123456,
+		ImportedBy:      "python-uploader",
+		SoftwareVersion: "eegdb-uploader-1.2.3",
+	}
+	conn, studyID := dialTCPStudyWithSource(t, database,
+		[]common.ChannelDef{{ChannelID: 0, Label: "F3", SampleRate: 512, DataType: common.DataTypeFLOAT32}},
+		common.StudyAttrs{Lab: "PKU", Paradigm: "fif-roundtrip"},
+		source,
+	)
+	defer conn.Close()
+
+	study, err := database.GetStudy(studyID)
+	require.NoError(t, err)
+	require.NotNil(t, study.SourceFile)
+	assert.Equal(t, source.OriginalName, study.SourceFile.OriginalName)
+	assert.Equal(t, source.SourceURI, study.SourceFile.SourceURI)
+	assert.Equal(t, source.Format, study.SourceFile.Format)
+	assert.Equal(t, source.SHA256, study.SourceFile.SHA256)
+	assert.Equal(t, source.ImportedBy, study.SourceFile.ImportedBy)
+	assert.Equal(t, source.SoftwareVersion, study.SourceFile.SoftwareVersion)
+	assert.False(t, study.SourceFile.ImportedAt.IsZero())
 }
 
 func TestTCPReadBatchRoundTrip(t *testing.T) {
@@ -326,12 +363,88 @@ func TestTCPReadEventsRoundTrip(t *testing.T) {
 	assert.Equal(t, "A", got[0].Code)
 }
 
+func TestTCPStatsDeleteUpdateQueryRoundTrip(t *testing.T) {
+	database, err := db.Open(db.Options{DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024})
+	require.NoError(t, err)
+	t.Cleanup(func() { database.Close() })
+
+	conn, studyID := dialTCPStudyWithAttrs(t, database,
+		[]common.ChannelDef{{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -500, PhysicalMax: 500, Unit: "uV"}},
+		common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"},
+	)
+	defer conn.Close()
+
+	require.NoError(t, WriteFrame(conn, MsgStatsReq, nil))
+	frame, err := ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgStatsResp, frame.MsgType)
+	statsJSON, err := DecodeJSONPayload(frame.Payload)
+	require.NoError(t, err)
+	var stats map[string]interface{}
+	require.NoError(t, json.Unmarshal(statsJSON, &stats))
+	require.Contains(t, stats, "db")
+	require.Contains(t, stats, "tcp")
+
+	updateJSON, _ := json.Marshal(map[string]interface{}{
+		"study_id": studyID,
+		"name":     "renamed-study",
+		"attributes": map[string]interface{}{
+			"lab":      "THU",
+			"paradigm": "rest",
+		},
+	})
+	require.NoError(t, WriteFrame(conn, MsgUpdateStudyReq, EncodeJSONPayload(updateJSON)))
+	frame, err = ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgUpdateStudyResp, frame.MsgType)
+	updatedJSON, err := DecodeJSONPayload(frame.Payload)
+	require.NoError(t, err)
+	var updated common.Study
+	require.NoError(t, json.Unmarshal(updatedJSON, &updated))
+	assert.Equal(t, "renamed-study", updated.Name)
+	assert.Equal(t, "THU", updated.Attributes.Lab)
+
+	payload, err := EncodeWriteBatch(studyID, 0, common.DataTypeADC_RAW_INT16, 0, []int16{10, 20, 30, 40})
+	require.NoError(t, err)
+	require.NoError(t, WriteFrame(conn, MsgWriteBatch, payload))
+	require.NoError(t, WriteFrame(conn, MsgFlushStudy, EncodeFlushStudy(studyID)))
+	time.Sleep(50 * time.Millisecond)
+
+	queryJSON, _ := json.Marshal(map[string]interface{}{
+		"study_id":   studyID,
+		"channel_id": 0,
+		"idx_start":  0,
+		"idx_end":    4,
+		"physical":   true,
+	})
+	require.NoError(t, WriteFrame(conn, MsgQueryChannelReq, EncodeJSONPayload(queryJSON)))
+	frame, err = ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgQueryChannelResp, frame.MsgType)
+	respJSON, err := DecodeJSONPayload(frame.Payload)
+	require.NoError(t, err)
+	var queryResp map[string]interface{}
+	require.NoError(t, json.Unmarshal(respJSON, &queryResp))
+	assert.Equal(t, "physical", queryResp["data_type"])
+
+	require.NoError(t, WriteFrame(conn, MsgDeleteStudyReq, EncodeStudyIDReq(studyID)))
+	frame, err = ReadFrame(conn)
+	require.NoError(t, err)
+	require.Equal(t, MsgDeleteStudyResp, frame.MsgType)
+	_, err = database.GetStudy(studyID)
+	assert.Error(t, err)
+}
+
 func dialTCPStudy(t *testing.T, database *db.DB, channels []common.ChannelDef) (net.Conn, string) {
 	t.Helper()
 	return dialTCPStudyWithAttrs(t, database, channels, common.StudyAttrs{})
 }
 
 func dialTCPStudyWithAttrs(t *testing.T, database *db.DB, channels []common.ChannelDef, attrs common.StudyAttrs) (net.Conn, string) {
+	return dialTCPStudyWithSource(t, database, channels, attrs, common.SourceFileMetadata{})
+}
+
+func dialTCPStudyWithSource(t *testing.T, database *db.DB, channels []common.ChannelDef, attrs common.StudyAttrs, source common.SourceFileMetadata) (net.Conn, string) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -356,7 +469,11 @@ func dialTCPStudyWithAttrs(t *testing.T, database *db.DB, channels []common.Chan
 
 	chJSON, _ := json.Marshal(channels)
 	attrsJSON, _ := json.Marshal(attrs)
-	require.NoError(t, WriteFrame(conn, MsgCreateStudy, EncodeCreateStudy("tcp-test", chJSON, attrsJSON)))
+	var sourceJSON []byte
+	if source != (common.SourceFileMetadata{}) {
+		sourceJSON, _ = json.Marshal(source)
+	}
+	require.NoError(t, WriteFrame(conn, MsgCreateStudy, EncodeCreateStudyWithSource("tcp-test", chJSON, attrsJSON, sourceJSON)))
 	frame, err = ReadFrame(conn)
 	require.NoError(t, err)
 	studyID, err := DecodeCreateStudyResp(frame.Payload)

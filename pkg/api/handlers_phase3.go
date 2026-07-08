@@ -80,6 +80,14 @@ func (s *Server) handleQueryMultiChannel(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	s.auditRequest(r, "query_channels", studyID, map[string]interface{}{
+		"channel_ids":   channelIDs,
+		"idx_start":     startIndex,
+		"idx_end":       endIndex,
+		"sample_count":  totalSamples,
+		"physical":      physical,
+		"reference_ids": referenceIDs,
+	})
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"study_id": studyID,
 		"channels": results,

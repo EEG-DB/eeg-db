@@ -58,6 +58,16 @@ func (s *Server) handleQueryEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	detail := map[string]interface{}{
+		"count":    len(events),
+		"start_us": filter.StartUS,
+		"end_us":   filter.EndUS,
+		"code":     filter.CodePrefix,
+	}
+	if filter.ChannelID != nil {
+		detail["channel_id"] = *filter.ChannelID
+	}
+	s.auditRequest(r, "query_events", studyID, detail)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"study_id": studyID,
 		"count":    len(events),
@@ -113,6 +123,12 @@ func (s *Server) handleExportChannelArrow(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.auditRequest(r, "export_arrow", studyID, map[string]interface{}{
+		"channel_id": channelID,
+		"idx_start":  startIndex,
+		"idx_end":    endIndex,
+		"bytes":      len(data),
+	})
 	w.Header().Set("Content-Type", "application/vnd.apache.arrow.stream")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)

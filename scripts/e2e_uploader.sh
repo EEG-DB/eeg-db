@@ -23,7 +23,7 @@ def free():
 print(free(), free())
 ")
 SERVER_PID=""
-PY="${ROOT}/python_client"
+PY="${ROOT}/../eegdb_client_py"
 export PYTHONPATH="${PY}"
 PYTHON=python3
 
@@ -39,7 +39,7 @@ trap cleanup EXIT
 if ! ${PYTHON} -c "import numpy, pyedflib, mne" 2>/dev/null; then
   echo "Installing Python dependencies..."
   ${PYTHON} -m pip install -q --break-system-packages \
-    -r "${PY}/eegdb_uploader/requirements.txt"
+    -r "${PY}/requirements.txt"
 fi
 
 if [[ ! -f "${ROOT}/testdata/sample.edf" ]]; then
@@ -48,7 +48,7 @@ if [[ ! -f "${ROOT}/testdata/sample.edf" ]]; then
 fi
 if [[ ! -f "${ROOT}/testdata/sample_eeg.fif" ]]; then
   echo "Generating FIF fixture..."
-  ${PYTHON} "${PY}/eegdb_uploader/scripts/gen_fif_fixture.py" -o "${ROOT}/testdata/sample_eeg.fif"
+  ${PYTHON} "${PY}/scripts/gen_fif_fixture.py" -o "${ROOT}/testdata/sample_eeg.fif"
 fi
 
 echo "Starting EEGDB server (HTTP ${HTTP_PORT}, TCP ${TCP_PORT})..."
@@ -97,11 +97,11 @@ run_edf_e2e() {
   echo "=== EDF round-trip ==="
   echo "Uploading ${src}..."
   local study_id
-  study_id=$(${PYTHON} -m eegdb_uploader --host 127.0.0.1 --tcp-port "${TCP_PORT}" upload \
+  study_id=$(${PYTHON} -m eegdb_client --host 127.0.0.1 --tcp-port "${TCP_PORT}" upload \
     --lab e2e --paradigm edf-roundtrip --device test-edf \
     "${src}")
   echo "Study ID: ${study_id}"
-  ${PYTHON} -m eegdb_uploader --host 127.0.0.1 --tcp-port "${TCP_PORT}" download \
+  ${PYTHON} -m eegdb_client --host 127.0.0.1 --tcp-port "${TCP_PORT}" download \
     "${study_id}" -o "${out}" -f edf
   ${PYTHON} - <<PY
 import pyedflib
@@ -126,11 +126,11 @@ run_fif_e2e() {
   echo "=== FIF round-trip ==="
   echo "Uploading ${src}..."
   local study_id
-  study_id=$(${PYTHON} -m eegdb_uploader --host 127.0.0.1 --tcp-port "${TCP_PORT}" upload \
+  study_id=$(${PYTHON} -m eegdb_client --host 127.0.0.1 --tcp-port "${TCP_PORT}" upload \
     --lab e2e --paradigm fif-roundtrip --device test-fif \
     "${src}")
   echo "Study ID: ${study_id}"
-  ${PYTHON} -m eegdb_uploader --host 127.0.0.1 --tcp-port "${TCP_PORT}" download \
+  ${PYTHON} -m eegdb_client --host 127.0.0.1 --tcp-port "${TCP_PORT}" download \
     "${study_id}" -o "${out}" -f fif
   ${PYTHON} - <<PY
 import mne

@@ -3,8 +3,10 @@ package tcp
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"testing"
 
+	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,25 +36,8 @@ func TestFrameEmptyPayload(t *testing.T) {
 	assert.Len(t, frame.Payload, 0)
 }
 
-func TestFrameCRCMismatch(t *testing.T) {
-	// Write a valid frame
-	var buf bytes.Buffer
-	err := WriteFrame(&buf, MsgWriteSample, []byte{1, 2, 3})
-	require.NoError(t, err)
-
-	// Corrupt the data
-	data := buf.Bytes()
-	data[len(data)-1] ^= 0xFF // Flip last byte of CRC
-
-	// Try to read corrupted frame
-	_, err = ReadFrame(bytes.NewReader(data))
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "crc mismatch")
-}
-
 func TestReadFrameRejectsOversizedFrame(t *testing.T) {
 	var buf bytes.Buffer
-	buf.Write([]byte{MagicByte1, MagicByte2})
 	var lenBuf [4]byte
 	binary.LittleEndian.PutUint32(lenBuf[:], MaxFrameSize+1)
 	buf.Write(lenBuf[:])
@@ -62,11 +47,16 @@ func TestReadFrameRejectsOversizedFrame(t *testing.T) {
 	assert.Contains(t, err.Error(), "frame too large")
 }
 
-func TestFrameInvalidMagic(t *testing.T) {
-	data := []byte{0x00, 0x00, 0x00, 0x00, 0x00, 0x00} // Invalid magic
-	_, err := ReadFrame(bytes.NewReader(data))
+func TestFrameMissingMessageType(t *testing.T) {
+	wire := appendProtoVarintField(nil, 1, uint64(ProtocolVersion))
+	var buf bytes.Buffer
+	var lenBuf [4]byte
+	binary.LittleEndian.PutUint32(lenBuf[:], uint32(len(wire)))
+	buf.Write(lenBuf[:])
+	buf.Write(wire)
+	_, err := ReadFrame(&buf)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid magic")
+	assert.Contains(t, err.Error(), "missing message type")
 }
 
 func TestHandshakeRoundTrip(t *testing.T) {
@@ -171,6 +161,36 @@ func TestErrorRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, uint8(0x42), code)
 	assert.Equal(t, "something went wrong", msg)
+}
+
+func TestCreateStudyWithSourceFileRoundTrip(t *testing.T) {
+	channelsJSON, err := json.Marshal([]common.ChannelDef{{ChannelID: 0, Label: "F3", SampleRate: 512}})
+	require.NoError(t, err)
+	attrsJSON, err := json.Marshal(common.StudyAttrs{Lab: "PKU"})
+	require.NoError(t, err)
+	sourceJSON, err := json.Marshal(common.SourceFileMetadata{
+		OriginalName:    "sample_eeg.fif",
+		SourceURI:       "file:///data/sample_eeg.fif",
+		Format:          "fif",
+		SHA256:          "abc123",
+		ImportedBy:      "client-a",
+		SoftwareVersion: "uploader-1.2.3",
+	})
+	require.NoError(t, err)
+
+	encoded := EncodeCreateStudyWithSource("fif-upload", channelsJSON, attrsJSON, sourceJSON)
+	name, gotChannels, gotAttrs, gotSource, err := DecodeCreateStudyWithSource(encoded)
+	require.NoError(t, err)
+	assert.Equal(t, "fif-upload", name)
+	assert.JSONEq(t, string(channelsJSON), string(gotChannels))
+	assert.JSONEq(t, string(attrsJSON), string(gotAttrs))
+	assert.JSONEq(t, string(sourceJSON), string(gotSource))
+
+	legacyName, legacyChannels, legacyAttrs, err := DecodeCreateStudy(encoded)
+	require.NoError(t, err)
+	assert.Equal(t, name, legacyName)
+	assert.JSONEq(t, string(channelsJSON), string(legacyChannels))
+	assert.JSONEq(t, string(attrsJSON), string(legacyAttrs))
 }
 
 func BenchmarkWriteFrame(b *testing.B) {

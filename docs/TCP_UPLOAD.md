@@ -64,13 +64,32 @@ FLOAT32 values are IEEE754 little-endian (`struct.pack('<f', x)` in Python).
 
 ## CreateStudy
 
-Request: `[name_len:1][name][channels_json_len:4][channels_json][attrs_json_len:4][attrs_json]`
+Request: `[name_len:1][name][channels_json_len:4][channels_json][attrs_json_len:4][attrs_json][source_file_json_len:4][source_file_json]`
 
 `channels_json` is a JSON array of channel definitions matching `common.ChannelDef` fields:
 `channel_id`, `label`, `sample_rate`, `data_type`, `physical_min`, `physical_max`, etc.
 
 `attrs_json` is optional (length `0` for legacy clients). When present it is a JSON object
 matching `common.StudyAttrs` (`lab`, `paradigm`, `device_type`, ...).
+
+`source_file_json` is optional (length `0` for legacy clients). When present it is a JSON
+object matching `common.SourceFileMetadata`; FIF/CDT clients should compute and send this
+metadata before streaming converted samples:
+
+```json
+{
+  "original_name": "sample_eeg.fif",
+  "source_uri": "file:///data/sample_eeg.fif",
+  "format": "fif",
+  "sha256": "<hex sha256 of original source file>",
+  "size_bytes": 123456,
+  "imported_by": "python-uploader",
+  "software_version": "eegdb-uploader-1.2.3"
+}
+```
+
+The server stores `source_file` on the Study and includes it in `create_study` audit records.
+If `imported_at` or `software_version` are omitted, the server fills reasonable defaults.
 
 MemTable flush for TCP streams uses the same block codec, lossy codec, and block duration as
 EDF import (`import_block_codec`, `import_lossy_codec`, `import_block_duration_ms`).

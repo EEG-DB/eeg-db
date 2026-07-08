@@ -4,23 +4,23 @@ import "time"
 
 // ChannelDef defines a single channel (256 bytes, EDF-compatible)
 type ChannelDef struct {
-	Label       string  `json:"label"`        // 16 bytes
-	Type        string  `json:"type"`         // 16 bytes
-	Unit        string  `json:"unit"`         // 8 bytes
-	ChannelID   uint16  `json:"channel_id"`   // 2 bytes
-	DataType    uint8   `json:"data_type"`    // 1 byte
-	Reserved1   uint8   `json:"-"`            // 1 byte
-	Reserved2   uint16  `json:"-"`            // 2 bytes
-	SampleRate         float64 `json:"sample_rate"`                    // Hz
-	SamplesPerRecord   int     `json:"samples_per_record,omitempty"`   // EDF samples per data record
-	PhysicalMin float64 `json:"physical_min"` // 8 bytes
-	PhysicalMax float64 `json:"physical_max"` // 8 bytes
-	DigitalMin  int32   `json:"digital_min"`  // 4 bytes
-	DigitalMax  int32   `json:"digital_max"`  // 4 bytes
-	ScaleFactor float64 `json:"scale_factor"` // 8 bytes
-	Offset      float64 `json:"offset"`       // 8 bytes
-	Transducer  string  `json:"transducer"`   // 80 bytes
-	Prefilter   string  `json:"prefilter"`    // 80 bytes
+	Label            string  `json:"label"`                        // 16 bytes
+	Type             string  `json:"type"`                         // 16 bytes
+	Unit             string  `json:"unit"`                         // 8 bytes
+	ChannelID        uint16  `json:"channel_id"`                   // 2 bytes
+	DataType         uint8   `json:"data_type"`                    // 1 byte
+	Reserved1        uint8   `json:"-"`                            // 1 byte
+	Reserved2        uint16  `json:"-"`                            // 2 bytes
+	SampleRate       float64 `json:"sample_rate"`                  // Hz
+	SamplesPerRecord int     `json:"samples_per_record,omitempty"` // EDF samples per data record
+	PhysicalMin      float64 `json:"physical_min"`                 // 8 bytes
+	PhysicalMax      float64 `json:"physical_max"`                 // 8 bytes
+	DigitalMin       int32   `json:"digital_min"`                  // 4 bytes
+	DigitalMax       int32   `json:"digital_max"`                  // 4 bytes
+	ScaleFactor      float64 `json:"scale_factor"`                 // 8 bytes
+	Offset           float64 `json:"offset"`                       // 8 bytes
+	Transducer       string  `json:"transducer"`                   // 80 bytes
+	Prefilter        string  `json:"prefilter"`                    // 80 bytes
 }
 
 // IndexRange represents a sample index interval
@@ -40,7 +40,7 @@ type SampleCount struct {
 type ColumnChunk struct {
 	ChannelID  uint16
 	DataType   uint8
-	StartIndex uint64 // Starting sample index for this chunk (first sample's index)
+	StartIndex uint64  // Starting sample index for this chunk (first sample's index)
 	Timestamps []int64 // Deprecated: use StartIndex for implicit timestamps
 
 	Samples   []int16   // DataTypeADC_RAW_INT16
@@ -73,26 +73,26 @@ func ColumnChunkCount(chunk ColumnChunk) int {
 
 // Event represents a discrete event
 type Event struct {
-	Onset      int64  // us since epoch
-	Duration   int64  // us, 0 = instantaneous
-	ChannelID  uint16 // 0xFFFF = global
-	Code       string
+	Onset       int64  // us since epoch
+	Duration    int64  // us, 0 = instantaneous
+	ChannelID   uint16 // 0xFFFF = global
+	Code        string
 	Description string
 }
 
 // StudyAttrs holds searchable attributes
 type StudyAttrs struct {
-	Lab                string            `json:"lab,omitempty"`
-	PrincipalInvestigator string         `json:"pi,omitempty"`
-	DeviceType         string            `json:"device_type,omitempty"`
-	DeviceSerial       string            `json:"device_serial,omitempty"`
-	SamplingRate       string            `json:"sampling_rate,omitempty"`
-	Paradigm           string            `json:"paradigm,omitempty"`
-	Population         string            `json:"population,omitempty"`
-	Condition          string            `json:"condition,omitempty"`
-	Session            string            `json:"session,omitempty"`
-	EthicsApproval     string            `json:"ethics_approval,omitempty"`
-	Custom             map[string]string `json:"custom,omitempty"`
+	Lab                   string            `json:"lab,omitempty"`
+	PrincipalInvestigator string            `json:"pi,omitempty"`
+	DeviceType            string            `json:"device_type,omitempty"`
+	DeviceSerial          string            `json:"device_serial,omitempty"`
+	SamplingRate          string            `json:"sampling_rate,omitempty"`
+	Paradigm              string            `json:"paradigm,omitempty"`
+	Population            string            `json:"population,omitempty"`
+	Condition             string            `json:"condition,omitempty"`
+	Session               string            `json:"session,omitempty"`
+	EthicsApproval        string            `json:"ethics_approval,omitempty"`
+	Custom                map[string]string `json:"custom,omitempty"`
 }
 
 // ToMap flattens StudyAttrs to a single map
@@ -141,10 +141,24 @@ type SSTableRef struct {
 	IndexRange IndexRange `json:"index_range"`
 	NumBlocks  int        `json:"num_blocks"`
 	DataSize   int64      `json:"data_size"`
-	Level      int        `json:"level"`                 // 0=L0 flush, 1=L1 compact, ...
-	RemoteKey  string     `json:"remote_key,omitempty"`  // cold tier object key (S3/local cold dir)
+	Level      int        `json:"level"`                // 0=L0 flush, 1=L1 compact, ...
+	RemoteKey  string     `json:"remote_key,omitempty"` // cold tier object key (S3/local cold dir)
 	CreatedAt  time.Time  `json:"created_at,omitempty"`
 	Tombstone  bool       `json:"tombstone,omitempty"`
+}
+
+// SourceFileMetadata records provenance for an imported source file.
+type SourceFileMetadata struct {
+	OriginalName    string    `json:"original_name,omitempty"`
+	SourceURI       string    `json:"source_uri,omitempty"`
+	StoredPath      string    `json:"stored_path,omitempty"`
+	Format          string    `json:"format,omitempty"`
+	SHA256          string    `json:"sha256,omitempty"`
+	SizeBytes       int64     `json:"size_bytes,omitempty"`
+	ModifiedAt      time.Time `json:"modified_at,omitempty"`
+	ImportedAt      time.Time `json:"imported_at,omitempty"`
+	ImportedBy      string    `json:"imported_by,omitempty"`
+	SoftwareVersion string    `json:"software_version,omitempty"`
 }
 
 // QueryEventsFilter filters study events by time/channel/code.
@@ -157,20 +171,21 @@ type QueryEventsFilter struct {
 
 // Study represents a single EEG recording entity
 type Study struct {
-	StudyID      string       `json:"study_id"`
-	Name         string       `json:"name"`
-	CreatedAt    time.Time    `json:"created_at"`
-	Attributes   StudyAttrs   `json:"attributes"`
-	StartIndex   uint64       `json:"start_index"`
-	EndIndex     uint64       `json:"end_index"`
-	NumSamples   int64        `json:"num_samples"`
-	SubjectID    string       `json:"subject_id"`
-	PatientID    string       `json:"patient_id"`
-	Channels     []ChannelDef `json:"channels"`
-	SSTableFiles []SSTableRef `json:"sstable_files"`
-	Events            []Event   `json:"events,omitempty"`
-	DataRecordDurSec   float64   `json:"data_record_dur_sec,omitempty"`  // EDF data record duration (seconds)
-	RecordStartTime    time.Time `json:"record_start_time,omitempty"`    // EDF recording start (UTC)
-	SourceFileFormat   string    `json:"source_file_format,omitempty"`   // edf|edfplus|bdf|bdfplus (from EDFlib, not extension)
-	SourceFormatWarning string   `json:"source_format_warning,omitempty"` // set when extension mismatches content
+	StudyID             string              `json:"study_id"`
+	Name                string              `json:"name"`
+	CreatedAt           time.Time           `json:"created_at"`
+	Attributes          StudyAttrs          `json:"attributes"`
+	StartIndex          uint64              `json:"start_index"`
+	EndIndex            uint64              `json:"end_index"`
+	NumSamples          int64               `json:"num_samples"`
+	SubjectID           string              `json:"subject_id"`
+	PatientID           string              `json:"patient_id"`
+	Channels            []ChannelDef        `json:"channels"`
+	SSTableFiles        []SSTableRef        `json:"sstable_files"`
+	Events              []Event             `json:"events,omitempty"`
+	DataRecordDurSec    float64             `json:"data_record_dur_sec,omitempty"`   // EDF data record duration (seconds)
+	RecordStartTime     time.Time           `json:"record_start_time,omitempty"`     // EDF recording start (UTC)
+	SourceFileFormat    string              `json:"source_file_format,omitempty"`    // edf|edfplus|bdf|bdfplus (from EDFlib, not extension)
+	SourceFormatWarning string              `json:"source_format_warning,omitempty"` // set when extension mismatches content
+	SourceFile          *SourceFileMetadata `json:"source_file,omitempty"`
 }
