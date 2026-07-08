@@ -22,8 +22,10 @@ type WriteSampleRequest struct {
 	Value       int32  `json:"value,omitempty"`        // int16 sample value
 }
 
-func (x *WriteSampleRequest) Reset()         { *x = WriteSampleRequest{} }
-func (x *WriteSampleRequest) String() string { return fmt.Sprintf("index:%d value:%d", x.SampleIndex, x.Value) }
+func (x *WriteSampleRequest) Reset() { *x = WriteSampleRequest{} }
+func (x *WriteSampleRequest) String() string {
+	return fmt.Sprintf("index:%d value:%d", x.SampleIndex, x.Value)
+}
 
 func (x *WriteSampleRequest) GetSampleIndex() uint64 { return x.SampleIndex }
 func (x *WriteSampleRequest) GetValue() int32        { return x.Value }
@@ -45,11 +47,11 @@ type WriteBatchRequest struct {
 	StartIndex uint64 `json:"start_index,omitempty"` // starting sample index (0-based), 0 = auto-assign
 	DataType   uint8  `json:"data_type,omitempty"`   // DataTypeADC_RAW_INT16, DataTypeFLOAT32, etc.
 	// Exactly one of the following data fields should be set, matching DataType:
-	Int16Data  []int16   `json:"int16_data,omitempty"`   // For DataTypeADC_RAW_INT16 (primary P0 type)
-	Int24Data  []int32   `json:"int24_data,omitempty"`   // For DataTypeADC_RAW_INT24 (stored in int32)
-	FloatData  []float32 `json:"float_data,omitempty"`   // For DataTypeFLOAT32
-	DoubleData []float64 `json:"double_data,omitempty"`  // For DataTypeFLOAT64
-	Int64Data  []int64   `json:"int64_data,omitempty"`   // For DataTypeINT64
+	Int16Data  []int16   `json:"int16_data,omitempty"`  // For DataTypeADC_RAW_INT16 (primary P0 type)
+	Int24Data  []int32   `json:"int24_data,omitempty"`  // For DataTypeADC_RAW_INT24 (stored in int32)
+	FloatData  []float32 `json:"float_data,omitempty"`  // For DataTypeFLOAT32
+	DoubleData []float64 `json:"double_data,omitempty"` // For DataTypeFLOAT64
+	Int64Data  []int64   `json:"int64_data,omitempty"`  // For DataTypeINT64
 }
 
 func (x *WriteBatchRequest) Reset() { *x = WriteBatchRequest{} }
@@ -82,3 +84,132 @@ func (x *WriteBatchResponse) String() string { return x.Status }
 
 func (x *WriteBatchResponse) GetStatus() string { return x.Status }
 func (x *WriteBatchResponse) GetWritten() int32 { return x.Written }
+
+// StatsRequest requests current DB/TCP statistics.
+type StatsRequest struct{}
+
+func (x *StatsRequest) Reset()         { *x = StatsRequest{} }
+func (x *StatsRequest) String() string { return "stats" }
+
+// StatsResponse returns JSON blobs wrapped in protobuf fields.
+type StatsResponse struct {
+	DbJSON  []byte `json:"db_json,omitempty"`
+	TcpJSON []byte `json:"tcp_json,omitempty"`
+}
+
+func (x *StatsResponse) Reset() { *x = StatsResponse{} }
+func (x *StatsResponse) String() string {
+	return fmt.Sprintf("db:%d tcp:%d", len(x.DbJSON), len(x.TcpJSON))
+}
+func (x *StatsResponse) GetDbJSON() []byte  { return x.DbJSON }
+func (x *StatsResponse) GetTcpJSON() []byte { return x.TcpJSON }
+
+type DeleteStudyRequest struct {
+	StudyID string `json:"study_id,omitempty"`
+}
+
+func (x *DeleteStudyRequest) Reset()             { *x = DeleteStudyRequest{} }
+func (x *DeleteStudyRequest) String() string     { return x.StudyID }
+func (x *DeleteStudyRequest) GetStudyID() string { return x.StudyID }
+
+type DeleteStudyResponse struct {
+	Status  string `json:"status,omitempty"`
+	StudyID string `json:"study_id,omitempty"`
+}
+
+func (x *DeleteStudyResponse) Reset()             { *x = DeleteStudyResponse{} }
+func (x *DeleteStudyResponse) String() string     { return x.Status }
+func (x *DeleteStudyResponse) GetStatus() string  { return x.Status }
+func (x *DeleteStudyResponse) GetStudyID() string { return x.StudyID }
+
+type UpdateStudyRequest struct {
+	StudyID      string            `json:"study_id,omitempty"`
+	Name         string            `json:"name,omitempty"`
+	HasName      bool              `json:"has_name,omitempty"`
+	Attributes   map[string]string `json:"attributes,omitempty"`
+	ChannelsJSON []byte            `json:"channels_json,omitempty"`
+}
+
+func (x *UpdateStudyRequest) Reset()                           { *x = UpdateStudyRequest{} }
+func (x *UpdateStudyRequest) String() string                   { return x.StudyID }
+func (x *UpdateStudyRequest) GetStudyID() string               { return x.StudyID }
+func (x *UpdateStudyRequest) GetName() string                  { return x.Name }
+func (x *UpdateStudyRequest) GetHasName() bool                 { return x.HasName }
+func (x *UpdateStudyRequest) GetAttributes() map[string]string { return x.Attributes }
+func (x *UpdateStudyRequest) GetChannelsJSON() []byte          { return x.ChannelsJSON }
+
+type UpdateStudyResponse struct {
+	StudyJSON []byte `json:"study_json,omitempty"`
+}
+
+func (x *UpdateStudyResponse) Reset()               { *x = UpdateStudyResponse{} }
+func (x *UpdateStudyResponse) String() string       { return fmt.Sprintf("study:%d", len(x.StudyJSON)) }
+func (x *UpdateStudyResponse) GetStudyJSON() []byte { return x.StudyJSON }
+
+type QueryChannelRequest struct {
+	StudyID       string   `json:"study_id,omitempty"`
+	ChannelID     uint32   `json:"channel_id,omitempty"`
+	StartUS       int64    `json:"start_us,omitempty"`
+	HasStartUS    bool     `json:"has_start_us,omitempty"`
+	EndUS         int64    `json:"end_us,omitempty"`
+	HasEndUS      bool     `json:"has_end_us,omitempty"`
+	IdxStart      uint64   `json:"idx_start,omitempty"`
+	HasIdxStart   bool     `json:"has_idx_start,omitempty"`
+	IdxEnd        uint64   `json:"idx_end,omitempty"`
+	HasIdxEnd     bool     `json:"has_idx_end,omitempty"`
+	Physical      bool     `json:"physical,omitempty"`
+	Downsample    int32    `json:"downsample,omitempty"`
+	HasDownsample bool     `json:"has_downsample,omitempty"`
+	Method        string   `json:"method,omitempty"`
+	Reference     []uint32 `json:"reference,omitempty"`
+}
+
+func (x *QueryChannelRequest) Reset()                 { *x = QueryChannelRequest{} }
+func (x *QueryChannelRequest) String() string         { return x.StudyID }
+func (x *QueryChannelRequest) GetStudyID() string     { return x.StudyID }
+func (x *QueryChannelRequest) GetChannelID() uint32   { return x.ChannelID }
+func (x *QueryChannelRequest) GetStartUS() int64      { return x.StartUS }
+func (x *QueryChannelRequest) GetHasStartUS() bool    { return x.HasStartUS }
+func (x *QueryChannelRequest) GetEndUS() int64        { return x.EndUS }
+func (x *QueryChannelRequest) GetHasEndUS() bool      { return x.HasEndUS }
+func (x *QueryChannelRequest) GetIdxStart() uint64    { return x.IdxStart }
+func (x *QueryChannelRequest) GetHasIdxStart() bool   { return x.HasIdxStart }
+func (x *QueryChannelRequest) GetIdxEnd() uint64      { return x.IdxEnd }
+func (x *QueryChannelRequest) GetHasIdxEnd() bool     { return x.HasIdxEnd }
+func (x *QueryChannelRequest) GetPhysical() bool      { return x.Physical }
+func (x *QueryChannelRequest) GetDownsample() int32   { return x.Downsample }
+func (x *QueryChannelRequest) GetHasDownsample() bool { return x.HasDownsample }
+func (x *QueryChannelRequest) GetMethod() string      { return x.Method }
+func (x *QueryChannelRequest) GetReference() []uint32 { return x.Reference }
+
+type QueryChannelResponse struct {
+	StudyID             string    `json:"study_id,omitempty"`
+	ChannelID           uint32    `json:"channel_id,omitempty"`
+	SampleCount         uint32    `json:"sample_count,omitempty"`
+	DataType            string    `json:"data_type,omitempty"`
+	Unit                string    `json:"unit,omitempty"`
+	References          []uint32  `json:"references,omitempty"`
+	DownsampleFactor    uint32    `json:"downsample_factor,omitempty"`
+	EffectiveSampleRate float64   `json:"effective_sample_rate,omitempty"`
+	Int16Samples        []int32   `json:"int16_samples,omitempty"`
+	Int24Samples        []int32   `json:"int24_samples,omitempty"`
+	Float32Samples      []float32 `json:"float32_samples,omitempty"`
+	Float64Samples      []float64 `json:"float64_samples,omitempty"`
+	Int64Samples        []int64   `json:"int64_samples,omitempty"`
+}
+
+func (x *QueryChannelResponse) Reset()                          { *x = QueryChannelResponse{} }
+func (x *QueryChannelResponse) String() string                  { return x.DataType }
+func (x *QueryChannelResponse) GetStudyID() string              { return x.StudyID }
+func (x *QueryChannelResponse) GetChannelID() uint32            { return x.ChannelID }
+func (x *QueryChannelResponse) GetSampleCount() uint32          { return x.SampleCount }
+func (x *QueryChannelResponse) GetDataType() string             { return x.DataType }
+func (x *QueryChannelResponse) GetUnit() string                 { return x.Unit }
+func (x *QueryChannelResponse) GetReferences() []uint32         { return x.References }
+func (x *QueryChannelResponse) GetDownsampleFactor() uint32     { return x.DownsampleFactor }
+func (x *QueryChannelResponse) GetEffectiveSampleRate() float64 { return x.EffectiveSampleRate }
+func (x *QueryChannelResponse) GetInt16Samples() []int32        { return x.Int16Samples }
+func (x *QueryChannelResponse) GetInt24Samples() []int32        { return x.Int24Samples }
+func (x *QueryChannelResponse) GetFloat32Samples() []float32    { return x.Float32Samples }
+func (x *QueryChannelResponse) GetFloat64Samples() []float64    { return x.Float64Samples }
+func (x *QueryChannelResponse) GetInt64Samples() []int64        { return x.Int64Samples }

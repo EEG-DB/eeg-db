@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb-codec/pkg/compress"
+	"github.com/eegdb/eegdb/pkg/api/pb"
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
@@ -35,13 +36,6 @@ type tcpQueryEventsFilter struct {
 	CodePrefix string  `json:"code_prefix"`
 }
 
-type tcpUpdateStudyReq struct {
-	StudyID    string               `json:"study_id"`
-	Name       *string              `json:"name,omitempty"`
-	Attributes *common.StudyAttrs   `json:"attributes,omitempty"`
-	Channels   *[]common.ChannelDef `json:"channels,omitempty"`
-}
-
 type tcpQueryChannelReq struct {
 	StudyID    string   `json:"study_id"`
 	ChannelID  uint16   `json:"channel_id"`
@@ -55,21 +49,21 @@ type tcpQueryChannelReq struct {
 	Reference  []uint16 `json:"reference,omitempty"`
 }
 
-type tcpStudyActionResp struct {
-	Status  string `json:"status"`
-	StudyID string `json:"study_id"`
-}
-
 func (s *Server) handleStats(conn net.Conn) {
-	payload, err := json.Marshal(map[string]interface{}{
-		"db":  s.database.Stats(),
-		"tcp": s.Stats(),
-	})
+	dbJSON, err := json.Marshal(s.database.Stats())
 	if err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x77, "marshal stats failed"))
 		return
 	}
-	WriteFrame(conn, MsgStatsResp, EncodeJSONPayload(payload))
+	tcpJSON, err := json.Marshal(s.Stats())
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x77, "marshal stats failed"))
+		return
+	}
+	WriteFrame(conn, MsgStatsResp, pb.MarshalStatsResponse(&pb.StatsResponse{
+		DbJSON:  dbJSON,
+		TcpJSON: tcpJSON,
+	}))
 }
 
 func (s *Server) handleListStudies(conn net.Conn) {
@@ -159,11 +153,12 @@ func (s *Server) handleSearchStudies(conn net.Conn, payload []byte) {
 }
 
 func (s *Server) handleDeleteStudy(conn net.Conn, payload []byte) {
-	studyID, err := DecodeStudyIDReq(payload)
+	req, err := pb.UnmarshalDeleteStudyRequest(payload)
 	if err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x78, "invalid delete study"))
 		return
 	}
+	studyID := req.GetStudyID()
 	if err := s.database.DeleteStudyWithAuditDetail(studyID, map[string]interface{}{
 		"protocol":    "tcp",
 		"remote_addr": conn.RemoteAddr().String(),
@@ -171,23 +166,16 @@ func (s *Server) handleDeleteStudy(conn net.Conn, payload []byte) {
 		WriteFrame(conn, MsgError, EncodeError(0x79, err.Error()))
 		return
 	}
-	resp, err := json.Marshal(tcpStudyActionResp{Status: "ok", StudyID: studyID})
-	if err != nil {
-		WriteFrame(conn, MsgError, EncodeError(0x7A, "marshal delete response failed"))
-		return
-	}
-	WriteFrame(conn, MsgDeleteStudyResp, EncodeJSONPayload(resp))
+	WriteFrame(conn, MsgDeleteStudyResp, pb.MarshalDeleteStudyResponse(&pb.DeleteStudyResponse{
+		Status:  "ok",
+		StudyID: studyID,
+	}))
 }
 
 func (s *Server) handleUpdateStudy(conn net.Conn, payload []byte) {
-	reqJSON, err := DecodeJSONPayload(payload)
+	req, err := pb.UnmarshalUpdateStudyRequest(payload)
 	if err != nil {
-		WriteFrame(conn, MsgError, EncodeError(0x7B, "invalid update study"))
-		return
-	}
-	var req tcpUpdateStudyReq
-	if err := json.Unmarshal(reqJSON, &req); err != nil {
-		WriteFrame(conn, MsgError, EncodeError(0x7C, "invalid update study json"))
+		WriteFrame(conn, MsgError, EncodeError(0x7C, "invalid update study"))
 		return
 	}
 	if req.StudyID == "" {
@@ -199,14 +187,19 @@ func (s *Server) handleUpdateStudy(conn net.Conn, payload []byte) {
 		WriteFrame(conn, MsgError, EncodeError(0x7E, err.Error()))
 		return
 	}
-	if req.Name != nil {
-		study.Name = *req.Name
+	if req.HasName {
+		study.Name = req.Name
 	}
 	if req.Attributes != nil {
-		study.Attributes = *req.Attributes
+		study.Attributes = studyAttrsFromMap(req.Attributes)
 	}
-	if req.Channels != nil {
-		study.Channels = *req.Channels
+	if len(req.ChannelsJSON) > 0 {
+		var channels []common.ChannelDef
+		if err := json.Unmarshal(req.ChannelsJSON, &channels); err != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x7C, "invalid update study channels"))
+			return
+		}
+		study.Channels = channels
 	}
 	if err := s.database.UpdateStudy(study); err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x7F, err.Error()))
@@ -220,7 +213,9 @@ func (s *Server) handleUpdateStudy(conn net.Conn, payload []byte) {
 		WriteFrame(conn, MsgError, EncodeError(0x80, "marshal update response failed"))
 		return
 	}
-	WriteFrame(conn, MsgUpdateStudyResp, EncodeJSONPayload(payloadJSON))
+	WriteFrame(conn, MsgUpdateStudyResp, pb.MarshalUpdateStudyResponse(&pb.UpdateStudyResponse{
+		StudyJSON: payloadJSON,
+	}))
 }
 
 func (s *Server) handleReadBatch(conn net.Conn, payload []byte) {
@@ -380,15 +375,42 @@ func (s *Server) handleReadCompressedBatch(conn net.Conn, payload []byte) {
 }
 
 func (s *Server) handleQueryChannel(conn net.Conn, payload []byte) {
-	reqJSON, err := DecodeJSONPayload(payload)
+	wireReq, err := pb.UnmarshalQueryChannelRequest(payload)
 	if err != nil {
-		WriteFrame(conn, MsgError, EncodeError(0x81, "invalid query channel"))
+		WriteFrame(conn, MsgError, EncodeError(0x82, "invalid query channel"))
 		return
 	}
-	var req tcpQueryChannelReq
-	if err := json.Unmarshal(reqJSON, &req); err != nil {
-		WriteFrame(conn, MsgError, EncodeError(0x82, "invalid query channel json"))
-		return
+	req := tcpQueryChannelReq{
+		StudyID:   wireReq.GetStudyID(),
+		ChannelID: uint16(wireReq.GetChannelID()),
+		Physical:  wireReq.GetPhysical(),
+		Method:    wireReq.GetMethod(),
+	}
+	if wireReq.GetHasStartUS() {
+		v := wireReq.GetStartUS()
+		req.StartUS = &v
+	}
+	if wireReq.GetHasEndUS() {
+		v := wireReq.GetEndUS()
+		req.EndUS = &v
+	}
+	if wireReq.GetHasIdxStart() {
+		v := wireReq.GetIdxStart()
+		req.IdxStart = &v
+	}
+	if wireReq.GetHasIdxEnd() {
+		v := wireReq.GetIdxEnd()
+		req.IdxEnd = &v
+	}
+	if wireReq.GetHasDownsample() {
+		v := int(wireReq.GetDownsample())
+		req.Downsample = &v
+	}
+	if refs := wireReq.GetReference(); len(refs) > 0 {
+		req.Reference = make([]uint16, 0, len(refs))
+		for _, ref := range refs {
+			req.Reference = append(req.Reference, uint16(ref))
+		}
 	}
 	if req.StudyID == "" {
 		WriteFrame(conn, MsgError, EncodeError(0x83, "study_id is required"))
@@ -440,18 +462,14 @@ func (s *Server) handleQueryChannel(conn net.Conn, payload []byte) {
 			WriteFrame(conn, MsgError, EncodeError(0x88, err.Error()))
 			return
 		}
-		respJSON, err := json.Marshal(map[string]interface{}{
-			"study_id":              req.StudyID,
-			"channel_id":            req.ChannelID,
-			"sample_count":          len(samples),
-			"data_type":             "int16",
-			"samples":               samples,
-			"downsample_factor":     factor,
-			"effective_sample_rate": effectiveRate,
-		})
-		if err != nil {
-			WriteFrame(conn, MsgError, EncodeError(0x89, "marshal downsample response failed"))
-			return
+		resp := &pb.QueryChannelResponse{
+			StudyID:             req.StudyID,
+			ChannelID:           uint32(req.ChannelID),
+			SampleCount:         uint32(len(samples)),
+			DataType:            "int16",
+			DownsampleFactor:    uint32(factor),
+			EffectiveSampleRate: effectiveRate,
+			Int16Samples:        int16SliceToInt32(samples),
 		}
 		s.database.Audit("query_channel", req.StudyID, map[string]interface{}{
 			"protocol":          "tcp",
@@ -464,7 +482,7 @@ func (s *Server) handleQueryChannel(conn net.Conn, payload []byte) {
 			"downsample_factor": factor,
 			"method":            method,
 		})
-		WriteFrame(conn, MsgQueryChannelResp, EncodeJSONPayload(respJSON))
+		WriteFrame(conn, MsgQueryChannelResp, pb.MarshalQueryChannelResponse(resp))
 		return
 	}
 
@@ -482,7 +500,7 @@ func (s *Server) handleQueryChannel(conn net.Conn, payload []byte) {
 		endUS = *req.EndUS
 	}
 
-	respJSON, err := s.queryChannelJSON(req, dataType, useIndex, startIndex, endIndex, startUS, endUS)
+	resp, err := s.queryChannelPB(req, dataType, useIndex, startIndex, endIndex, startUS, endUS)
 	if err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x8B, err.Error()))
 		return
@@ -498,9 +516,9 @@ func (s *Server) handleQueryChannel(conn net.Conn, payload []byte) {
 		"data_type":   dataType,
 		"physical":    req.Physical,
 		"references":  req.Reference,
-		"bytes":       len(respJSON),
+		"bytes":       len(pb.MarshalQueryChannelResponse(resp)),
 	})
-	WriteFrame(conn, MsgQueryChannelResp, EncodeJSONPayload(respJSON))
+	WriteFrame(conn, MsgQueryChannelResp, pb.MarshalQueryChannelResponse(resp))
 }
 
 func (s *Server) handleReadEvents(conn net.Conn, payload []byte) {
@@ -546,7 +564,7 @@ func (s *Server) handleReadEvents(conn net.Conn, payload []byte) {
 	WriteFrame(conn, MsgReadEventsResp, resp)
 }
 
-func (s *Server) queryChannelJSON(
+func (s *Server) queryChannelPB(
 	req tcpQueryChannelReq,
 	dataType uint8,
 	useIndex bool,
@@ -554,7 +572,7 @@ func (s *Server) queryChannelJSON(
 	endIndex uint64,
 	startUS int64,
 	endUS int64,
-) ([]byte, error) {
+) (*pb.QueryChannelResponse, error) {
 	if dataType == common.DataTypeADC_RAW_INT24 {
 		if len(req.Reference) > 0 {
 			return nil, fmt.Errorf("reference is only supported for int16 channels")
@@ -571,13 +589,13 @@ func (s *Server) queryChannelJSON(
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(map[string]interface{}{
-			"study_id":     req.StudyID,
-			"channel_id":   req.ChannelID,
-			"sample_count": len(samples),
-			"data_type":    "int24",
-			"samples":      samples,
-		})
+		return &pb.QueryChannelResponse{
+			StudyID:      req.StudyID,
+			ChannelID:    uint32(req.ChannelID),
+			SampleCount:  uint32(len(samples)),
+			DataType:     "int24",
+			Int24Samples: samples,
+		}, nil
 	}
 
 	if dataType == common.DataTypeFLOAT32 {
@@ -604,13 +622,13 @@ func (s *Server) queryChannelJSON(
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(map[string]interface{}{
-			"study_id":     req.StudyID,
-			"channel_id":   req.ChannelID,
-			"sample_count": len(samples),
-			"data_type":    "float32",
-			"samples":      samples,
-		})
+		return &pb.QueryChannelResponse{
+			StudyID:        req.StudyID,
+			ChannelID:      uint32(req.ChannelID),
+			SampleCount:    uint32(len(samples)),
+			DataType:       "float32",
+			Float32Samples: samples,
+		}, nil
 	}
 
 	if dataType == common.DataTypeFLOAT64 {
@@ -637,13 +655,13 @@ func (s *Server) queryChannelJSON(
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(map[string]interface{}{
-			"study_id":     req.StudyID,
-			"channel_id":   req.ChannelID,
-			"sample_count": len(samples),
-			"data_type":    "float64",
-			"samples":      samples,
-		})
+		return &pb.QueryChannelResponse{
+			StudyID:        req.StudyID,
+			ChannelID:      uint32(req.ChannelID),
+			SampleCount:    uint32(len(samples)),
+			DataType:       "float64",
+			Float64Samples: samples,
+		}, nil
 	}
 
 	if dataType == common.DataTypeINT64 {
@@ -670,13 +688,13 @@ func (s *Server) queryChannelJSON(
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(map[string]interface{}{
-			"study_id":     req.StudyID,
-			"channel_id":   req.ChannelID,
-			"sample_count": len(samples),
-			"data_type":    "int64",
-			"samples":      samples,
-		})
+		return &pb.QueryChannelResponse{
+			StudyID:      req.StudyID,
+			ChannelID:    uint32(req.ChannelID),
+			SampleCount:  uint32(len(samples)),
+			DataType:     "int64",
+			Int64Samples: samples,
+		}, nil
 	}
 
 	if len(req.Reference) > 0 {
@@ -701,15 +719,19 @@ func (s *Server) queryChannelJSON(
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(map[string]interface{}{
-			"study_id":     req.StudyID,
-			"channel_id":   req.ChannelID,
-			"sample_count": len(samples),
-			"data_type":    "rereferenced",
-			"unit":         unit,
-			"references":   req.Reference,
-			"samples":      samples,
-		})
+		refs := make([]uint32, 0, len(req.Reference))
+		for _, ref := range req.Reference {
+			refs = append(refs, uint32(ref))
+		}
+		return &pb.QueryChannelResponse{
+			StudyID:        req.StudyID,
+			ChannelID:      uint32(req.ChannelID),
+			SampleCount:    uint32(len(samples)),
+			DataType:       "rereferenced",
+			Unit:           unit,
+			References:     refs,
+			Float64Samples: samples,
+		}, nil
 	}
 
 	var samples []int16
@@ -729,15 +751,15 @@ func (s *Server) queryChannelJSON(
 		if stErr != nil {
 			return nil, stErr
 		}
-		return json.Marshal(tcpPhysicalResponse(study, req.ChannelID, samples, req.StudyID))
+		return tcpPhysicalPBResponse(study, req.ChannelID, samples, req.StudyID), nil
 	}
-	return json.Marshal(map[string]interface{}{
-		"study_id":     req.StudyID,
-		"channel_id":   req.ChannelID,
-		"sample_count": len(samples),
-		"data_type":    "int16",
-		"samples":      samples,
-	})
+	return &pb.QueryChannelResponse{
+		StudyID:      req.StudyID,
+		ChannelID:    uint32(req.ChannelID),
+		SampleCount:  uint32(len(samples)),
+		DataType:     "int16",
+		Int16Samples: int16SliceToInt32(samples),
+	}, nil
 }
 
 func studyToSummary(study *common.Study) StudySummary {
@@ -765,7 +787,7 @@ func (s *Server) channelSampleRate(studyID string, channelID uint16) float64 {
 	return 0
 }
 
-func tcpPhysicalResponse(study *common.Study, channelID uint16, samples []int16, studyID string) map[string]interface{} {
+func tcpPhysicalPBResponse(study *common.Study, channelID uint16, samples []int16, studyID string) *pb.QueryChannelResponse {
 	physMin, physMax := -500.0, 500.0
 	unit := "uV"
 	for _, ch := range study.Channels {
@@ -778,14 +800,56 @@ func tcpPhysicalResponse(study *common.Study, channelID uint16, samples []int16,
 		}
 	}
 	phys := common.Int16SamplesToPhysical(samples, physMin, physMax)
-	return map[string]interface{}{
-		"study_id":     studyID,
-		"channel_id":   channelID,
-		"sample_count": len(phys),
-		"data_type":    "physical",
-		"unit":         unit,
-		"samples":      phys,
+	return &pb.QueryChannelResponse{
+		StudyID:        studyID,
+		ChannelID:      uint32(channelID),
+		SampleCount:    uint32(len(phys)),
+		DataType:       "physical",
+		Unit:           unit,
+		Float64Samples: phys,
 	}
+}
+
+func int16SliceToInt32(samples []int16) []int32 {
+	out := make([]int32, 0, len(samples))
+	for _, sample := range samples {
+		out = append(out, int32(sample))
+	}
+	return out
+}
+
+func studyAttrsFromMap(attrs map[string]string) common.StudyAttrs {
+	out := common.StudyAttrs{}
+	for key, value := range attrs {
+		switch key {
+		case "lab":
+			out.Lab = value
+		case "pi":
+			out.PrincipalInvestigator = value
+		case "device_type":
+			out.DeviceType = value
+		case "device_serial":
+			out.DeviceSerial = value
+		case "sampling_rate":
+			out.SamplingRate = value
+		case "paradigm":
+			out.Paradigm = value
+		case "population":
+			out.Population = value
+		case "condition":
+			out.Condition = value
+		case "session":
+			out.Session = value
+		case "ethics_approval":
+			out.EthicsApproval = value
+		default:
+			if out.Custom == nil {
+				out.Custom = map[string]string{}
+			}
+			out.Custom[key] = value
+		}
+	}
+	return out
 }
 
 func parseReferenceIDs(raw string) ([]uint16, error) {

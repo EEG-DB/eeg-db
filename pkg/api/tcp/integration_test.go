@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb-codec/pkg/compress"
+	"github.com/eegdb/eegdb/pkg/api/pb"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -378,29 +379,31 @@ func TestTCPStatsDeleteUpdateQueryRoundTrip(t *testing.T) {
 	frame, err := ReadFrame(conn)
 	require.NoError(t, err)
 	require.Equal(t, MsgStatsResp, frame.MsgType)
-	statsJSON, err := DecodeJSONPayload(frame.Payload)
+	statsResp, err := pb.UnmarshalStatsResponse(frame.Payload)
 	require.NoError(t, err)
-	var stats map[string]interface{}
-	require.NoError(t, json.Unmarshal(statsJSON, &stats))
-	require.Contains(t, stats, "db")
-	require.Contains(t, stats, "tcp")
+	var dbStats map[string]interface{}
+	var tcpStats map[string]interface{}
+	require.NoError(t, json.Unmarshal(statsResp.GetDbJSON(), &dbStats))
+	require.NoError(t, json.Unmarshal(statsResp.GetTcpJSON(), &tcpStats))
+	require.NotEmpty(t, dbStats)
+	require.NotEmpty(t, tcpStats)
 
-	updateJSON, _ := json.Marshal(map[string]interface{}{
-		"study_id": studyID,
-		"name":     "renamed-study",
-		"attributes": map[string]interface{}{
+	require.NoError(t, WriteFrame(conn, MsgUpdateStudyReq, pb.MarshalUpdateStudyRequest(&pb.UpdateStudyRequest{
+		StudyID: studyID,
+		Name:    "renamed-study",
+		HasName: true,
+		Attributes: map[string]string{
 			"lab":      "THU",
 			"paradigm": "rest",
 		},
-	})
-	require.NoError(t, WriteFrame(conn, MsgUpdateStudyReq, EncodeJSONPayload(updateJSON)))
+	})))
 	frame, err = ReadFrame(conn)
 	require.NoError(t, err)
 	require.Equal(t, MsgUpdateStudyResp, frame.MsgType)
-	updatedJSON, err := DecodeJSONPayload(frame.Payload)
+	updateResp, err := pb.UnmarshalUpdateStudyResponse(frame.Payload)
 	require.NoError(t, err)
 	var updated common.Study
-	require.NoError(t, json.Unmarshal(updatedJSON, &updated))
+	require.NoError(t, json.Unmarshal(updateResp.GetStudyJSON(), &updated))
 	assert.Equal(t, "renamed-study", updated.Name)
 	assert.Equal(t, "THU", updated.Attributes.Lab)
 
@@ -410,27 +413,33 @@ func TestTCPStatsDeleteUpdateQueryRoundTrip(t *testing.T) {
 	require.NoError(t, WriteFrame(conn, MsgFlushStudy, EncodeFlushStudy(studyID)))
 	time.Sleep(50 * time.Millisecond)
 
-	queryJSON, _ := json.Marshal(map[string]interface{}{
-		"study_id":   studyID,
-		"channel_id": 0,
-		"idx_start":  0,
-		"idx_end":    4,
-		"physical":   true,
-	})
-	require.NoError(t, WriteFrame(conn, MsgQueryChannelReq, EncodeJSONPayload(queryJSON)))
+	require.NoError(t, WriteFrame(conn, MsgQueryChannelReq, pb.MarshalQueryChannelRequest(&pb.QueryChannelRequest{
+		StudyID:     studyID,
+		ChannelID:   0,
+		IdxStart:    0,
+		HasIdxStart: true,
+		IdxEnd:      4,
+		HasIdxEnd:   true,
+		Physical:    true,
+	})))
 	frame, err = ReadFrame(conn)
 	require.NoError(t, err)
 	require.Equal(t, MsgQueryChannelResp, frame.MsgType)
-	respJSON, err := DecodeJSONPayload(frame.Payload)
+	queryResp, err := pb.UnmarshalQueryChannelResponse(frame.Payload)
 	require.NoError(t, err)
-	var queryResp map[string]interface{}
-	require.NoError(t, json.Unmarshal(respJSON, &queryResp))
-	assert.Equal(t, "physical", queryResp["data_type"])
+	assert.Equal(t, "physical", queryResp.GetDataType())
+	assert.Len(t, queryResp.GetFloat64Samples(), 4)
 
-	require.NoError(t, WriteFrame(conn, MsgDeleteStudyReq, EncodeStudyIDReq(studyID)))
+	require.NoError(t, WriteFrame(conn, MsgDeleteStudyReq, pb.MarshalDeleteStudyRequest(&pb.DeleteStudyRequest{
+		StudyID: studyID,
+	})))
 	frame, err = ReadFrame(conn)
 	require.NoError(t, err)
 	require.Equal(t, MsgDeleteStudyResp, frame.MsgType)
+	deleteResp, err := pb.UnmarshalDeleteStudyResponse(frame.Payload)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", deleteResp.GetStatus())
+	assert.Equal(t, studyID, deleteResp.GetStudyID())
 	_, err = database.GetStudy(studyID)
 	assert.Error(t, err)
 }
