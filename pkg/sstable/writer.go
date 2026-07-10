@@ -25,6 +25,7 @@ type Writer struct {
 	currentOffset    int64
 	blockCodec       compress.BlockCodec
 	lossyCodec       compress.LossyCodec
+	lossyParams      compress.LossyParams
 }
 
 // NewWriter creates a new SSTable writer with best-effort block compression (import default).
@@ -37,8 +38,13 @@ func NewWriterWithCodec(path string, blockDurationMs uint32, codec compress.Bloc
 	return NewWriterWithCodecAndLossy(path, blockDurationMs, codec, compress.LossyCodecNone)
 }
 
-// NewWriterWithCodecAndLossy creates a writer with optional transform-based lossy encoding (DWT/DCT).
+// NewWriterWithCodecAndLossy creates a writer with optional transform-based lossy encoding (DWT/DCT/UV).
 func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec compress.BlockCodec, lossy compress.LossyCodec) (*Writer, error) {
+	return NewWriterWithCodecLossyParams(path, blockDurationMs, codec, lossy, compress.DefaultLossyParams())
+}
+
+// NewWriterWithCodecLossyParams creates a writer with explicit lossy parameters (e.g. UVPrecision).
+func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec compress.BlockCodec, lossy compress.LossyCodec, params compress.LossyParams) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -46,6 +52,9 @@ func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec compr
 		return nil, fmt.Errorf("create sstable file: %w", err)
 	}
 
+	if params == (compress.LossyParams{}) {
+		params = compress.DefaultLossyParams()
+	}
 	w := &Writer{
 		path:           path,
 		file:           file,
@@ -54,6 +63,7 @@ func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec compr
 		blockChannels:  make(map[int][]uint16),
 		blockCodec:     codec,
 		lossyCodec:     lossy,
+		lossyParams:    params,
 	}
 	w.header.MinIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 
@@ -233,7 +243,9 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 }
 
 func (w *Writer) encodeChunk(chunk common.ColumnChunk, blockStartIndex int64) ([]byte, []byte, error) {
-	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(chunk, w.blockCodec, w.sampleRateForChannel(chunk.ChannelID), w.lossyCodec)
+	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(
+		chunk, w.blockCodec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams,
+	)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -270,6 +282,15 @@ func (w *Writer) sampleRateForChannel(channelID uint16) float64 {
 		}
 	}
 	return 0
+}
+
+func (w *Writer) unitForChannel(channelID uint16) string {
+	for _, ch := range w.channels {
+		if ch.ChannelID == channelID {
+			return ch.Unit
+		}
+	}
+	return "uV"
 }
 
 // Close finalizes the SSTable file by writing indexes and footer

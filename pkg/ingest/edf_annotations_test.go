@@ -42,7 +42,7 @@ func TestEDFImportAnnotationsViaEDFlib(t *testing.T) {
 	require.NoError(t, w.WriteAnnotation(2_000_000, 500_000, "stimulus"))
 	require.NoError(t, w.Close())
 
-	importer := NewEDFImporter(tmpDir, 0, compress.BlockCodecBest, compress.LossyCodecNone)
+	importer := NewEDFImporter(tmpDir, 0, compress.BlockCodecBest, compress.LossyCodecNone, compress.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "annot_study", common.StudyAttrs{Lab: "test"})
 	require.NoError(t, err)
 	require.NotEmpty(t, result.Events)

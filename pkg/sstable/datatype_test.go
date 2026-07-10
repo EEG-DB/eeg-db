@@ -124,7 +124,8 @@ func TestDataTypeInt24FrameBitPackCandidate(t *testing.T) {
 		ChannelID: 0,
 		DataType:  common.DataTypeADC_RAW_INT24,
 		Samples24: samples,
-	}, compress.BlockCodecBest, 250, compress.LossyCodecNone)
+	}, compress.BlockCodecBest, 250, "uV", compress.LossyCodecNone, compress.LossyParams{})
+
 	require.NoError(t, err)
 	assert.Equal(t, uint8(common.CompressFrameBitPack), algo)
 	assert.Equal(t, uint32(len(samples)), n)

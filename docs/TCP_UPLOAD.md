@@ -15,11 +15,11 @@ FIF/CDT files should be parsed on the Python client; the server accepts typed sa
 ## Frame Format
 
 ```
-Magic(2) + Length(4) + MsgType(1) + Payload(N) + CRC32(4)
-Magic = 0x45 0x45 ("EE")
-CRC32 = IEEE over [Length][MsgType][Payload]
+Length(4 LE) + ProtobufEnvelope
+Envelope fields: version(1)=2, msg_type(2)=uint8, payload(4)=bytes
 ```
 
+Legacy Magic/CRC framing is no longer used.
 ## Message Types
 
 | Type | Name | Direction |
@@ -92,7 +92,9 @@ The server stores `source_file` on the Study and includes it in `create_study` a
 If `imported_at` or `software_version` are omitted, the server fills reasonable defaults.
 
 MemTable flush for TCP streams uses the same block codec, lossy codec, and block duration as
-EDF import (`import_block_codec`, `import_lossy_codec`, `import_block_duration_ms`).
+EDF import (`import_block_codec`, `import_lossy_codec`, `import_max_block_duration_ms`).
+Typed WriteBatch data accumulates in the memtable (like INT16 and ImportEDF) and is flushed on
+`FlushStudy`, memtable full, periodic flush, or server close — not after every batch.
 
 Response (same msg type `0x12`): `[study_id_len:1][study_id]`
 
@@ -116,7 +118,9 @@ onset int64 | duration int64 | channel_id uint16 | code_len uint16 | code | desc
 
 ## Notes
 
-- INT16 and non-INT16 typed batches use WAL. Typed batches are also flushed to SSTable before a successful response; if the request fails, retry the batch.
+- INT16 and non-INT16 typed batches use WAL. Data stays in memtable until `FlushStudy` (or
+  memtable full / close); call `FlushStudy` after the upload stream so SSTables are durable.
+  If a request fails mid-stream, reconnect and retry from the last acknowledged index.
 - WAL records include CRC32 checksums; older byte-sum records remain readable for compatibility.
 - Study ID is server-assigned via CreateStudy; do not reuse IDs across sessions.
 

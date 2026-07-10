@@ -47,7 +47,7 @@ func main() {
 		if err := os.MkdirAll(outDir, 0755); err != nil {
 			panic(err)
 		}
-		imp := ingest.NewEDFImporter(outDir, 0, m.codec, m.lossy)
+		imp := ingest.NewEDFImporter(outDir, 0, m.codec, m.lossy, compress.DefaultLossyParams())
 		res, err := imp.Import(edfPath, "cmp", common.StudyAttrs{})
 		if err != nil {
 			fmt.Printf("| %s | ERROR: %v |\n", m.name, err)

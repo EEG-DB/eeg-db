@@ -47,7 +47,7 @@ type StorageConfig struct {
 	FlushBlockCodec    string  `yaml:"flush_block_codec"`
 	ImportBlockCodec   string  `yaml:"import_block_codec"`
 	CompactBlockCodec  string  `yaml:"compact_block_codec"`
-	ImportLossyCodec   string  `yaml:"import_lossy_codec"`    // none | dwt | dct (transform-based lossy)
+	ImportLossyCodec   string  `yaml:"import_lossy_codec"`    // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
 	SegmentDurationSec float64 `yaml:"segment_duration_sec"`  // delta+bitpack window (seconds)
 	RingBufferWindowMs int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
 }
@@ -283,7 +283,7 @@ func (c *Config) DBOptions() (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
-	lossyCodec, err := parseLossyCodecOr(c.Storage.ImportLossyCodec, compress.LossyCodecNone, "storage.import_lossy_codec")
+	lossyCodec, lossyParams, err := parseLossyCodecConfigOr(c.Storage.ImportLossyCodec, compress.LossyCodecNone, "storage.import_lossy_codec")
 	if err != nil {
 		return db.Options{}, err
 	}
@@ -312,6 +312,7 @@ func (c *Config) DBOptions() (db.Options, error) {
 		ImportBlockCodec:      importCodec,
 		CompactBlockCodec:     compactCodec,
 		ImportLossyCodec:      lossyCodec,
+		ImportLossyParams:     lossyParams,
 		SegmentDurationSec:    segmentDurationOrDefault(c.Storage.SegmentDurationSec),
 		RingBufferWindowMs:    c.Storage.RingBufferWindowMs,
 		ColdStorage: db.ColdStorageOptions{
@@ -350,14 +351,20 @@ func coldOffloadLevel(c *Config) int {
 }
 
 func parseLossyCodecOr(s string, def compress.LossyCodec, field string) (compress.LossyCodec, error) {
+	c, _, err := parseLossyCodecConfigOr(s, def, field)
+	return c, err
+}
+
+func parseLossyCodecConfigOr(s string, def compress.LossyCodec, field string) (compress.LossyCodec, compress.LossyParams, error) {
+	params := compress.DefaultLossyParams()
 	if s == "" {
-		return def, nil
+		return def, params, nil
 	}
-	c, err := compress.ParseLossyCodec(s)
+	c, p, err := compress.ParseLossyCodecConfig(s)
 	if err != nil {
-		return def, fmt.Errorf("%s: %w", field, err)
+		return def, params, fmt.Errorf("%s: %w", field, err)
 	}
-	return c, nil
+	return c, p, nil
 }
 
 func segmentDurationOrDefault(sec float64) float64 {

@@ -77,7 +77,7 @@ func runMode(source, workDir string, blockMS uint32, m mode) string {
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return fmt.Sprintf("| %s | ERROR | | | | %v |", m.name, err)
 	}
-	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, compress.LossyCodecNone)
+	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, compress.LossyCodecNone, compress.DefaultLossyParams())
 
 	start := time.Now()
 	res, err := imp.Import(source, "compression-bench", common.StudyAttrs{})

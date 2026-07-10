@@ -109,6 +109,8 @@ func TestFloat32BatchPersistsAfterReopen(t *testing.T) {
 	n, err := d.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT32, want)
 	require.NoError(t, err)
 	require.Equal(t, len(want), n)
+	// Typed batches accumulate in memtable/WAL; flush before close so SSTable is durable.
+	require.NoError(t, d.FlushMemTable(study.StudyID))
 	require.NoError(t, d.Close())
 
 	reopened, err := Open(opts)

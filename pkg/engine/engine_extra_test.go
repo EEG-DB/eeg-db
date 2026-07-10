@@ -16,7 +16,7 @@ func TestGetMemTableCreatesNew(t *testing.T) {
 	wal, _ := NewWAL(filepath.Join(tmpDir, "wal"))
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, filepath.Join(tmpDir, "sstables"), 64*1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone)
+	mm := NewMemTableManager(wal, filepath.Join(tmpDir, "sstables"), 64*1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
 
 	mt := mm.GetMemTable("study-001")
 	require.NotNil(t, mt)
@@ -34,7 +34,7 @@ func TestGetMemTableWithWrite(t *testing.T) {
 	wal, _ := NewWAL(filepath.Join(tmpDir, "wal"))
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, filepath.Join(tmpDir, "sstables"), 64*1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone)
+	mm := NewMemTableManager(wal, filepath.Join(tmpDir, "sstables"), 64*1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
 
 	mt := mm.GetMemTable("study-001")
 	mt.Write(0, 1000000, 100)
@@ -120,7 +120,7 @@ func TestMemTableManagerFlushNoData(t *testing.T) {
 	wal, _ := NewWAL(filepath.Join(tmpDir, "wal"))
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, filepath.Join(tmpDir, "sstables"), 64*1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone)
+	mm := NewMemTableManager(wal, filepath.Join(tmpDir, "sstables"), 64*1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
 
 	path, err := mm.Flush("study-001", nil, nil)
 	assert.NoError(t, err)
@@ -134,7 +134,7 @@ func TestMemTableManagerWriteAndFlushExtra(t *testing.T) {
 	wal, _ := NewWAL(walDir)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, sstDir, 64*1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone)
+	mm := NewMemTableManager(wal, sstDir, 64*1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
 
 	mm.Write("study-001", 0, 1000000, 100)
 	mm.Write("study-001", 0, 1000001, 101)

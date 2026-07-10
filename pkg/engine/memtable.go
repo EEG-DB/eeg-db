@@ -273,7 +273,7 @@ func (mt *MemTable) NextIndex(channelID uint16) uint64 {
 
 // Flush writes memtable data to an SSTable file and returns the output path.
 // Data is grouped by fixed-size index blocks (e.g., every N samples per block).
-func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec) (string, error) {
+func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec, lossyParams compress.LossyParams) (string, error) {
 	defer common.StartTimer(memtableLogger, "flush", "study_id", mt.studyID, "output_path", outputPath)()
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
@@ -284,7 +284,7 @@ func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, block
 	}
 
 	memtableLogger.Info("flushing memtable", "study_id", mt.studyID, "output_path", outputPath)
-	writer, err := sstable.NewWriterWithCodecAndLossy(outputPath, blockDurationMs, blockCodec, lossyCodec)
+	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, blockDurationMs, blockCodec, lossyCodec, lossyParams)
 	if err != nil {
 		memtableLogger.Error("create sstable writer failed", "output_path", outputPath, "err", err)
 		return "", fmt.Errorf("create sstable writer: %w", err)
@@ -448,6 +448,7 @@ type MemTableManager struct {
 	blockDurationMs uint32
 	blockCodec      compress.BlockCodec
 	lossyCodec      compress.LossyCodec
+	lossyParams     compress.LossyParams
 	flushInterval   time.Duration
 	onFlush         MemTableFlushFunc
 	stopCh          chan struct{}
@@ -456,12 +457,15 @@ type MemTableManager struct {
 }
 
 // NewMemTableManager creates a manager. blockDurationMs 0 uses common.DefaultImportBlockDurationMs.
-func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec) *MemTableManager {
+func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec, lossyParams compress.LossyParams) *MemTableManager {
 	if blockDurationMs == 0 {
 		blockDurationMs = common.DefaultImportBlockDurationMs
 	}
 	if !compress.ValidBlockCodec(blockCodec) {
 		blockCodec = compress.BlockCodecBest
+	}
+	if lossyParams == (compress.LossyParams{}) {
+		lossyParams = compress.DefaultLossyParams()
 	}
 	return &MemTableManager{
 		tables:          make(map[string]*MemTable),
@@ -472,6 +476,7 @@ func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationM
 		blockDurationMs: blockDurationMs,
 		blockCodec:      blockCodec,
 		lossyCodec:      lossyCodec,
+		lossyParams:     lossyParams,
 		stopCh:          make(chan struct{}),
 	}
 }
@@ -632,7 +637,7 @@ func (mm *MemTableManager) Flush(studyID string, channels []common.ChannelDef, o
 		return "", fmt.Errorf("create flush dir: %w", err)
 	}
 
-	_, err := mt.Flush(outputPath, channels, mm.blockDurationMs, mm.blockCodec, mm.lossyCodec)
+	_, err := mt.Flush(outputPath, channels, mm.blockDurationMs, mm.blockCodec, mm.lossyCodec, mm.lossyParams)
 	if err != nil {
 		memtableLogger.Error("flush memtable failed", "study_id", studyID, "err", err)
 		return "", err

@@ -1,11 +1,8 @@
 package db
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -64,7 +61,8 @@ type Options struct {
 	CompactionInterval    time.Duration       // background L0→L1 compaction (0 = disabled)
 	FlushBlockCodec       compress.BlockCodec // memtable flush (default LZ4)
 	ImportBlockCodec      compress.BlockCodec // EDF import (default best)
-	ImportLossyCodec      compress.LossyCodec // EDF import lossy transform (default none)
+	ImportLossyCodec      compress.LossyCodec // EDF/TCP import lossy (none|dwt|dct|uv*)
+	ImportLossyParams     compress.LossyParams
 	CompactBlockCodec     compress.BlockCodec // L0→L1 compaction (default Zstd)
 	SegmentDurationSec    float64             // delta+bitpack window in seconds (default 1s)
 	RingBufferWindowMs    int                 // multi-channel align window (0 = disabled)
@@ -86,6 +84,7 @@ func DefaultOptions() Options {
 		FlushBlockCodec:       compress.BlockCodecLZ4,
 		ImportBlockCodec:      compress.BlockCodecBest,
 		ImportLossyCodec:      compress.LossyCodecNone,
+		ImportLossyParams:     compress.DefaultLossyParams(),
 		CompactBlockCodec:     compress.BlockCodecZstd,
 		SegmentDurationSec:    common.DefaultSegmentDurationSec,
 	}
@@ -154,8 +153,18 @@ func Open(opts Options) (*DB, error) {
 		auditLog:    auditLog,
 		auth:        auth.NewService(store.DB(), opts.AuthEnabled),
 		wal:         wal,
-		memtables:   engine.NewMemTableManager(wal, sstableDir, opts.MemTableSize, opts.BlockDurationMs, opts.FlushBlockCodec, compress.LossyCodecNone),
-		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec),
+		// TCP/memtable flush uses the same block duration, codec, and lossy settings as EDF import
+		// so streamed uploads form multi-channel time blocks like ImportEDF.
+		memtables: engine.NewMemTableManager(
+			wal,
+			sstableDir,
+			opts.MemTableSize,
+			opts.ImportBlockDurationMs,
+			opts.ImportBlockCodec,
+			opts.ImportLossyCodec,
+			opts.ImportLossyParams,
+		),
+		importer: ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
 		logger:      dbLog,
 		gcStop:      make(chan struct{}),
 		compactStop: make(chan struct{}),
@@ -630,19 +639,6 @@ func (db *DB) sourceFileMetadata(filePath string, source *common.SourceFileMetad
 	return meta
 }
 
-func fileSHA256(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
 func isContiguousIndices(indices []uint64) bool {
 	for i := 1; i < len(indices); i++ {
 		if indices[i] != indices[i-1]+1 {
@@ -767,11 +763,7 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 	if err != nil {
 		return 0, err
 	}
-	if n > 0 {
-		if err := db.FlushMemTable(studyID); err != nil {
-			return 0, fmt.Errorf("flush typed batch: %w", err)
-		}
-	}
+	// Accumulate in memtable like INT16 / EDF import; flush on IsFull, FlushStudy, or Close.
 	db.logger.Debug("continuous batch written",
 		"study_id", studyID,
 		"channel_id", channelID,

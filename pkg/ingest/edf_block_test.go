@@ -13,7 +13,7 @@ func TestEDFImportDynamicBlockSingleWhenUnderMax(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 3, 10) // 3s total, 1s records
 
-	importer := NewEDFImporter(outputDir, 10000, compress.BlockCodecBest, compress.LossyCodecNone)
+	importer := NewEDFImporter(outputDir, 10000, compress.BlockCodecBest, compress.LossyCodecNone, compress.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "one_block", common.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.NumBlocks)
@@ -23,7 +23,7 @@ func TestEDFImportDynamicBlockSplitsAtMax(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
-	importer := NewEDFImporter(outputDir, 1000, compress.BlockCodecBest, compress.LossyCodecNone)
+	importer := NewEDFImporter(outputDir, 1000, compress.BlockCodecBest, compress.LossyCodecNone, compress.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "three_blocks", common.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 3, result.NumBlocks)

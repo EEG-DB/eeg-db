@@ -40,7 +40,7 @@ func TestSampleBDFFixtureImportExportRoundtrip(t *testing.T) {
 	bdfPath, err := CreateSampleBDF(dir)
 	require.NoError(t, err)
 
-	imp := NewEDFImporter(t.TempDir(), 0, compress.BlockCodecBest, compress.LossyCodecNone)
+	imp := NewEDFImporter(t.TempDir(), 0, compress.BlockCodecBest, compress.LossyCodecNone, compress.DefaultLossyParams())
 	res, err := imp.Import(bdfPath, "bdf-roundtrip", common.StudyAttrs{})
 	require.NoError(t, err)
 	require.Equal(t, "bdfplus", res.SourceFileFormat)
