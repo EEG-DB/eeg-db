@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/require"
@@ -40,7 +40,7 @@ func TestSampleBDFFixtureImportExportRoundtrip(t *testing.T) {
 	bdfPath, err := CreateSampleBDF(dir)
 	require.NoError(t, err)
 
-	imp := NewEDFImporter(t.TempDir(), 0, compress.BlockCodecBest, compress.LossyCodecNone, compress.DefaultLossyParams())
+	imp := NewEDFImporter(t.TempDir(), 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	res, err := imp.Import(bdfPath, "bdf-roundtrip", common.StudyAttrs{})
 	require.NoError(t, err)
 	require.Equal(t, "bdfplus", res.SourceFileFormat)

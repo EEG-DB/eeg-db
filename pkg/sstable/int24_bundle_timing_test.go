@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
@@ -29,7 +29,7 @@ func TestInt24WriteBlock67chWithGraphRice(t *testing.T) {
 			SampleRate: 1000,
 		}
 	}
-	w, err := NewWriterWithCodecAndLossy(path, 10000, compress.BlockCodecBest, compress.LossyCodecNone)
+	w, err := NewWriterWithCodecAndLossy(path, 10000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone)
 	if err != nil {
 		t.Fatal(err)
 	}

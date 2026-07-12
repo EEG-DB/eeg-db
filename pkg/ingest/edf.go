@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/go-edflib"
 )
 
@@ -15,24 +15,24 @@ var ingestLogger = common.L("ingest")
 type EDFImporter struct {
 	outputDir          string
 	maxBlockDurationMs uint32 // cap for a single block; continuous EDF fills one block up to this
-	blockCodec         compress.BlockCodec
-	lossyCodec         compress.LossyCodec
-	lossyParams        compress.LossyParams
+	blockCodec         eegcodec.BlockCodec
+	lossyCodec         eegcodec.LossyCodec
+	lossyParams        eegcodec.LossyParams
 	// FailAfterRecord aborts import after N records (test hook; 0 = disabled).
 	FailAfterRecord int
 }
 
 // NewEDFImporter creates a new EDF importer.
 // maxBlockDurationMs is the maximum span of one block; continuous data uses a single block until this cap.
-func NewEDFImporter(outputDir string, maxBlockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec, lossyParams compress.LossyParams) *EDFImporter {
+func NewEDFImporter(outputDir string, maxBlockDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) *EDFImporter {
 	if maxBlockDurationMs == 0 {
 		maxBlockDurationMs = common.DefaultImportBlockDurationMs
 	}
-	if !compress.ValidBlockCodec(blockCodec) {
-		blockCodec = compress.BlockCodecBest
+	if !eegcodec.ValidBlockCodec(blockCodec) {
+		blockCodec = eegcodec.BlockCodecBest
 	}
-	if lossyParams == (compress.LossyParams{}) {
-		lossyParams = compress.DefaultLossyParams()
+	if lossyParams == (eegcodec.LossyParams{}) {
+		lossyParams = eegcodec.DefaultLossyParams()
 	}
 	return &EDFImporter{
 		outputDir:          outputDir,

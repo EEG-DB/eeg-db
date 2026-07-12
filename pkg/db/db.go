@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
@@ -59,11 +59,11 @@ type Options struct {
 	GCGracePeriod         time.Duration       // delay after tombstone before os.Remove
 	RetentionDays         int                 // delete studies older than this (0 = disabled)
 	CompactionInterval    time.Duration       // background L0→L1 compaction (0 = disabled)
-	FlushBlockCodec       compress.BlockCodec // memtable flush (default LZ4)
-	ImportBlockCodec      compress.BlockCodec // EDF import (default best)
-	ImportLossyCodec      compress.LossyCodec // EDF/TCP import lossy (none|dwt|dct|uv*)
-	ImportLossyParams     compress.LossyParams
-	CompactBlockCodec     compress.BlockCodec // L0→L1 compaction (default Zstd)
+	FlushBlockCodec       eegcodec.BlockCodec // memtable flush (default LZ4)
+	ImportBlockCodec      eegcodec.BlockCodec // EDF import (default best)
+	ImportLossyCodec      eegcodec.LossyCodec // EDF/TCP import lossy (none|dwt|dct|uv*)
+	ImportLossyParams     eegcodec.LossyParams
+	CompactBlockCodec     eegcodec.BlockCodec // L0→L1 compaction (default Zstd)
 	SegmentDurationSec    float64             // delta+bitpack window in seconds (default 1s)
 	RingBufferWindowMs    int                 // multi-channel align window (0 = disabled)
 	ColdOffloadLevel      int                 // offload SSTables at this level+ (0 = disabled)
@@ -81,11 +81,11 @@ func DefaultOptions() Options {
 		FlushInterval:         5 * time.Minute, // auto-flush every 5 minutes
 		GCInterval:            time.Hour,
 		GCGracePeriod:         24 * time.Hour,
-		FlushBlockCodec:       compress.BlockCodecLZ4,
-		ImportBlockCodec:      compress.BlockCodecBest,
-		ImportLossyCodec:      compress.LossyCodecNone,
-		ImportLossyParams:     compress.DefaultLossyParams(),
-		CompactBlockCodec:     compress.BlockCodecZstd,
+		FlushBlockCodec:       eegcodec.BlockCodecLZ4,
+		ImportBlockCodec:      eegcodec.BlockCodecBest,
+		ImportLossyCodec:      eegcodec.LossyCodecNone,
+		ImportLossyParams:     eegcodec.DefaultLossyParams(),
+		CompactBlockCodec:     eegcodec.BlockCodecZstd,
 		SegmentDurationSec:    common.DefaultSegmentDurationSec,
 	}
 }
@@ -114,7 +114,7 @@ func Open(opts Options) (*DB, error) {
 	defer common.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
 
 	applyOptionsDefaults(&opts)
-	compress.SetSegmentDurationSec(opts.SegmentDurationSec)
+	eegcodec.SetSegmentDurationSec(opts.SegmentDurationSec)
 
 	if err := os.MkdirAll(opts.DataDir, 0755); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)

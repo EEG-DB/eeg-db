@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/api/pb"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
@@ -278,7 +278,7 @@ func TestTCPReadCompressedBatchRoundTrip(t *testing.T) {
 	require.NoError(t, WriteFrame(conn, MsgFlushStudy, EncodeFlushStudy(studyID)))
 	time.Sleep(50 * time.Millisecond)
 
-	req := EncodeReadCompressedBatchReq(studyID, 0, common.DataTypeADC_RAW_INT16, 0, 4, uint8(compress.BlockCodecLZ4))
+	req := EncodeReadCompressedBatchReq(studyID, 0, common.DataTypeADC_RAW_INT16, 0, 4, uint8(eegcodec.BlockCodecLZ4))
 	require.NoError(t, WriteFrame(conn, MsgReadCompressedBatchReq, req))
 	frame, err := ReadFrame(conn)
 	require.NoError(t, err)
@@ -288,7 +288,7 @@ func TestTCPReadCompressedBatchRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uint8(common.DataTypeADC_RAW_INT16), dataType)
 	require.Equal(t, uint32(4), count)
-	got, err := compress.DecodeInt16SamplesRange(compressedPayload, algo, int(count), 0, int(count))
+	got, err := eegcodec.DecodeInt16SamplesRange(compressedPayload, algo, int(count), 0, int(count))
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }

@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/sstable"
@@ -16,8 +16,8 @@ import (
 
 type mode struct {
 	name  string
-	codec compress.BlockCodec
-	lossy compress.LossyCodec
+	codec eegcodec.BlockCodec
+	lossy eegcodec.LossyCodec
 }
 
 func main() {
@@ -32,10 +32,10 @@ func main() {
 	}
 
 	modes := []mode{
-		{"best (lossless)", compress.BlockCodecBest, compress.LossyCodecNone},
-		{"flac (lossless)", compress.BlockCodecFLAC, compress.LossyCodecNone},
-		{"dwt (lossy)", compress.BlockCodecBest, compress.LossyCodecDWT},
-		{"dct (lossy)", compress.BlockCodecBest, compress.LossyCodecDCT},
+		{"best (lossless)", eegcodec.BlockCodecBest, eegcodec.LossyCodecNone},
+		{"flac (lossless)", eegcodec.BlockCodecFLAC, eegcodec.LossyCodecNone},
+		{"dwt (lossy)", eegcodec.BlockCodecBest, eegcodec.LossyCodecDWT},
+		{"dct (lossy)", eegcodec.BlockCodecBest, eegcodec.LossyCodecDCT},
 	}
 
 	fmt.Printf("source: %s (%.2f MB)\n\n", edfPath, mb(fileSize(edfPath)))
@@ -47,7 +47,7 @@ func main() {
 		if err := os.MkdirAll(outDir, 0755); err != nil {
 			panic(err)
 		}
-		imp := ingest.NewEDFImporter(outDir, 0, m.codec, m.lossy, compress.DefaultLossyParams())
+		imp := ingest.NewEDFImporter(outDir, 0, m.codec, m.lossy, eegcodec.DefaultLossyParams())
 		res, err := imp.Import(edfPath, "cmp", common.StudyAttrs{})
 		if err != nil {
 			fmt.Printf("| %s | ERROR: %v |\n", m.name, err)

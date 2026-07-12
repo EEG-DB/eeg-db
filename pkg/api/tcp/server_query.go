@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/api/pb"
 	"github.com/eegdb/eegdb/pkg/common"
 )
@@ -298,8 +298,8 @@ func (s *Server) handleReadCompressedBatch(conn net.Conn, payload []byte) {
 		WriteFrame(conn, MsgError, EncodeError(0x72, fmt.Sprintf("sample count out of range: %d", sampleCount)))
 		return
 	}
-	codec := compress.BlockCodec(codecID)
-	if !compress.ValidBlockCodec(codec) {
+	codec := eegcodec.BlockCodec(codecID)
+	if !eegcodec.ValidBlockCodec(codec) {
 		WriteFrame(conn, MsgError, EncodeError(0x73, fmt.Sprintf("invalid codec: %d", codecID)))
 		return
 	}
@@ -315,7 +315,7 @@ func (s *Server) handleReadCompressedBatch(conn net.Conn, payload []byte) {
 			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
 			return
 		}
-		compressed, algo, err = compress.EncodeInt16SamplesWithCodec(samples, codec, sampleRate)
+		compressed, algo, err = eegcodec.EncodeInt16SamplesWithCodec(samples, codec, sampleRate)
 		sampleCount = uint32(len(samples))
 	case common.DataTypeADC_RAW_INT24:
 		samples, qerr := s.database.QueryChannelInt24ByIndex(studyID, channelID, startIndex, endIndex)
@@ -323,7 +323,7 @@ func (s *Server) handleReadCompressedBatch(conn net.Conn, payload []byte) {
 			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
 			return
 		}
-		compressed, algo, err = compress.EncodeInt32SamplesWithCodec(samples, codec, sampleRate)
+		compressed, algo, err = eegcodec.EncodeInt32SamplesWithCodec(samples, codec, sampleRate)
 		sampleCount = uint32(len(samples))
 	case common.DataTypeFLOAT32:
 		samples, qerr := s.database.QueryChannelFloat32ByIndex(studyID, channelID, startIndex, endIndex)
@@ -331,7 +331,7 @@ func (s *Server) handleReadCompressedBatch(conn net.Conn, payload []byte) {
 			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
 			return
 		}
-		compressed, algo, err = compress.EncodeFloat32SamplesWithCodec(samples, codec)
+		compressed, algo, err = eegcodec.EncodeFloat32SamplesWithCodec(samples, codec)
 		sampleCount = uint32(len(samples))
 	case common.DataTypeFLOAT64:
 		samples, qerr := s.database.QueryChannelFloat64ByIndex(studyID, channelID, startIndex, endIndex)
@@ -339,7 +339,7 @@ func (s *Server) handleReadCompressedBatch(conn net.Conn, payload []byte) {
 			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
 			return
 		}
-		compressed, algo, err = compress.EncodeFloat64SamplesWithCodec(samples, codec)
+		compressed, algo, err = eegcodec.EncodeFloat64SamplesWithCodec(samples, codec)
 		sampleCount = uint32(len(samples))
 	case common.DataTypeINT64:
 		samples, qerr := s.database.QueryChannelInt64ByIndex(studyID, channelID, startIndex, endIndex)
@@ -347,7 +347,7 @@ func (s *Server) handleReadCompressedBatch(conn net.Conn, payload []byte) {
 			WriteFrame(conn, MsgError, EncodeError(0x74, qerr.Error()))
 			return
 		}
-		compressed, algo, err = compress.EncodeInt64SamplesWithCodec(samples, codec)
+		compressed, algo, err = eegcodec.EncodeInt64SamplesWithCodec(samples, codec)
 		sampleCount = uint32(len(samples))
 	default:
 		WriteFrame(conn, MsgError, EncodeError(0x75, fmt.Sprintf("unsupported data type: %d", dataType)))

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
@@ -59,7 +59,7 @@ func TestMemTableManagerRecoverTypedWAL(t *testing.T) {
 	wal2, err := NewWAL(filepath.Join(dir, "wal"))
 	require.NoError(t, err)
 	defer wal2.Close()
-	mm := NewMemTableManager(wal2, filepath.Join(dir, "sstables"), 1024*1024, common.DefaultBlockDurationMs, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
+	mm := NewMemTableManager(wal2, filepath.Join(dir, "sstables"), 1024*1024, common.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	require.NoError(t, mm.Recover("study_typed", []common.ChannelDef{
 		{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 512},
 	}))
@@ -139,7 +139,7 @@ func TestMemTableFlushToSSTable(t *testing.T) {
 	}
 
 	outputPath := filepath.Join(tmpDir, "flush_test.edb")
-	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
+	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	require.NoError(t, err)
 	assert.Equal(t, outputPath, path)
 
@@ -162,7 +162,7 @@ func TestMemTableFlushEmpty(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
 
 	outputPath := filepath.Join(tmpDir, "empty.edb")
-	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
+	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	assert.Error(t, err)
 }
 
@@ -175,7 +175,7 @@ func TestMemTableManagerWriteAndFlush(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
+	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 
 	channels := []common.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
@@ -209,7 +209,7 @@ func TestMemTableManagerFlushEmpty(t *testing.T) {
 	require.NoError(t, err)
 	defer wal.Close()
 
-	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, compress.BlockCodecLZ4, compress.LossyCodecNone, compress.DefaultLossyParams())
+	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 
 	path, err := mm.Flush("nonexistent", nil, nil)
 	require.NoError(t, err)

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/sstable"
@@ -18,7 +18,7 @@ import (
 
 type mode struct {
 	name  string
-	codec compress.BlockCodec
+	codec eegcodec.BlockCodec
 }
 
 func main() {
@@ -52,11 +52,11 @@ func main() {
 	}
 
 	modes := []mode{
-		{"lz4", compress.BlockCodecLZ4},
-		{"zstd", compress.BlockCodecZstd},
-		{"flac", compress.BlockCodecFLAC},
-		{"wavpack", compress.BlockCodecWavPack},
-		{"best", compress.BlockCodecBest},
+		{"lz4", eegcodec.BlockCodecLZ4},
+		{"zstd", eegcodec.BlockCodecZstd},
+		{"flac", eegcodec.BlockCodecFLAC},
+		{"wavpack", eegcodec.BlockCodecWavPack},
+		{"best", eegcodec.BlockCodecBest},
 	}
 
 	fmt.Printf("source: %s (%.2f MB)\n", source, mb(fileSize(source)))
@@ -77,7 +77,7 @@ func runMode(source, workDir string, blockMS uint32, m mode) string {
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return fmt.Sprintf("| %s | ERROR | | | | %v |", m.name, err)
 	}
-	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, compress.LossyCodecNone, compress.DefaultLossyParams())
+	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 
 	start := time.Now()
 	res, err := imp.Import(source, "compression-bench", common.StudyAttrs{})

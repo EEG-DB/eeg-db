@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
@@ -273,7 +273,7 @@ func (mt *MemTable) NextIndex(channelID uint16) uint64 {
 
 // Flush writes memtable data to an SSTable file and returns the output path.
 // Data is grouped by fixed-size index blocks (e.g., every N samples per block).
-func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec, lossyParams compress.LossyParams) (string, error) {
+func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) (string, error) {
 	defer common.StartTimer(memtableLogger, "flush", "study_id", mt.studyID, "output_path", outputPath)()
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
@@ -446,9 +446,9 @@ type MemTableManager struct {
 	flushDir        string
 	maxSize         int64
 	blockDurationMs uint32
-	blockCodec      compress.BlockCodec
-	lossyCodec      compress.LossyCodec
-	lossyParams     compress.LossyParams
+	blockCodec      eegcodec.BlockCodec
+	lossyCodec      eegcodec.LossyCodec
+	lossyParams     eegcodec.LossyParams
 	flushInterval   time.Duration
 	onFlush         MemTableFlushFunc
 	stopCh          chan struct{}
@@ -457,15 +457,15 @@ type MemTableManager struct {
 }
 
 // NewMemTableManager creates a manager. blockDurationMs 0 uses common.DefaultImportBlockDurationMs.
-func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32, blockCodec compress.BlockCodec, lossyCodec compress.LossyCodec, lossyParams compress.LossyParams) *MemTableManager {
+func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) *MemTableManager {
 	if blockDurationMs == 0 {
 		blockDurationMs = common.DefaultImportBlockDurationMs
 	}
-	if !compress.ValidBlockCodec(blockCodec) {
-		blockCodec = compress.BlockCodecBest
+	if !eegcodec.ValidBlockCodec(blockCodec) {
+		blockCodec = eegcodec.BlockCodecBest
 	}
-	if lossyParams == (compress.LossyParams{}) {
-		lossyParams = compress.DefaultLossyParams()
+	if lossyParams == (eegcodec.LossyParams{}) {
+		lossyParams = eegcodec.DefaultLossyParams()
 	}
 	return &MemTableManager{
 		tables:          make(map[string]*MemTable),

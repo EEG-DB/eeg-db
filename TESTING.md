@@ -101,7 +101,7 @@ testdata/                 # 可选
 | `pkg/db` | `db_test.go`, `db_extra_test.go`, `db_p0_test.go` | 实时写入/flush/查询、EDF 导入、重开持久化、**WAL 恢复**、**WriteSampleBatch** |
 | `pkg/engine` | `wal_test.go`, `memtable_test.go`, `engine_extra_test.go` | WAL 读写恢复、**Checkpoint 后序列号单调**、MemTable flush |
 | `pkg/sstable` | `sstable_test.go`, `reader_test.go` | 布局往返、多 Block、CRC、按 index 读取 |
-| `github.com/eegdb/eegdb-codec/pkg/compress` | `deltabp_test.go`, `deltabp_util_test.go` | Delta+BP 往返与边界 |
+| `github.com/eegdb/eegdb-codec/pkg/codec` | codec tests in `eegdb-codec` repo | 编解码往返与边界（EEGDB 通过 `eegcodec` 别名调用） |
 | `pkg/ingest` | `edf_test.go`, `edf_export_test.go` | EDF 导入/导出、动态 EDF fixture |
 | `pkg/api` | `server_test.go`, `admin_logging_test.go` | HTTP Study CRUD、查询、**batch**、EDF、admin logging |
 | `pkg/api/pb`, `pkg/api/tcp` | `codec_test.go`, `protocol_test.go` | Protobuf / TCP 帧编解码 |

@@ -5,7 +5,7 @@ import (
 	"hash/crc32"
 	"os"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
@@ -23,28 +23,28 @@ type Writer struct {
 	blockCount       int
 	firstBlockOffset int64
 	currentOffset    int64
-	blockCodec       compress.BlockCodec
-	lossyCodec       compress.LossyCodec
-	lossyParams      compress.LossyParams
+	blockCodec       eegcodec.BlockCodec
+	lossyCodec       eegcodec.LossyCodec
+	lossyParams      eegcodec.LossyParams
 }
 
 // NewWriter creates a new SSTable writer with best-effort block compression (import default).
 func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
-	return NewWriterWithCodec(path, blockDurationMs, compress.BlockCodecBest)
+	return NewWriterWithCodec(path, blockDurationMs, eegcodec.BlockCodecBest)
 }
 
 // NewWriterWithCodec creates a writer using the given secondary block codec (LZ4/Zstd/Best).
-func NewWriterWithCodec(path string, blockDurationMs uint32, codec compress.BlockCodec) (*Writer, error) {
-	return NewWriterWithCodecAndLossy(path, blockDurationMs, codec, compress.LossyCodecNone)
+func NewWriterWithCodec(path string, blockDurationMs uint32, codec eegcodec.BlockCodec) (*Writer, error) {
+	return NewWriterWithCodecAndLossy(path, blockDurationMs, codec, eegcodec.LossyCodecNone)
 }
 
 // NewWriterWithCodecAndLossy creates a writer with optional transform-based lossy encoding (DWT/DCT/UV).
-func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec compress.BlockCodec, lossy compress.LossyCodec) (*Writer, error) {
-	return NewWriterWithCodecLossyParams(path, blockDurationMs, codec, lossy, compress.DefaultLossyParams())
+func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec) (*Writer, error) {
+	return NewWriterWithCodecLossyParams(path, blockDurationMs, codec, lossy, eegcodec.DefaultLossyParams())
 }
 
 // NewWriterWithCodecLossyParams creates a writer with explicit lossy parameters (e.g. UVPrecision).
-func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec compress.BlockCodec, lossy compress.LossyCodec, params compress.LossyParams) (*Writer, error) {
+func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -52,8 +52,8 @@ func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec co
 		return nil, fmt.Errorf("create sstable file: %w", err)
 	}
 
-	if params == (compress.LossyParams{}) {
-		params = compress.DefaultLossyParams()
+	if params == (eegcodec.LossyParams{}) {
+		params = eegcodec.DefaultLossyParams()
 	}
 	w := &Writer{
 		path:           path,

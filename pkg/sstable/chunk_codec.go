@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"math"
 
-	codeccommon "github.com/eegdb/eegdb-codec/pkg/common"
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	"github.com/eegdb/eegdb-codec/pkg/wire"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
-func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sampleRate float64, unit string, lossy compress.LossyCodec, lossyParams compress.LossyParams) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
+func encodeChunkPayload(chunk common.ColumnChunk, codec eegcodec.BlockCodec, sampleRate float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
 	count := common.ColumnChunkCount(chunk)
 	if count == 0 && chunk.DataType != common.DataTypeEVENT {
 		return nil, 0, 0, 0, fmt.Errorf("empty chunk for channel %d data type %d", chunk.ChannelID, chunk.DataType)
@@ -21,10 +21,10 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 		if len(chunk.Samples) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int16 samples for channel %d", chunk.ChannelID)
 		}
-		if lossy != compress.LossyCodecNone && !lossy.IsUV() {
-			compressed, algo, err = compress.EncodeLossyInt16(chunk.Samples, lossy, sampleRate, lossyParams)
+		if lossy != eegcodec.LossyCodecNone && !lossy.IsUV() {
+			compressed, algo, err = eegcodec.EncodeLossyInt16(chunk.Samples, lossy, sampleRate, lossyParams)
 		} else {
-			compressed, algo, err = compress.EncodeInt16SamplesWithCodec(chunk.Samples, codec, sampleRate)
+			compressed, algo, err = eegcodec.EncodeInt16SamplesWithCodec(chunk.Samples, codec, sampleRate)
 		}
 		if err != nil {
 			return nil, 0, 0, 0, err
@@ -36,8 +36,8 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 		if len(chunk.Samples24) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int24 samples for channel %d", chunk.ChannelID)
 		}
-		if lossy != compress.LossyCodecNone && !lossy.IsUV() {
-			compressed, algo, err = compress.EncodeLossyInt32(chunk.Samples24, lossy, sampleRate, lossyParams)
+		if lossy != eegcodec.LossyCodecNone && !lossy.IsUV() {
+			compressed, algo, err = eegcodec.EncodeLossyInt32(chunk.Samples24, lossy, sampleRate, lossyParams)
 			if err != nil {
 				return nil, 0, 0, 0, err
 			}
@@ -45,11 +45,11 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 			uncompressedSize = numSamples * 3
 			return compressed, algo, numSamples, uncompressedSize, nil
 		}
-		compressed, algo, err = compress.EncodeInt32SamplesWithCodec(chunk.Samples24, codec, sampleRate)
+		compressed, algo, err = eegcodec.EncodeInt32SamplesWithCodec(chunk.Samples24, codec, sampleRate)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
-		if framePayload, frameErr := compress.FrameBitPackCompressInt32(chunk.Samples24); frameErr == nil && len(framePayload) < len(compressed) {
+		if framePayload, frameErr := eegcodec.FrameBitPackCompressInt32(chunk.Samples24); frameErr == nil && len(framePayload) < len(compressed) {
 			compressed, algo = framePayload, common.CompressFrameBitPack
 		}
 		numSamples = uint32(len(chunk.Samples24))
@@ -60,9 +60,9 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 			return nil, 0, 0, 0, fmt.Errorf("empty float32 samples for channel %d", chunk.ChannelID)
 		}
 		if lossy.IsUV() {
-			compressed, algo, err = compress.EncodeLossyFloat32(chunk.Float32, lossy, sampleRate, lossyParams, unit, codec)
+			compressed, algo, err = eegcodec.EncodeLossyFloat32(chunk.Float32, lossy, sampleRate, lossyParams, unit, codec)
 		} else {
-			compressed, algo, err = compress.EncodeFloat32SamplesWithCodec(chunk.Float32, codec)
+			compressed, algo, err = eegcodec.EncodeFloat32SamplesWithCodec(chunk.Float32, codec)
 		}
 		if err != nil {
 			return nil, 0, 0, 0, err
@@ -74,7 +74,7 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 		if len(chunk.Float64) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty float64 samples for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = compress.EncodeFloat64SamplesWithCodec(chunk.Float64, codec)
+		compressed, algo, err = eegcodec.EncodeFloat64SamplesWithCodec(chunk.Float64, codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -85,7 +85,7 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 		if len(chunk.Int64) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int64 samples for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = compress.EncodeInt64SamplesWithCodec(chunk.Int64, codec)
+		compressed, algo, err = eegcodec.EncodeInt64SamplesWithCodec(chunk.Int64, codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -96,7 +96,7 @@ func encodeChunkPayload(chunk common.ColumnChunk, codec compress.BlockCodec, sam
 		if len(chunk.Events) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty events for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = compress.EncodeEventsWithCodec(toCodecEvents(chunk.Events), codec)
+		compressed, algo, err = eegcodec.EncodeEventsWithCodec(toCodecEvents(chunk.Events), codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -132,9 +132,9 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		var err error
 		switch header.CompressAlgo {
 		case common.CompressDWTLossy, common.CompressDCTLossy:
-			samples, err = compress.DecodeLossyInt16Range(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeLossyInt16Range(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd, common.CompressFLAC, common.CompressWavPack, common.CompressPredictiveRice:
-			samples, err = compress.DecodeInt16SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeInt16SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressNone:
 			raw, err := decodeInt16Raw(compressed, n)
 			if err != nil {
@@ -155,11 +155,11 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		var err error
 		switch header.CompressAlgo {
 		case common.CompressDWTLossy, common.CompressDCTLossy:
-			samples, err = compress.DecodeLossyInt32Range(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeLossyInt32Range(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressDeltaBitPack, common.CompressLZ4, common.CompressZstd, common.CompressFLAC, common.CompressWavPack, common.CompressPredictiveRice:
-			samples, err = compress.DecodeInt32SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeInt32SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case common.CompressFrameBitPack:
-			samples, err = compress.FrameBitPackDecompressInt32Range(compressed, n, sampleStart, sampleEnd)
+			samples, err = eegcodec.FrameBitPackDecompressInt32Range(compressed, n, sampleStart, sampleEnd)
 		case common.CompressNone:
 			raw, err := decodeInt24Raw(compressed, n)
 			if err != nil {
@@ -180,14 +180,14 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		var err error
 		switch header.CompressAlgo {
 		case common.CompressUVQuantize:
-			samples, err = compress.DecodeFloat32QuantizedRange(compressed, n, sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeFloat32QuantizedRange(compressed, n, sampleStart, sampleEnd)
 		case common.CompressGorillaXOR, common.CompressLZ4, common.CompressZstd:
-			samples, err = compress.DecodeFloat32Samples(compressed, header.CompressAlgo, n)
+			samples, err = eegcodec.DecodeFloat32Samples(compressed, header.CompressAlgo, n)
 			if err == nil && (sampleStart != 0 || sampleEnd != n) {
 				samples = samples[sampleStart:sampleEnd]
 			}
 		case common.CompressNone:
-			samples, err = compress.DecodeFloat32Raw(compressed, n)
+			samples, err = eegcodec.DecodeFloat32Raw(compressed, n)
 			if err == nil && (sampleStart != 0 || sampleEnd != n) {
 				samples = samples[sampleStart:sampleEnd]
 			}
@@ -204,7 +204,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		var err error
 		switch header.CompressAlgo {
 		case common.CompressGorillaXOR, common.CompressLZ4, common.CompressZstd:
-			samples, err = compress.DecodeFloat64Samples(compressed, header.CompressAlgo, n)
+			samples, err = eegcodec.DecodeFloat64Samples(compressed, header.CompressAlgo, n)
 		case common.CompressNone:
 			samples, err = decodeFloat64Raw(compressed, n)
 		default:
@@ -223,7 +223,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		chunk.Int64 = samples
 
 	case common.DataTypeEVENT:
-		events, err := compress.DecodeEvents(compressed, header.CompressAlgo, n)
+		events, err := eegcodec.DecodeEvents(compressed, header.CompressAlgo, n)
 		if err != nil {
 			return chunk, err
 		}
@@ -236,10 +236,10 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 	return chunk, nil
 }
 
-func toCodecEvents(events []common.Event) []codeccommon.Event {
-	out := make([]codeccommon.Event, len(events))
+func toCodecEvents(events []common.Event) []wire.Event {
+	out := make([]wire.Event, len(events))
 	for i, e := range events {
-		out[i] = codeccommon.Event{
+		out[i] = wire.Event{
 			Onset:       e.Onset,
 			Duration:    e.Duration,
 			ChannelID:   e.ChannelID,
@@ -250,7 +250,7 @@ func toCodecEvents(events []common.Event) []codeccommon.Event {
 	return out
 }
 
-func fromCodecEvents(events []codeccommon.Event) []common.Event {
+func fromCodecEvents(events []wire.Event) []common.Event {
 	out := make([]common.Event, len(events))
 	for i, e := range events {
 		out[i] = common.Event{
@@ -265,7 +265,7 @@ func fromCodecEvents(events []codeccommon.Event) []common.Event {
 }
 
 func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte, sampleStart, sampleEnd int) (common.ColumnChunk, error) {
-	desc, err := compress.ParseBundleChannelDesc(descWire)
+	desc, err := eegcodec.ParseBundleChannelDesc(descWire)
 	if err != nil {
 		return common.ColumnChunk{}, err
 	}
@@ -281,11 +281,11 @@ func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte
 		var samples []int16
 		switch header.CompressAlgo {
 		case common.CompressMultiChannelFLAC:
-			samples, err = compress.DecodeMCFBInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeMCFBInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		case common.CompressMultiChannelRice:
-			samples, err = compress.DecodeMCRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeMCRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		case common.CompressGraphRice:
-			samples, err = compress.DecodeGraphRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeGraphRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		default:
 			return chunk, fmt.Errorf("bundle decode unsupported algo %d for int16", header.CompressAlgo)
 		}
@@ -297,11 +297,11 @@ func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte
 		var samples []int32
 		switch header.CompressAlgo {
 		case common.CompressMultiChannelFLAC:
-			samples, err = compress.DecodeMCFBInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeMCFBInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		case common.CompressMultiChannelRice:
-			samples, err = compress.DecodeMCRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeMCRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		case common.CompressGraphRice:
-			samples, err = compress.DecodeGraphRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+			samples, err = eegcodec.DecodeGraphRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		default:
 			return chunk, fmt.Errorf("bundle decode unsupported algo %d for int24", header.CompressAlgo)
 		}
@@ -408,7 +408,7 @@ func decodeInt64Payload(algo uint8, compressed []byte, n int) ([]int64, error) {
 	case common.CompressNone:
 		return decodeInt64Raw(compressed, n)
 	case common.CompressDeltaOfDeltaS8b, common.CompressLZ4, common.CompressZstd:
-		return compress.DecodeInt64Samples(compressed, algo, n)
+		return eegcodec.DecodeInt64Samples(compressed, algo, n)
 	default:
 		return nil, fmt.Errorf("unsupported compression for int64: %d", algo)
 	}

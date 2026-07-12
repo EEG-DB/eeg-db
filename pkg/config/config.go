@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -271,19 +271,19 @@ func (c *Config) DBOptions() (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
-	flushCodec, err := parseBlockCodecOr(c.Storage.FlushBlockCodec, compress.BlockCodecLZ4, "storage.flush_block_codec")
+	flushCodec, err := parseBlockCodecOr(c.Storage.FlushBlockCodec, eegcodec.BlockCodecLZ4, "storage.flush_block_codec")
 	if err != nil {
 		return db.Options{}, err
 	}
-	importCodec, err := parseBlockCodecOr(c.Storage.ImportBlockCodec, compress.BlockCodecBest, "storage.import_block_codec")
+	importCodec, err := parseBlockCodecOr(c.Storage.ImportBlockCodec, eegcodec.BlockCodecBest, "storage.import_block_codec")
 	if err != nil {
 		return db.Options{}, err
 	}
-	compactCodec, err := parseBlockCodecOr(c.Storage.CompactBlockCodec, compress.BlockCodecZstd, "storage.compact_block_codec")
+	compactCodec, err := parseBlockCodecOr(c.Storage.CompactBlockCodec, eegcodec.BlockCodecZstd, "storage.compact_block_codec")
 	if err != nil {
 		return db.Options{}, err
 	}
-	lossyCodec, lossyParams, err := parseLossyCodecConfigOr(c.Storage.ImportLossyCodec, compress.LossyCodecNone, "storage.import_lossy_codec")
+	lossyCodec, lossyParams, err := parseLossyCodecConfigOr(c.Storage.ImportLossyCodec, eegcodec.LossyCodecNone, "storage.import_lossy_codec")
 	if err != nil {
 		return db.Options{}, err
 	}
@@ -350,17 +350,17 @@ func coldOffloadLevel(c *Config) int {
 	return 2
 }
 
-func parseLossyCodecOr(s string, def compress.LossyCodec, field string) (compress.LossyCodec, error) {
+func parseLossyCodecOr(s string, def eegcodec.LossyCodec, field string) (eegcodec.LossyCodec, error) {
 	c, _, err := parseLossyCodecConfigOr(s, def, field)
 	return c, err
 }
 
-func parseLossyCodecConfigOr(s string, def compress.LossyCodec, field string) (compress.LossyCodec, compress.LossyParams, error) {
-	params := compress.DefaultLossyParams()
+func parseLossyCodecConfigOr(s string, def eegcodec.LossyCodec, field string) (eegcodec.LossyCodec, eegcodec.LossyParams, error) {
+	params := eegcodec.DefaultLossyParams()
 	if s == "" {
 		return def, params, nil
 	}
-	c, p, err := compress.ParseLossyCodecConfig(s)
+	c, p, err := eegcodec.ParseLossyCodecConfig(s)
 	if err != nil {
 		return def, params, fmt.Errorf("%s: %w", field, err)
 	}
@@ -374,11 +374,11 @@ func segmentDurationOrDefault(sec float64) float64 {
 	return sec
 }
 
-func parseBlockCodecOr(s string, def compress.BlockCodec, field string) (compress.BlockCodec, error) {
+func parseBlockCodecOr(s string, def eegcodec.BlockCodec, field string) (eegcodec.BlockCodec, error) {
 	if s == "" {
 		return def, nil
 	}
-	c, err := compress.ParseBlockCodec(s)
+	c, err := eegcodec.ParseBlockCodec(s)
 	if err != nil {
 		return def, fmt.Errorf("%s: %w", field, err)
 	}

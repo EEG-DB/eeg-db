@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
@@ -20,17 +20,17 @@ type openFile struct {
 
 // CompactStudyL0 merges level-0 SSTables for a study into a single L1 file.
 // Returns empty outPath when compaction is not needed (<2 L0 files).
-func CompactStudyL0(study *common.Study, outDir string, blockCodec compress.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
+func CompactStudyL0(study *common.Study, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
 	return compactStudyLevel(study, outDir, blockCodec, 0, 1)
 }
 
 // CompactStudyL1 merges level-1 SSTables for a study into a single L2 file.
 // Returns empty outPath when compaction is not needed (<2 L1 files).
-func CompactStudyL1(study *common.Study, outDir string, blockCodec compress.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
+func CompactStudyL1(study *common.Study, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
 	return compactStudyLevel(study, outDir, blockCodec, 1, 2)
 }
 
-func compactStudyLevel(study *common.Study, outDir string, blockCodec compress.BlockCodec, srcLevel, dstLevel int) (outPath string, newRef common.SSTableRef, removed []string, err error) {
+func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.BlockCodec, srcLevel, dstLevel int) (outPath string, newRef common.SSTableRef, removed []string, err error) {
 	var src []common.SSTableRef
 	for _, ref := range study.SSTableFiles {
 		if ref.Tombstone || ref.Level != srcLevel {
@@ -87,8 +87,8 @@ func compactStudyLevel(study *common.Study, outDir string, blockCodec compress.B
 	}
 	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L%d_%d%s", study.StudyID, dstLevel, time.Now().UnixMilli(), common.SSTableFileExt))
 
-	if !compress.ValidBlockCodec(blockCodec) {
-		blockCodec = compress.BlockCodecZstd
+	if !eegcodec.ValidBlockCodec(blockCodec) {
+		blockCodec = eegcodec.BlockCodecZstd
 	}
 	writer, err := sstable.NewWriterWithCodec(outPath, blockDurationMs, blockCodec)
 	if err != nil {

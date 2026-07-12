@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,7 +12,7 @@ import (
 
 func TestLossyWriterReaderRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lossy.edb")
-	w, err := NewWriterWithCodecAndLossy(path, 1000, compress.BlockCodecBest, compress.LossyCodecDWT)
+	w, err := NewWriterWithCodecAndLossy(path, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecDWT)
 	require.NoError(t, err)
 
 	channels := []common.ChannelDef{{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 250}}

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,8 +20,8 @@ func TestFloat32UVQuantizeRoundTrip(t *testing.T) {
 		samples[i] = float32(float64(i%200-100) * 0.1e-6) // Volts, 0.1µV steps
 	}
 
-	params := compress.LossyParams{UVPrecision: 0.1}
-	w, err := NewWriterWithCodecLossyParams(path, 10000, compress.BlockCodecBest, compress.LossyCodecUV, params)
+	params := eegcodec.LossyParams{UVPrecision: 0.1}
+	w, err := NewWriterWithCodecLossyParams(path, 10000, eegcodec.BlockCodecBest, eegcodec.LossyCodecUV, params)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory([]common.ChannelDef{
 		{ChannelID: 0, Label: "Fp1", DataType: common.DataTypeFLOAT32, SampleRate: 1000, Unit: "V"},

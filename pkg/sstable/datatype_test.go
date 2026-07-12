@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -124,7 +124,7 @@ func TestDataTypeInt24FrameBitPackCandidate(t *testing.T) {
 		ChannelID: 0,
 		DataType:  common.DataTypeADC_RAW_INT24,
 		Samples24: samples,
-	}, compress.BlockCodecBest, 250, "uV", compress.LossyCodecNone, compress.LossyParams{})
+	}, eegcodec.BlockCodecBest, 250, "uV", eegcodec.LossyCodecNone, eegcodec.LossyParams{})
 
 	require.NoError(t, err)
 	assert.Equal(t, uint8(common.CompressFrameBitPack), algo)

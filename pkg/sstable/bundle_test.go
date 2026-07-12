@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,7 +42,7 @@ func TestWriterBundleInt16RoundTrip(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bundle.edb")
-	w, err := NewWriterWithCodec(path, 10000, compress.BlockCodecFLAC)
+	w, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecFLAC)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory(channels))
 	require.NoError(t, w.WriteBlock(0, chunks))
@@ -99,7 +99,7 @@ func TestWriterMultiChannelRiceBundleManyChannelsRoundTrip(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "mcrice-bundle.edb")
-	w, err := NewWriterWithCodec(path, 10000, compress.BlockCodecBest)
+	w, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecBest)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory(channels))
 	require.NoError(t, w.WriteBlock(0, chunks))
@@ -153,7 +153,7 @@ func TestWriterGraphRiceBundleRoundTrip(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "graph-rice-bundle.edb")
-	w, err := NewWriterWithCodec(path, 10000, compress.BlockCodecBest)
+	w, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecBest)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory(channels))
 	require.NoError(t, w.WriteBlock(100, chunks))

@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"hash/crc32"
 
-	"github.com/eegdb/eegdb-codec/pkg/compress"
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
 const blockFlagHasBundle uint32 = 1
 
-func bundleCodecEnabled(codec compress.BlockCodec) bool {
-	return codec == compress.BlockCodecBest || codec == compress.BlockCodecFLAC
+func bundleCodecEnabled(codec eegcodec.BlockCodec) bool {
+	return codec == eegcodec.BlockCodecBest || codec == eegcodec.BlockCodecFLAC
 }
 
 type encodedChunkResult struct {
@@ -104,7 +104,7 @@ func (w *Writer) tryBuildMCFB(indices []int, chunks []common.ColumnChunk) ([]byt
 			ids[j] = ch.ChannelID
 			chData[j] = append([]int16(nil), ch.Samples...)
 		}
-		blob, err := compress.EncodeMCFBInt16(chData, ids, rate)
+		blob, err := eegcodec.EncodeMCFBInt16(chData, ids, rate)
 		return blob, ids, dataType, err
 	case common.DataTypeADC_RAW_INT24:
 		chData := make([][]int32, len(indices))
@@ -113,7 +113,7 @@ func (w *Writer) tryBuildMCFB(indices []int, chunks []common.ColumnChunk) ([]byt
 			ids[j] = ch.ChannelID
 			chData[j] = append([]int32(nil), ch.Samples24...)
 		}
-		blob, err := compress.EncodeMCFBInt24(chData, ids, rate)
+		blob, err := eegcodec.EncodeMCFBInt24(chData, ids, rate)
 		return blob, ids, dataType, err
 	default:
 		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
@@ -137,7 +137,7 @@ func (w *Writer) tryBuildMCRice(indices []int, chunks []common.ColumnChunk) ([]b
 			ids[j] = ch.ChannelID
 			chData[j] = append([]int16(nil), ch.Samples...)
 		}
-		blob, err := compress.EncodeMCRiceInt16(chData, ids, rate)
+		blob, err := eegcodec.EncodeMCRiceInt16(chData, ids, rate)
 		return blob, ids, dataType, err
 	case common.DataTypeADC_RAW_INT24:
 		chData := make([][]int32, len(indices))
@@ -146,7 +146,7 @@ func (w *Writer) tryBuildMCRice(indices []int, chunks []common.ColumnChunk) ([]b
 			ids[j] = ch.ChannelID
 			chData[j] = append([]int32(nil), ch.Samples24...)
 		}
-		blob, err := compress.EncodeMCRiceInt24(chData, ids, rate)
+		blob, err := eegcodec.EncodeMCRiceInt24(chData, ids, rate)
 		return blob, ids, dataType, err
 	default:
 		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
@@ -170,7 +170,7 @@ func (w *Writer) tryBuildGraphRice(indices []int, chunks []common.ColumnChunk) (
 			ids[j] = ch.ChannelID
 			chData[j] = append([]int16(nil), ch.Samples...)
 		}
-		blob, err := compress.EncodeGraphRiceInt16(chData, ids, rate)
+		blob, err := eegcodec.EncodeGraphRiceInt16(chData, ids, rate)
 		return blob, ids, dataType, err
 	case common.DataTypeADC_RAW_INT24:
 		chData := make([][]int32, len(indices))
@@ -179,7 +179,7 @@ func (w *Writer) tryBuildGraphRice(indices []int, chunks []common.ColumnChunk) (
 			ids[j] = ch.ChannelID
 			chData[j] = append([]int32(nil), ch.Samples24...)
 		}
-		blob, err := compress.EncodeGraphRiceInt24(chData, ids, rate)
+		blob, err := eegcodec.EncodeGraphRiceInt24(chData, ids, rate)
 		return blob, ids, dataType, err
 	default:
 		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
@@ -209,12 +209,12 @@ func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk
 	var selectedBundleAlgo uint8
 	bundleMember := map[int]int{} // chunk index -> bundle channel index
 
-	if w.lossyCodec == compress.LossyCodecNone && bundleCodecEnabled(w.blockCodec) && len(bundleIdx) >= 2 {
+	if w.lossyCodec == eegcodec.LossyCodecNone && bundleCodecEnabled(w.blockCodec) && len(bundleIdx) >= 2 {
 		var candidates []bundleCandidate
 		if payload, ids, _, err := w.tryBuildMCFB(bundleIdx, chunks); err == nil {
 			candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: common.CompressMultiChannelFLAC})
 		}
-		if w.blockCodec == compress.BlockCodecBest {
+		if w.blockCodec == eegcodec.BlockCodecBest {
 			if payload, ids, _, err := w.tryBuildMCRice(bundleIdx, chunks); err == nil {
 				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: common.CompressMultiChannelRice})
 			}
@@ -228,7 +228,7 @@ func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk
 			bundleTotal := len(cand.payload)
 			for i, ec := range separate {
 				if _, ok := indexOfBundleMember(bundleIdx, i); ok {
-					bundleTotal += ChunkHeaderSize + compress.BundleChannelDescSize
+					bundleTotal += ChunkHeaderSize + eegcodec.BundleChannelDescSize
 				} else {
 					bundleTotal += ec.totalBytes
 				}
@@ -268,7 +268,7 @@ func (w *Writer) assembleBlockData(startIndex int64, chunks []common.ColumnChunk
 		bundleOffset = uint32(BlockHeaderSize + bitmapBytes)
 		for i, ec := range separate {
 			if _, ok := bundleMember[i]; ok {
-				bundleOffset += uint32(ChunkHeaderSize + compress.BundleChannelDescSize)
+				bundleOffset += uint32(ChunkHeaderSize + eegcodec.BundleChannelDescSize)
 			} else {
 				bundleOffset += uint32(ec.totalBytes)
 			}
@@ -324,7 +324,7 @@ func (w *Writer) encodeBundleRefChunk(chunk common.ColumnChunk, blockStartIndex 
 	if chunk.StartIndex >= uint64(blockStartIndex) {
 		chunkStartOffset = uint32(chunk.StartIndex - uint64(blockStartIndex))
 	}
-	desc := compress.SerializeBundleChannelDesc(compress.BundleChannelDesc{
+	desc := eegcodec.SerializeBundleChannelDesc(eegcodec.BundleChannelDesc{
 		ChannelIndex:     uint16(bundleChannelIndex),
 		BundleDataOffset: bundleOffset,
 	})
@@ -371,9 +371,9 @@ func extractBlockBundle(blockData []byte, hdr BlockHeader) ([]byte, int, error) 
 		return nil, 0, fmt.Errorf("bundle: missing payload")
 	}
 	bundle := blockData[offset:footerStart]
-	if _, err := compress.ParseMCFB(bundle); err != nil {
-		if _, riceErr := compress.ParseMCRice(bundle); riceErr != nil {
-			if _, graphErr := compress.ParseGraphRice(bundle); graphErr != nil {
+	if _, err := eegcodec.ParseMCFB(bundle); err != nil {
+		if _, riceErr := eegcodec.ParseMCRice(bundle); riceErr != nil {
+			if _, graphErr := eegcodec.ParseGraphRice(bundle); graphErr != nil {
 				return nil, 0, err
 			}
 		}
