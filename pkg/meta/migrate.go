@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 4
+const schemaVersion = 5
 
 const schemaV1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -74,6 +74,57 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 CREATE INDEX IF NOT EXISTS idx_api_tokens_active ON api_tokens(revoked_at);
 `
 
+const schemaV5 = `
+CREATE TABLE IF NOT EXISTS quality_annotations (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    study_id           TEXT NOT NULL,
+    channel_id         INTEGER,
+    start_index        INTEGER NOT NULL DEFAULT 0,
+    end_index          INTEGER NOT NULL DEFAULT 0,
+    start_time_us      INTEGER NOT NULL DEFAULT 0,
+    end_time_us        INTEGER NOT NULL DEFAULT 0,
+    type               TEXT NOT NULL,
+    severity           TEXT NOT NULL,
+    confidence         REAL NOT NULL DEFAULT 1.0,
+    source             TEXT NOT NULL,
+    algorithm          TEXT NOT NULL DEFAULT '',
+    algorithm_version  TEXT NOT NULL DEFAULT '',
+    metrics_json       TEXT NOT NULL DEFAULT '{}',
+    created_at         TEXT NOT NULL,
+    updated_at         TEXT NOT NULL,
+    reviewed_by        TEXT NOT NULL DEFAULT '',
+    review_note        TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY(study_id) REFERENCES studies(study_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_quality_annotations_study_range
+    ON quality_annotations(study_id, start_index, end_index);
+CREATE INDEX IF NOT EXISTS idx_quality_annotations_channel_range
+    ON quality_annotations(study_id, channel_id, start_index, end_index);
+CREATE INDEX IF NOT EXISTS idx_quality_annotations_type
+    ON quality_annotations(study_id, type, severity, source);
+
+CREATE TABLE IF NOT EXISTS quality_summaries (
+    study_id                  TEXT NOT NULL,
+    channel_id                INTEGER NOT NULL DEFAULT -1,
+    annotation_count          INTEGER NOT NULL DEFAULT 0,
+    bad_count                 INTEGER NOT NULL DEFAULT 0,
+    unusable_count            INTEGER NOT NULL DEFAULT 0,
+    bad_sample_count          INTEGER NOT NULL DEFAULT 0,
+    unusable_sample_count     INTEGER NOT NULL DEFAULT 0,
+    worst_severity            TEXT NOT NULL DEFAULT '',
+    last_quality_scan_at      TEXT NOT NULL DEFAULT '',
+    algorithm                 TEXT NOT NULL DEFAULT '',
+    algorithm_version         TEXT NOT NULL DEFAULT '',
+    updated_at                TEXT NOT NULL,
+    PRIMARY KEY(study_id, channel_id),
+    FOREIGN KEY(study_id) REFERENCES studies(study_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_quality_summaries_study
+    ON quality_summaries(study_id);
+`
+
 func migrate(db *sql.DB) error {
 	var userVersion int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
@@ -122,6 +173,19 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("record migration v4: %w", err)
 		}
 		if _, err := db.Exec(`PRAGMA user_version = 4`); err != nil {
+			return fmt.Errorf("set user_version: %w", err)
+		}
+		userVersion = 4
+	}
+
+	if userVersion == 4 {
+		if _, err := db.Exec(schemaV5); err != nil {
+			return fmt.Errorf("apply schema v5: %w", err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (5)`); err != nil {
+			return fmt.Errorf("record migration v5: %w", err)
+		}
+		if _, err := db.Exec(`PRAGMA user_version = 5`); err != nil {
 			return fmt.Errorf("set user_version: %w", err)
 		}
 	}

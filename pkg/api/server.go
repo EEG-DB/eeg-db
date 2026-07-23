@@ -157,6 +157,12 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 		case subPath == "/events":
 			s.handleQueryEvents(w, r)
 			return
+		case subPath == "/quality":
+			s.handleQuality(w, r)
+			return
+		case subPath == "/quality/scan":
+			s.handleQualityScan(w, r)
+			return
 		case len(subPath) >= 10 && strings.HasPrefix(subPath, "/channels/"):
 			parts := subPath[1:]
 			segments := splitPath(parts)

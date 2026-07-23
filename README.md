@@ -416,6 +416,7 @@ make swagger
 - [API.md](API.md): HTTP/TCP API details, auth, examples
 - [DESIGN.md](DESIGN.md): architecture and design notes
 - [TESTING.md](TESTING.md): testing strategy
+- [docs/QUALITY.md](docs/QUALITY.md): bad-lead and dirty-segment quality layer
 - [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md): TCP upload protocol
 - [docs/EDF_COMPRESSION_BENCHMARK.md](docs/EDF_COMPRESSION_BENCHMARK.md):
   compression benchmark notes

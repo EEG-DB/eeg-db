@@ -1,0 +1,41 @@
+package db
+
+import (
+	"testing"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/quality"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDBScanQualityStoresAnnotations(t *testing.T) {
+	database := openTestDB(t)
+	study := mustCreateStudy(t, database, &common.Study{
+		Name: "quality scan",
+		Channels: []common.ChannelDef{{
+			ChannelID:  0,
+			Label:      "Fp1",
+			DataType:   common.DataTypeADC_RAW_INT16,
+			SampleRate: 256,
+			DigitalMin: -32768,
+			DigitalMax: 32767,
+		}},
+	})
+	_, err := database.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT16, make([]int16, 256))
+	require.NoError(t, err)
+	require.NoError(t, database.FlushMemTable(study.StudyID))
+
+	opts := quality.DefaultDetectorOptions()
+	opts.WindowSamples = 128
+	opts.FlatlineMinSamples = 64
+	report, err := database.ScanQuality(study.StudyID, opts)
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.ScannedChannels)
+	assert.NotEmpty(t, report.Annotations)
+
+	annotations, err := database.QueryQualityAnnotations(common.QueryQualityFilter{StudyID: study.StudyID})
+	require.NoError(t, err)
+	assert.NotEmpty(t, annotations)
+	assert.Equal(t, common.QualitySourceAuto, annotations[0].Source)
+}

@@ -899,6 +899,11 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	qualityMarks, qualityBlocked, qualityOK := s.qualityMarksForChannelQuery(w, r, studyID, channelID, useIndex, startIndex, endIndex, startTime, endTime)
+	if !qualityOK || qualityBlocked {
+		return
+	}
+
 	physical := query.Get("physical") == "1" || strings.EqualFold(query.Get("physical"), "true")
 	if physical {
 		study, stErr := s.database.GetStudy(studyID)
@@ -909,6 +914,9 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		resp := physicalResponse(study, channelID, samples)
 		resp["study_id"] = studyID
 		resp["channel_id"] = channelID
+		if qualityMarks != nil {
+			resp["quality_annotations"] = qualityMarks
+		}
 		s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
 			"channel_id":   channelID,
 			"idx_start":    startIndex,
@@ -927,13 +935,17 @@ func (s *Server) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 		"sample_count": len(samples),
 		"data_type":    "int16",
 	})
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	resp := map[string]interface{}{
 		"study_id":     studyID,
 		"channel_id":   channelID,
 		"sample_count": len(samples),
 		"data_type":    "int16",
 		"samples":      samples,
-	})
+	}
+	if qualityMarks != nil {
+		resp["quality_annotations"] = qualityMarks
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // WriteSampleRequest represents a single sample write request
