@@ -166,6 +166,9 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 		case subPath == "/erp":
 			s.handleQueryERP(w, r)
 			return
+		case subPath == "/psd":
+			s.handleQueryMultiPSD(w, r)
+			return
 		case subPath == "/quality/score":
 			s.handleQualityScore(w, r)
 			return

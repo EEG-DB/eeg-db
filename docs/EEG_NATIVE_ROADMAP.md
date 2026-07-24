@@ -57,7 +57,7 @@ Python work:
 
 Server work:
 
-- Add Welch PSD query for channel and multi-channel ranges.
+- Add Welch PSD query for single-channel and multi-channel ranges.
 - Add default EEG bands: delta, theta, alpha, beta, and gamma.
 - Return frequencies, power, band power, sample rate, and window parameters.
 
