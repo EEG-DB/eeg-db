@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
@@ -305,7 +306,40 @@ func (db *DB) AppendEvents(studyID string, events []common.Event) error {
 	if err != nil {
 		return err
 	}
+	events, err = common.ValidateEvents(events)
+	if err != nil {
+		return err
+	}
 	study.Events = append(study.Events, events...)
+	sort.Slice(study.Events, func(i, j int) bool {
+		return study.Events[i].Onset < study.Events[j].Onset
+	})
+	if err := db.store.Update(study); err != nil {
+		return err
+	}
+	return db.eventIndex.ReplaceStudyEvents(studyID, study.Events)
+}
+
+// ReplaceEventsBySource replaces events for a study that match an exact source.
+func (db *DB) ReplaceEventsBySource(studyID, source string, events []common.Event) error {
+	if source == "" {
+		return fmt.Errorf("source is required")
+	}
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return err
+	}
+	events, err = common.ValidateEvents(events)
+	if err != nil {
+		return err
+	}
+	kept := study.Events[:0]
+	for _, event := range study.Events {
+		if event.Source != source {
+			kept = append(kept, event)
+		}
+	}
+	study.Events = append(kept, events...)
 	sort.Slice(study.Events, func(i, j int) bool {
 		return study.Events[i].Onset < study.Events[j].Onset
 	})
@@ -320,6 +354,9 @@ func (db *DB) QueryEvents(studyID string, filter common.QueryEventsFilter) ([]co
 	if _, err := db.store.Get(studyID); err != nil {
 		return nil, err
 	}
+	filter.Type = strings.ToLower(strings.TrimSpace(filter.Type))
+	filter.TrialID = strings.TrimSpace(filter.TrialID)
+	filter.Source = strings.TrimSpace(filter.Source)
 	return db.eventIndex.Query(studyID, filter)
 }
 

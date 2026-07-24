@@ -243,6 +243,8 @@ func (s *Server) handleConnection(conn net.Conn) {
 			s.handleCreateStudy(conn, frame.Payload)
 		case MsgWriteEvents:
 			s.handleWriteEvents(conn, frame.Payload)
+		case MsgWriteEventsJSON:
+			s.handleWriteEventsJSON(conn, frame.Payload)
 		case MsgFlushStudy:
 			s.handleFlushStudy(conn, frame.Payload)
 		case MsgHeartbeatReq:
@@ -268,6 +270,8 @@ func (s *Server) handleConnection(conn net.Conn) {
 			s.handleReadCompressedBatch(conn, frame.Payload)
 		case MsgReadEventsReq:
 			s.handleReadEvents(conn, frame.Payload)
+		case MsgReadEventsJSONReq:
+			s.handleReadEventsJSON(conn, frame.Payload)
 		case MsgQueryChannelReq:
 			s.handleQueryChannel(conn, frame.Payload)
 		case MsgClose:
@@ -285,9 +289,9 @@ func allowsTCPMessage(role auth.Role, msgType uint8) bool {
 		return true
 	}
 	switch msgType {
-	case MsgHeartbeatReq, MsgStatsReq, MsgListStudiesReq, MsgGetStudyReq, MsgSearchStudiesReq, MsgReadBatchReq, MsgReadCompressedBatchReq, MsgReadEventsReq, MsgQueryChannelReq, MsgClose:
+	case MsgHeartbeatReq, MsgStatsReq, MsgListStudiesReq, MsgGetStudyReq, MsgSearchStudiesReq, MsgReadBatchReq, MsgReadCompressedBatchReq, MsgReadEventsReq, MsgReadEventsJSONReq, MsgQueryChannelReq, MsgClose:
 		return role == auth.RoleRead || role == auth.RoleWrite
-	case MsgWriteSample, MsgWriteBatch, MsgCreateStudy, MsgWriteEvents, MsgFlushStudy, MsgDeleteStudyReq, MsgUpdateStudyReq:
+	case MsgWriteSample, MsgWriteBatch, MsgCreateStudy, MsgWriteEvents, MsgWriteEventsJSON, MsgFlushStudy, MsgDeleteStudyReq, MsgUpdateStudyReq:
 		return role == auth.RoleWrite
 	default:
 		return false
@@ -464,6 +468,29 @@ func (s *Server) handleWriteEvents(conn net.Conn, payload []byte) {
 	}
 	if err := s.database.AppendEvents(studyID, events); err != nil {
 		WriteFrame(conn, MsgError, EncodeError(0x42, err.Error()))
+		return
+	}
+}
+
+func (s *Server) handleWriteEventsJSON(conn net.Conn, payload []byte) {
+	studyID, eventsJSON, err := DecodeWriteEventsJSON(payload)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x43, "invalid write events json"))
+		return
+	}
+	var req struct {
+		Events []common.Event `json:"events"`
+	}
+	if err := json.Unmarshal(eventsJSON, &req); err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x44, "invalid events json"))
+		return
+	}
+	if len(req.Events) == 0 {
+		WriteFrame(conn, MsgError, EncodeError(0x45, "events is required"))
+		return
+	}
+	if err := s.database.AppendEvents(studyID, req.Events); err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x46, err.Error()))
 		return
 	}
 }

@@ -15,10 +15,10 @@ func TestStudyAttrsToMapEmpty(t *testing.T) {
 
 func TestStudyAttrsToMapPartial(t *testing.T) {
 	attrs := StudyAttrs{
-		Lab:         "test-lab",
-		DeviceType:  "EEG",
-		Paradigm:    "resting",
-		Custom:      map[string]string{"key1": "val1", "key2": "val2"},
+		Lab:        "test-lab",
+		DeviceType: "EEG",
+		Paradigm:   "resting",
+		Custom:     map[string]string{"key1": "val1", "key2": "val2"},
 	}
 	m := attrs.ToMap()
 	assert.Equal(t, "test-lab", m["lab"])
@@ -33,17 +33,17 @@ func TestStudyAttrsToMapPartial(t *testing.T) {
 
 func TestStudyAttrsToMapAllFields(t *testing.T) {
 	attrs := StudyAttrs{
-		Lab:                "lab1",
+		Lab:                   "lab1",
 		PrincipalInvestigator: "dr-smith",
-		DeviceType:         "EEG",
-		DeviceSerial:       "SN-123",
-		SamplingRate:       "1000Hz",
-		Paradigm:           "visual",
-		Population:         "adults",
-		Condition:          "healthy",
-		Session:            "session-1",
-		EthicsApproval:     "EA-2024-001",
-		Custom:             map[string]string{"custom1": "value1"},
+		DeviceType:            "EEG",
+		DeviceSerial:          "SN-123",
+		SamplingRate:          "1000Hz",
+		Paradigm:              "visual",
+		Population:            "adults",
+		Condition:             "healthy",
+		Session:               "session-1",
+		EthicsApproval:        "EA-2024-001",
+		Custom:                map[string]string{"custom1": "value1"},
 	}
 	m := attrs.ToMap()
 	assert.Len(t, m, 11)
@@ -74,10 +74,10 @@ func TestIndexRangeZero(t *testing.T) {
 
 func TestEventBasic(t *testing.T) {
 	evt := Event{
-		Onset:      1000000, // 1 second in us
-		Duration:   500000,  // 0.5 second
-		ChannelID:  1,
-		Code:       "STIM_START",
+		Onset:       1000000, // 1 second in us
+		Duration:    500000,  // 0.5 second
+		ChannelID:   1,
+		Code:        "STIM_START",
 		Description: "Stimulus started",
 	}
 	assert.Equal(t, int64(1000000), evt.Onset)
@@ -94,6 +94,29 @@ func TestEventGlobal(t *testing.T) {
 	}
 	assert.Equal(t, uint16(0xFFFF), evt.ChannelID)
 	assert.Equal(t, int64(0), evt.Duration) // instantaneous
+}
+
+func TestEventSchemaValidation(t *testing.T) {
+	evt := Event{
+		Type:       "Stimulus",
+		Onset:      1000000,
+		Duration:   0,
+		ChannelID:  0xFFFF,
+		Code:       "target",
+		TrialID:    "trial-1",
+		Source:     "bids",
+		Confidence: 0.9,
+		Attributes: map[string]string{"condition": "oddball"},
+	}
+	events, err := ValidateEvents([]Event{evt})
+	assert.NoError(t, err)
+	assert.Equal(t, EventTypeStimulus, events[0].Type)
+	assert.Equal(t, int64(1000000), events[0].EndUS())
+}
+
+func TestArtifactEventRequiresDuration(t *testing.T) {
+	_, err := ValidateEvents([]Event{{Type: EventTypeArtifact, Code: "blink"}})
+	assert.Error(t, err)
 }
 
 func TestSampleCount(t *testing.T) {

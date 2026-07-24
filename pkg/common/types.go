@@ -1,6 +1,10 @@
 package common
 
-import "time"
+import (
+	"fmt"
+	"strings"
+	"time"
+)
 
 // ChannelDef defines a single channel (256 bytes, EDF-compatible)
 type ChannelDef struct {
@@ -71,13 +75,80 @@ func ColumnChunkCount(chunk ColumnChunk) int {
 	}
 }
 
-// Event represents a discrete event
+const (
+	EventTypeStimulus = "stimulus"
+	EventTypeResponse = "response"
+	EventTypeArtifact = "artifact"
+	EventTypeMarker   = "marker"
+)
+
+// Event represents a study event or annotation. Type is optional for legacy
+// imports; when present it should use one of the EEGDB event schema types.
 type Event struct {
-	Onset       int64  // us since epoch
-	Duration    int64  // us, 0 = instantaneous
-	ChannelID   uint16 // 0xFFFF = global
-	Code        string
-	Description string
+	EventID     string            `json:"event_id,omitempty"`
+	Type        string            `json:"type,omitempty"`
+	Onset       int64             `json:"onset_us"`              // us since epoch
+	Duration    int64             `json:"duration_us,omitempty"` // us, 0 = instantaneous
+	ChannelID   uint16            `json:"channel_id"`            // 0xFFFF = global
+	Code        string            `json:"code"`
+	Description string            `json:"description,omitempty"`
+	TrialID     string            `json:"trial_id,omitempty"`
+	Source      string            `json:"source,omitempty"`
+	Confidence  float64           `json:"confidence,omitempty"`
+	Attributes  map[string]string `json:"attributes,omitempty"`
+}
+
+// EndUS returns the exclusive end time for the event interval.
+func (e Event) EndUS() int64 {
+	if e.Duration <= 0 {
+		return e.Onset
+	}
+	return e.Onset + e.Duration
+}
+
+// Normalize fills compatibility defaults for events from legacy importers.
+func (e Event) Normalize() Event {
+	e.Type = strings.ToLower(strings.TrimSpace(e.Type))
+	e.Code = strings.TrimSpace(e.Code)
+	e.Source = strings.TrimSpace(e.Source)
+	e.TrialID = strings.TrimSpace(e.TrialID)
+	return e
+}
+
+// Validate checks the standard EEGDB event schema.
+func (e Event) Validate() error {
+	e = e.Normalize()
+	switch e.Type {
+	case "", EventTypeStimulus, EventTypeResponse, EventTypeArtifact, EventTypeMarker:
+	default:
+		return fmt.Errorf("invalid event type %q", e.Type)
+	}
+	if e.Code == "" {
+		return fmt.Errorf("event code is required")
+	}
+	if e.Duration < 0 {
+		return fmt.Errorf("event duration_us must be >= 0")
+	}
+	if e.Confidence < 0 || e.Confidence > 1 {
+		return fmt.Errorf("event confidence must be between 0 and 1")
+	}
+	if e.Type == EventTypeArtifact && e.Duration == 0 {
+		return fmt.Errorf("artifact event duration_us is required")
+	}
+	return nil
+}
+
+// ValidateEvents validates and normalizes a batch.
+func ValidateEvents(events []Event) ([]Event, error) {
+	out := make([]Event, len(events))
+	for i, e := range events {
+		e = e.Normalize()
+		if err := e.Validate(); err != nil {
+			return nil, fmt.Errorf("event[%d]: %w", i, err)
+		}
+		out[i] = e
+	}
+	return out, nil
 }
 
 // StudyAttrs holds searchable attributes
@@ -167,7 +238,13 @@ type QueryEventsFilter struct {
 	EndUS      int64
 	ChannelID  *uint16
 	CodePrefix string
+	Type       string
+	TrialID    string
+	Source     string
 }
+
+// EventSourceFromQuality identifies artifact events mirrored from quality scans.
+const EventSourceFromQuality = "quality_detector"
 
 // Study represents a single EEG recording entity
 type Study struct {

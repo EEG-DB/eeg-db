@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 5
+const schemaVersion = 6
 
 const schemaV1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -125,6 +125,18 @@ CREATE INDEX IF NOT EXISTS idx_quality_summaries_study
     ON quality_summaries(study_id);
 `
 
+const schemaV6 = `
+ALTER TABLE study_events ADD COLUMN event_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE study_events ADD COLUMN event_type TEXT NOT NULL DEFAULT '';
+ALTER TABLE study_events ADD COLUMN trial_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE study_events ADD COLUMN source TEXT NOT NULL DEFAULT '';
+ALTER TABLE study_events ADD COLUMN confidence REAL NOT NULL DEFAULT 0;
+ALTER TABLE study_events ADD COLUMN attributes_json TEXT NOT NULL DEFAULT '{}';
+
+CREATE INDEX IF NOT EXISTS idx_study_events_study_type ON study_events(study_id, event_type, onset_us);
+CREATE INDEX IF NOT EXISTS idx_study_events_study_trial ON study_events(study_id, trial_id, onset_us);
+`
+
 func migrate(db *sql.DB) error {
 	var userVersion int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
@@ -186,6 +198,19 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("record migration v5: %w", err)
 		}
 		if _, err := db.Exec(`PRAGMA user_version = 5`); err != nil {
+			return fmt.Errorf("set user_version: %w", err)
+		}
+		userVersion = 5
+	}
+
+	if userVersion == 5 {
+		if _, err := db.Exec(schemaV6); err != nil {
+			return fmt.Errorf("apply schema v6: %w", err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (6)`); err != nil {
+			return fmt.Errorf("record migration v6: %w", err)
+		}
+		if _, err := db.Exec(`PRAGMA user_version = 6`); err != nil {
 			return fmt.Errorf("set user_version: %w", err)
 		}
 	}

@@ -38,4 +38,13 @@ func TestDBScanQualityStoresAnnotations(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, annotations)
 	assert.Equal(t, common.QualitySourceAuto, annotations[0].Source)
+
+	events, err := database.QueryEvents(study.StudyID, common.QueryEventsFilter{
+		Type:   common.EventTypeArtifact,
+		Source: common.EventSourceFromQuality,
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, events)
+	assert.Equal(t, common.EventTypeArtifact, events[0].Type)
+	assert.Equal(t, common.QualityTypeFlatline, events[0].Attributes["quality_type"])
 }

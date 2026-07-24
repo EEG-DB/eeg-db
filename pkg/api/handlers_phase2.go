@@ -1,18 +1,30 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
+type eventsWriteRequest struct {
+	Events []common.Event `json:"events"`
+}
+
 // handleQueryEvents returns study events filtered by query parameters.
 func (s *Server) handleQueryEvents(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	switch r.Method {
+	case http.MethodGet:
+		s.handleReadEventsHTTP(w, r)
+	case http.MethodPost:
+		s.handleWriteEventsHTTP(w, r)
+	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
 	}
+}
+
+func (s *Server) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
 		return
@@ -52,6 +64,12 @@ func (s *Server) handleQueryEvents(w http.ResponseWriter, r *http.Request) {
 		filter.ChannelID = &ch
 	}
 	filter.CodePrefix = q.Get("code")
+	filter.Type = q.Get("type")
+	if filter.Type == "" {
+		filter.Type = q.Get("event_type")
+	}
+	filter.TrialID = q.Get("trial_id")
+	filter.Source = q.Get("source")
 
 	events, err := s.database.QueryEvents(studyID, filter)
 	if err != nil {
@@ -63,6 +81,9 @@ func (s *Server) handleQueryEvents(w http.ResponseWriter, r *http.Request) {
 		"start_us": filter.StartUS,
 		"end_us":   filter.EndUS,
 		"code":     filter.CodePrefix,
+		"type":     filter.Type,
+		"trial_id": filter.TrialID,
+		"source":   filter.Source,
 	}
 	if filter.ChannelID != nil {
 		detail["channel_id"] = *filter.ChannelID
@@ -72,6 +93,37 @@ func (s *Server) handleQueryEvents(w http.ResponseWriter, r *http.Request) {
 		"study_id": studyID,
 		"count":    len(events),
 		"events":   events,
+	})
+}
+
+func (s *Server) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Request) {
+	studyID := extractStudyIDFromPath(r.URL.Path, "/events")
+	if studyID == "" {
+		writeError(w, http.StatusBadRequest, "study_id is required")
+		return
+	}
+	defer r.Body.Close()
+
+	var req eventsWriteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid events JSON")
+		return
+	}
+	if len(req.Events) == 0 {
+		writeError(w, http.StatusBadRequest, "events is required")
+		return
+	}
+	if err := s.database.AppendEvents(studyID, req.Events); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.auditRequest(r, "write_events", studyID, map[string]interface{}{
+		"count": len(req.Events),
+	})
+	writeJSON(w, http.StatusCreated, map[string]interface{}{
+		"status":   "ok",
+		"study_id": studyID,
+		"count":    len(req.Events),
 	})
 }
 

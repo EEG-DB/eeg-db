@@ -34,6 +34,9 @@ type tcpQueryEventsFilter struct {
 	EndUS      int64   `json:"end_us"`
 	ChannelID  *uint16 `json:"channel_id"`
 	CodePrefix string  `json:"code_prefix"`
+	Type       string  `json:"type"`
+	TrialID    string  `json:"trial_id"`
+	Source     string  `json:"source"`
 }
 
 type tcpQueryChannelReq struct {
@@ -538,6 +541,9 @@ func (s *Server) handleReadEvents(conn net.Conn, payload []byte) {
 		filter.EndUS = tf.EndUS
 		filter.ChannelID = tf.ChannelID
 		filter.CodePrefix = tf.CodePrefix
+		filter.Type = tf.Type
+		filter.TrialID = tf.TrialID
+		filter.Source = tf.Source
 	}
 	events, err := s.database.QueryEvents(studyID, filter)
 	if err != nil {
@@ -556,12 +562,61 @@ func (s *Server) handleReadEvents(conn net.Conn, payload []byte) {
 		"start_us":    filter.StartUS,
 		"end_us":      filter.EndUS,
 		"code":        filter.CodePrefix,
+		"type":        filter.Type,
+		"trial_id":    filter.TrialID,
+		"source":      filter.Source,
 	}
 	if filter.ChannelID != nil {
 		detail["channel_id"] = *filter.ChannelID
 	}
 	s.database.Audit("query_events", studyID, detail)
 	WriteFrame(conn, MsgReadEventsResp, resp)
+}
+
+func (s *Server) handleReadEventsJSON(conn net.Conn, payload []byte) {
+	studyID, filterJSON, err := DecodeReadEventsJSONReq(payload)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x90, "invalid read events json"))
+		return
+	}
+	filter := common.QueryEventsFilter{}
+	if len(filterJSON) > 0 {
+		var tf tcpQueryEventsFilter
+		if err := json.Unmarshal(filterJSON, &tf); err != nil {
+			WriteFrame(conn, MsgError, EncodeError(0x91, "invalid events filter"))
+			return
+		}
+		filter.StartUS = tf.StartUS
+		filter.EndUS = tf.EndUS
+		filter.ChannelID = tf.ChannelID
+		filter.CodePrefix = tf.CodePrefix
+		filter.Type = tf.Type
+		filter.TrialID = tf.TrialID
+		filter.Source = tf.Source
+	}
+	events, err := s.database.QueryEvents(studyID, filter)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x92, err.Error()))
+		return
+	}
+	resp, err := EncodeReadEventsJSONResp(events)
+	if err != nil {
+		WriteFrame(conn, MsgError, EncodeError(0x93, err.Error()))
+		return
+	}
+	s.database.Audit("query_events", studyID, map[string]interface{}{
+		"protocol":    "tcp",
+		"remote_addr": conn.RemoteAddr().String(),
+		"count":       len(events),
+		"start_us":    filter.StartUS,
+		"end_us":      filter.EndUS,
+		"code":        filter.CodePrefix,
+		"type":        filter.Type,
+		"trial_id":    filter.TrialID,
+		"source":      filter.Source,
+		"mode":        "json",
+	})
+	WriteFrame(conn, MsgReadEventsJSONResp, resp)
 }
 
 func (s *Server) queryChannelPB(

@@ -23,9 +23,9 @@ func TestEventIndexQueryFilter(t *testing.T) {
 	idx := NewEventIndex(store.DB())
 
 	events := []common.Event{
-		{Onset: 100, Code: "stim_A", ChannelID: 0xFFFF},
-		{Onset: 200, Code: "stim_B", ChannelID: 1},
-		{Onset: 300, Code: "resp", ChannelID: 0xFFFF},
+		{Onset: 100, Code: "stim_A", Type: common.EventTypeStimulus, TrialID: "t1", Source: "bids", ChannelID: 0xFFFF},
+		{Onset: 200, Code: "stim_B", Type: common.EventTypeStimulus, TrialID: "t2", Source: "bids", ChannelID: 1},
+		{Onset: 300, Code: "resp", Type: common.EventTypeResponse, TrialID: "t2", Source: "manual", ChannelID: 0xFFFF},
 	}
 	require.NoError(t, idx.ReplaceStudyEvents("s1", events))
 
@@ -35,10 +35,15 @@ func TestEventIndexQueryFilter(t *testing.T) {
 		EndUS:      250,
 		CodePrefix: "stim",
 		ChannelID:  &ch,
+		Type:       common.EventTypeStimulus,
+		TrialID:    "t2",
+		Source:     "bids",
 	})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "stim_B", got[0].Code)
+	assert.Equal(t, common.EventTypeStimulus, got[0].Type)
+	assert.Equal(t, "t2", got[0].TrialID)
 }
 
 func TestEventIndexDeleteStudy(t *testing.T) {

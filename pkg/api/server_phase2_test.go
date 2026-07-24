@@ -52,6 +52,35 @@ func TestAPIQueryEvents(t *testing.T) {
 	assert.Equal(t, float64(1), resp["count"])
 }
 
+func TestAPIWriteEventsWithSchema(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{})
+	body := map[string]interface{}{
+		"events": []map[string]interface{}{
+			{"type": "stimulus", "onset_us": 1000, "channel_id": 65535, "code": "target", "trial_id": "t1", "source": "bids", "confidence": 0.95, "attributes": map[string]string{"condition": "rare"}},
+			{"type": "response", "onset_us": 1500, "channel_id": 65535, "code": "button_left", "trial_id": "t1", "source": "bids"},
+		},
+	}
+
+	rr := makeRequest(t, server, http.MethodPost,
+		"/api/v1/studies/"+study.StudyID+"/events", body)
+	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
+
+	rr = makeRequest(t, server, http.MethodGet,
+		"/api/v1/studies/"+study.StudyID+"/events?type=stimulus&trial_id=t1&source=bids", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	var resp struct {
+		Count  int            `json:"count"`
+		Events []common.Event `json:"events"`
+	}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	require.Equal(t, 1, resp.Count)
+	require.Len(t, resp.Events, 1)
+	assert.Equal(t, common.EventTypeStimulus, resp.Events[0].Type)
+	assert.Equal(t, "rare", resp.Events[0].Attributes["condition"])
+}
+
 func TestAPIExportChannelArrow(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{

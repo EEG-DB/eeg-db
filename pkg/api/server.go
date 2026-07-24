@@ -157,6 +157,9 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 		case subPath == "/events":
 			s.handleQueryEvents(w, r)
 			return
+		case subPath == "/epochs":
+			s.handleQueryEpochs(w, r)
+			return
 		case subPath == "/quality":
 			s.handleQuality(w, r)
 			return
@@ -187,6 +190,10 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 			}
 			if len(segments) >= 3 && segments[0] == "channels" && segments[2] == "arrow" {
 				s.handleExportChannelArrow(w, r)
+				return
+			}
+			if len(segments) >= 3 && segments[0] == "channels" && segments[2] == "psd" {
+				s.handleQueryPSD(w, r)
 				return
 			}
 		case subPath == "/batch":

@@ -51,6 +51,7 @@ package tcp
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -93,6 +94,9 @@ const (
 	MsgUpdateStudyResp         = uint8(0x51)
 	MsgQueryChannelReq         = uint8(0x52)
 	MsgQueryChannelResp        = uint8(0x53)
+	MsgWriteEventsJSON         = uint8(0x54)
+	MsgReadEventsJSONReq       = uint8(0x55)
+	MsgReadEventsJSONResp      = uint8(0x56)
 	MsgError                   = uint8(0x30)
 	MsgClose                   = uint8(0xFF)
 )
@@ -647,6 +651,17 @@ func DecodeWriteEvents(data []byte) (studyID string, events []byte, err error) {
 	return studyID, data[offset : offset+eventLen], nil
 }
 
+// EncodeWriteEventsJSON encodes a full-schema event batch as JSON.
+// The JSON payload should match {"events":[common.Event...]}.
+func EncodeWriteEventsJSON(studyID string, eventsJSON []byte) []byte {
+	return EncodeWriteEvents(studyID, eventsJSON)
+}
+
+// DecodeWriteEventsJSON decodes a full-schema event batch JSON payload.
+func DecodeWriteEventsJSON(data []byte) (studyID string, eventsJSON []byte, err error) {
+	return DecodeWriteEvents(data)
+}
+
 // EncodeFlushStudy encodes a flush-study request.
 func EncodeFlushStudy(studyID string) []byte {
 	idBytes := []byte(studyID)
@@ -977,4 +992,26 @@ func DecodeReadEventsReq(data []byte) (studyID string, filterJSON []byte, err er
 // EncodeReadEventsResp encodes events using the same wire format as WriteEvents body.
 func EncodeReadEventsResp(events []common.Event) ([]byte, error) {
 	return EncodeEventsList(events)
+}
+
+// EncodeReadEventsJSONReq encodes a read-events JSON request with optional filter JSON.
+func EncodeReadEventsJSONReq(studyID string, filterJSON []byte) []byte {
+	return EncodeReadEventsReq(studyID, filterJSON)
+}
+
+// DecodeReadEventsJSONReq decodes a read-events JSON request.
+func DecodeReadEventsJSONReq(data []byte) (studyID string, filterJSON []byte, err error) {
+	return DecodeReadEventsReq(data)
+}
+
+// EncodeReadEventsJSONResp encodes full-schema events as a length-prefixed JSON payload.
+func EncodeReadEventsJSONResp(events []common.Event) ([]byte, error) {
+	payload, err := json.Marshal(struct {
+		Events []common.Event `json:"events"`
+		Count  int            `json:"count"`
+	}{Events: events, Count: len(events)})
+	if err != nil {
+		return nil, err
+	}
+	return EncodeJSONPayload(payload), nil
 }

@@ -2,6 +2,7 @@ package db
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/quality"
@@ -81,6 +82,10 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 	if err := db.store.ReplaceAutoQualityAnnotations(studyID, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, annotations); err != nil {
 		return common.QualityScanReport{}, err
 	}
+	artifactEvents := qualityAnnotationsToArtifactEvents(annotations)
+	if err := db.ReplaceEventsBySource(studyID, common.EventSourceFromQuality, artifactEvents); err != nil {
+		return common.QualityScanReport{}, err
+	}
 	summaries, err := db.store.QualitySummaries(studyID)
 	if err != nil {
 		return common.QualityScanReport{}, err
@@ -90,6 +95,7 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 		"algorithm_version": quality.BasicDetectorVersion,
 		"scanned_channels":  scanned,
 		"annotations":       len(annotations),
+		"artifact_events":   len(artifactEvents),
 	})
 	return common.QualityScanReport{
 		StudyID:          studyID,
@@ -99,4 +105,45 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 		Annotations:      annotations,
 		Summaries:        summaries,
 	}, nil
+}
+
+func qualityAnnotationsToArtifactEvents(annotations []common.QualityAnnotation) []common.Event {
+	events := make([]common.Event, 0, len(annotations))
+	for _, annotation := range annotations {
+		if annotation.StartTimeUS == 0 && annotation.EndTimeUS == 0 {
+			continue
+		}
+		duration := annotation.EndTimeUS - annotation.StartTimeUS
+		if duration <= 0 {
+			continue
+		}
+		channelID := uint16(0xFFFF)
+		if annotation.ChannelID != nil {
+			channelID = *annotation.ChannelID
+		}
+		attrs := map[string]string{
+			"quality_type":      annotation.Type,
+			"quality_severity":  annotation.Severity,
+			"algorithm":         annotation.Algorithm,
+			"algorithm_version": annotation.AlgorithmVersion,
+			"start_index":       strconv.FormatUint(annotation.StartIndex, 10),
+			"end_index":         strconv.FormatUint(annotation.EndIndex, 10),
+		}
+		if annotation.ID > 0 {
+			attrs["quality_annotation_id"] = strconv.FormatInt(annotation.ID, 10)
+		}
+		events = append(events, common.Event{
+			EventID:     fmt.Sprintf("quality:%s:%s:%d:%d:%d", annotation.Algorithm, annotation.Type, channelID, annotation.StartIndex, annotation.EndIndex),
+			Type:        common.EventTypeArtifact,
+			Onset:       annotation.StartTimeUS,
+			Duration:    duration,
+			ChannelID:   channelID,
+			Code:        annotation.Type,
+			Description: annotation.Severity,
+			Source:      common.EventSourceFromQuality,
+			Confidence:  annotation.Confidence,
+			Attributes:  attrs,
+		})
+	}
+	return events
 }
