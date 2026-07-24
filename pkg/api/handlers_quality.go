@@ -106,6 +106,37 @@ func (s *Server) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, report)
 }
 
+func (s *Server) handleQualityScore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	studyID := extractStudyIDFromPath(r.URL.Path, "/quality/score")
+	if studyID == "" {
+		writeError(w, http.StatusBadRequest, "study_id is required")
+		return
+	}
+	filter, err := parseQualityFilter(studyID, r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	score, err := s.database.QualityScore(filter)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.auditRequest(r, "query_quality_score", studyID, map[string]interface{}{
+		"channel_id":  filter.ChannelID,
+		"idx_start":   filter.StartIndex,
+		"idx_end":     filter.EndIndex,
+		"score":       score.Score,
+		"grade":       score.Grade,
+		"annotations": score.AnnotationCount,
+	})
+	writeJSON(w, http.StatusOK, score)
+}
+
 func parseQualityFilter(studyID string, r *http.Request) (common.QueryQualityFilter, error) {
 	q := r.URL.Query()
 	filter := common.QueryQualityFilter{

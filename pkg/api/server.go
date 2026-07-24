@@ -160,6 +160,9 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 		case subPath == "/epochs":
 			s.handleQueryEpochs(w, r)
 			return
+		case subPath == "/quality/score":
+			s.handleQualityScore(w, r)
+			return
 		case subPath == "/quality":
 			s.handleQuality(w, r)
 			return

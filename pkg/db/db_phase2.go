@@ -349,6 +349,37 @@ func (db *DB) ReplaceEventsBySource(studyID, source string, events []common.Even
 	return db.eventIndex.ReplaceStudyEvents(studyID, study.Events)
 }
 
+// ReplaceEventsBySourceAlgorithm replaces automatic events matching source,
+// algorithm, and algorithm_version attributes.
+func (db *DB) ReplaceEventsBySourceAlgorithm(studyID, source, algorithm, version string, events []common.Event) error {
+	if source == "" || algorithm == "" || version == "" {
+		return fmt.Errorf("source, algorithm, and version are required")
+	}
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return err
+	}
+	events, err = common.ValidateEvents(events)
+	if err != nil {
+		return err
+	}
+	kept := study.Events[:0]
+	for _, event := range study.Events {
+		if event.Source == source && event.Attributes["algorithm"] == algorithm && event.Attributes["algorithm_version"] == version {
+			continue
+		}
+		kept = append(kept, event)
+	}
+	study.Events = append(kept, events...)
+	sort.Slice(study.Events, func(i, j int) bool {
+		return study.Events[i].Onset < study.Events[j].Onset
+	})
+	if err := db.store.Update(study); err != nil {
+		return err
+	}
+	return db.eventIndex.ReplaceStudyEvents(studyID, study.Events)
+}
+
 // QueryEvents returns study events matching filter.
 func (db *DB) QueryEvents(studyID string, filter common.QueryEventsFilter) ([]common.Event, error) {
 	if _, err := db.store.Get(studyID); err != nil {

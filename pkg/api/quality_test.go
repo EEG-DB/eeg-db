@@ -76,3 +76,37 @@ func TestAPIChannelQueryQualityMarksAndFilter(t *testing.T) {
 	require.Equal(t, http.StatusConflict, rr.Code, rr.Body.String())
 	assert.Contains(t, rr.Body.String(), "quality_annotations")
 }
+
+func TestAPIQualityScore(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "quality score",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "Fp1", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 1000},
+		},
+	})
+	ch := uint16(0)
+	_, err := server.database.AddQualityAnnotation(common.QualityAnnotation{
+		StudyID:    study.StudyID,
+		ChannelID:  &ch,
+		StartIndex: 100,
+		EndIndex:   500,
+		Type:       common.QualityTypeEyeBlink,
+		Severity:   common.QualitySeverityBad,
+		Source:     common.QualitySourceManual,
+	})
+	require.NoError(t, err)
+
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+study.StudyID+"/quality/score?channel=0&idx_start=0&idx_end=1000", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	var resp common.QualityScore
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, study.StudyID, resp.StudyID)
+	require.NotNil(t, resp.ChannelID)
+	assert.Equal(t, uint16(0), *resp.ChannelID)
+	assert.Less(t, resp.Score, 100.0)
+	assert.NotEmpty(t, resp.Grade)
+	assert.Greater(t, resp.IssueBreakdown[common.QualityTypeEyeBlink], 0.0)
+	assert.Contains(t, resp.DominantIssues, common.QualityTypeEyeBlink)
+}

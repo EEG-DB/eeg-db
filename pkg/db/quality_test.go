@@ -46,5 +46,21 @@ func TestDBScanQualityStoresAnnotations(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, events)
 	assert.Equal(t, common.EventTypeArtifact, events[0].Type)
-	assert.Equal(t, common.QualityTypeFlatline, events[0].Attributes["quality_type"])
+	hasFlatline := false
+	for _, event := range events {
+		if event.Attributes["quality_type"] == common.QualityTypeFlatline {
+			hasFlatline = true
+		}
+	}
+	assert.True(t, hasFlatline)
+	eventCount := len(events)
+
+	_, err = database.ScanQuality(study.StudyID, opts)
+	require.NoError(t, err)
+	events, err = database.QueryEvents(study.StudyID, common.QueryEventsFilter{
+		Type:   common.EventTypeArtifact,
+		Source: common.EventSourceFromQuality,
+	})
+	require.NoError(t, err)
+	assert.Len(t, events, eventCount)
 }

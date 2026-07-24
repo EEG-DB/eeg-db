@@ -1,6 +1,7 @@
 package quality
 
 import (
+	"math"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/common"
@@ -40,6 +41,80 @@ func TestDetectInt16ChannelFlatlineSaturationAndBadChannel(t *testing.T) {
 	assert.True(t, types[common.QualityTypeFlatline])
 	assert.True(t, types[common.QualityTypeSaturation])
 	assert.True(t, types[common.QualityTypeBadChannel])
+}
+
+func TestDetectInt16ChannelLineNoise(t *testing.T) {
+	ch := common.ChannelDef{ChannelID: 1, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256}
+	samples := sineSamples(256, 256, 50, 12000)
+	opts := DefaultDetectorOptions()
+	opts.WindowSamples = 256
+	opts.FlatlineMinSamples = 512
+	opts.HighAmplitudeAbs = 32000
+	opts.SpikeDeltaAbs = 32000
+	opts.LineNoiseWarnRatio = 1.5
+	opts.LineNoiseBadRatio = 3
+	opts.HighFreqWarnRatio = 10
+
+	annotations := DetectInt16Channel("s1", ch, 0, samples, opts)
+	assertHasQualityType(t, annotations, common.QualityTypeLineNoise)
+}
+
+func TestDetectInt16ChannelHighFrequencyNoise(t *testing.T) {
+	ch := common.ChannelDef{ChannelID: 1, Label: "T8", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256}
+	samples := sineSamples(256, 256, 80, 10000)
+	opts := DefaultDetectorOptions()
+	opts.WindowSamples = 256
+	opts.FlatlineMinSamples = 512
+	opts.HighAmplitudeAbs = 32000
+	opts.SpikeDeltaAbs = 32000
+	opts.LineNoiseWarnRatio = 100
+	opts.HighFreqWarnRatio = 0.2
+	opts.HighFreqBadRatio = 0.5
+
+	annotations := DetectInt16Channel("s1", ch, 0, samples, opts)
+	assertHasQualityType(t, annotations, common.QualityTypeHighFreqNoise)
+}
+
+func TestDetectInt16ChannelEyeBlink(t *testing.T) {
+	ch := common.ChannelDef{
+		ChannelID:   1,
+		Label:       "Fp1",
+		DataType:    common.DataTypeADC_RAW_INT16,
+		SampleRate:  256,
+		PhysicalMin: -500,
+		PhysicalMax: 500,
+	}
+	samples := sineSamples(256, 256, 1, 18000)
+	opts := DefaultDetectorOptions()
+	opts.WindowSamples = 256
+	opts.FlatlineMinSamples = 512
+	opts.HighAmplitudeAbs = 32000
+	opts.SpikeDeltaAbs = 32000
+	opts.LineNoiseWarnRatio = 100
+	opts.HighFreqWarnRatio = 100
+	opts.BlinkAmplitudeUV = 100
+	opts.BlinkLowFreqRatio = 1.5
+
+	annotations := DetectInt16Channel("s1", ch, 0, samples, opts)
+	assertHasQualityType(t, annotations, common.QualityTypeEyeBlink)
+}
+
+func sineSamples(n int, sampleRate, freq, amplitude float64) []int16 {
+	out := make([]int16, n)
+	for i := range out {
+		out[i] = int16(amplitude * math.Sin(2*math.Pi*freq*float64(i)/sampleRate))
+	}
+	return out
+}
+
+func assertHasQualityType(t *testing.T, annotations []common.QualityAnnotation, typ string) {
+	t.Helper()
+	for _, annotation := range annotations {
+		if annotation.Type == typ {
+			return
+		}
+	}
+	t.Fatalf("missing annotation type %s in %#v", typ, annotations)
 }
 
 func TestDetectInt16ChannelSpike(t *testing.T) {

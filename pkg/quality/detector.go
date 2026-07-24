@@ -2,9 +2,11 @@ package quality
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/query"
 )
 
 const (
@@ -22,6 +24,17 @@ type DetectorOptions struct {
 	HighAmplitudeAbs   int16
 	SpikeDeltaAbs      int
 	BadChannelRatio    float64
+	LineFrequency      float64
+	LineNoiseWarnRatio float64
+	LineNoiseBadRatio  float64
+	LineNoiseBandHz    float64
+	HighFreqMinHz      float64
+	HighFreqMaxHz      float64
+	HighFreqWarnRatio  float64
+	HighFreqBadRatio   float64
+	BlinkAmplitudeUV   float64
+	BlinkLowFreqRatio  float64
+	BlinkChannels      []string
 }
 
 // DefaultDetectorOptions returns conservative defaults for raw int16 EEG.
@@ -35,6 +48,17 @@ func DefaultDetectorOptions() DetectorOptions {
 		HighAmplitudeAbs:   30000,
 		SpikeDeltaAbs:      20000,
 		BadChannelRatio:    0.30,
+		LineFrequency:      50,
+		LineNoiseWarnRatio: 3,
+		LineNoiseBadRatio:  6,
+		LineNoiseBandHz:    1,
+		HighFreqMinHz:      30,
+		HighFreqMaxHz:      100,
+		HighFreqWarnRatio:  0.5,
+		HighFreqBadRatio:   1.0,
+		BlinkAmplitudeUV:   150,
+		BlinkLowFreqRatio:  2.5,
+		BlinkChannels:      []string{"fp1", "fp2", "fpz", "af3", "af4", "af7", "af8", "fz"},
 	}
 }
 
@@ -92,6 +116,11 @@ func DetectInt16Channel(studyID string, channel common.ChannelDef, startIndex ui
 				"threshold":     opts.SpikeDeltaAbs,
 			}))
 		}
+		frequencyAnnotations := detectFrequencyIssues(studyID, channel, spanStart, spanEnd, window, opts)
+		annotations = append(annotations, frequencyAnnotations...)
+		if blink, metrics := detectBlinkLike(channel, window, opts); blink {
+			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, common.QualityTypeEyeBlink, common.QualitySeverityBad, 0.85, metrics))
+		}
 	}
 
 	if opts.BadChannelRatio > 0 {
@@ -110,6 +139,165 @@ func DetectInt16Channel(studyID string, channel common.ChannelDef, startIndex ui
 		}
 	}
 	return annotations
+}
+
+func detectFrequencyIssues(studyID string, channel common.ChannelDef, startIndex, endIndex uint64, samples []int16, opts DetectorOptions) []common.QualityAnnotation {
+	if channel.SampleRate <= 0 || len(samples) < 4 {
+		return nil
+	}
+	values := int16ToFloat64(samples, channel)
+	psd, err := query.WelchPSD(values, channel.SampleRate, float64(len(samples))/channel.SampleRate, 0, 0, channel.SampleRate/2)
+	if err != nil {
+		return nil
+	}
+	ch := channel.ChannelID
+	var annotations []common.QualityAnnotation
+	if opts.LineFrequency > 0 && opts.LineNoiseWarnRatio > 0 {
+		band := opts.LineNoiseBandHz
+		if band <= 0 {
+			band = 1
+		}
+		linePower := integrateRange(psd.Frequencies, psd.Power, opts.LineFrequency-band, opts.LineFrequency+band)
+		left := integrateRange(psd.Frequencies, psd.Power, opts.LineFrequency-5*band, opts.LineFrequency-2*band)
+		right := integrateRange(psd.Frequencies, psd.Power, opts.LineFrequency+2*band, opts.LineFrequency+5*band)
+		neighborPower := left + right
+		if neighborPower > 0 {
+			ratio := linePower / neighborPower
+			severity := ""
+			confidence := clamp01(ratio / math.Max(opts.LineNoiseBadRatio, opts.LineNoiseWarnRatio))
+			if ratio >= opts.LineNoiseBadRatio {
+				severity = common.QualitySeverityBad
+			} else if ratio >= opts.LineNoiseWarnRatio {
+				severity = common.QualitySeverityWarning
+			}
+			if severity != "" {
+				annotations = append(annotations, annotation(studyID, &ch, startIndex, endIndex, channel.SampleRate, common.QualityTypeLineNoise, severity, confidence, map[string]interface{}{
+					"line_freq":        opts.LineFrequency,
+					"line_power":       linePower,
+					"neighbor_power":   neighborPower,
+					"line_noise_ratio": ratio,
+				}))
+			}
+		}
+	}
+	if opts.HighFreqMinHz > 0 && opts.HighFreqWarnRatio > 0 {
+		highMax := opts.HighFreqMaxHz
+		nyquist := channel.SampleRate / 2
+		if highMax <= 0 || highMax > nyquist {
+			highMax = nyquist
+		}
+		highPower := integrateRange(psd.Frequencies, psd.Power, opts.HighFreqMinHz, highMax)
+		eegPower := integrateRange(psd.Frequencies, psd.Power, 1, math.Min(30, nyquist))
+		if eegPower > 0 && highMax > opts.HighFreqMinHz {
+			ratio := highPower / eegPower
+			severity := ""
+			confidence := clamp01(ratio / math.Max(opts.HighFreqBadRatio, opts.HighFreqWarnRatio))
+			if ratio >= opts.HighFreqBadRatio {
+				severity = common.QualitySeverityBad
+			} else if ratio >= opts.HighFreqWarnRatio {
+				severity = common.QualitySeverityWarning
+			}
+			if severity != "" {
+				annotations = append(annotations, annotation(studyID, &ch, startIndex, endIndex, channel.SampleRate, common.QualityTypeHighFreqNoise, severity, confidence, map[string]interface{}{
+					"high_freq_min_hz": opts.HighFreqMinHz,
+					"high_freq_max_hz": highMax,
+					"high_freq_power":  highPower,
+					"eeg_power":        eegPower,
+					"emg_ratio":        ratio,
+				}))
+			}
+		}
+	}
+	return annotations
+}
+
+func detectBlinkLike(channel common.ChannelDef, samples []int16, opts DetectorOptions) (bool, map[string]interface{}) {
+	if opts.BlinkAmplitudeUV <= 0 || opts.BlinkLowFreqRatio <= 0 || !isBlinkCandidateChannel(channel, opts.BlinkChannels) {
+		return false, nil
+	}
+	values := int16ToFloat64(samples, channel)
+	if len(values) < 4 || channel.SampleRate <= 0 {
+		return false, nil
+	}
+	minV, maxV := values[0], values[0]
+	for _, v := range values[1:] {
+		if v < minV {
+			minV = v
+		}
+		if v > maxV {
+			maxV = v
+		}
+	}
+	peakToPeak := maxV - minV
+	if peakToPeak < opts.BlinkAmplitudeUV {
+		return false, nil
+	}
+	psd, err := query.WelchPSD(values, channel.SampleRate, float64(len(values))/channel.SampleRate, 0, 0, math.Min(40, channel.SampleRate/2))
+	if err != nil {
+		return false, nil
+	}
+	low := integrateRange(psd.Frequencies, psd.Power, 0.5, 4)
+	mid := integrateRange(psd.Frequencies, psd.Power, 4, 30)
+	if mid <= 0 {
+		return false, nil
+	}
+	ratio := low / mid
+	if ratio < opts.BlinkLowFreqRatio {
+		return false, nil
+	}
+	return true, map[string]interface{}{
+		"peak_to_peak_uv": peakToPeak,
+		"low_freq_power":  low,
+		"mid_freq_power":  mid,
+		"low_freq_ratio":  ratio,
+		"channel_label":   channel.Label,
+	}
+}
+
+func int16ToFloat64(samples []int16, channel common.ChannelDef) []float64 {
+	if channel.PhysicalMin == 0 && channel.PhysicalMax == 0 {
+		out := make([]float64, len(samples))
+		for i, sample := range samples {
+			out[i] = float64(sample)
+		}
+		return out
+	}
+	return common.Int16SamplesToPhysical(samples, channel.PhysicalMin, channel.PhysicalMax)
+}
+
+func integrateRange(freqs, power []float64, fmin, fmax float64) float64 {
+	if fmax <= fmin {
+		return 0
+	}
+	total := 0.0
+	for i, f := range freqs {
+		if f < fmin || f >= fmax {
+			continue
+		}
+		width := 1.0
+		if len(freqs) > 1 {
+			if i == 0 {
+				width = freqs[1] - freqs[0]
+			} else {
+				width = freqs[i] - freqs[i-1]
+			}
+		}
+		total += power[i] * width
+	}
+	return total
+}
+
+func isBlinkCandidateChannel(channel common.ChannelDef, labels []string) bool {
+	label := strings.ToLower(strings.TrimSpace(channel.Label))
+	if label == "" {
+		return false
+	}
+	for _, candidate := range labels {
+		if label == strings.ToLower(strings.TrimSpace(candidate)) {
+			return true
+		}
+	}
+	return false
 }
 
 func annotation(studyID string, channelID *uint16, startIndex, endIndex uint64, sampleRate float64, typ, severity string, confidence float64, metrics map[string]interface{}) common.QualityAnnotation {
