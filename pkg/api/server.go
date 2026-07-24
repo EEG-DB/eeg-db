@@ -157,8 +157,14 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 		case subPath == "/events":
 			s.handleQueryEvents(w, r)
 			return
+		case subPath == "/trials":
+			s.handleQueryTrials(w, r)
+			return
 		case subPath == "/epochs":
 			s.handleQueryEpochs(w, r)
+			return
+		case subPath == "/erp":
+			s.handleQueryERP(w, r)
 			return
 		case subPath == "/quality/score":
 			s.handleQualityScore(w, r)
