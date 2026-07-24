@@ -204,10 +204,6 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 				s.handleExportChannelArrow(w, r)
 				return
 			}
-			if len(segments) >= 3 && segments[0] == "channels" && segments[2] == "psd" {
-				s.handleQueryPSD(w, r)
-				return
-			}
 		case subPath == "/batch":
 			if r.Method == http.MethodPost {
 				s.handleWriteBatch(w, r)

@@ -29,68 +29,6 @@ type psdChannel struct {
 	PSD         query.PSDResult `json:"psd"`
 }
 
-func (s *Server) handleQueryPSD(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	release, ok := s.acquireQuerySlot(w)
-	if !ok {
-		return
-	}
-	defer release()
-
-	studyID, channelID, ok := extractStudyAndChannel(r.URL.Path)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid path")
-		return
-	}
-	study, err := s.database.GetStudy(studyID)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
-	params, err := parsePSDParams(r, study)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if s.rejectIndexWindowTooLarge(w, params.StartIndex, params.EndIndex, 1) {
-		return
-	}
-	channels, err := s.computePSDChannels(studyID, study, []uint16{channelID}, params)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	ch := channels[0]
-
-	s.auditRequest(r, "query_psd", studyID, map[string]interface{}{
-		"channel_id":   channelID,
-		"idx_start":    params.StartIndex,
-		"idx_end":      params.EndIndex,
-		"sample_count": ch.SampleCount,
-		"physical":     params.Physical,
-		"references":   params.References,
-		"window_sec":   params.WindowSec,
-		"overlap":      params.Overlap,
-		"fmin":         params.FMin,
-		"fmax":         params.FMax,
-	})
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"study_id":     studyID,
-		"channel_id":   channelID,
-		"idx_start":    params.StartIndex,
-		"idx_end":      params.EndIndex,
-		"sample_count": ch.SampleCount,
-		"physical":     params.Physical,
-		"references":   params.References,
-		"unit":         ch.Unit,
-		"data_type":    ch.DataType,
-		"psd":          ch.PSD,
-	})
-}
-
 func (s *Server) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

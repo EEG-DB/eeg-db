@@ -26,24 +26,29 @@ func TestAPIQueryPSD(t *testing.T) {
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodGet,
-		"/api/v1/studies/"+study.StudyID+"/channels/0/psd?idx_start=0&idx_end=200&window_sec=1&overlap=0.5&fmax=50", nil)
+		"/api/v1/studies/"+study.StudyID+"/psd?channels=0&idx_start=0&idx_end=200&window_sec=1&overlap=0.5&fmax=50", nil)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 
 	var resp struct {
-		SampleCount int `json:"sample_count"`
-		PSD         struct {
-			Frequencies []float64 `json:"freqs"`
-			Power       []float64 `json:"power"`
-			Bands       map[string]struct {
-				Power float64 `json:"power"`
-			} `json:"bands"`
-		} `json:"psd"`
+		Channels []struct {
+			ChannelID   uint16 `json:"channel_id"`
+			SampleCount int    `json:"sample_count"`
+			PSD         struct {
+				Frequencies []float64 `json:"freqs"`
+				Power       []float64 `json:"power"`
+				Bands       map[string]struct {
+					Power float64 `json:"power"`
+				} `json:"bands"`
+			} `json:"psd"`
+		} `json:"channels"`
 	}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	assert.Equal(t, 200, resp.SampleCount)
-	require.NotEmpty(t, resp.PSD.Frequencies)
-	require.Len(t, resp.PSD.Power, len(resp.PSD.Frequencies))
-	assert.Greater(t, resp.PSD.Bands["alpha"].Power, resp.PSD.Bands["theta"].Power)
+	require.Len(t, resp.Channels, 1)
+	assert.Equal(t, uint16(0), resp.Channels[0].ChannelID)
+	assert.Equal(t, 200, resp.Channels[0].SampleCount)
+	require.NotEmpty(t, resp.Channels[0].PSD.Frequencies)
+	require.Len(t, resp.Channels[0].PSD.Power, len(resp.Channels[0].PSD.Frequencies))
+	assert.Greater(t, resp.Channels[0].PSD.Bands["alpha"].Power, resp.Channels[0].PSD.Bands["theta"].Power)
 }
 
 func TestAPIQueryMultiPSD(t *testing.T) {
