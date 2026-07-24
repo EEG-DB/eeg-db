@@ -47,7 +47,7 @@ Server work:
   `/api/v1/studies/{study_id}/epochs?type=stimulus&code=target&pre_ms=200&post_ms=800`.
 - Support multi-channel epoch reads, physical value conversion, references, and
   artifact-aware reject/mark behavior.
-- Add ERP aggregation for mean/count first, then standard deviation and SEM.
+- Add ERP aggregation for mean, count, standard deviation, and SEM.
 
 Python work:
 

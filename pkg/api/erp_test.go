@@ -38,8 +38,11 @@ func TestAPIQueryERP(t *testing.T) {
 		TimeAxisMS []float64 `json:"time_axis_ms"`
 		Channels   []struct {
 			ChannelID   uint16    `json:"channel_id"`
+			Count       int       `json:"count"`
 			SampleCount int       `json:"sample_count"`
 			Mean        []float64 `json:"mean"`
+			Std         []float64 `json:"std"`
+			SEM         []float64 `json:"sem"`
 		} `json:"channels"`
 	}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
@@ -47,9 +50,14 @@ func TestAPIQueryERP(t *testing.T) {
 	require.Len(t, resp.TimeAxisMS, 3)
 	require.Len(t, resp.Channels, 1)
 	assert.Equal(t, uint16(0), resp.Channels[0].ChannelID)
+	assert.Equal(t, 2, resp.Channels[0].Count)
 	assert.Equal(t, 3, resp.Channels[0].SampleCount)
 	require.Len(t, resp.Channels[0].Mean, 3)
+	require.Len(t, resp.Channels[0].Std, 3)
+	require.Len(t, resp.Channels[0].SEM, 3)
 	assert.Equal(t, 1499.0, resp.Channels[0].Mean[0])
 	assert.Equal(t, 1500.0, resp.Channels[0].Mean[1])
 	assert.Equal(t, 1501.0, resp.Channels[0].Mean[2])
+	assert.InDelta(t, 707.10678, resp.Channels[0].Std[0], 0.00001)
+	assert.InDelta(t, 500.0, resp.Channels[0].SEM[0], 0.00001)
 }

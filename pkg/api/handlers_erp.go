@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -27,8 +28,11 @@ type erpResponse struct {
 
 type erpChannel struct {
 	ChannelID   uint16    `json:"channel_id"`
+	Count       int       `json:"count"`
 	SampleCount int       `json:"sample_count"`
 	Mean        []float64 `json:"mean"`
+	Std         []float64 `json:"std"`
+	SEM         []float64 `json:"sem"`
 	Unit        string    `json:"unit,omitempty"`
 	DataType    string    `json:"data_type"`
 }
@@ -122,9 +126,12 @@ func (s *Server) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sums := make(map[uint16][]float64, len(channelIDs))
+	sumSquares := make(map[uint16][]float64, len(channelIDs))
+	channelCounts := make(map[uint16]int, len(channelIDs))
 	meta := make(map[uint16]db.ChannelQueryResult, len(channelIDs))
 	for _, cid := range channelIDs {
 		sums[cid] = make([]float64, expectedSamples)
+		sumSquares[cid] = make([]float64, expectedSamples)
 	}
 	accepted, rejected := 0, 0
 	preUS, postUS := preMS*1000, postMS*1000
@@ -159,7 +166,9 @@ func (s *Server) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 			applyBaseline(values, baselineStart, baselineEnd, preMS, sampleRate)
 			for i, value := range values {
 				sums[result.ChannelID][i] += value
+				sumSquares[result.ChannelID][i] += value * value
 			}
+			channelCounts[result.ChannelID]++
 			meta[result.ChannelID] = result
 		}
 		accepted++
@@ -168,16 +177,32 @@ func (s *Server) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 	channels := make([]erpChannel, 0, len(channelIDs))
 	for _, cid := range channelIDs {
 		mean := sums[cid]
-		if accepted > 0 {
+		std := make([]float64, len(mean))
+		sem := make([]float64, len(mean))
+		count := channelCounts[cid]
+		if count > 0 {
 			for i := range mean {
-				mean[i] /= float64(accepted)
+				mean[i] /= float64(count)
+				if count > 1 {
+					variance := (sumSquares[cid][i] - float64(count)*mean[i]*mean[i]) / float64(count-1)
+					if variance < 0 && variance > -1e-9 {
+						variance = 0
+					}
+					if variance > 0 {
+						std[i] = math.Sqrt(variance)
+						sem[i] = std[i] / math.Sqrt(float64(count))
+					}
+				}
 			}
 		}
 		resultMeta := meta[cid]
 		channels = append(channels, erpChannel{
 			ChannelID:   cid,
+			Count:       count,
 			SampleCount: len(mean),
 			Mean:        mean,
+			Std:         std,
+			SEM:         sem,
 			Unit:        resultMeta.Unit,
 			DataType:    firstNonEmpty(resultMeta.DataType, "float64"),
 		})
