@@ -119,6 +119,10 @@ func (s *Server) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if r.URL.Query().Get("async") == "1" || strings.EqualFold(r.URL.Query().Get("async"), "true") {
+		writeJSON(w, http.StatusAccepted, s.submitQualityScanJob(studyID, opts))
+		return
+	}
 	report, err := s.database.ScanQuality(studyID, opts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

@@ -68,6 +68,19 @@ Content-Type: application/json
 }
 ```
 
+Run the same scan asynchronously:
+
+```bash
+POST /api/v1/studies/{study_id}/quality/scan?async=1
+POST /api/v1/admin/jobs
+
+{
+  "type": "quality_scan",
+  "study_id": "STUDY_ID",
+  "detector_options": {"window_samples": 512}
+}
+```
+
 Omitted detector options are filled from the current defaults and returned as
 `detector_options` in the scan response. Invalid ranges, such as ratios outside
 `0..1` or bad thresholds below warning thresholds, are rejected with HTTP `400`.

@@ -219,6 +219,37 @@ func (r *Reader) Header() FileHeader {
 	return r.header
 }
 
+// BlockIndexEntries returns a copy of the parsed block index.
+func (r *Reader) BlockIndexEntries() []BlockIndexEntry {
+	out := make([]BlockIndexEntry, len(r.blockEntries))
+	copy(out, r.blockEntries)
+	return out
+}
+
+// VerifyBlockCRCs verifies every indexed block body against its stored CRC32.
+func (r *Reader) VerifyBlockCRCs() (int, error) {
+	for i, entry := range r.blockEntries {
+		if entry.Offset+uint64(entry.Size) > uint64(len(r.data)) {
+			return i, fmt.Errorf("block %d out of bounds", i)
+		}
+		blockData := r.data[entry.Offset : entry.Offset+uint64(entry.Size)]
+		if len(blockData) < BlockHeaderSize+8 {
+			return i, fmt.Errorf("block %d too small", i)
+		}
+		footerStart := len(blockData) - 8
+		blockBody := blockData[0:footerStart]
+		blockCRC := crc32.ChecksumIEEE(blockBody)
+		storedCRC := uint32(blockData[footerStart]) |
+			uint32(blockData[footerStart+1])<<8 |
+			uint32(blockData[footerStart+2])<<16 |
+			uint32(blockData[footerStart+3])<<24
+		if blockCRC != storedCRC {
+			return i, fmt.Errorf("block %d CRC mismatch", i)
+		}
+	}
+	return len(r.blockEntries), nil
+}
+
 // ReadChannel reads all int16 ADC samples for a channel across all blocks.
 func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
 	defer common.StartTimer(readerLogger, "read_channel", "channel_id", channelID, "path", r.path)()

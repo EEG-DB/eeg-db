@@ -292,6 +292,9 @@ curl http://localhost:8080/health
 curl http://localhost:8080/metrics
 ./bin/eegdb -config eegdb.yaml -check
 curl "http://localhost:8080/api/v1/admin/check?async=1&quick=1"
+curl -X POST "http://localhost:8080/api/v1/admin/jobs" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"quality_scan","study_id":"STUDY_ID","detector_options":{"window_samples":512}}'
 ```
 
 Manual compaction:

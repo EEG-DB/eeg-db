@@ -1,0 +1,94 @@
+package db
+
+import (
+	"testing"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDBCheckReportsHealthyFlushedStudy(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Name: "healthy check",
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 1000},
+		},
+	})
+	for i := 0; i < 8; i++ {
+		require.NoError(t, db.WriteSample(study.StudyID, 0, uint64(i), int16(i)))
+	}
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	result, err := db.CheckWithOptions(CheckOptions{})
+	require.NoError(t, err)
+	assert.True(t, result.OK)
+	assert.Equal(t, 1, result.Studies)
+	assert.Equal(t, 1, result.CheckedSSTables)
+	assert.Greater(t, result.CheckedBlocks, 0)
+	assert.Equal(t, result.CheckedBlocks, result.VerifiedChecksumBlocks)
+	assert.Empty(t, result.Issues)
+}
+
+func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Name: "broken metadata check",
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 1000},
+		},
+	})
+	stored, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	stored.StartIndex = 10
+	stored.EndIndex = 2
+	stored.NumSamples = 99
+	stored.Channels = []common.ChannelDef{
+		{ChannelID: 0, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 0},
+		{ChannelID: 0, Label: "Cz duplicate", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 1000},
+	}
+	require.NoError(t, db.store.Update(stored))
+
+	result, err := db.CheckWithOptions(CheckOptions{Quick: true})
+	require.NoError(t, err)
+	assert.False(t, result.OK)
+	assert.GreaterOrEqual(t, result.InvalidStudies, 1)
+	assert.GreaterOrEqual(t, result.InvalidChannels, 2)
+	assert.Contains(t, checkIssueMessages(result), "duplicate channel_id=0")
+	assert.Contains(t, checkIssueMessages(result), "channel 0 sample_rate must be > 0")
+}
+
+func TestDBCheckReportsStudyCoverageMismatch(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &common.Study{
+		Name: "coverage mismatch",
+		Channels: []common.ChannelDef{
+			{ChannelID: 0, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 1000},
+		},
+	})
+	for i := 0; i < 8; i++ {
+		require.NoError(t, db.WriteSample(study.StudyID, 0, uint64(i), int16(i)))
+	}
+	require.NoError(t, db.FlushMemTable(study.StudyID))
+
+	stored, err := db.GetStudy(study.StudyID)
+	require.NoError(t, err)
+	stored.EndIndex = 99
+	stored.NumSamples = 99
+	require.NoError(t, db.store.Update(stored))
+
+	result, err := db.CheckWithOptions(CheckOptions{Quick: true})
+	require.NoError(t, err)
+	assert.True(t, result.OK)
+	assert.GreaterOrEqual(t, result.IndexRangeMismatches, 1)
+	assert.Contains(t, checkIssueMessages(result), "study end_index=99 but sstable coverage ends at 8")
+}
+
+func checkIssueMessages(result *CheckResult) []string {
+	out := make([]string, 0, len(result.Issues))
+	for _, issue := range result.Issues {
+		out = append(out, issue.Message)
+	}
+	return out
+}

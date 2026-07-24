@@ -207,6 +207,66 @@ func TestAPIQualityScanUsesConfigurableOptions(t *testing.T) {
 	assert.NotEmpty(t, resp.Annotations)
 }
 
+func TestAPIQualityScanAsyncJob(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "quality scan async",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+		},
+	})
+	samples := make([]int16, 256)
+	for i := range samples {
+		samples[i] = 42
+	}
+	_, err := server.database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(samples)), samples)
+	require.NoError(t, err)
+
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/quality/scan?async=1", map[string]interface{}{
+		"window_samples":       64,
+		"flatline_min_samples": 32,
+	})
+	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+	var started map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &started))
+	jobID := started["job_id"].(string)
+	require.NotEmpty(t, jobID)
+	assert.Equal(t, "quality_scan", started["type"])
+
+	got := waitForAdminJob(t, server, jobID)
+	require.Equal(t, "completed", got["status"])
+	assert.NotNil(t, got["result"])
+}
+
+func TestAdminJobsSubmitQualityScan(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "admin quality scan",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+		},
+	})
+
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/admin/jobs", map[string]interface{}{
+		"type":     "quality_scan",
+		"study_id": study.StudyID,
+		"detector_options": map[string]interface{}{
+			"window_samples":       64,
+			"flatline_min_samples": 32,
+		},
+	})
+	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+	var started map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &started))
+	jobID := started["job_id"].(string)
+	require.NotEmpty(t, jobID)
+	assert.Equal(t, "quality_scan", started["type"])
+
+	got := waitForAdminJob(t, server, jobID)
+	require.Equal(t, "completed", got["status"])
+	assert.NotNil(t, got["result"])
+}
+
 func TestAPIQualityScanRejectsInvalidOptions(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{

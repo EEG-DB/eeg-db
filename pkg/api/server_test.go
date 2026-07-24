@@ -65,6 +65,21 @@ func makeRequest(t *testing.T, server *Server, method, path string, body interfa
 	return rr
 }
 
+func waitForAdminJob(t *testing.T, server *Server, jobID string) map[string]interface{} {
+	t.Helper()
+	var got map[string]interface{}
+	for i := 0; i < 20; i++ {
+		rr := makeRequest(t, server, http.MethodGet, "/api/v1/admin/jobs/"+jobID, nil)
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &got))
+		if got["status"] == "completed" || got["status"] == "failed" || got["status"] == "canceled" {
+			return got
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return got
+}
+
 // --- Study CRUD Tests ---
 
 func TestAPICreateStudy(t *testing.T) {
@@ -180,6 +195,53 @@ func TestAdminCheckEndpointAsyncJob(t *testing.T) {
 	}
 	require.Equal(t, "completed", got["status"])
 	assert.NotNil(t, got["result"])
+}
+
+func TestAdminJobsSubmitListAndGetCheck(t *testing.T) {
+	server, _ := setupTestServer(t)
+	postStudy(t, server, map[string]interface{}{"name": "generic check job"})
+
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/admin/jobs", map[string]interface{}{
+		"type":  "check",
+		"quick": true,
+	})
+	require.Equal(t, http.StatusAccepted, rr.Code, rr.Body.String())
+	var started map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &started))
+	jobID, ok := started["job_id"].(string)
+	require.True(t, ok)
+	require.NotEmpty(t, jobID)
+	assert.Equal(t, "check", started["type"])
+
+	rr = makeRequest(t, server, http.MethodGet, "/api/v1/admin/jobs", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	var listResp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &listResp))
+	assert.GreaterOrEqual(t, int(listResp["count"].(float64)), 1)
+
+	var got map[string]interface{}
+	for i := 0; i < 20; i++ {
+		rr = makeRequest(t, server, http.MethodGet, "/api/v1/admin/jobs/"+jobID, nil)
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &got))
+		if got["status"] == "completed" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	require.Equal(t, "completed", got["status"])
+	assert.NotNil(t, got["result"])
+}
+
+func TestAdminJobsCanCancelPendingJob(t *testing.T) {
+	server, _ := setupTestServer(t)
+	job, _ := server.adminJobs.create("check", map[string]interface{}{"quick": true})
+
+	rr := makeRequest(t, server, http.MethodDelete, "/api/v1/admin/jobs/"+job.ID, nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, "canceled", resp["status"])
 }
 
 func TestAPIQueryRejectsTooLargeIndexWindow(t *testing.T) {
