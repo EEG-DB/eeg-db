@@ -130,3 +130,15 @@ func TestDetectInt16ChannelSpike(t *testing.T) {
 	require.Len(t, annotations, 1)
 	assert.Equal(t, common.QualityTypeSpike, annotations[0].Type)
 }
+
+func TestDetectorOptionsNormalizeAndValidate(t *testing.T) {
+	opts := (DetectorOptions{WindowSamples: 128}).Normalize()
+
+	assert.Equal(t, 128, opts.WindowSamples)
+	assert.Equal(t, DefaultDetectorOptions().FlatlineMinSamples, opts.FlatlineMinSamples)
+	require.NoError(t, opts.Validate())
+
+	opts.HighFreqWarnRatio = 2
+	opts.HighFreqBadRatio = 1
+	require.Error(t, opts.Validate())
+}

@@ -110,3 +110,58 @@ func TestAPIQualityScore(t *testing.T) {
 	assert.Greater(t, resp.IssueBreakdown[common.QualityTypeEyeBlink], 0.0)
 	assert.Contains(t, resp.DominantIssues, common.QualityTypeEyeBlink)
 }
+
+func TestAPIQualityScanUsesConfigurableOptions(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "quality scan options",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+		},
+	})
+	samples := make([]int16, 256)
+	for i := range samples {
+		samples[i] = 42
+	}
+	_, err := server.database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(samples)), samples)
+	require.NoError(t, err)
+
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/quality/scan", map[string]interface{}{
+		"window_samples":       64,
+		"flatline_min_samples": 32,
+		"line_frequency":       60,
+	})
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	var resp struct {
+		DetectorOptions struct {
+			WindowSamples      int     `json:"window_samples"`
+			FlatlineMinSamples int     `json:"flatline_min_samples"`
+			LineFrequency      float64 `json:"line_frequency"`
+			LineNoiseBadRatio  float64 `json:"line_noise_bad_ratio"`
+		} `json:"detector_options"`
+		Annotations []common.QualityAnnotation `json:"annotations"`
+	}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, 64, resp.DetectorOptions.WindowSamples)
+	assert.Equal(t, 32, resp.DetectorOptions.FlatlineMinSamples)
+	assert.Equal(t, 60.0, resp.DetectorOptions.LineFrequency)
+	assert.Greater(t, resp.DetectorOptions.LineNoiseBadRatio, 0.0)
+	assert.NotEmpty(t, resp.Annotations)
+}
+
+func TestAPIQualityScanRejectsInvalidOptions(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "quality invalid options",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+		},
+	})
+
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/quality/scan", map[string]interface{}{
+		"saturation_ratio": 2,
+	})
+	require.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+	assert.Contains(t, rr.Body.String(), "saturation_ratio")
+}

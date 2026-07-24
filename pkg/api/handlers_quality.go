@@ -98,6 +98,11 @@ func (s *Server) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	opts = opts.Normalize()
+	if err := opts.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	report, err := s.database.ScanQuality(studyID, opts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

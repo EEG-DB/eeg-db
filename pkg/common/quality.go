@@ -107,6 +107,7 @@ type QualityScanReport struct {
 	StudyID          string              `json:"study_id"`
 	Algorithm        string              `json:"algorithm"`
 	AlgorithmVersion string              `json:"algorithm_version"`
+	DetectorOptions  interface{}         `json:"detector_options,omitempty"`
 	ScannedChannels  int                 `json:"scanned_channels"`
 	Annotations      []QualityAnnotation `json:"annotations"`
 	Summaries        []QualitySummary    `json:"summaries,omitempty"`

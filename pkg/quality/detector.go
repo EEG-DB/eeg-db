@@ -1,6 +1,7 @@
 package quality
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -16,25 +17,147 @@ const (
 
 // DetectorOptions controls the conservative rule-based quality detector.
 type DetectorOptions struct {
-	WindowSamples      int
-	FlatlineMinSamples int
-	FlatlineMaxDelta   int16
-	SaturationMargin   int16
-	SaturationRatio    float64
-	HighAmplitudeAbs   int16
-	SpikeDeltaAbs      int
-	BadChannelRatio    float64
-	LineFrequency      float64
-	LineNoiseWarnRatio float64
-	LineNoiseBadRatio  float64
-	LineNoiseBandHz    float64
-	HighFreqMinHz      float64
-	HighFreqMaxHz      float64
-	HighFreqWarnRatio  float64
-	HighFreqBadRatio   float64
-	BlinkAmplitudeUV   float64
-	BlinkLowFreqRatio  float64
-	BlinkChannels      []string
+	WindowSamples      int      `json:"window_samples"`
+	FlatlineMinSamples int      `json:"flatline_min_samples"`
+	FlatlineMaxDelta   int16    `json:"flatline_max_delta"`
+	SaturationMargin   int16    `json:"saturation_margin"`
+	SaturationRatio    float64  `json:"saturation_ratio"`
+	HighAmplitudeAbs   int16    `json:"high_amplitude_abs"`
+	SpikeDeltaAbs      int      `json:"spike_delta_abs"`
+	BadChannelRatio    float64  `json:"bad_channel_ratio"`
+	LineFrequency      float64  `json:"line_frequency"`
+	LineNoiseWarnRatio float64  `json:"line_noise_warn_ratio"`
+	LineNoiseBadRatio  float64  `json:"line_noise_bad_ratio"`
+	LineNoiseBandHz    float64  `json:"line_noise_band_hz"`
+	HighFreqMinHz      float64  `json:"high_freq_min_hz"`
+	HighFreqMaxHz      float64  `json:"high_freq_max_hz"`
+	HighFreqWarnRatio  float64  `json:"high_freq_warn_ratio"`
+	HighFreqBadRatio   float64  `json:"high_freq_bad_ratio"`
+	BlinkAmplitudeUV   float64  `json:"blink_amplitude_uv"`
+	BlinkLowFreqRatio  float64  `json:"blink_low_freq_ratio"`
+	BlinkChannels      []string `json:"blink_channels"`
+}
+
+// Normalize fills omitted options with defaults.
+func (opts DetectorOptions) Normalize() DetectorOptions {
+	defaults := DefaultDetectorOptions()
+	if opts.WindowSamples == 0 {
+		opts.WindowSamples = defaults.WindowSamples
+	}
+	if opts.FlatlineMinSamples == 0 {
+		opts.FlatlineMinSamples = defaults.FlatlineMinSamples
+	}
+	if opts.FlatlineMaxDelta == 0 {
+		opts.FlatlineMaxDelta = defaults.FlatlineMaxDelta
+	}
+	if opts.SaturationMargin == 0 {
+		opts.SaturationMargin = defaults.SaturationMargin
+	}
+	if opts.SaturationRatio == 0 {
+		opts.SaturationRatio = defaults.SaturationRatio
+	}
+	if opts.HighAmplitudeAbs == 0 {
+		opts.HighAmplitudeAbs = defaults.HighAmplitudeAbs
+	}
+	if opts.SpikeDeltaAbs == 0 {
+		opts.SpikeDeltaAbs = defaults.SpikeDeltaAbs
+	}
+	if opts.BadChannelRatio == 0 {
+		opts.BadChannelRatio = defaults.BadChannelRatio
+	}
+	if opts.LineFrequency == 0 {
+		opts.LineFrequency = defaults.LineFrequency
+	}
+	if opts.LineNoiseWarnRatio == 0 {
+		opts.LineNoiseWarnRatio = defaults.LineNoiseWarnRatio
+	}
+	if opts.LineNoiseBadRatio == 0 {
+		opts.LineNoiseBadRatio = defaults.LineNoiseBadRatio
+	}
+	if opts.LineNoiseBandHz == 0 {
+		opts.LineNoiseBandHz = defaults.LineNoiseBandHz
+	}
+	if opts.HighFreqMinHz == 0 {
+		opts.HighFreqMinHz = defaults.HighFreqMinHz
+	}
+	if opts.HighFreqMaxHz == 0 {
+		opts.HighFreqMaxHz = defaults.HighFreqMaxHz
+	}
+	if opts.HighFreqWarnRatio == 0 {
+		opts.HighFreqWarnRatio = defaults.HighFreqWarnRatio
+	}
+	if opts.HighFreqBadRatio == 0 {
+		opts.HighFreqBadRatio = defaults.HighFreqBadRatio
+	}
+	if opts.BlinkAmplitudeUV == 0 {
+		opts.BlinkAmplitudeUV = defaults.BlinkAmplitudeUV
+	}
+	if opts.BlinkLowFreqRatio == 0 {
+		opts.BlinkLowFreqRatio = defaults.BlinkLowFreqRatio
+	}
+	if len(opts.BlinkChannels) == 0 {
+		opts.BlinkChannels = append([]string(nil), defaults.BlinkChannels...)
+	}
+	return opts
+}
+
+// Validate rejects detector settings that would produce undefined or misleading output.
+func (opts DetectorOptions) Validate() error {
+	if opts.WindowSamples <= 0 {
+		return fmt.Errorf("window_samples must be > 0")
+	}
+	if opts.FlatlineMinSamples <= 0 {
+		return fmt.Errorf("flatline_min_samples must be > 0")
+	}
+	if opts.FlatlineMaxDelta < 0 {
+		return fmt.Errorf("flatline_max_delta must be >= 0")
+	}
+	if opts.SaturationMargin < 0 {
+		return fmt.Errorf("saturation_margin must be >= 0")
+	}
+	if opts.SaturationRatio < 0 || opts.SaturationRatio > 1 {
+		return fmt.Errorf("saturation_ratio must be between 0 and 1")
+	}
+	if opts.HighAmplitudeAbs < 0 {
+		return fmt.Errorf("high_amplitude_abs must be >= 0")
+	}
+	if opts.SpikeDeltaAbs < 0 {
+		return fmt.Errorf("spike_delta_abs must be >= 0")
+	}
+	if opts.BadChannelRatio < 0 || opts.BadChannelRatio > 1 {
+		return fmt.Errorf("bad_channel_ratio must be between 0 and 1")
+	}
+	if opts.LineFrequency < 0 {
+		return fmt.Errorf("line_frequency must be >= 0")
+	}
+	if opts.LineNoiseWarnRatio < 0 || opts.LineNoiseBadRatio < 0 {
+		return fmt.Errorf("line_noise ratios must be >= 0")
+	}
+	if opts.LineNoiseBadRatio > 0 && opts.LineNoiseWarnRatio > opts.LineNoiseBadRatio {
+		return fmt.Errorf("line_noise_warn_ratio must be <= line_noise_bad_ratio")
+	}
+	if opts.LineNoiseBandHz < 0 {
+		return fmt.Errorf("line_noise_band_hz must be >= 0")
+	}
+	if opts.HighFreqMinHz < 0 || opts.HighFreqMaxHz < 0 {
+		return fmt.Errorf("high frequency bounds must be >= 0")
+	}
+	if opts.HighFreqMaxHz > 0 && opts.HighFreqMaxHz <= opts.HighFreqMinHz {
+		return fmt.Errorf("high_freq_max_hz must be > high_freq_min_hz")
+	}
+	if opts.HighFreqWarnRatio < 0 || opts.HighFreqBadRatio < 0 {
+		return fmt.Errorf("high frequency ratios must be >= 0")
+	}
+	if opts.HighFreqBadRatio > 0 && opts.HighFreqWarnRatio > opts.HighFreqBadRatio {
+		return fmt.Errorf("high_freq_warn_ratio must be <= high_freq_bad_ratio")
+	}
+	if opts.BlinkAmplitudeUV < 0 {
+		return fmt.Errorf("blink_amplitude_uv must be >= 0")
+	}
+	if opts.BlinkLowFreqRatio < 0 {
+		return fmt.Errorf("blink_low_freq_ratio must be >= 0")
+	}
+	return nil
 }
 
 // DefaultDetectorOptions returns conservative defaults for raw int16 EEG.
@@ -67,15 +190,7 @@ func DetectInt16Channel(studyID string, channel common.ChannelDef, startIndex ui
 	if len(samples) == 0 {
 		return nil
 	}
-	if opts.WindowSamples <= 0 {
-		opts.WindowSamples = len(samples)
-	}
-	if opts.FlatlineMinSamples <= 0 {
-		opts.FlatlineMinSamples = 128
-	}
-	if opts.SaturationRatio <= 0 {
-		opts.SaturationRatio = 0.05
-	}
+	opts = opts.Normalize()
 	ch := channel.ChannelID
 	var annotations []common.QualityAnnotation
 

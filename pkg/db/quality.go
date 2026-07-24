@@ -116,8 +116,9 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 	if err != nil {
 		return common.QualityScanReport{}, err
 	}
-	if opts.WindowSamples == 0 {
-		opts = quality.DefaultDetectorOptions()
+	opts = opts.Normalize()
+	if err := opts.Validate(); err != nil {
+		return common.QualityScanReport{}, err
 	}
 
 	var annotations []common.QualityAnnotation
@@ -155,6 +156,7 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 	db.auditLog.Log("quality_scan", studyID, map[string]interface{}{
 		"algorithm":         quality.BasicDetectorAlgorithm,
 		"algorithm_version": quality.BasicDetectorVersion,
+		"detector_options":  opts,
 		"scanned_channels":  scanned,
 		"annotations":       len(annotations),
 		"artifact_events":   len(artifactEvents),
@@ -163,6 +165,7 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 		StudyID:          studyID,
 		Algorithm:        quality.BasicDetectorAlgorithm,
 		AlgorithmVersion: quality.BasicDetectorVersion,
+		DetectorOptions:  opts,
 		ScannedChannels:  scanned,
 		Annotations:      annotations,
 		Summaries:        summaries,

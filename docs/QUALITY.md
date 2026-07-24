@@ -53,14 +53,34 @@ Run the built-in conservative int16 detector:
 
 ```bash
 POST /api/v1/studies/{study_id}/quality/scan
+Content-Type: application/json
+
+{
+  "window_samples": 512,
+  "flatline_min_samples": 128,
+  "line_frequency": 50,
+  "line_noise_warn_ratio": 3,
+  "line_noise_bad_ratio": 6,
+  "high_freq_min_hz": 30,
+  "high_freq_max_hz": 100,
+  "blink_amplitude_uv": 150,
+  "blink_channels": ["Fp1", "Fp2", "Fpz"]
+}
 ```
 
-The first detector version marks:
+Omitted detector options are filled from the current defaults and returned as
+`detector_options` in the scan response. Invalid ranges, such as ratios outside
+`0..1` or bad thresholds below warning thresholds, are rejected with HTTP `400`.
+
+The detector marks:
 
 - `flatline`
 - `saturation`
 - `high_amplitude`
 - `spike`
+- `line_noise`
+- `high_frequency_noise`
+- `eye_blink`
 - `bad_channel`
 
 ## Query Integration
