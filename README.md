@@ -1,5 +1,7 @@
 # EEGDB
 
+[代码调用链导读](docs/CODE_CALL_CHAIN.zh-CN.md)
+
 [中文说明](README.zh-CN.md)
 
 EEGDB is a specialized time-series database for EEG recordings. It stores

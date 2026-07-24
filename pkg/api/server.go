@@ -81,7 +81,11 @@ func NewServer(database *db.DB, cfg HTTPServerConfig) *Server {
 	return s
 }
 
-// registerRoutes sets up all API routes
+// registerRoutes sets up the small set of top-level HTTP prefixes.
+//
+// Most study-specific APIs share /api/v1/studies/{id}/... and are dispatched
+// by handleStudyDetail. That keeps the new API surface visible in one place:
+// events, trials, epochs, ERP, PSD, and quality all hang off the study resource.
 func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// Swagger UI
 	mux.HandleFunc("/swagger/", httpSwagger.WrapHandler)
@@ -127,7 +131,15 @@ func (s *Server) handleStudies(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleStudyDetail routes /api/v1/studies/{id}/... subpaths
+// handleStudyDetail routes /api/v1/studies/{id}/... subpaths.
+//
+// This is the main HTTP call-chain switch:
+// - metadata and raw data handlers stay in handlers.go / handlers_phase3.go
+// - semantic event/trial/epoch/ERP/PSD handlers live in focused files
+// - quality handlers manage annotation CRUD, scans, and scores
+//
+// New APIs should prefer study-level subresources such as /psd?channels=0,1
+// instead of adding older channel-shaped one-off endpoints.
 func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 

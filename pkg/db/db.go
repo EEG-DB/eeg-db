@@ -23,7 +23,12 @@ import (
 
 var dbLog = common.L("db")
 
-// DB is the top-level database handle
+// DB is the top-level database handle.
+//
+// Treat DB as the service-layer facade: HTTP and TCP handlers call DB methods,
+// while DB coordinates metadata (SQLite), hot writes (WAL + MemTable), durable
+// chunks (SSTable), auth, audit, cold storage, and background maintenance.
+// Lower layers should not know about HTTP/TCP protocol details.
 type DB struct {
 	dataDir     string
 	opts        Options
@@ -109,7 +114,15 @@ func applyOptionsDefaults(opts *Options) {
 	}
 }
 
-// Open opens or creates a database at the given path
+// Open opens or creates a database at the given path.
+//
+// Call chain overview:
+//   - create/open data directories
+//   - open SQLite metadata store and indexes
+//   - open WAL and MemTable manager for streaming writes
+//   - create SSTable importer for file import paths
+//   - recover WAL-backed hot data
+//   - start optional flush, GC, and compaction loops
 func Open(opts Options) (*DB, error) {
 	defer common.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
 
@@ -145,14 +158,14 @@ func Open(opts Options) (*DB, error) {
 	}
 
 	db := &DB{
-		dataDir:     opts.DataDir,
-		opts:        opts,
-		store:       store,
-		index:       index,
-		eventIndex:  eventIndex,
-		auditLog:    auditLog,
-		auth:        auth.NewService(store.DB(), opts.AuthEnabled),
-		wal:         wal,
+		dataDir:    opts.DataDir,
+		opts:       opts,
+		store:      store,
+		index:      index,
+		eventIndex: eventIndex,
+		auditLog:   auditLog,
+		auth:       auth.NewService(store.DB(), opts.AuthEnabled),
+		wal:        wal,
 		// TCP/memtable flush uses the same block duration, codec, and lossy settings as EDF import
 		// so streamed uploads form multi-channel time blocks like ImportEDF.
 		memtables: engine.NewMemTableManager(
@@ -164,7 +177,7 @@ func Open(opts Options) (*DB, error) {
 			opts.ImportLossyCodec,
 			opts.ImportLossyParams,
 		),
-		importer: ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
+		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
 		logger:      dbLog,
 		gcStop:      make(chan struct{}),
 		compactStop: make(chan struct{}),
@@ -183,7 +196,8 @@ func Open(opts Options) (*DB, error) {
 		db.logger.Info("ring buffer enabled", "window_ms", opts.RingBufferWindowMs, "window_samples", window)
 	}
 
-	// Set up flush callback to update study metadata after auto-flush
+	// When a MemTable flush writes a new SSTable file, DB must attach that file
+	// to the study metadata; otherwise later reads cannot discover the chunk.
 	db.memtables.SetFlushCallback(func(studyID string, path string) error {
 		return db.onMemTableFlushed(studyID, path)
 	})

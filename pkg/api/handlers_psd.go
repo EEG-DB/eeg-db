@@ -29,6 +29,12 @@ type psdChannel struct {
 	PSD         query.PSDResult `json:"psd"`
 }
 
+// handleQueryMultiPSD is the unified PSD endpoint:
+// GET /api/v1/studies/{study_id}/psd?channels=0,1&idx_start=...&idx_end=...
+//
+// Single-channel and multi-channel PSD deliberately use the same response
+// shape. Each channel owns its own Welch result so callers can compare band
+// power across channels without learning multiple API formats.
 func (s *Server) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -141,6 +147,9 @@ func parsePSDParams(r *http.Request, study *common.Study) (psdParams, error) {
 	}, nil
 }
 
+// computePSDChannels is the data-to-analysis bridge:
+// DB loads aligned channel ranges, channelSamplesAsFloat64 normalizes the
+// returned sample type, and query.WelchPSD computes freqs/power/bands.
 func (s *Server) computePSDChannels(studyID string, study *common.Study, channelIDs []uint16, params psdParams) ([]psdChannel, error) {
 	for _, channelID := range channelIDs {
 		ch, ok := findChannel(study, channelID)

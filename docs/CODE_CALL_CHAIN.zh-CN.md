@@ -1,0 +1,177 @@
+# EEGDB 代码调用链导读
+
+这份文档按“请求从哪里进来、数据怎么落盘、查询怎么读回”的顺序解释 EEGDB。读代码时建议从入口开始，而不是直接跳进某个算法文件。
+
+## 1. 进程启动链条
+
+```text
+cmd/eegdb/main.go
+  -> config.Load / db.DefaultOptions
+  -> db.Open
+      -> meta.NewStore: 打开 SQLite 元数据
+      -> meta.NewIndex / meta.NewEventIndex: 建查询索引
+      -> engine.NewWAL: 打开写前日志
+      -> engine.NewMemTableManager: 准备热写入缓冲
+      -> ingest.NewEDFImporter: 准备服务端 EDF 导入器
+      -> recoverAllStudies: 从 WAL 恢复未 flush 的热数据
+  -> api.NewServer: 注册 HTTP API
+  -> tcp.NewServer: 注册 TCP 上传/查询协议
+```
+
+`db.DB` 是核心门面。API 层不直接操作 SSTable、WAL 或 SQLite 表，而是调用 `db.DB` 暴露出来的方法。
+
+## 2. HTTP 路由链条
+
+```text
+api.NewServer
+  -> registerRoutes
+      -> /api/v1/studies
+      -> /api/v1/studies/{id}/...
+      -> /api/v1/import/edf
+      -> /api/v1/admin/...
+  -> auth.HTTPMiddleware
+  -> loggingMiddleware
+  -> ipAllowMiddleware
+```
+
+`handleStudyDetail` 是 study 子资源的分发点：
+
+```text
+/api/v1/studies/{id}/events        -> handleQueryEvents / handleWriteEvents
+/api/v1/studies/{id}/trials        -> handleQueryTrials
+/api/v1/studies/{id}/epochs        -> handleQueryEpochs
+/api/v1/studies/{id}/erp           -> handleQueryERP
+/api/v1/studies/{id}/psd           -> handleQueryMultiPSD
+/api/v1/studies/{id}/quality       -> handleQueryQuality / handleAddQualityAnnotation
+/api/v1/studies/{id}/quality/scan  -> handleQualityScan
+/api/v1/studies/{id}/quality/score -> handleQualityScore
+```
+
+新接口统一使用 study 级入口。比如 PSD 单通道也走 `/psd?channels=0`，不再维护旧式 `/channels/{ch}/psd`。
+
+## 3. TCP 上传链条
+
+```text
+python_client / 自定义 TCP 客户端
+  -> tcp.Server.Start
+  -> handleConnection
+      -> Handshake
+      -> 可选 AuthProof
+      -> 循环读取 frame
+          -> MsgCreateStudy       -> db.CreateStudy
+          -> MsgWriteBatch        -> db.WriteContinuousBatch / WriteSampleBatch
+          -> MsgWriteEventsJSON   -> db.AppendEvents
+          -> MsgFlushStudy        -> db.FlushMemTable
+          -> MsgReadBatch         -> db.QueryChannelByIndex
+          -> MsgReadEventsJSON    -> db.QueryEvents
+```
+
+TCP 适合大批量样本，因为它避免了 HTTP multipart/JSON 的额外开销。事件走 JSON frame，是为了保留 `type/trial_id/source/confidence/attributes` 这套完整新 schema。
+
+## 4. 写入落盘链条
+
+实时上传或 TCP 上传的样本先进入热路径：
+
+```text
+API/TCP
+  -> db.WriteContinuousBatch
+  -> engine.MemTableManager
+      -> engine.WAL.Append: 先写 WAL，保证进程崩溃可恢复
+      -> engine.MemTable: 内存聚合
+      -> Flush
+          -> sstable.Writer
+          -> eegdb-codec/pkg/codec.Encode*
+          -> 写 .edb 文件
+          -> db.onMemTableFlushed 更新 Study 的 SSTable 引用
+```
+
+导入文件时走冷写路径：
+
+```text
+HTTP import EDF
+  -> ingest.EDFImporter.Import
+      -> 解析 EDF/BDF 头和信号
+      -> sstable.Writer
+      -> eegdb-codec 编码 chunk
+      -> meta.Store 保存 Study / Channel / SSTable 元数据
+```
+
+项目现在的方向是：BrainVision、BIDS、EEGLAB、XDF 等格式由 `python_client` 读取并通过 TCP 上传，Go 服务端只保留自身需要的存储、查询、质量和分析能力。
+
+## 5. 查询读取链条
+
+```text
+HTTP/TCP query
+  -> db.QueryChannelByIndex / QueryChannelsByIndex
+      -> 查 Study 元数据，定位覆盖目标 range 的 SSTable
+      -> sstable.Reader
+      -> eegdb-codec/pkg/codec.Decode*Range
+      -> 合并 chunk，裁剪到目标区间
+      -> 可选物理值转换 / 重参考 / 降采样
+```
+
+`QueryChannelsByIndex` 是多通道分析的基础。Epoch、ERP、PSD 都尽量走这条路径，保证通道对齐和查询限制统一。
+
+## 6. 事件、Trial、Epoch、ERP
+
+事件是 EEGDB 新分析能力的锚点：
+
+```text
+AppendEvents
+  -> common.ValidateEvents
+  -> meta.EventIndex.AddEvents
+  -> QueryEvents 使用 type/code/trial/source/channel/time 过滤
+```
+
+Trial/ERP 调用链：
+
+```text
+handleQueryTrials
+  -> db.QueryTrials
+      -> QueryEvents
+      -> 按 trial_id 分组 stimulus/response/artifact/marker
+
+handleQueryERP
+  -> QueryEvents 找 stimulus/response 锚点
+  -> QueryChannelsByIndex 读取每个 epoch
+  -> baseline correction
+  -> 聚合 mean/std/sem/count
+```
+
+## 7. PSD 与质量检测
+
+PSD：
+
+```text
+handleQueryMultiPSD
+  -> parsePSDParams
+  -> QueryChannelsByIndex
+  -> query.WelchPSD
+  -> 返回每个 channel 的 freqs/power/bands
+```
+
+质量扫描：
+
+```text
+handleQualityScan
+  -> quality.DetectorOptions.Normalize
+  -> quality.DetectorOptions.Validate
+  -> db.ScanQuality
+      -> QueryChannelByIndex
+      -> quality.DetectInt16Channel
+          -> flatline / saturation / spike / line_noise / high_frequency_noise / eye_blink
+      -> ReplaceAutoQualityAnnotations
+      -> qualityAnnotationsToArtifactEvents
+      -> ReplaceEventsBySourceAlgorithm
+```
+
+质量扫描会把自动检测出的坏段同步成 `artifact` 事件，使 Epoch/ERP 可以用事件机制做 artifact reject。
+
+## 8. 读代码建议
+
+1. 看 `cmd/eegdb/main.go` 理解进程如何组装。
+2. 看 `pkg/api/server.go` 理解 HTTP 路由。
+3. 看 `pkg/api/tcp/server.go` 和 `pkg/api/tcp/server_query.go` 理解 TCP 协议。
+4. 看 `pkg/db/db.go` 理解 DB 门面和组件组合。
+5. 看 `pkg/sstable/writer.go` / `reader.go` 理解物理文件。
+6. 看 `pkg/quality/detector.go`、`pkg/query/psd.go`、`pkg/api/handlers_erp.go` 理解分析功能。

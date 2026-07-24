@@ -106,8 +106,17 @@ func (db *DB) QualityScore(filter common.QueryQualityFilter) (common.QualityScor
 	return score, nil
 }
 
-// ScanQuality runs the built-in conservative detector over int16 channels and
-// stores its automatic annotations for this detector version.
+// ScanQuality runs the built-in conservative detector over int16 channels.
+//
+// Call chain:
+//   - normalize and validate detector options
+//   - read every supported channel through QueryChannelByIndex
+//   - quality.DetectInt16Channel creates quality annotations
+//   - ReplaceAutoQualityAnnotations replaces only this algorithm/version output
+//   - mirrored artifact events are merged and written through event versioning
+//
+// The raw EEG samples are never modified. Quality state is stored as metadata
+// and mirrored artifacts, so analysis code can decide whether to reject or mark.
 func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.QualityScanReport, error) {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()

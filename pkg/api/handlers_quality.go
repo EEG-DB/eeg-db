@@ -81,6 +81,11 @@ func (s *Server) handleAddQualityAnnotation(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusCreated, stored)
 }
 
+// handleQualityScan runs the built-in detector with optional JSON thresholds.
+//
+// Request body is decoded directly into quality.DetectorOptions, then normalized
+// and validated before DB work starts. This makes the scan response reproducible:
+// report.detector_options is the exact option set used by db.ScanQuality.
 func (s *Server) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
