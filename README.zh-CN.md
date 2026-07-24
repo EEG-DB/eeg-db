@@ -46,7 +46,7 @@ WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源�
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-./bin/eegdb -config eegdb.yaml -server -server-tcp
+./bin/eegdb serve --config eegdb.yaml
 ```
 
 默认端口：
@@ -77,7 +77,7 @@ python -m pip install dist/python/eegdb_codec-*.whl
 CLI 导入：
 
 ```bash
-./bin/eegdb -config eegdb.yaml -import-edf /path/to/recording.edf
+./bin/eegdb import /path/to/recording.edf --config eegdb.yaml
 ```
 
 HTTP 导入：
@@ -247,7 +247,7 @@ auth:
 创建 token：
 
 ```bash
-./bin/eegdb -config eegdb.yaml -auth-token-create myclient -auth-token-role write
+./bin/eegdb token create myclient --role write --config eegdb.yaml
 ```
 
 明文 token 只会打印一次。客户端通过服务端 nonce 和本地 token hash 生成 proof。HTTP 使用 `X-EEGDB-Nonce` 与 `Authorization: EEGDB-Proof <token_name>:<proof_hex>`；TCP 使用 [API.md](API.md) 中描述的二进制认证消息。
@@ -259,7 +259,7 @@ auth:
 ```bash
 curl http://localhost:8080/health
 curl http://localhost:8080/metrics
-./bin/eegdb -config eegdb.yaml -check
+./bin/eegdb check --config eegdb.yaml
 curl "http://localhost:8080/api/v1/admin/check?async=1&quick=1"
 curl -X POST "http://localhost:8080/api/v1/admin/jobs" \
   -H "Content-Type: application/json" \
@@ -275,8 +275,8 @@ curl -X POST "http://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
 备份与恢复：
 
 ```bash
-./bin/eegdb -config eegdb.yaml -backup ./backup-20260701
-./bin/eegdb -config restored.yaml -restore-backup ./backup-20260701
+./bin/eegdb backup ./backup-20260701 --config eegdb.yaml
+./bin/eegdb restore ./backup-20260701 --config restored.yaml
 ```
 
 恢复目标目录必须为空。

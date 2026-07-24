@@ -13,6 +13,8 @@ import (
 
 func TestDefaultMatchesDBDefaults(t *testing.T) {
 	cfg := Default()
+	assert.True(t, cfg.Server.HTTPEnabled)
+	assert.False(t, cfg.Server.TCPEnabled)
 	opts, err := cfg.DBOptions()
 	require.NoError(t, err)
 	assert.Equal(t, "./data", opts.DataDir)
@@ -32,6 +34,8 @@ func TestLoadExampleYAML(t *testing.T) {
 	}
 	cfg, err := Load(path)
 	require.NoError(t, err)
+	assert.True(t, cfg.Server.HTTPEnabled)
+	assert.True(t, cfg.Server.TCPEnabled)
 	assert.Equal(t, 8080, cfg.Server.HTTPPort)
 	assert.Equal(t, 8081, cfg.Server.TCPPort)
 	assert.Equal(t, int64(67108864), cfg.Storage.MemTableSize)
@@ -40,7 +44,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 16, cfg.Query.MaxConcurrent)
 	assert.Equal(t, "30s", cfg.Query.Timeout)
 
-	http, err := cfg.HTTPServerSettings(0)
+	http, err := cfg.HTTPServerSettings()
 	require.NoError(t, err)
 	assert.Equal(t, 30*time.Second, http.ReadTimeout)
 	assert.Equal(t, 1000000, http.MaxQuerySamples)

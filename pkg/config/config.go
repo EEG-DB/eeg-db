@@ -27,6 +27,8 @@ type Config struct {
 }
 
 type ServerConfig struct {
+	HTTPEnabled  bool     `yaml:"http_enabled"`
+	TCPEnabled   bool     `yaml:"tcp_enabled"`
 	HTTPPort     int      `yaml:"http_port"`
 	TCPPort      int      `yaml:"tcp_port"`
 	ReadTimeout  string   `yaml:"read_timeout"`
@@ -104,6 +106,8 @@ func Default() Config {
 	perfVerbose := false
 	cfg := Config{
 		Server: ServerConfig{
+			HTTPEnabled:  true,
+			TCPEnabled:   false,
 			HTTPPort:     8080,
 			TCPPort:      8081,
 			ReadTimeout:  "30s",
@@ -385,8 +389,8 @@ func parseBlockCodecOr(s string, def eegcodec.BlockCodec, field string) (eegcode
 	return c, nil
 }
 
-// HTTPServerSettings builds HTTP server timing and port settings.
-func (c *Config) HTTPServerSettings(port int) (HTTPServerSettings, error) {
+// HTTPServerSettings builds HTTP server settings from the YAML configuration.
+func (c *Config) HTTPServerSettings() (HTTPServerSettings, error) {
 	read, err := parseNonNegativeDuration(c.Server.ReadTimeout, "server.read_timeout")
 	if err != nil {
 		return HTTPServerSettings{}, err
@@ -399,11 +403,8 @@ func (c *Config) HTTPServerSettings(port int) (HTTPServerSettings, error) {
 	if err != nil {
 		return HTTPServerSettings{}, err
 	}
-	if port == 0 {
-		port = c.Server.HTTPPort
-	}
 	return HTTPServerSettings{
-		Port:               port,
+		Port:               c.Server.HTTPPort,
 		ReadTimeout:        read,
 		WriteTimeout:       write,
 		MaxQuerySamples:    c.Query.MaxSamples,

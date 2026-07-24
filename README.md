@@ -67,10 +67,14 @@ the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-./bin/eegdb -config eegdb.yaml -server -server-tcp
+./bin/eegdb serve --config eegdb.yaml
 ```
 
-Default ports:
+`serve` is the default command. The configuration path is resolved from
+`--config`, then `EEGDB_CONFIG`, then `./eegdb.yaml`.
+
+The enabled protocols and their ports are configured under `server` in
+`eegdb.yaml`. The example configuration enables both protocols:
 
 - HTTP API: `http://localhost:8080`
 - TCP binary protocol: `localhost:8081`
@@ -98,7 +102,7 @@ python -m pip install dist/python/eegdb_codec-*.whl
 CLI import:
 
 ```bash
-./bin/eegdb -config eegdb.yaml -import-edf /path/to/recording.edf
+./bin/eegdb import /path/to/recording.edf --config eegdb.yaml
 ```
 
 HTTP import:
@@ -275,7 +279,7 @@ auth:
 Create a token:
 
 ```bash
-./bin/eegdb -config eegdb.yaml -auth-token-create myclient -auth-token-role write
+./bin/eegdb token create myclient --role write --config eegdb.yaml
 ```
 
 The plaintext token is printed once. Clients authenticate by signing a server
@@ -290,7 +294,7 @@ Health, metrics, and inspection:
 ```bash
 curl http://localhost:8080/health
 curl http://localhost:8080/metrics
-./bin/eegdb -config eegdb.yaml -check
+./bin/eegdb check --config eegdb.yaml
 curl "http://localhost:8080/api/v1/admin/check?async=1&quick=1"
 curl -X POST "http://localhost:8080/api/v1/admin/jobs" \
   -H "Content-Type: application/json" \
@@ -306,8 +310,8 @@ curl -X POST "http://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
 Backup and restore:
 
 ```bash
-./bin/eegdb -config eegdb.yaml -backup ./backup-20260701
-./bin/eegdb -config restored.yaml -restore-backup ./backup-20260701
+./bin/eegdb backup ./backup-20260701 --config eegdb.yaml
+./bin/eegdb restore ./backup-20260701 --config restored.yaml
 ```
 
 The restore target from `restored.yaml` must be empty.

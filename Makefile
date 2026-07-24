@@ -162,10 +162,10 @@ deps:
 
 # Run the CLI (example)
 run-import: build
-	@echo "Place an EDF at /path/to/file.edf and run: $(BUILD_DIR)/$(BINARY_NAME) -config eegdb.yaml -import-edf /path/to/file.edf"
+	@echo "Place an EDF at /path/to/file.edf and run: $(BUILD_DIR)/$(BINARY_NAME) import /path/to/file.edf --config eegdb.yaml"
 
 run-query: build
-	$(BUILD_DIR)/$(BINARY_NAME) -config eegdb.yaml -query -study test_study -channel EEG_F3
+	$(BUILD_DIR)/$(BINARY_NAME) query --study test_study --channel EEG_F3 --config eegdb.yaml
 
 # Development helpers
 dev-setup:

@@ -9,7 +9,7 @@ EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF
 启动服务器（配置见 `eegdb.yaml` 中 `server` 段）：
 ```bash
 cp config.example.yaml eegdb.yaml
-eegdb -config eegdb.yaml -server [-server-tcp]
+eegdb serve --config eegdb.yaml
 ```
 
 `server.allowed_ips` 可限制允许访问的客户端 IP（CIDR 或单 IP）；留空表示不限制，对 HTTP 与 TCP 均生效。
@@ -28,7 +28,7 @@ eegdb -config eegdb.yaml -server [-server-tcp]
 默认关闭。在 `config.yaml` 中设置 `auth.enabled: true` 后，需先用 CLI 创建 token：
 
 ```bash
-eegdb -config eegdb.yaml -auth-token-create myclient -auth-token-role write
+eegdb token create myclient --role write --config eegdb.yaml
 # 明文 token 仅打印一次；服务端只存 SHA-256 哈希
 ```
 

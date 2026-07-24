@@ -87,6 +87,25 @@ func TestTCPMessageAuthorization(t *testing.T) {
 	assert.True(t, allowsTCPMessage(auth.RoleAdmin, MsgAuthProof))
 }
 
+func TestTCPServerStopBeforeStart(t *testing.T) {
+	srv := NewServer(nil, ServerConfig{})
+
+	require.NoError(t, srv.Stop())
+	require.NoError(t, srv.Stop())
+
+	done := make(chan error, 1)
+	go func() {
+		done <- srv.Start(0)
+	}()
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("Start did not return after the server was stopped")
+	}
+}
+
 func TestTCPInt24WriteBatchRoundTrip(t *testing.T) {
 	database, err := db.Open(db.Options{
 		DataDir:      t.TempDir(),

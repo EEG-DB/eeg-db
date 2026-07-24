@@ -72,7 +72,7 @@ function Invoke-Package {
 if (-not (Test-Path `$Config)) {
     `$Config = Join-Path `$Dir "config.example.yaml"
 }
-& (Join-Path `$Dir "$exeName") -config `$Config -server -server-tcp
+& (Join-Path `$Dir "$exeName") serve --config `$Config
 "@ | Set-Content -Encoding ASCII $runPs1
 
     $archive = Join-Path $DistDir "$name.zip"
@@ -98,24 +98,19 @@ function Invoke-Run([string[]]$Args) {
     Require-Config
 
     switch ($mode) {
-        { $_ -in @("server", "both") } {
-            Write-Host ">> HTTP+TCP server config=$ConfigFile"
-            & $Binary -config $ConfigFile -server -server-tcp @tail
+        "server" {
+            Write-Host ">> configured servers config=$ConfigFile"
+            & $Binary serve --config $ConfigFile @tail
         }
-        "http" {
-            Write-Host ">> HTTP server config=$ConfigFile"
-            & $Binary -config $ConfigFile -server @tail
-        }
-        "tcp" {
-            Write-Host ">> TCP server config=$ConfigFile"
-            & $Binary -config $ConfigFile -server-tcp @tail
+        { $_ -in @("both", "http", "tcp") } {
+            throw "server protocols are selected by server.http_enabled and server.tcp_enabled in $ConfigFile"
         }
         "import" {
             $edfIndex = [Array]::IndexOf($tail, "--edf")
             if ($edfIndex -lt 0 -or $edfIndex + 1 -ge $tail.Count) {
                 throw "usage: scripts/eegdb.ps1 run import --edf FILE.edf"
             }
-            & $Binary -config $ConfigFile -import-edf $tail[$edfIndex + 1]
+            & $Binary import $tail[$edfIndex + 1] --config $ConfigFile
         }
         "query" {
             $studyIndex = [Array]::IndexOf($tail, "--study")
@@ -123,10 +118,16 @@ function Invoke-Run([string[]]$Args) {
             if ($studyIndex -lt 0 -or $channelIndex -lt 0 -or $studyIndex + 1 -ge $tail.Count -or $channelIndex + 1 -ge $tail.Count) {
                 throw "usage: scripts/eegdb.ps1 run query --study STUDY_ID --channel CHANNEL_LABEL"
             }
-            & $Binary -config $ConfigFile -query -study $tail[$studyIndex + 1] -channel $tail[$channelIndex + 1]
+            & $Binary query --study $tail[$studyIndex + 1] --channel $tail[$channelIndex + 1] --config $ConfigFile
+        }
+        "check" {
+            & $Binary check --config $ConfigFile @tail
+        }
+        { $_ -in @("backup", "restore", "token") } {
+            & $Binary $mode @tail --config $ConfigFile
         }
         default {
-            throw "unknown run mode: $mode (server|both|http|tcp|import|query)"
+            throw "unknown run mode: $mode (server|import|query|check|backup|restore|token)"
         }
     }
 }
@@ -158,10 +159,12 @@ Usage:
   scripts/eegdb.ps1 build
   scripts/eegdb.ps1 package
   scripts/eegdb.ps1 run server
-  scripts/eegdb.ps1 run http
-  scripts/eegdb.ps1 run tcp
   scripts/eegdb.ps1 run import --edf FILE.edf
   scripts/eegdb.ps1 run query --study ID --channel LABEL
+  scripts/eegdb.ps1 run check
+  scripts/eegdb.ps1 run backup DEST
+  scripts/eegdb.ps1 run restore SOURCE
+  scripts/eegdb.ps1 run token create NAME --role ROLE
   scripts/eegdb.ps1 test [go test args...]
   scripts/eegdb.ps1 clean
 

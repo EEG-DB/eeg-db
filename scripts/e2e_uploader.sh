@@ -55,6 +55,8 @@ echo "Starting EEGDB server (HTTP ${HTTP_PORT}, TCP ${TCP_PORT})..."
 CONFIG_YAML="${DATA_DIR}/eegdb.yaml"
 cat >"${CONFIG_YAML}" <<EOF
 server:
+  http_enabled: true
+  tcp_enabled: true
   http_port: ${HTTP_PORT}
   tcp_port: ${TCP_PORT}
   read_timeout: 30s
@@ -72,7 +74,7 @@ logging:
   level: info
   format: text
 EOF
-go run ./cmd/eegdb -config "${CONFIG_YAML}" -server -server-tcp \
+go run ./cmd/eegdb serve --config "${CONFIG_YAML}" \
   >"${DATA_DIR}/server.log" 2>&1 &
 SERVER_PID=$!
 

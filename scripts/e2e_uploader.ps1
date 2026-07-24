@@ -83,6 +83,8 @@ try {
     $ConfigYaml = Join-Path $DataDir "eegdb.yaml"
     @"
 server:
+  http_enabled: true
+  tcp_enabled: true
   http_port: $HttpPort
   tcp_port: $TcpPort
   read_timeout: 30s
@@ -106,7 +108,7 @@ logging:
     $serverErr = Join-Path $DataDir "server.err.log"
     $startArgs = @{
         FilePath = "go"
-        ArgumentList = @("run", "./cmd/eegdb", "-config", $ConfigYaml, "-server", "-server-tcp")
+        ArgumentList = @("run", "./cmd/eegdb", "serve", "--config", $ConfigYaml)
         RedirectStandardOutput = $serverLog
         RedirectStandardError = $serverErr
         PassThru = $true

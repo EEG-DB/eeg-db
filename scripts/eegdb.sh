@@ -105,7 +105,7 @@ CONFIG="${EEGDB_CONFIG:-$DIR/eegdb.yaml}"
 if [[ ! -f "$CONFIG" ]]; then
   CONFIG="$DIR/config.example.yaml"
 fi
-exec "$DIR/eegdb" -config "$CONFIG" -server -server-tcp
+exec "$DIR/eegdb" serve --config "$CONFIG"
 EOF
   chmod +x "$DIST_DIR/$name/run-server.sh"
 
@@ -125,17 +125,13 @@ cmd_run() {
   require_config
 
   case "$mode" in
-    server|both)
-      echo ">> HTTP+TCP server  config=${CONFIG_FILE}"
-      exec "$BINARY" -config "$CONFIG_FILE" -server -server-tcp "$@"
+    server)
+      echo ">> configured servers  config=${CONFIG_FILE}"
+      exec "$BINARY" serve --config "$CONFIG_FILE" "$@"
       ;;
-    http)
-      echo ">> HTTP server  config=${CONFIG_FILE}"
-      exec "$BINARY" -config "$CONFIG_FILE" -server "$@"
-      ;;
-    tcp)
-      echo ">> TCP server  config=${CONFIG_FILE}"
-      exec "$BINARY" -config "$CONFIG_FILE" -server-tcp "$@"
+    both|http|tcp)
+      echo "server protocols are selected by server.http_enabled and server.tcp_enabled in ${CONFIG_FILE}" >&2
+      exit 1
       ;;
     import)
       local edf=""
@@ -150,7 +146,7 @@ cmd_run() {
         echo "usage: $0 run import --edf FILE.edf" >&2
         exit 1
       fi
-      exec "$BINARY" -config "$CONFIG_FILE" -import-edf "$edf" "$@"
+      exec "$BINARY" import "$edf" --config "$CONFIG_FILE" "$@"
       ;;
     query)
       local study="" channel=""
@@ -165,10 +161,16 @@ cmd_run() {
         echo "usage: $0 run query --study STUDY_ID --channel CHANNEL_LABEL" >&2
         exit 1
       fi
-      exec "$BINARY" -config "$CONFIG_FILE" -query -study "$study" -channel "$channel" "$@"
+      exec "$BINARY" query --study "$study" --channel "$channel" --config "$CONFIG_FILE" "$@"
+      ;;
+    check)
+      exec "$BINARY" check --config "$CONFIG_FILE" "$@"
+      ;;
+    backup|restore|token)
+      exec "$BINARY" "$mode" "$@" --config "$CONFIG_FILE"
       ;;
     *)
-      echo "unknown run mode: $mode (server|both|http|tcp|import|query)" >&2
+      echo "unknown run mode: $mode (server|import|query|check|backup|restore|token)" >&2
       exit 1
       ;;
   esac
@@ -195,12 +197,13 @@ Usage:
   $0 swagger            Regenerate docs/ (swag init)
   $0 build              Swagger + compile to $BINARY
   $0 package            Build + dist tarball under $DIST_DIR/
-  $0 run server         Start HTTP + TCP (requires eegdb.yaml)
-  $0 run both           Same as run server
-  $0 run http           HTTP API only
-  $0 run tcp            TCP binary server only
+  $0 run server         Start protocols enabled in eegdb.yaml
   $0 run import --edf F
   $0 run query --study ID --channel LABEL
+  $0 run check
+  $0 run backup DEST
+  $0 run restore SOURCE
+  $0 run token create NAME --role ROLE
   $0 test [go test args...]
   $0 clean              Remove bin/ and dist/
 

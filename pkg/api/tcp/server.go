@@ -23,25 +23,29 @@ type ServerConfig struct {
 
 // Server is a TCP server for high-throughput EEG data ingestion.
 type Server struct {
-	database   *db.DB
-	allowed    ipallow.List
-	listener   net.Listener
-	logger     *slog.Logger
-	stopCh     chan struct{}
-	wg         sync.WaitGroup
-	connCount  int64
-	connMu     sync.RWMutex
-	writeCount uint64
-	writeMu    sync.RWMutex
+	database    *db.DB
+	allowed     ipallow.List
+	listener    net.Listener
+	listenerMu  sync.Mutex
+	stopped     bool
+	logger      *slog.Logger
+	stopCh      chan struct{}
+	wg          sync.WaitGroup
+	connections map[net.Conn]struct{}
+	connCount   int64
+	connMu      sync.RWMutex
+	writeCount  uint64
+	writeMu     sync.RWMutex
 }
 
 // NewServer creates a new TCP server.
 func NewServer(database *db.DB, cfg ServerConfig) *Server {
 	return &Server{
-		database: database,
-		allowed:  cfg.AllowedIPs,
-		logger:   common.L("tcp"),
-		stopCh:   make(chan struct{}),
+		database:    database,
+		allowed:     cfg.AllowedIPs,
+		logger:      common.L("tcp"),
+		stopCh:      make(chan struct{}),
+		connections: make(map[net.Conn]struct{}),
 	}
 }
 
@@ -52,7 +56,15 @@ func (s *Server) Start(port int) error {
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
 	}
+
+	s.listenerMu.Lock()
+	if s.stopped {
+		s.listenerMu.Unlock()
+		ln.Close()
+		return nil
+	}
 	s.listener = ln
+	s.listenerMu.Unlock()
 
 	s.logger.Info("TCP server listening", "addr", addr)
 
@@ -74,15 +86,24 @@ func (s *Server) Start(port int) error {
 			continue
 		}
 
+		s.listenerMu.Lock()
+		if s.stopped {
+			s.listenerMu.Unlock()
+			conn.Close()
+			return nil
+		}
 		s.wg.Add(1)
 		s.connMu.Lock()
+		s.connections[conn] = struct{}{}
 		s.connCount++
 		s.connMu.Unlock()
+		s.listenerMu.Unlock()
 
 		go func(c net.Conn) {
 			defer s.wg.Done()
 			defer func() {
 				s.connMu.Lock()
+				delete(s.connections, c)
 				s.connCount--
 				s.connMu.Unlock()
 				c.Close()
@@ -95,10 +116,22 @@ func (s *Server) Start(port int) error {
 
 // Stop gracefully shuts down the server.
 func (s *Server) Stop() error {
-	close(s.stopCh)
+	s.listenerMu.Lock()
+	if !s.stopped {
+		s.stopped = true
+		close(s.stopCh)
+	}
 	if s.listener != nil {
 		s.listener.Close()
 	}
+	s.listenerMu.Unlock()
+
+	s.connMu.Lock()
+	for conn := range s.connections {
+		conn.Close()
+	}
+	s.connMu.Unlock()
+
 	s.wg.Wait()
 	s.logger.Info("TCP server stopped")
 	return nil

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 
@@ -33,25 +32,18 @@ import (
 // @schemes http
 
 func main() {
-	var (
-		configPath = flag.String("config", "", "YAML config file path (required)")
-		importEDF  = flag.String("import-edf", "", "Import EDF file path")
-		studyID    = flag.String("study", "", "Study ID")
-		query      = flag.Bool("query", false, "Query mode")
-		check      = flag.Bool("check", false, "Run read-only database integrity check")
-		backupDir  = flag.String("backup", "", "Create a checked backup in the given directory")
-		restoreDir = flag.String("restore-backup", "", "Restore a backup directory into storage.data_dir (must be empty)")
-		channel    = flag.String("channel", "", "Channel to query")
-		server     = flag.Bool("server", false, "Run HTTP API server")
-		serverTCP  = flag.Bool("server-tcp", false, "Run TCP binary protocol server")
-		authCreate = flag.String("auth-token-create", "", "Create API token (name) and print secret once")
-		authRole   = flag.String("auth-token-role", "write", "Token role: read|write|admin")
-		authList   = flag.Bool("auth-token-list", false, "List API tokens")
-		authRevoke = flag.Int64("auth-token-revoke", 0, "Revoke API token by id")
-	)
-	flag.Parse()
+	cmd, err := parseCLI(os.Args[1:], os.Getenv)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "command: %v\n\n", err)
+		printUsage(os.Stderr)
+		os.Exit(2)
+	}
+	if cmd.kind == commandHelp {
+		printUsage(os.Stdout)
+		return
+	}
 
-	cfg, err := loadConfig(*configPath)
+	cfg, err := loadConfig(cmd.configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "config: %v\n", err)
 		os.Exit(1)
@@ -67,33 +59,17 @@ func main() {
 	log := common.L("main")
 	log.Info("EEGDB starting")
 
-	if *authCreate != "" || *authList || *authRevoke > 0 {
-		if err := runAuthCLI(cfg, *authCreate, *authRole, *authList, *authRevoke); err != nil {
+	if cmd.kind == commandToken {
+		if err := runAuthCLI(cfg, cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID); err != nil {
 			log.Error("auth command failed", "err", err)
 			os.Exit(1)
 		}
 		return
 	}
 
-	if *server && *serverTCP {
-		if err := runCombinedServer(cfg); err != nil {
-			log.Error("combined server failed", "err", err)
-			os.Exit(1)
-		}
-		return
-	}
-
-	if *server {
-		if err := runServer(cfg); err != nil {
+	if cmd.kind == commandServe {
+		if err := runServers(cfg); err != nil {
 			log.Error("server failed", "err", err)
-			os.Exit(1)
-		}
-		return
-	}
-
-	if *serverTCP {
-		if err := runTCPServer(cfg); err != nil {
-			log.Error("tcp server failed", "err", err)
 			os.Exit(1)
 		}
 		return
@@ -109,45 +85,30 @@ func main() {
 	dbOpts.GCInterval = 0
 	dbOpts.CompactionInterval = 0
 
-	if *restoreDir != "" {
-		manifest, err := db.RestoreBackup(*restoreDir, dbOpts.DataDir)
+	switch cmd.kind {
+	case commandRestore:
+		manifest, err := db.RestoreBackup(cmd.path, dbOpts.DataDir)
 		if err != nil {
 			log.Error("restore failed", "err", err)
 			os.Exit(1)
 		}
 		fmt.Printf("Restore complete:\n")
-		fmt.Printf("  Backup: %s\n", *restoreDir)
+		fmt.Printf("  Backup: %s\n", cmd.path)
 		fmt.Printf("  Data dir: %s\n", dbOpts.DataDir)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
-		return
-	}
-
-	if *importEDF != "" {
-		if *studyID != "" {
-			log.Warn("ignoring -study for import; study ID is assigned by the server")
-		}
-		if err := runImport(dbOpts, *importEDF); err != nil {
+	case commandImport:
+		if err := runImport(dbOpts, cmd.path); err != nil {
 			log.Error("import failed", "err", err)
 			os.Exit(1)
 		}
 		log.Info("import completed successfully")
-		return
-	}
-
-	if *query {
-		if *studyID == "" {
-			log.Error("study ID is required for query")
-			os.Exit(1)
-		}
-		if err := runQuery(dbOpts, *studyID, *channel); err != nil {
+	case commandQuery:
+		if err := runQuery(dbOpts, cmd.studyID, cmd.channel); err != nil {
 			log.Error("query failed", "err", err)
 			os.Exit(1)
 		}
 		log.Info("query completed successfully")
-		return
-	}
-
-	if *check {
+	case commandCheck:
 		ok, err := runCheck(dbOpts)
 		if err != nil {
 			log.Error("check failed", "err", err)
@@ -156,35 +117,21 @@ func main() {
 		if !ok {
 			os.Exit(2)
 		}
-		return
-	}
-
-	if *backupDir != "" {
-		manifest, err := runBackup(dbOpts, *backupDir)
+	case commandBackup:
+		manifest, err := runBackup(dbOpts, cmd.path)
 		if err != nil {
 			log.Error("backup failed", "err", err)
 			os.Exit(1)
 		}
 		fmt.Printf("Backup complete:\n")
-		fmt.Printf("  Destination: %s\n", *backupDir)
+		fmt.Printf("  Destination: %s\n", cmd.path)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
-		return
 	}
-
-	fmt.Println("EEGDB - EEG Database")
-	fmt.Println("Usage:")
-	fmt.Println("  Server: eegdb -config eegdb.yaml -server [-server-tcp]")
-	fmt.Println("  Import: eegdb -config eegdb.yaml -import-edf file.edf")
-	fmt.Println("  Query:  eegdb -config eegdb.yaml -query -study study_001 -channel EEG_F3")
-	fmt.Println("  Check:  eegdb -config eegdb.yaml -check")
-	fmt.Println("  Backup: eegdb -config eegdb.yaml -backup backup-dir")
-	fmt.Println("  Restore:eegdb -config eegdb.yaml -restore-backup backup-dir")
-	fmt.Println("  Auth:   eegdb -config eegdb.yaml -auth-token-create NAME")
 }
 
 func loadConfig(path string) (config.Config, error) {
 	if path == "" {
-		return config.Config{}, fmt.Errorf("-config is required (copy config.example.yaml to eegdb.yaml)")
+		return config.Config{}, fmt.Errorf("config path is empty")
 	}
 	return config.Load(path)
 }
@@ -327,8 +274,23 @@ func runBackup(dbOpts db.Options, destDir string) (*db.BackupManifest, error) {
 	return d.Backup(destDir)
 }
 
-func runCombinedServer(cfg config.Config) error {
+type serverProcess struct {
+	name  string
+	start func() error
+	stop  func() error
+}
+
+type serverResult struct {
+	name string
+	err  error
+}
+
+func runServers(cfg config.Config) error {
 	log := common.L("main")
+
+	if !cfg.Server.HTTPEnabled && !cfg.Server.TCPEnabled {
+		return fmt.Errorf("no server protocol enabled")
+	}
 
 	dbOpts, err := cfg.DBOptions()
 	if err != nil {
@@ -348,138 +310,93 @@ func runCombinedServer(cfg config.Config) error {
 		return err
 	}
 
-	tcpPort := cfg.Server.TCPPort
-	tcpSrv := tcp.NewServer(dbInstance, tcp.ServerConfig{AllowedIPs: allowed})
-	go func() {
-		log.Info("starting TCP server", "port", tcpPort)
-		fmt.Printf("EEGDB TCP server running on port %d\n", tcpPort)
-		if err := tcpSrv.Start(tcpPort); err != nil {
-			log.Error("tcp server failed", "err", err)
+	processes := make([]serverProcess, 0, 2)
+
+	if cfg.Server.HTTPEnabled {
+		httpCfg, err := cfg.HTTPServerSettings()
+		if err != nil {
+			return err
 		}
-	}()
+		httpSrv := api.NewServer(dbInstance, api.HTTPServerConfig{
+			Port:               httpCfg.Port,
+			ReadTimeout:        httpCfg.ReadTimeout,
+			WriteTimeout:       httpCfg.WriteTimeout,
+			AllowedIPs:         allowed,
+			MaxQuerySamples:    httpCfg.MaxQuerySamples,
+			MaxQueryConcurrent: httpCfg.MaxQueryConcurrent,
+			QueryTimeout:       httpCfg.QueryTimeout,
+		})
+		processes = append(processes, serverProcess{
+			name:  "HTTP",
+			start: httpSrv.Start,
+			stop:  httpSrv.Stop,
+		})
 
-	httpCfg, err := cfg.HTTPServerSettings(cfg.Server.HTTPPort)
-	if err != nil {
-		return err
+		log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
+		fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", httpCfg.Port)
+		fmt.Println("Endpoints:")
+		fmt.Println("  GET    /health")
+		fmt.Println("  GET    /metrics")
+		fmt.Println("  GET    /api/v1/stats")
+		fmt.Println("  GET    /api/v1/studies")
+		fmt.Println("  POST   /api/v1/studies")
+		fmt.Println("  GET    /api/v1/studies/search?lab=...")
+		fmt.Println("  GET    /api/v1/studies/{id}")
+		fmt.Println("  PUT    /api/v1/studies/{id}")
+		fmt.Println("  DELETE /api/v1/studies/{id}")
+		fmt.Println("  POST   /api/v1/import/edf              (EDF import, auto study ID)")
+		fmt.Println("  POST   /api/v1/studies/{id}/export")
+		fmt.Println("  GET    /api/v1/studies/{id}/channels/{ch}/data")
+		fmt.Println("  POST   /api/v1/studies/{id}/channels/{ch}/data")
+		fmt.Println("  POST   /api/v1/studies/{id}/flush")
+		fmt.Println("  GET/PUT /api/v1/admin/logging  (runtime debug/perf settings)")
+		fmt.Println("  GET    /api/v1/admin/check     (read-only integrity check)")
+		fmt.Println()
 	}
-	srv := api.NewServer(dbInstance, api.HTTPServerConfig{
-		Port:               httpCfg.Port,
-		ReadTimeout:        httpCfg.ReadTimeout,
-		WriteTimeout:       httpCfg.WriteTimeout,
-		AllowedIPs:         allowed,
-		MaxQuerySamples:    httpCfg.MaxQuerySamples,
-		MaxQueryConcurrent: httpCfg.MaxQueryConcurrent,
-		QueryTimeout:       httpCfg.QueryTimeout,
-	})
 
-	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
-	fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", httpCfg.Port)
+	if cfg.Server.TCPEnabled {
+		port := cfg.Server.TCPPort
+		tcpSrv := tcp.NewServer(dbInstance, tcp.ServerConfig{AllowedIPs: allowed})
+		processes = append(processes, serverProcess{
+			name: "TCP",
+			start: func() error {
+				return tcpSrv.Start(port)
+			},
+			stop: tcpSrv.Stop,
+		})
+
+		log.Info("starting TCP server", "port", port)
+		fmt.Printf("EEGDB TCP server running on port %d\n", port)
+		fmt.Println("Protocol: EEGDB binary TCP protocol")
+		fmt.Println("Frame: [Magic:EE][Length:4][MsgType:1][Payload:N][CRC32:4]")
+		fmt.Println()
+	}
+
 	fmt.Println("Press Ctrl+C to stop")
 
-	if err := srv.Start(); err != nil {
-		return fmt.Errorf("server: %w", err)
-	}
-	return nil
-}
-
-func runServer(cfg config.Config) error {
-	log := common.L("main")
-
-	dbOpts, err := cfg.DBOptions()
-	if err != nil {
-		return err
-	}
-	dbInstance, err := db.Open(dbOpts)
-	if err != nil {
-		return fmt.Errorf("open db: %w", err)
-	}
-	defer dbInstance.Close()
-	if err := ensureAuthReady(dbInstance); err != nil {
-		return err
+	results := make(chan serverResult, len(processes))
+	for _, process := range processes {
+		process := process
+		go func() {
+			results <- serverResult{name: process.name, err: process.start()}
+		}()
 	}
 
-	allowed, err := cfg.AllowedIPList()
-	if err != nil {
-		return err
+	first := <-results
+	for _, process := range processes {
+		if process.name == first.name {
+			continue
+		}
+		if err := process.stop(); err != nil {
+			log.Warn("failed to stop server", "server", process.name, "err", err)
+		}
+		<-results
 	}
 
-	httpCfg, err := cfg.HTTPServerSettings(cfg.Server.HTTPPort)
-	if err != nil {
-		return err
+	if first.err == nil {
+		return fmt.Errorf("%s server stopped unexpectedly", first.name)
 	}
-	srv := api.NewServer(dbInstance, api.HTTPServerConfig{
-		Port:               httpCfg.Port,
-		ReadTimeout:        httpCfg.ReadTimeout,
-		WriteTimeout:       httpCfg.WriteTimeout,
-		AllowedIPs:         allowed,
-		MaxQuerySamples:    httpCfg.MaxQuerySamples,
-		MaxQueryConcurrent: httpCfg.MaxQueryConcurrent,
-		QueryTimeout:       httpCfg.QueryTimeout,
-	})
-
-	log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
-	fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", httpCfg.Port)
-	fmt.Println("Endpoints:")
-	fmt.Println("  GET    /health")
-	fmt.Println("  GET    /metrics")
-	fmt.Println("  GET    /api/v1/stats")
-	fmt.Println("  GET    /api/v1/studies")
-	fmt.Println("  POST   /api/v1/studies")
-	fmt.Println("  GET    /api/v1/studies/search?lab=...")
-	fmt.Println("  GET    /api/v1/studies/{id}")
-	fmt.Println("  PUT    /api/v1/studies/{id}")
-	fmt.Println("  DELETE /api/v1/studies/{id}")
-	fmt.Println("  POST   /api/v1/import/edf              (EDF import, auto study ID)")
-	fmt.Println("  POST   /api/v1/studies/{id}/export")
-	fmt.Println("  GET    /api/v1/studies/{id}/channels/{ch}/data")
-	fmt.Println("  POST   /api/v1/studies/{id}/channels/{ch}/data")
-	fmt.Println("  POST   /api/v1/studies/{id}/flush")
-	fmt.Println("  GET/PUT /api/v1/admin/logging  (runtime debug/perf settings)")
-	fmt.Println("  GET    /api/v1/admin/check     (read-only integrity check)")
-	fmt.Println()
-	fmt.Println("Press Ctrl+C to stop")
-
-	if err := srv.Start(); err != nil {
-		return fmt.Errorf("server: %w", err)
-	}
-	return nil
-}
-
-func runTCPServer(cfg config.Config) error {
-	log := common.L("main")
-
-	dbOpts, err := cfg.DBOptions()
-	if err != nil {
-		return err
-	}
-	dbInstance, err := db.Open(dbOpts)
-	if err != nil {
-		return fmt.Errorf("open db: %w", err)
-	}
-	defer dbInstance.Close()
-	if err := ensureAuthReady(dbInstance); err != nil {
-		return err
-	}
-
-	allowed, err := cfg.AllowedIPList()
-	if err != nil {
-		return err
-	}
-
-	port := cfg.Server.TCPPort
-	srv := tcp.NewServer(dbInstance, tcp.ServerConfig{AllowedIPs: allowed})
-
-	log.Info("starting TCP server", "port", port)
-	fmt.Printf("EEGDB TCP server running on port %d\n", port)
-	fmt.Println("Protocol: EEGDB binary TCP protocol")
-	fmt.Println("Frame: [Magic:EE][Length:4][MsgType:1][Payload:N][CRC32:4]")
-	fmt.Println()
-	fmt.Println("Press Ctrl+C to stop")
-
-	if err := srv.Start(port); err != nil {
-		return fmt.Errorf("tcp server: %w", err)
-	}
-	return nil
+	return fmt.Errorf("%s server: %w", first.name, first.err)
 }
 
 func ensureAuthReady(d *db.DB) error {
@@ -492,7 +409,7 @@ func ensureAuthReady(d *db.DB) error {
 		return err
 	}
 	if n == 0 {
-		return fmt.Errorf("auth enabled but no API tokens; create one: eegdb -config <file> -auth-token-create bootstrap -auth-token-role admin")
+		return fmt.Errorf("auth enabled but no API tokens; create one: eegdb token create bootstrap --role admin --config <file>")
 	}
 	return nil
 }
