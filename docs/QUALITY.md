@@ -83,6 +83,24 @@ The detector marks:
 - `eye_blink`
 - `bad_channel`
 
+Compute quality scores at different scopes:
+
+```bash
+GET /api/v1/studies/{study_id}/quality/score
+GET /api/v1/studies/{study_id}/quality/score?channel=0&idx_start=0&idx_end=1024
+GET /api/v1/studies/{study_id}/quality/scores?channels=0,1&idx_start=0&idx_end=4096&range_samples=1024
+```
+
+`/quality/score` returns one score for the requested study/channel/range.
+`/quality/scores` returns:
+
+- `study`: the study-level score for the requested range
+- `channels`: one score per requested channel
+- `ranges`: optional fixed-window channel scores when `range_samples` is set
+
+`range_step` defaults to `range_samples`; set it explicitly for overlapping or
+sparser range scoring.
+
 ## Query Integration
 
 Plain int16 channel reads can include overlapping quality annotations:

@@ -181,6 +181,9 @@ func (s *Server) handleStudyDetail(w http.ResponseWriter, r *http.Request) {
 		case subPath == "/psd":
 			s.handleQueryMultiPSD(w, r)
 			return
+		case subPath == "/quality/scores":
+			s.handleQualityScores(w, r)
+			return
 		case subPath == "/quality/score":
 			s.handleQualityScore(w, r)
 			return

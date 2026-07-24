@@ -111,6 +111,63 @@ func TestAPIQualityScore(t *testing.T) {
 	assert.Contains(t, resp.DominantIssues, common.QualityTypeEyeBlink)
 }
 
+func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "quality scores",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "Fp1", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 1000},
+			{"channel_id": 1, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 1000},
+		},
+	})
+	ch0 := uint16(0)
+	ch1 := uint16(1)
+	_, err := server.database.AddQualityAnnotation(common.QualityAnnotation{
+		StudyID:    study.StudyID,
+		ChannelID:  &ch0,
+		StartIndex: 100,
+		EndIndex:   300,
+		Type:       common.QualityTypeEyeBlink,
+		Severity:   common.QualitySeverityBad,
+		Source:     common.QualitySourceManual,
+	})
+	require.NoError(t, err)
+	_, err = server.database.AddQualityAnnotation(common.QualityAnnotation{
+		StudyID:    study.StudyID,
+		ChannelID:  &ch1,
+		StartIndex: 600,
+		EndIndex:   900,
+		Type:       common.QualityTypeLineNoise,
+		Severity:   common.QualitySeverityWarning,
+		Source:     common.QualitySourceManual,
+	})
+	require.NoError(t, err)
+
+	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+study.StudyID+"/quality/scores?channels=0,1&idx_start=0&idx_end=1000&range_samples=500", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	var resp struct {
+		Study        common.QualityScore   `json:"study"`
+		Channels     []common.QualityScore `json:"channels"`
+		Ranges       []common.QualityScore `json:"ranges"`
+		RangeSamples uint64                `json:"range_samples"`
+		RangeStep    uint64                `json:"range_step"`
+	}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, study.StudyID, resp.Study.StudyID)
+	assert.Less(t, resp.Study.Score, 100.0)
+	require.Len(t, resp.Channels, 2)
+	require.Len(t, resp.Ranges, 4)
+	assert.Equal(t, uint64(500), resp.RangeSamples)
+	assert.Equal(t, uint64(500), resp.RangeStep)
+	assert.Equal(t, uint64(0), resp.Ranges[0].StartIndex)
+	assert.Equal(t, uint64(500), resp.Ranges[0].EndIndex)
+	require.NotNil(t, resp.Ranges[0].ChannelID)
+	assert.Equal(t, uint16(0), *resp.Ranges[0].ChannelID)
+	assert.Contains(t, resp.Channels[0].DominantIssues, common.QualityTypeEyeBlink)
+	assert.Contains(t, resp.Channels[1].DominantIssues, common.QualityTypeLineNoise)
+}
+
 func TestAPIQualityScanUsesConfigurableOptions(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{

@@ -11,6 +11,17 @@ import (
 	"github.com/eegdb/eegdb/pkg/quality"
 )
 
+const maxQualityScoreRanges = 10000
+
+type qualityScoresResponse struct {
+	StudyID      string                `json:"study_id"`
+	Study        common.QualityScore   `json:"study"`
+	Channels     []common.QualityScore `json:"channels"`
+	Ranges       []common.QualityScore `json:"ranges,omitempty"`
+	RangeSamples uint64                `json:"range_samples,omitempty"`
+	RangeStep    uint64                `json:"range_step,omitempty"`
+}
+
 // handleQuality queries or creates quality annotations for a study.
 func (s *Server) handleQuality(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -147,6 +158,101 @@ func (s *Server) handleQualityScore(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, score)
 }
 
+// handleQualityScores returns a multi-granularity quality score view.
+//
+// Call chain:
+//   - parse the same annotation filter used by /quality/score
+//   - compute one study-level score for the requested range
+//   - compute one channel-level score per requested channel
+//   - optionally split the requested index range into windows and score each
+//
+// Query params:
+//   - channels=0,1,2 limits channel/range scores; omitted means all channels
+//   - idx_start / idx_end restrict every scope to an index interval
+//   - range_samples enables fixed-window range scoring
+//   - range_step overrides the range step; default equals range_samples
+func (s *Server) handleQualityScores(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	studyID := extractStudyIDFromPath(r.URL.Path, "/quality/scores")
+	if studyID == "" {
+		writeError(w, http.StatusBadRequest, "study_id is required")
+		return
+	}
+	study, err := s.database.GetStudy(studyID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	baseFilter, err := parseQualityFilter(studyID, r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	baseFilter.ChannelID = nil
+	channelIDs, err := parseQualityScoreChannelIDs(r, study)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	studyScore, err := s.database.QualityScore(baseFilter)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	channelScores := make([]common.QualityScore, 0, len(channelIDs))
+	for _, channelID := range channelIDs {
+		filter := baseFilter
+		ch := channelID
+		filter.ChannelID = &ch
+		score, err := s.database.QualityScore(filter)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		channelScores = append(channelScores, score)
+	}
+
+	rangeSamples, rangeStep, err := parseQualityRangeParams(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	rangeScores := []common.QualityScore(nil)
+	if rangeSamples > 0 {
+		start, end := qualityScoreIndexBounds(study, baseFilter)
+		if end <= start {
+			writeError(w, http.StatusBadRequest, "quality score range is empty")
+			return
+		}
+		rangeScores, err = s.computeQualityRangeScores(baseFilter, channelIDs, start, end, rangeSamples, rangeStep)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+
+	s.auditRequest(r, "query_quality_scores", studyID, map[string]interface{}{
+		"channels":      channelIDs,
+		"idx_start":     baseFilter.StartIndex,
+		"idx_end":       baseFilter.EndIndex,
+		"range_samples": rangeSamples,
+		"range_step":    rangeStep,
+		"range_scores":  len(rangeScores),
+	})
+	writeJSON(w, http.StatusOK, qualityScoresResponse{
+		StudyID:      studyID,
+		Study:        studyScore,
+		Channels:     channelScores,
+		Ranges:       rangeScores,
+		RangeSamples: rangeSamples,
+		RangeStep:    rangeStep,
+	})
+}
+
 func parseQualityFilter(studyID string, r *http.Request) (common.QueryQualityFilter, error) {
 	q := r.URL.Query()
 	filter := common.QueryQualityFilter{
@@ -192,6 +298,102 @@ func parseQualityFilter(studyID string, r *http.Request) (common.QueryQualityFil
 		filter.EndTimeUS = &n
 	}
 	return filter, nil
+}
+
+func parseQualityScoreChannelIDs(r *http.Request, study *common.Study) ([]uint16, error) {
+	q := r.URL.Query()
+	if v := q.Get("channel"); v != "" {
+		channelID, err := strconv.ParseUint(v, 10, 16)
+		if err != nil {
+			return nil, err
+		}
+		cid := uint16(channelID)
+		if _, ok := findChannel(study, cid); !ok {
+			return nil, fmt.Errorf("channel %d not found", cid)
+		}
+		return []uint16{cid}, nil
+	}
+	if v := q.Get("channels"); v != "" {
+		return parseEpochChannelIDs(v, study)
+	}
+	out := make([]uint16, 0, len(study.Channels))
+	for _, channel := range study.Channels {
+		out = append(out, channel.ChannelID)
+	}
+	return out, nil
+}
+
+func parseQualityRangeParams(r *http.Request) (uint64, uint64, error) {
+	q := r.URL.Query()
+	rangeSamples, err := parseOptionalUint64(q.Get("range_samples"))
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid range_samples")
+	}
+	rangeStep, err := parseOptionalUint64(q.Get("range_step"))
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid range_step")
+	}
+	if rangeSamples == 0 {
+		return 0, 0, nil
+	}
+	if rangeStep == 0 {
+		rangeStep = rangeSamples
+	}
+	return rangeSamples, rangeStep, nil
+}
+
+func parseOptionalUint64(value string) (uint64, error) {
+	if value == "" {
+		return 0, nil
+	}
+	return strconv.ParseUint(value, 10, 64)
+}
+
+func qualityScoreIndexBounds(study *common.Study, filter common.QueryQualityFilter) (uint64, uint64) {
+	start := study.StartIndex
+	end := study.EndIndex
+	if end <= start && study.NumSamples > 0 {
+		end = uint64(study.NumSamples)
+	}
+	if filter.StartIndex != nil {
+		start = *filter.StartIndex
+	}
+	if filter.EndIndex != nil {
+		end = *filter.EndIndex
+	}
+	return start, end
+}
+
+func (s *Server) computeQualityRangeScores(base common.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64) ([]common.QualityScore, error) {
+	if window == 0 || step == 0 {
+		return nil, fmt.Errorf("range_samples and range_step must be > 0")
+	}
+	out := []common.QualityScore{}
+	for rangeStart := start; rangeStart < end; rangeStart += step {
+		rangeEnd := rangeStart + window
+		if rangeEnd > end {
+			rangeEnd = end
+		}
+		for _, channelID := range channelIDs {
+			if len(out) >= maxQualityScoreRanges {
+				return nil, fmt.Errorf("too many quality range scores; narrow the range or increase range_step")
+			}
+			filter := base
+			ch := channelID
+			filter.ChannelID = &ch
+			filter.StartIndex = &rangeStart
+			filter.EndIndex = &rangeEnd
+			score, err := s.database.QualityScore(filter)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, score)
+		}
+		if rangeEnd == end {
+			break
+		}
+	}
+	return out, nil
 }
 
 func (s *Server) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.Request, studyID string, channelID uint16, useIndex bool, startIndex, endIndex uint64, startTime, endTime int64) ([]common.QualityAnnotation, bool, bool) {
