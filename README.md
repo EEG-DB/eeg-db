@@ -45,11 +45,12 @@ source license.
 
 ## Current Status
 
-The single-node research database path is implemented. Phase 2 is complete and
-Phase 3 is mostly complete. Remaining tracked work lives in [PHASE3.md](PHASE3.md):
+The single-node research database path is implemented. Event, trial, epoch,
+ERP, PSD / band-power, and quality-analysis APIs are available. Remaining
+tracked work lives in [PHASE3.md](PHASE3.md):
 
-- PSD / band-power aggregate query API
 - Sampling-rate drift detection for live uploads
+- Generated Protobuf migration for the versioned TCP protocol
 - Longer-term distributed / enterprise work
 
 ## Requirements

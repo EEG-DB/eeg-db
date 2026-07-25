@@ -3,7 +3,8 @@
 ## Current state
 
 The deployed TCP wire format is versioned independently from the HTTP API.
-`pkg/api/tcpapi/protocol.go` currently defines:
+`pkg/api/tcpapi/frame.go` and the message-group `codec_*.go` files currently
+define:
 
 - a four-byte little-endian frame length;
 - a protobuf-style envelope containing protocol version, message type, and
@@ -18,7 +19,7 @@ There are currently three overlapping schema sources:
    `go_package` at a package that is not generated;
 2. `pkg/api/pb/message.pb.go`, which is hand-written despite its generated-file
    name;
-3. `pkg/api/pb/codec.go` and `pkg/api/tcpapi/protocol.go`, which implement the
+3. `pkg/api/pb/codec.go` and `pkg/api/tcpapi/codec_*.go`, which implement the
    payloads actually used on the wire.
 
 Until the migration below is complete, the Go codec implementation is the
@@ -70,6 +71,10 @@ messages own the envelope and payload schemas.
 ## Migration phases
 
 ### Phase 1: freeze the current protocol
+
+Status: complete on the Go server. The generated language-neutral fixtures and
+CI compatibility gate are in place; supported clients must consume the same
+fixtures as part of their release checks.
 
 1. Add golden byte fixtures for every request and response message.
 2. Export the same fixtures to the Python client repository.

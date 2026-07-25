@@ -26,10 +26,11 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 
 ## 当前状态
 
-单机科研数据库主路径已经实现。Phase 2 已完成，Phase 3 大部分已完成。剩余路线图见 [PHASE3.md](PHASE3.md)：
+单机科研数据库主路径已经实现，事件、Trial、Epoch、ERP、PSD / 频段能量和质量分析 API
+均已提供。剩余路线图见 [PHASE3.md](PHASE3.md)：
 
-- PSD / 频段能量聚合查询 API
 - 实时上传采样率漂移检测
+- 版本化 TCP 协议的 Protobuf 正式生成代码迁移
 - 更长期的分布式 / 企业级能力
 
 ## 环境要求

@@ -1,24 +1,28 @@
-# Phase 3+ 工作展开
+# Phase 3+ 剩余工作
 
-> Phase 2 已完成。本文档只保留尚未完成的后续工作。
-
----
-
-## Phase 3：AI 原生（「大模型就绪」）
-
-### P3-2 查询与 API
-
-| 任务 | 说明 | 依赖 | 验收 |
-|------|------|------|------|
-| 聚合查询 (PSD) | 频段能量、简单 PSD | 降采样 ✅ | `GET .../psd` 或 admin 工具 |
+> 事件、Trial、Epoch、ERP、PSD / 频段能量和质量分析已经完成。
+> 本文档只保留尚未完成的后续工作。
 
 ---
 
-## Phase 3 并行：实时上传增强（P1 遗留）
+## Phase 3：实时上传增强
 
 | 任务 | 说明 | 验收 |
 |------|------|------|
-| 采样率自动检测 | 实际上传速率 vs 声明采样率偏差告警 | admin metrics / log warn |
+| 采样率漂移检测 | 实际上传速率与声明采样率偏差告警 | admin metrics、性能日志和可配置阈值 |
+
+---
+
+## TCP / Protobuf 协议迁移
+
+当前协议兼容 fixture 和 CI 门禁已经建立，后续仍需：
+
+1. 建立完整、版本化的 Protobuf schema。
+2. 使用 Buf / protoc 确定性生成 Go 代码。
+3. 通过双 codec 和 fuzz 测试证明新旧编码字节兼容。
+4. 在兼容客户端发布后切换服务端并移除手写生成代码。
+
+详细计划见 `docs/TCP_PROTOCOL_MIGRATION.md`。
 
 ---
 
@@ -37,9 +41,9 @@
 ## 建议实施顺序
 
 ```
-P3-2 聚合查询 (PSD)
+Phase 3：采样率漂移检测
   ↓
-Phase 3 并行：采样率自动检测
+TCP / Protobuf 正式生成代码迁移
   ↓
 Phase 4（按产品需求选型）
 ```
@@ -50,3 +54,4 @@ Phase 4（按产品需求选型）
 
 - 架构总览：`DESIGN.md` §13
 - TCP 协议：`docs/TCP_UPLOAD.md`
+- TCP / Protobuf 迁移：`docs/TCP_PROTOCOL_MIGRATION.md`
