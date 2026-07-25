@@ -2855,6 +2855,8 @@ type QueryChannelRequest struct {
 	EndIndex            *uint64                `protobuf:"varint,6,opt,name=end_index,json=endIndex,proto3,oneof" json:"end_index,omitempty"`
 	Physical            bool                   `protobuf:"varint,7,opt,name=physical,proto3" json:"physical,omitempty"`
 	ReferenceChannelIds []uint32               `protobuf:"varint,8,rep,packed,name=reference_channel_ids,json=referenceChannelIds,proto3" json:"reference_channel_ids,omitempty"`
+	DownsampleFactor    *uint32                `protobuf:"varint,9,opt,name=downsample_factor,json=downsampleFactor,proto3,oneof" json:"downsample_factor,omitempty"`
+	DownsampleMethod    string                 `protobuf:"bytes,10,opt,name=downsample_method,json=downsampleMethod,proto3" json:"downsample_method,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -2945,18 +2947,35 @@ func (x *QueryChannelRequest) GetReferenceChannelIds() []uint32 {
 	return nil
 }
 
+func (x *QueryChannelRequest) GetDownsampleFactor() uint32 {
+	if x != nil && x.DownsampleFactor != nil {
+		return *x.DownsampleFactor
+	}
+	return 0
+}
+
+func (x *QueryChannelRequest) GetDownsampleMethod() string {
+	if x != nil {
+		return x.DownsampleMethod
+	}
+	return ""
+}
+
 type QueryChannelResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StudyId       string                 `protobuf:"bytes,1,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
-	ChannelId     uint32                 `protobuf:"varint,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	DataType      DataType               `protobuf:"varint,3,opt,name=data_type,json=dataType,proto3,enum=eegdb.v1.DataType" json:"data_type,omitempty"`
-	StartIndex    uint64                 `protobuf:"varint,4,opt,name=start_index,json=startIndex,proto3" json:"start_index,omitempty"`
-	SampleCount   uint32                 `protobuf:"varint,5,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
-	SamplesLe     []byte                 `protobuf:"bytes,6,opt,name=samples_le,json=samplesLe,proto3" json:"samples_le,omitempty"`
-	Physical      bool                   `protobuf:"varint,7,opt,name=physical,proto3" json:"physical,omitempty"`
-	Unit          string                 `protobuf:"bytes,8,opt,name=unit,proto3" json:"unit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	StudyId             string                 `protobuf:"bytes,1,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	ChannelId           uint32                 `protobuf:"varint,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	DataType            DataType               `protobuf:"varint,3,opt,name=data_type,json=dataType,proto3,enum=eegdb.v1.DataType" json:"data_type,omitempty"`
+	StartIndex          uint64                 `protobuf:"varint,4,opt,name=start_index,json=startIndex,proto3" json:"start_index,omitempty"`
+	SampleCount         uint32                 `protobuf:"varint,5,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
+	SamplesLe           []byte                 `protobuf:"bytes,6,opt,name=samples_le,json=samplesLe,proto3" json:"samples_le,omitempty"`
+	Physical            bool                   `protobuf:"varint,7,opt,name=physical,proto3" json:"physical,omitempty"`
+	Unit                string                 `protobuf:"bytes,8,opt,name=unit,proto3" json:"unit,omitempty"`
+	ReferenceChannelIds []uint32               `protobuf:"varint,9,rep,packed,name=reference_channel_ids,json=referenceChannelIds,proto3" json:"reference_channel_ids,omitempty"`
+	DownsampleFactor    uint32                 `protobuf:"varint,10,opt,name=downsample_factor,json=downsampleFactor,proto3" json:"downsample_factor,omitempty"`
+	EffectiveSampleRate float64                `protobuf:"fixed64,11,opt,name=effective_sample_rate,json=effectiveSampleRate,proto3" json:"effective_sample_rate,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *QueryChannelResponse) Reset() {
@@ -3043,6 +3062,27 @@ func (x *QueryChannelResponse) GetUnit() string {
 		return x.Unit
 	}
 	return ""
+}
+
+func (x *QueryChannelResponse) GetReferenceChannelIds() []uint32 {
+	if x != nil {
+		return x.ReferenceChannelIds
+	}
+	return nil
+}
+
+func (x *QueryChannelResponse) GetDownsampleFactor() uint32 {
+	if x != nil {
+		return x.DownsampleFactor
+	}
+	return 0
+}
+
+func (x *QueryChannelResponse) GetEffectiveSampleRate() float64 {
+	if x != nil {
+		return x.EffectiveSampleRate
+	}
+	return 0
 }
 
 type FlushStudyRequest struct {
@@ -4001,7 +4041,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"startIndex\x12!\n" +
 	"\fsample_count\x18\x05 \x01(\rR\vsampleCount\x123\n" +
 	"\x15compression_algorithm\x18\x06 \x01(\rR\x14compressionAlgorithm\x12'\n" +
-	"\x0fcompressed_data\x18\a \x01(\fR\x0ecompressedData\"\xf5\x02\n" +
+	"\x0fcompressed_data\x18\a \x01(\fR\x0ecompressedData\"\xea\x03\n" +
 	"\x13QueryChannelRequest\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x1d\n" +
 	"\n" +
@@ -4012,12 +4052,16 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"startIndex\x88\x01\x01\x12 \n" +
 	"\tend_index\x18\x06 \x01(\x04H\x03R\bendIndex\x88\x01\x01\x12\x1a\n" +
 	"\bphysical\x18\a \x01(\bR\bphysical\x122\n" +
-	"\x15reference_channel_ids\x18\b \x03(\rR\x13referenceChannelIdsB\x10\n" +
+	"\x15reference_channel_ids\x18\b \x03(\rR\x13referenceChannelIds\x120\n" +
+	"\x11downsample_factor\x18\t \x01(\rH\x04R\x10downsampleFactor\x88\x01\x01\x12+\n" +
+	"\x11downsample_method\x18\n" +
+	" \x01(\tR\x10downsampleMethodB\x10\n" +
 	"\x0e_start_time_usB\x0e\n" +
 	"\f_end_time_usB\x0e\n" +
 	"\f_start_indexB\f\n" +
 	"\n" +
-	"_end_index\"\x94\x02\n" +
+	"_end_indexB\x14\n" +
+	"\x12_downsample_factor\"\xa9\x03\n" +
 	"\x14QueryChannelResponse\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x1d\n" +
 	"\n" +
@@ -4029,7 +4073,11 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\n" +
 	"samples_le\x18\x06 \x01(\fR\tsamplesLe\x12\x1a\n" +
 	"\bphysical\x18\a \x01(\bR\bphysical\x12\x12\n" +
-	"\x04unit\x18\b \x01(\tR\x04unit\".\n" +
+	"\x04unit\x18\b \x01(\tR\x04unit\x122\n" +
+	"\x15reference_channel_ids\x18\t \x03(\rR\x13referenceChannelIds\x12+\n" +
+	"\x11downsample_factor\x18\n" +
+	" \x01(\rR\x10downsampleFactor\x122\n" +
+	"\x15effective_sample_rate\x18\v \x01(\x01R\x13effectiveSampleRate\".\n" +
 	"\x11FlushStudyRequest\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\"/\n" +
 	"\x12FlushStudyResponse\x12\x19\n" +

@@ -1,0 +1,312 @@
+package tcpapi
+
+import (
+	"fmt"
+	"math"
+	"net"
+	"time"
+
+	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	"github.com/eegdb/eegdb/pkg/common"
+)
+
+func (s *TCPServer) handleProtobufCreateStudy(request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {
+	if request.GetName() == "" {
+		return nil, invalidProtobufRequest("name is required")
+	}
+	channels, err := channelsFromProto(request.GetChannels())
+	if err != nil {
+		return nil, invalidProtobufRequest("%v", err)
+	}
+	studyID, err := common.GenerateStudyID()
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
+	source := sourceFileFromProto(request.GetSourceFile())
+	if source != nil {
+		if source.ImportedAt.IsZero() {
+			source.ImportedAt = time.Now().UTC()
+		}
+		if source.SoftwareVersion == "" {
+			source.SoftwareVersion = common.EEGDBVersion
+		}
+	}
+	study := &common.Study{
+		StudyID:    studyID,
+		Name:       request.GetName(),
+		Attributes: attrsFromProto(request.GetAttributes()),
+		Channels:   channels,
+		SourceFile: source,
+		CreatedAt:  time.Now().UTC(),
+	}
+	if err := s.database.CreateStudy(study); err != nil {
+		return nil, protobufServiceError(err)
+	}
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_CreateStudyResponse{
+		CreateStudyResponse: &protocolv1.CreateStudyResponse{Study: studyToProto(study)},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufListStudies(conn net.Conn) (*protocolv1.Envelope, error) {
+	ids := s.database.ListStudies()
+	studies := make([]*protocolv1.Study, 0, len(ids))
+	for _, id := range ids {
+		study, err := s.database.GetStudy(id)
+		if err != nil {
+			s.logger.Warn("list studies get failed", "study_id", id, "err", err)
+			continue
+		}
+		studies = append(studies, studyToProto(study))
+	}
+	s.database.Audit("list_studies", "", map[string]interface{}{
+		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "count": len(studies),
+	})
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ListStudiesResponse{
+		ListStudiesResponse: &protocolv1.ListStudiesResponse{Studies: studies},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufGetStudy(conn net.Conn, request *protocolv1.GetStudyRequest) (*protocolv1.Envelope, error) {
+	if request.GetStudyId() == "" {
+		return nil, invalidProtobufRequest("study_id is required")
+	}
+	study, err := s.database.GetStudy(request.GetStudyId())
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
+	s.database.Audit("get_study", request.GetStudyId(), map[string]interface{}{
+		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(),
+	})
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_GetStudyResponse{
+		GetStudyResponse: &protocolv1.GetStudyResponse{Study: studyToProto(study)},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufSearchStudies(conn net.Conn, request *protocolv1.SearchStudiesRequest) (*protocolv1.Envelope, error) {
+	studies, err := s.database.FindStudies(request.GetAttributes())
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
+	out := make([]*protocolv1.Study, 0, len(studies))
+	for _, study := range studies {
+		out = append(out, studyToProto(study))
+	}
+	s.database.Audit("search_studies", "", map[string]interface{}{
+		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "attrs": request.GetAttributes(), "count": len(out),
+	})
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_SearchStudiesResponse{
+		SearchStudiesResponse: &protocolv1.SearchStudiesResponse{Studies: out},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufUpdateStudy(request *protocolv1.UpdateStudyRequest) (*protocolv1.Envelope, error) {
+	if request.GetStudyId() == "" {
+		return nil, invalidProtobufRequest("study_id is required")
+	}
+	study, err := s.database.GetStudy(request.GetStudyId())
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
+	if request.GetName() != "" {
+		study.Name = request.GetName()
+	}
+	if request.GetAttributes() != nil {
+		study.Attributes = attrsFromProto(request.GetAttributes())
+	}
+	if request.GetChannels() != nil {
+		channels, err := channelsFromProto(request.GetChannels())
+		if err != nil {
+			return nil, invalidProtobufRequest("%v", err)
+		}
+		study.Channels = channels
+	}
+	if err := s.database.UpdateStudy(study); err != nil {
+		return nil, protobufServiceError(err)
+	}
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_UpdateStudyResponse{
+		UpdateStudyResponse: &protocolv1.UpdateStudyResponse{Study: studyToProto(study)},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufDeleteStudy(conn net.Conn, request *protocolv1.DeleteStudyRequest) (*protocolv1.Envelope, error) {
+	if request.GetStudyId() == "" {
+		return nil, invalidProtobufRequest("study_id is required")
+	}
+	if err := s.database.DeleteStudyWithAuditDetail(request.GetStudyId(), map[string]interface{}{
+		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(),
+	}); err != nil {
+		return nil, protobufServiceError(err)
+	}
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_DeleteStudyResponse{
+		DeleteStudyResponse: &protocolv1.DeleteStudyResponse{StudyId: request.GetStudyId()},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufWriteSample(request *protocolv1.WriteSampleRequest) (*protocolv1.Envelope, error) {
+	if request.GetStudyId() == "" {
+		return nil, invalidProtobufRequest("study_id is required")
+	}
+	if request.GetChannelId() > math.MaxUint16 {
+		return nil, invalidProtobufRequest("channel_id out of range: %d", request.GetChannelId())
+	}
+	if request.GetValue() < math.MinInt16 || request.GetValue() > math.MaxInt16 {
+		return nil, invalidProtobufRequest("value out of range: %d", request.GetValue())
+	}
+	if err := s.database.WriteSample(request.GetStudyId(), uint16(request.GetChannelId()), request.GetSampleIndex(), int16(request.GetValue())); err != nil {
+		return nil, protobufServiceError(err)
+	}
+	s.writeMu.Lock()
+	s.writeCount++
+	s.writeMu.Unlock()
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteSampleResponse{
+		WriteSampleResponse: &protocolv1.WriteSampleResponse{Written: 1},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufWriteBatch(request *protocolv1.WriteBatchRequest) (*protocolv1.Envelope, error) {
+	if request.GetStudyId() == "" {
+		return nil, invalidProtobufRequest("study_id is required")
+	}
+	if request.GetChannelId() > math.MaxUint16 {
+		return nil, invalidProtobufRequest("channel_id out of range: %d", request.GetChannelId())
+	}
+	dataType, err := dataTypeFromProto(request.GetDataType())
+	if err != nil {
+		return nil, invalidProtobufRequest("%v", err)
+	}
+	samples, err := decodeSampleBytes(request.GetDataType(), request.GetSampleCount(), request.GetSamplesLe())
+	if err != nil {
+		return nil, invalidProtobufRequest("%v", err)
+	}
+	written, err := s.database.WriteContinuousBatch(request.GetStudyId(), uint16(request.GetChannelId()), request.GetStartIndex(), dataType, samples)
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
+	s.writeMu.Lock()
+	s.writeCount += uint64(written)
+	s.writeMu.Unlock()
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteBatchResponse{
+		WriteBatchResponse: &protocolv1.WriteBatchResponse{Written: uint32(written)},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufFlushStudy(request *protocolv1.FlushStudyRequest) (*protocolv1.Envelope, error) {
+	if request.GetStudyId() == "" {
+		return nil, invalidProtobufRequest("study_id is required")
+	}
+	if err := s.database.FlushMemTable(request.GetStudyId()); err != nil {
+		return nil, protobufServiceError(err)
+	}
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_FlushStudyResponse{
+		FlushStudyResponse: &protocolv1.FlushStudyResponse{StudyId: request.GetStudyId()},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufWriteEvents(request *protocolv1.WriteEventsRequest) (*protocolv1.Envelope, error) {
+	if request.GetStudyId() == "" {
+		return nil, invalidProtobufRequest("study_id is required")
+	}
+	events, err := eventsFromProto(request.GetEvents())
+	if err != nil {
+		return nil, invalidProtobufRequest("%v", err)
+	}
+	events, err = common.ValidateEvents(events)
+	if err != nil {
+		return nil, invalidProtobufRequest("%v", err)
+	}
+	if len(events) == 0 {
+		return nil, invalidProtobufRequest("events is required")
+	}
+	if err := s.database.AppendEvents(request.GetStudyId(), events); err != nil {
+		return nil, protobufServiceError(err)
+	}
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteEventsResponse{
+		WriteEventsResponse: &protocolv1.WriteEventsResponse{Written: uint32(len(events))},
+	}}, nil
+}
+
+func (s *TCPServer) handleProtobufReadEvents(conn net.Conn, request *protocolv1.ReadEventsRequest) (*protocolv1.Envelope, error) {
+	if request.GetStudyId() == "" {
+		return nil, invalidProtobufRequest("study_id is required")
+	}
+	filter, err := eventFilterFromProto(request.GetFilter())
+	if err != nil {
+		return nil, invalidProtobufRequest("%v", err)
+	}
+	events, err := s.database.QueryEvents(request.GetStudyId(), filter)
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
+	out := make([]*protocolv1.Event, 0, len(events))
+	for _, event := range events {
+		out = append(out, eventToProto(event))
+	}
+	s.database.Audit("query_events", request.GetStudyId(), map[string]interface{}{
+		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "count": len(out),
+	})
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadEventsResponse{
+		ReadEventsResponse: &protocolv1.ReadEventsResponse{Events: out},
+	}}, nil
+}
+
+func eventFilterFromProto(filter *protocolv1.EventFilter) (common.QueryEventsFilter, error) {
+	if filter == nil {
+		return common.QueryEventsFilter{}, nil
+	}
+	out := common.QueryEventsFilter{
+		CodePrefix: filter.GetCodePrefix(),
+		Type:       filter.GetType(),
+		TrialID:    filter.GetTrialId(),
+		Source:     filter.GetSource(),
+	}
+	if filter.StartUs != nil {
+		out.StartUS = filter.GetStartUs()
+	}
+	if filter.EndUs != nil {
+		out.EndUS = filter.GetEndUs()
+	}
+	if filter.ChannelId != nil {
+		if filter.GetChannelId() > math.MaxUint16 {
+			return common.QueryEventsFilter{}, fmt.Errorf("channel_id out of range: %d", filter.GetChannelId())
+		}
+		value := uint16(filter.GetChannelId())
+		out.ChannelID = &value
+	}
+	return out, nil
+}
+
+func (s *TCPServer) handleProtobufStats() (*protocolv1.Envelope, error) {
+	stats := s.database.Stats()
+	response := &protocolv1.StatsResponse{StudyCount: uint64(numberFromMap(stats, "studies"))}
+	if storage, ok := stats["storage_stats"].(map[string]interface{}); ok {
+		response.ReferencedSstableCount = uint64(numberFromMap(storage, "referenced_sstables"))
+		response.ReferencedSstableBytes = uint64(numberFromMap(storage, "referenced_bytes"))
+	}
+	return &protocolv1.Envelope{Body: &protocolv1.Envelope_StatsResponse{StatsResponse: response}}, nil
+}
+
+func numberFromMap(values map[string]interface{}, key string) int64 {
+	switch value := values[key].(type) {
+	case int:
+		return int64(value)
+	case int32:
+		return int64(value)
+	case int64:
+		return value
+	case uint:
+		if uint64(value) <= math.MaxInt64 {
+			return int64(value)
+		}
+	case uint32:
+		return int64(value)
+	case uint64:
+		if value <= math.MaxInt64 {
+			return int64(value)
+		}
+	case float64:
+		if value >= 0 && value <= math.MaxInt64 {
+			return int64(value)
+		}
+	}
+	return 0
+}

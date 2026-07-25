@@ -296,6 +296,8 @@ message QueryChannelRequest {
   optional uint64 end_index = 6;
   bool physical = 7;
   repeated uint32 reference_channel_ids = 8;
+  optional uint32 downsample_factor = 9;
+  string downsample_method = 10;
 }
 
 message QueryChannelResponse {
@@ -307,6 +309,9 @@ message QueryChannelResponse {
   bytes samples_le = 6;
   bool physical = 7;
   string unit = 8;
+  repeated uint32 reference_channel_ids = 9;
+  uint32 downsample_factor = 10;
+  double effective_sample_rate = 11;
 }
 
 message FlushStudyRequest {
