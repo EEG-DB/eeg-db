@@ -1,4 +1,4 @@
-.PHONY: all build generate swagger test-fixtures test test-unit test-integration test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
+.PHONY: all build generate swagger test-fixtures test test-unit test-integration test-protocol test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
 	script-build script-package script-server script-test script-clean script-build-windows script-package-windows script-server-windows script-test-windows script-clean-windows
 
 BINARY_NAME=eegdb
@@ -97,6 +97,10 @@ ifeq ($(OS),Windows_NT)
 else
 	CGO_ENABLED=1 go test -v ./tests/integration/...
 endif
+
+# Run the server-side TCP framing and payload compatibility tests.
+test-protocol:
+	go test ./pkg/api/pb ./pkg/api/tcpapi
 
 # Run tests with race detector
 test-race: test-fixtures

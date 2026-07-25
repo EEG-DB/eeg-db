@@ -29,7 +29,8 @@ when v2 is introduced; do not branch on the API version inside handlers.
 
 The current TCP wire format is compatibility-sensitive. Protobuf generation and
 the custom frame codec must not be consolidated without a protocol migration
-plan and client compatibility tests.
+plan and client compatibility tests. See
+[`TCP_PROTOCOL_MIGRATION.md`](TCP_PROTOCOL_MIGRATION.md).
 
 ## Configuration and bootstrap
 
