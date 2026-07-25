@@ -5,7 +5,7 @@
 The deployed TCP wire format is versioned independently from the HTTP API.
 `pkg/api/tcpapi/protocol.go` currently defines:
 
-- a four-byte big-endian frame length;
+- a four-byte little-endian frame length;
 - a protobuf-style envelope containing protocol version, message type, and
   payload;
 - protocol versions 1 through 2;
