@@ -413,7 +413,7 @@ func (c *Config) HTTPServerSettings() (HTTPServerSettings, error) {
 	}, nil
 }
 
-// HTTPServerSettings is passed to api.NewServer.
+// HTTPServerSettings is passed to httpapi.NewHTTPServer.
 type HTTPServerSettings struct {
 	Port               int
 	ReadTimeout        time.Duration

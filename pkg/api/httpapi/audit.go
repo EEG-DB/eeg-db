@@ -1,0 +1,76 @@
+package httpapi
+
+import (
+	"net"
+	"net/http"
+	"strings"
+
+	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/eegdb/eegdb/pkg/common"
+)
+
+func requestOperator(r *http.Request) string {
+	if p, ok := auth.PrincipalFromContext(r.Context()); ok && p.Name != "" {
+		return p.Name
+	}
+	if v := strings.TrimSpace(r.Header.Get("X-EEGDB-Operator")); v != "" {
+		return v
+	}
+	return "anonymous"
+}
+
+func requestAuditDetail(r *http.Request) map[string]interface{} {
+	detail := map[string]interface{}{
+		"operator":    requestOperator(r),
+		"remote_addr": clientAddress(r),
+	}
+	if p, ok := auth.PrincipalFromContext(r.Context()); ok {
+		detail["token_id"] = p.TokenID
+		detail["token_name"] = p.Name
+		detail["role"] = string(p.Role)
+	}
+	if ua := strings.TrimSpace(r.UserAgent()); ua != "" {
+		detail["user_agent"] = ua
+	}
+	return detail
+}
+
+func (s *HTTPServer) auditRequest(r *http.Request, action, studyID string, detail map[string]interface{}) {
+	auditDetail := requestAuditDetail(r)
+	for k, v := range detail {
+		auditDetail[k] = v
+	}
+	s.database.Audit(action, studyID, auditDetail)
+}
+
+func sourceFileFromRequest(r *http.Request, originalName, storedPath string) *common.SourceFileMetadata {
+	sourceURI := strings.TrimSpace(r.FormValue("source_uri"))
+	if sourceURI == "" {
+		sourceURI = strings.TrimSpace(r.Header.Get("X-EEGDB-Source"))
+	}
+	if sourceURI == "" {
+		sourceURI = originalName
+	}
+	return &common.SourceFileMetadata{
+		OriginalName:    originalName,
+		SourceURI:       sourceURI,
+		StoredPath:      storedPath,
+		ImportedBy:      requestOperator(r),
+		SoftwareVersion: common.EEGDBVersion,
+	}
+}
+
+func clientAddress(r *http.Request) string {
+	if forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); forwarded != "" {
+		parts := strings.Split(forwarded, ",")
+		return strings.TrimSpace(parts[0])
+	}
+	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
+		return realIP
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}

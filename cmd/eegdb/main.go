@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eegdb/eegdb/pkg/api"
-	"github.com/eegdb/eegdb/pkg/api/tcp"
+	"github.com/eegdb/eegdb/pkg/api/httpapi"
+	"github.com/eegdb/eegdb/pkg/api/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/config"
@@ -317,7 +317,7 @@ func runServers(cfg config.Config) error {
 		if err != nil {
 			return err
 		}
-		httpSrv := api.NewServer(dbInstance, api.HTTPServerConfig{
+		httpSrv := httpapi.NewHTTPServer(dbInstance, httpapi.HTTPServerConfig{
 			Port:               httpCfg.Port,
 			ReadTimeout:        httpCfg.ReadTimeout,
 			WriteTimeout:       httpCfg.WriteTimeout,
@@ -356,7 +356,7 @@ func runServers(cfg config.Config) error {
 
 	if cfg.Server.TCPEnabled {
 		port := cfg.Server.TCPPort
-		tcpSrv := tcp.NewServer(dbInstance, tcp.ServerConfig{AllowedIPs: allowed})
+		tcpSrv := tcpapi.NewTCPServer(dbInstance, tcpapi.TCPServerConfig{AllowedIPs: allowed})
 		processes = append(processes, serverProcess{
 			name: "TCP",
 			start: func() error {

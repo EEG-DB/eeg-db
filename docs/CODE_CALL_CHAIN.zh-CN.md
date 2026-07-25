@@ -14,8 +14,8 @@ cmd/eegdb/main.go
       -> engine.NewMemTableManager: 准备热写入缓冲
       -> ingest.NewEDFImporter: 准备服务端 EDF 导入器
       -> recoverAllStudies: 从 WAL 恢复未 flush 的热数据
-  -> api.NewServer: 注册 HTTP API
-  -> tcp.NewServer: 注册 TCP 上传/查询协议
+  -> httpapi.NewHTTPServer: 注册 HTTP API
+  -> tcpapi.NewTCPServer: 注册 TCP 上传/查询协议
 ```
 
 `db.DB` 是核心门面。API 层不直接操作 SSTable、WAL 或 SQLite 表，而是调用 `db.DB` 暴露出来的方法。
@@ -23,7 +23,7 @@ cmd/eegdb/main.go
 ## 2. HTTP 路由链条
 
 ```text
-api.NewServer
+httpapi.NewHTTPServer
   -> registerRoutes
       -> /api/v1/studies
       -> /api/v1/studies/{id}/...
@@ -34,10 +34,10 @@ api.NewServer
   -> ipAllowMiddleware
 ```
 
-`handleStudyDetail` 是 study 子资源的分发点：
+`registerRoutes` 是 study 子资源的分发点：
 
 ```text
-/api/v1/studies/{id}/events        -> handleQueryEvents / handleWriteEvents
+/api/v1/studies/{id}/events        -> handleReadEventsHTTP / handleWriteEventsHTTP
 /api/v1/studies/{id}/trials        -> handleQueryTrials
 /api/v1/studies/{id}/epochs        -> handleQueryEpochs
 /api/v1/studies/{id}/erp           -> handleQueryERP
@@ -53,7 +53,7 @@ api.NewServer
 
 ```text
 python_client / 自定义 TCP 客户端
-  -> tcp.Server.Start
+  -> tcpapi.TCPServer.Start
   -> handleConnection
       -> Handshake
       -> 可选 AuthProof
@@ -170,8 +170,8 @@ handleQualityScan
 ## 8. 读代码建议
 
 1. 看 `cmd/eegdb/main.go` 理解进程如何组装。
-2. 看 `pkg/api/server.go` 理解 HTTP 路由。
-3. 看 `pkg/api/tcp/server.go` 和 `pkg/api/tcp/server_query.go` 理解 TCP 协议。
+2. 看 `pkg/api/httpapi/http_server.go` 理解 HTTP 路由。
+3. 看 `pkg/api/tcpapi/tcp_server.go` 和 `pkg/api/tcpapi/server_query.go` 理解 TCP 协议。
 4. 看 `pkg/db/db.go` 理解 DB 门面和组件组合。
 5. 看 `pkg/sstable/writer.go` / `reader.go` 理解物理文件。
-6. 看 `pkg/quality/detector.go`、`pkg/query/psd.go`、`pkg/api/handlers_erp.go` 理解分析功能。
+6. 看 `pkg/quality/detector.go`、`pkg/query/psd.go`、`pkg/api/httpapi/handlers_erp.go` 理解分析功能。

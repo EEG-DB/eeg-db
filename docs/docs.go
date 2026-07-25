@@ -68,7 +68,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/pkg_api.ImportEDFResponse"
+                            "$ref": "#/definitions/pkg_api_httpapi.ImportEDFResponse"
                         }
                     },
                     "400": {
@@ -158,7 +158,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/pkg_api.CreateStudyRequest"
+                            "$ref": "#/definitions/pkg_api_httpapi.CreateStudyRequest"
                         }
                     }
                 ],
@@ -336,7 +336,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/pkg_api.UpdateStudyRequest"
+                            "$ref": "#/definitions/pkg_api_httpapi.UpdateStudyRequest"
                         }
                     }
                 ],
@@ -453,7 +453,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/pkg_api.WriteBatchRequest"
+                            "$ref": "#/definitions/pkg_api_httpapi.WriteBatchRequest"
                         }
                     }
                 ],
@@ -461,7 +461,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/pkg_api.WriteBatchResponse"
+                            "$ref": "#/definitions/pkg_api_httpapi.WriteBatchResponse"
                         }
                     },
                     "400": {
@@ -539,7 +539,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/pkg_api.ChannelDataResponse"
+                            "$ref": "#/definitions/pkg_api_httpapi.ChannelDataResponse"
                         }
                     },
                     "400": {
@@ -595,7 +595,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/pkg_api.WriteSampleRequest"
+                            "$ref": "#/definitions/pkg_api_httpapi.WriteSampleRequest"
                         }
                     }
                 ],
@@ -794,26 +794,44 @@ const docTemplate = `{
         "github_com_eegdb_eegdb_pkg_common.Event": {
             "type": "object",
             "properties": {
-                "channelID": {
+                "attributes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "channel_id": {
                     "description": "0xFFFF = global",
-                    "type": "integer",
-                    "format": "int32"
+                    "type": "integer"
                 },
                 "code": {
                     "type": "string"
                 },
+                "confidence": {
+                    "type": "number"
+                },
                 "description": {
                     "type": "string"
                 },
-                "duration": {
+                "duration_us": {
                     "description": "us, 0 = instantaneous",
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
-                "onset": {
+                "event_id": {
+                    "type": "string"
+                },
+                "onset_us": {
                     "description": "us since epoch",
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "trial_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
                 }
             }
         },
@@ -862,6 +880,41 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_eegdb_eegdb_pkg_common.SourceFileMetadata": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "imported_at": {
+                    "type": "string"
+                },
+                "imported_by": {
+                    "type": "string"
+                },
+                "modified_at": {
+                    "type": "string"
+                },
+                "original_name": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "software_version": {
+                    "type": "string"
+                },
+                "source_uri": {
+                    "type": "string"
+                },
+                "stored_path": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_eegdb_eegdb_pkg_common.Study": {
             "type": "object",
             "properties": {
@@ -902,6 +955,9 @@ const docTemplate = `{
                 "record_start_time": {
                     "description": "EDF recording start (UTC)",
                     "type": "string"
+                },
+                "source_file": {
+                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata"
                 },
                 "source_file_format": {
                     "description": "edf|edfplus|bdf|bdfplus (from EDFlib, not extension)",
@@ -969,7 +1025,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api.ChannelDataResponse": {
+        "pkg_api_httpapi.ChannelDataResponse": {
             "description": "Response for channel data query",
             "type": "object",
             "properties": {
@@ -993,7 +1049,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api.CreateStudyRequest": {
+        "pkg_api_httpapi.CreateStudyRequest": {
             "description": "Request body for creating a new study",
             "type": "object",
             "properties": {
@@ -1009,10 +1065,13 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Baseline Recording"
+                },
+                "source_file": {
+                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata"
                 }
             }
         },
-        "pkg_api.ImportEDFResponse": {
+        "pkg_api_httpapi.ImportEDFResponse": {
             "description": "Import result; study_id is always server-generated and returned in the response.",
             "type": "object",
             "properties": {
@@ -1039,6 +1098,9 @@ const docTemplate = `{
                 "resume_job_id": {
                     "type": "string"
                 },
+                "source_file": {
+                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata"
+                },
                 "source_file_format": {
                     "description": "from EDFlib content, not filename",
                     "type": "string",
@@ -1059,7 +1121,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api.UpdateStudyRequest": {
+        "pkg_api_httpapi.UpdateStudyRequest": {
             "description": "Request body for updating a study",
             "type": "object",
             "properties": {
@@ -1078,7 +1140,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api.WriteBatchRequest": {
+        "pkg_api_httpapi.WriteBatchRequest": {
             "description": "Request body for batch writing samples",
             "type": "object",
             "properties": {
@@ -1094,7 +1156,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api.WriteBatchResponse": {
+        "pkg_api_httpapi.WriteBatchResponse": {
             "description": "Response for batch write",
             "type": "object",
             "properties": {
@@ -1108,7 +1170,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api.WriteSampleRequest": {
+        "pkg_api_httpapi.WriteSampleRequest": {
             "description": "Request body for writing a single sample",
             "type": "object",
             "properties": {

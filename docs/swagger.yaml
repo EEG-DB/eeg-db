@@ -50,22 +50,33 @@ definitions:
     type: object
   github_com_eegdb_eegdb_pkg_common.Event:
     properties:
-      channelID:
+      attributes:
+        additionalProperties:
+          type: string
+        type: object
+      channel_id:
         description: 0xFFFF = global
-        format: int32
         type: integer
       code:
         type: string
+      confidence:
+        type: number
       description:
         type: string
-      duration:
+      duration_us:
         description: us, 0 = instantaneous
-        format: int64
         type: integer
-      onset:
+      event_id:
+        type: string
+      onset_us:
         description: us since epoch
-        format: int64
         type: integer
+      source:
+        type: string
+      trial_id:
+        type: string
+      type:
+        type: string
     type: object
   github_com_eegdb_eegdb_pkg_common.IndexRange:
     properties:
@@ -97,6 +108,29 @@ definitions:
       tombstone:
         type: boolean
     type: object
+  github_com_eegdb_eegdb_pkg_common.SourceFileMetadata:
+    properties:
+      format:
+        type: string
+      imported_at:
+        type: string
+      imported_by:
+        type: string
+      modified_at:
+        type: string
+      original_name:
+        type: string
+      sha256:
+        type: string
+      size_bytes:
+        type: integer
+      software_version:
+        type: string
+      source_uri:
+        type: string
+      stored_path:
+        type: string
+    type: object
   github_com_eegdb_eegdb_pkg_common.Study:
     properties:
       attributes:
@@ -125,6 +159,8 @@ definitions:
       record_start_time:
         description: EDF recording start (UTC)
         type: string
+      source_file:
+        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata'
       source_file_format:
         description: edf|edfplus|bdf|bdfplus (from EDFlib, not extension)
         type: string
@@ -169,7 +205,7 @@ definitions:
       session:
         type: string
     type: object
-  pkg_api.ChannelDataResponse:
+  pkg_api_httpapi.ChannelDataResponse:
     description: Response for channel data query
     properties:
       channel_id:
@@ -186,7 +222,7 @@ definitions:
         example: study_001
         type: string
     type: object
-  pkg_api.CreateStudyRequest:
+  pkg_api_httpapi.CreateStudyRequest:
     description: Request body for creating a new study
     properties:
       attributes:
@@ -198,8 +234,10 @@ definitions:
       name:
         example: Baseline Recording
         type: string
+      source_file:
+        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata'
     type: object
-  pkg_api.ImportEDFResponse:
+  pkg_api_httpapi.ImportEDFResponse:
     description: Import result; study_id is always server-generated and returned in
       the response.
     properties:
@@ -219,6 +257,8 @@ definitions:
         type: integer
       resume_job_id:
         type: string
+      source_file:
+        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata'
       source_file_format:
         description: from EDFlib content, not filename
         example: bdfplus
@@ -233,7 +273,7 @@ definitions:
         example: "1792181234567892992"
         type: string
     type: object
-  pkg_api.UpdateStudyRequest:
+  pkg_api_httpapi.UpdateStudyRequest:
     description: Request body for updating a study
     properties:
       attributes:
@@ -246,7 +286,7 @@ definitions:
         example: Updated Name
         type: string
     type: object
-  pkg_api.WriteBatchRequest:
+  pkg_api_httpapi.WriteBatchRequest:
     description: Request body for batch writing samples
     properties:
       start_index:
@@ -257,7 +297,7 @@ definitions:
           type: integer
         type: array
     type: object
-  pkg_api.WriteBatchResponse:
+  pkg_api_httpapi.WriteBatchResponse:
     description: Response for batch write
     properties:
       status:
@@ -267,7 +307,7 @@ definitions:
         example: 512
         type: integer
     type: object
-  pkg_api.WriteSampleRequest:
+  pkg_api_httpapi.WriteSampleRequest:
     description: Request body for writing a single sample
     properties:
       sample_index:
@@ -322,7 +362,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/pkg_api.ImportEDFResponse'
+            $ref: '#/definitions/pkg_api_httpapi.ImportEDFResponse'
         "400":
           description: Bad Request
           schema:
@@ -382,7 +422,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/pkg_api.CreateStudyRequest'
+          $ref: '#/definitions/pkg_api_httpapi.CreateStudyRequest'
       produces:
       - application/json
       responses:
@@ -487,7 +527,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/pkg_api.UpdateStudyRequest'
+          $ref: '#/definitions/pkg_api_httpapi.UpdateStudyRequest'
       produces:
       - application/json
       responses:
@@ -532,14 +572,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/pkg_api.WriteBatchRequest'
+          $ref: '#/definitions/pkg_api_httpapi.WriteBatchRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/pkg_api.WriteBatchResponse'
+            $ref: '#/definitions/pkg_api_httpapi.WriteBatchResponse'
         "400":
           description: Bad Request
           schema:
@@ -591,7 +631,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/pkg_api.ChannelDataResponse'
+            $ref: '#/definitions/pkg_api_httpapi.ChannelDataResponse'
         "400":
           description: Bad Request
           schema:
@@ -627,7 +667,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/pkg_api.WriteSampleRequest'
+          $ref: '#/definitions/pkg_api_httpapi.WriteSampleRequest'
       produces:
       - application/json
       responses:
