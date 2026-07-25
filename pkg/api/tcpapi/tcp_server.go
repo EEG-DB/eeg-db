@@ -7,8 +7,6 @@ import (
 	"log/slog"
 	"math"
 	"net"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -22,7 +20,6 @@ import (
 type TCPServerConfig struct {
 	AllowedIPs       ipallow.List
 	AccessLogEnabled bool
-	AccessLogPath    string
 }
 
 // TCPServer is a TCP server for high-throughput EEG data ingestion.
@@ -34,7 +31,6 @@ type TCPServer struct {
 	stopped      bool
 	logger       *slog.Logger
 	accessLogger *slog.Logger
-	accessOutput io.Closer
 	stopCh       chan struct{}
 	wg           sync.WaitGroup
 	connections  map[net.Conn]struct{}
@@ -46,30 +42,16 @@ type TCPServer struct {
 }
 
 // NewTCPServer creates a new TCP server.
-func NewTCPServer(database *db.DB, cfg TCPServerConfig) *TCPServer {
+func NewTCPServer(database *db.DB, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
 	logger := common.L("tcp")
-	accessLogger := common.L("tcp.access")
-	var accessOutput io.Closer
-	if cfg.AccessLogEnabled && cfg.AccessLogPath != "" {
-		if err := os.MkdirAll(filepath.Dir(cfg.AccessLogPath), 0o755); err != nil {
-			logger.Error("create access log directory failed", "path", cfg.AccessLogPath, "error", err)
-		} else if output, err := os.OpenFile(cfg.AccessLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err != nil {
-			logger.Error("open access log failed", "path", cfg.AccessLogPath, "error", err)
-		} else {
-			accessOutput = output
-			accessLogger = common.NewLogger(common.LogConfig{
-				Level:  common.Level(),
-				Format: "text",
-				Output: output,
-			}).With("component", "tcp.access")
-		}
+	if accessLogger == nil {
+		accessLogger = common.L("tcp.access")
 	}
 	return &TCPServer{
 		database:     database,
 		allowed:      cfg.AllowedIPs,
 		logger:       logger,
 		accessLogger: accessLogger,
-		accessOutput: accessOutput,
 		accessLog:    cfg.AccessLogEnabled,
 		stopCh:       make(chan struct{}),
 		connections:  make(map[net.Conn]struct{}),
@@ -160,13 +142,6 @@ func (s *TCPServer) Stop() error {
 	s.connMu.Unlock()
 
 	s.wg.Wait()
-	if s.accessOutput != nil {
-		output := s.accessOutput
-		s.accessOutput = nil
-		if err := output.Close(); err != nil {
-			return err
-		}
-	}
 	s.logger.Info("TCP server stopped")
 	return nil
 }

@@ -359,11 +359,7 @@ func (c *Config) DBOptions() (db.Options, error) {
 				SecretKey: c.ColdStorage.S3.SecretKey,
 			},
 		},
-		AuthEnabled:     c.Auth.Enabled,
-		AuditEnabled:    c.Audit.Enabled,
-		AuditConfigured: true,
-		AuditMaxSizeMB:  c.Audit.MaxSizeMB,
-		AuditMaxBackups: c.Audit.MaxBackups,
+		AuthEnabled: c.Auth.Enabled,
 	}, nil
 }
 
@@ -441,7 +437,6 @@ func (c *Config) HTTPServerSettings() (HTTPServerSettings, error) {
 		MaxQueryConcurrent:    c.Query.MaxConcurrent,
 		QueryTimeout:          queryTimeout,
 		AccessLogEnabled:      c.Logging.AccessLog.Enabled,
-		AccessLogPath:         c.Logging.AccessLog.Path,
 		AccessLogIncludeQuery: c.Logging.AccessLog.IncludeQuery,
 		MetricsEnabled:        c.Diagnostics.MetricsEnabled,
 		PprofEnabled:          c.Diagnostics.PprofEnabled,
@@ -457,7 +452,6 @@ type HTTPServerSettings struct {
 	MaxQueryConcurrent    int
 	QueryTimeout          time.Duration
 	AccessLogEnabled      bool
-	AccessLogPath         string
 	AccessLogIncludeQuery bool
 	MetricsEnabled        bool
 	PprofEnabled          bool

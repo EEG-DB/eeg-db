@@ -3,12 +3,10 @@ package httpapi
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -29,7 +27,6 @@ type HTTPServerConfig struct {
 	MaxQueryConcurrent    int
 	QueryTimeout          time.Duration
 	AccessLogEnabled      bool
-	AccessLogPath         string
 	AccessLogIncludeQuery bool
 	MetricsDisabled       bool
 	PprofEnabled          bool
@@ -40,7 +37,6 @@ type HTTPServer struct {
 	database        *db.DB
 	logger          *slog.Logger
 	accessLogger    *slog.Logger
-	accessOutput    io.Closer
 	httpServer      *http.Server
 	maxQuerySamples int
 	querySem        chan struct{}
@@ -50,23 +46,10 @@ type HTTPServer struct {
 }
 
 // NewHTTPServer creates a new HTTP API server.
-func NewHTTPServer(database *db.DB, cfg HTTPServerConfig) *HTTPServer {
+func NewHTTPServer(database *db.DB, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
 	logger := common.L("api")
-	accessLogger := common.L("http.access")
-	var accessOutput io.Closer
-	if cfg.AccessLogEnabled && cfg.AccessLogPath != "" {
-		if err := os.MkdirAll(filepath.Dir(cfg.AccessLogPath), 0o755); err != nil {
-			logger.Error("create access log directory failed", "path", cfg.AccessLogPath, "error", err)
-		} else if output, err := os.OpenFile(cfg.AccessLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err != nil {
-			logger.Error("open access log failed", "path", cfg.AccessLogPath, "error", err)
-		} else {
-			accessOutput = output
-			accessLogger = common.NewLogger(common.LogConfig{
-				Level:  common.Level(),
-				Format: "text",
-				Output: output,
-			}).With("component", "http.access")
-		}
+	if accessLogger == nil {
+		accessLogger = common.L("http.access")
 	}
 
 	readTO := cfg.ReadTimeout
@@ -82,7 +65,6 @@ func NewHTTPServer(database *db.DB, cfg HTTPServerConfig) *HTTPServer {
 		database:        database,
 		logger:          logger,
 		accessLogger:    accessLogger,
-		accessOutput:    accessOutput,
 		maxQuerySamples: cfg.MaxQuerySamples,
 		adminJobs:       newAdminJobStore(),
 		observability: observabilityConfig{
@@ -200,13 +182,7 @@ func (s *HTTPServer) Stop() error {
 	s.logger.Info("API server shutting down")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := s.httpServer.Shutdown(ctx)
-	if s.accessOutput != nil {
-		if closeErr := s.accessOutput.Close(); err == nil {
-			err = closeErr
-		}
-	}
-	return err
+	return s.httpServer.Shutdown(ctx)
 }
 
 // osMkdirAll and osCreate wrappers for file operations in handlers.

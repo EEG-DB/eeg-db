@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/api/tcpapi"
@@ -10,6 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/logging"
 
 	_ "github.com/eegdb/eegdb/docs"
 )
@@ -51,26 +53,45 @@ func main() {
 
 	cfg.ApplyLogging()
 
+	logFiles, err := logging.NewManager(logging.Config{
+		Format:          cfg.Logging.Format,
+		AccessEnabled:   cfg.Logging.AccessLog.Enabled,
+		AccessPath:      cfg.Logging.AccessLog.Path,
+		AuditEnabled:    cfg.Audit.Enabled,
+		AuditPath:       filepath.Join(cfg.Storage.DataDir, "audit.log"),
+		AuditMaxSizeMB:  cfg.Audit.MaxSizeMB,
+		AuditMaxBackups: cfg.Audit.MaxBackups,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "logging: %v\n", err)
+		os.Exit(1)
+	}
+	defer logFiles.Close()
+	exit := func(code int) {
+		_ = logFiles.Close()
+		os.Exit(code)
+	}
+
 	if err := cfg.InitCluster(); err != nil {
 		fmt.Fprintf(os.Stderr, "cluster: %v\n", err)
-		os.Exit(1)
+		exit(1)
 	}
 
 	log := common.L("main")
 	log.Info("EEGDB starting")
 
 	if cmd.kind == commandToken {
-		if err := runAuthCLI(cfg, cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID); err != nil {
+		if err := runAuthCLI(cfg, logFiles, cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID); err != nil {
 			log.Error("auth command failed", "err", err)
-			os.Exit(1)
+			exit(1)
 		}
 		return
 	}
 
 	if cmd.kind == commandServe {
-		if err := runServers(cfg); err != nil {
+		if err := runServers(cfg, logFiles); err != nil {
 			log.Error("server failed", "err", err)
-			os.Exit(1)
+			exit(1)
 		}
 		return
 	}
@@ -78,19 +99,20 @@ func main() {
 	dbOpts, err := cfg.DBOptions()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "config: %v\n", err)
-		os.Exit(1)
+		exit(1)
 	}
 	// One-shot CLI modes: no background flush/GC/compaction.
 	dbOpts.FlushInterval = 0
 	dbOpts.GCInterval = 0
 	dbOpts.CompactionInterval = 0
+	dbOpts.AuditLogger = logFiles.AuditLogger()
 
 	switch cmd.kind {
 	case commandRestore:
 		manifest, err := db.RestoreBackup(cmd.path, dbOpts.DataDir)
 		if err != nil {
 			log.Error("restore failed", "err", err)
-			os.Exit(1)
+			exit(1)
 		}
 		fmt.Printf("Restore complete:\n")
 		fmt.Printf("  Backup: %s\n", cmd.path)
@@ -99,29 +121,29 @@ func main() {
 	case commandImport:
 		if err := runImport(dbOpts, cmd.path); err != nil {
 			log.Error("import failed", "err", err)
-			os.Exit(1)
+			exit(1)
 		}
 		log.Info("import completed successfully")
 	case commandQuery:
 		if err := runQuery(dbOpts, cmd.studyID, cmd.channel); err != nil {
 			log.Error("query failed", "err", err)
-			os.Exit(1)
+			exit(1)
 		}
 		log.Info("query completed successfully")
 	case commandCheck:
 		ok, err := runCheck(dbOpts)
 		if err != nil {
 			log.Error("check failed", "err", err)
-			os.Exit(1)
+			exit(1)
 		}
 		if !ok {
-			os.Exit(2)
+			exit(2)
 		}
 	case commandBackup:
 		manifest, err := runBackup(dbOpts, cmd.path)
 		if err != nil {
 			log.Error("backup failed", "err", err)
-			os.Exit(1)
+			exit(1)
 		}
 		fmt.Printf("Backup complete:\n")
 		fmt.Printf("  Destination: %s\n", cmd.path)
@@ -285,7 +307,7 @@ type serverResult struct {
 	err  error
 }
 
-func runServers(cfg config.Config) error {
+func runServers(cfg config.Config, logFiles *logging.Manager) error {
 	log := common.L("main")
 
 	if !cfg.Server.HTTPEnabled && !cfg.Server.TCPEnabled {
@@ -296,6 +318,7 @@ func runServers(cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+	dbOpts.AuditLogger = logFiles.AuditLogger()
 	dbInstance, err := db.Open(dbOpts)
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
@@ -326,11 +349,10 @@ func runServers(cfg config.Config) error {
 			MaxQueryConcurrent:    httpCfg.MaxQueryConcurrent,
 			QueryTimeout:          httpCfg.QueryTimeout,
 			AccessLogEnabled:      httpCfg.AccessLogEnabled,
-			AccessLogPath:         httpCfg.AccessLogPath,
 			AccessLogIncludeQuery: httpCfg.AccessLogIncludeQuery,
 			MetricsDisabled:       !httpCfg.MetricsEnabled,
 			PprofEnabled:          httpCfg.PprofEnabled,
-		})
+		}, logFiles.AccessLogger("http.access"))
 		processes = append(processes, serverProcess{
 			name:  "HTTP",
 			start: httpSrv.Start,
@@ -364,8 +386,7 @@ func runServers(cfg config.Config) error {
 		tcpSrv := tcpapi.NewTCPServer(dbInstance, tcpapi.TCPServerConfig{
 			AllowedIPs:       allowed,
 			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
-			AccessLogPath:    cfg.Logging.AccessLog.Path,
-		})
+		}, logFiles.AccessLogger("tcp.access"))
 		processes = append(processes, serverProcess{
 			name: "TCP",
 			start: func() error {
@@ -423,7 +444,7 @@ func ensureAuthReady(d *db.DB) error {
 	return nil
 }
 
-func runAuthCLI(cfg config.Config, createName, role string, list bool, revokeID int64) error {
+func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role string, list bool, revokeID int64) error {
 	dbOpts, err := cfg.DBOptions()
 	if err != nil {
 		return err
@@ -431,6 +452,7 @@ func runAuthCLI(cfg config.Config, createName, role string, list bool, revokeID 
 	dbOpts.FlushInterval = 0
 	dbOpts.GCInterval = 0
 	dbOpts.CompactionInterval = 0
+	dbOpts.AuditLogger = logFiles.AuditLogger()
 	d, err := db.Open(dbOpts)
 	if err != nil {
 		return err

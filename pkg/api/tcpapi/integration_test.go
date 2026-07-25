@@ -29,7 +29,7 @@ func TestTCPFloat32WriteBatchRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { ln.Close() })
 
-	srv := NewTCPServer(database, TCPServerConfig{})
+	srv := NewTCPServer(database, TCPServerConfig{}, nil)
 	go func() {
 		conn, acceptErr := ln.Accept()
 		if acceptErr != nil {
@@ -88,7 +88,7 @@ func TestTCPMessageAuthorization(t *testing.T) {
 }
 
 func TestTCPServerStopBeforeStart(t *testing.T) {
-	srv := NewTCPServer(nil, TCPServerConfig{})
+	srv := NewTCPServer(nil, TCPServerConfig{}, nil)
 
 	require.NoError(t, srv.Stop())
 	require.NoError(t, srv.Stop())
@@ -478,7 +478,7 @@ func dialTCPStudyWithSource(t *testing.T, database *db.DB, channels []common.Cha
 	require.NoError(t, err)
 	t.Cleanup(func() { ln.Close() })
 
-	srv := NewTCPServer(database, TCPServerConfig{})
+	srv := NewTCPServer(database, TCPServerConfig{}, nil)
 	go func() {
 		conn, acceptErr := ln.Accept()
 		if acceptErr != nil {
@@ -525,7 +525,7 @@ func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
 
 	allowed, err := ipallow.New([]string{"10.0.0.0/8"})
 	require.NoError(t, err)
-	srv := NewTCPServer(database, TCPServerConfig{AllowedIPs: allowed})
+	srv := NewTCPServer(database, TCPServerConfig{AllowedIPs: allowed}, nil)
 	go func() { _ = srv.Start(mustAtoi(portStr)) }()
 	t.Cleanup(func() { _ = srv.Stop() })
 

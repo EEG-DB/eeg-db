@@ -1,36 +1,28 @@
 package audit
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
+	"bytes"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func TestRotatingLoggerRotatesBySize(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "audit.log")
-	logger := NewRotatingLogger(path, 1, 2)
-	detail := map[string]interface{}{"payload": strings.Repeat("x", 700*1024)}
+func TestLoggerWritesJSONLToInjectedOutput(t *testing.T) {
+	var output bytes.Buffer
+	logger := NewLogger(&output)
 
-	logger.Log("first", "study-1", detail)
-	logger.Log("second", "study-1", detail)
+	logger.Log("read", "study-1", map[string]interface{}{"request_id": "request-1"})
 
-	current, err := os.ReadFile(path)
-	require.NoError(t, err)
-	require.Contains(t, string(current), `"action":"second"`)
-
-	backup, err := os.ReadFile(path + ".1")
-	require.NoError(t, err)
-	require.Contains(t, string(backup), `"action":"first"`)
+	require.Contains(t, output.String(), `"action":"read"`)
+	require.Contains(t, output.String(), `"study_id":"study-1"`)
+	require.Contains(t, output.String(), `"log_id":"`)
+	require.Contains(t, output.String(), `"request_id":"request-1"`)
+	require.Equal(t, byte('\n'), output.Bytes()[output.Len()-1])
 }
 
-func TestAuditRecordIncludesProcessLogID(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "audit.log")
-	NewLogger(path).Log("read", "study-1", nil)
-
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	require.Contains(t, string(data), `"log_id":"`)
+func TestNilLoggerIsNoOp(t *testing.T) {
+	var logger *Logger
+	require.NotPanics(t, func() {
+		logger.Log("read", "study-1", nil)
+	})
 }

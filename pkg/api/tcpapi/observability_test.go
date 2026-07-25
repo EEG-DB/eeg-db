@@ -6,15 +6,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/stretchr/testify/require"
 )
 
 func TestTCPAccessLogCanUseSeparateFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "logs", "access.log")
+	logFiles, err := logging.NewManager(logging.Config{
+		AccessEnabled: true,
+		AccessPath:    path,
+	})
+	require.NoError(t, err)
 	server := NewTCPServer(nil, TCPServerConfig{
 		AccessLogEnabled: true,
-		AccessLogPath:    path,
-	})
+	}, logFiles.AccessLogger("tcp.access"))
 
 	server.logTCPRequest(
 		"connection-1",
@@ -27,6 +32,7 @@ func TestTCPAccessLogCanUseSeparateFile(t *testing.T) {
 		time.Now(),
 	)
 	require.NoError(t, server.Stop())
+	require.NoError(t, logFiles.Close())
 
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)

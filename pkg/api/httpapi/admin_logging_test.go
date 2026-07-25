@@ -23,7 +23,7 @@ func TestAdminLoggingGETPUT(t *testing.T) {
 	require.NoError(t, err)
 	defer d.Close()
 
-	srv := NewHTTPServer(d, HTTPServerConfig{Port: 0})
+	srv := NewHTTPServer(d, HTTPServerConfig{Port: 0}, nil)
 
 	t.Run("GET", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/logging", nil)

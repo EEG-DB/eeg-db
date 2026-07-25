@@ -19,6 +19,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,14 +28,23 @@ import (
 func setupTestServer(t *testing.T) (*HTTPServer, string) {
 	t.Helper()
 	tmpDir := t.TempDir()
+	logFiles, err := logging.NewManager(logging.Config{
+		AuditEnabled:    true,
+		AuditPath:       filepath.Join(tmpDir, "audit.log"),
+		AuditMaxSizeMB:  100,
+		AuditMaxBackups: 10,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, logFiles.Close()) })
 	database, err := db.Open(db.Options{
 		DataDir:      tmpDir,
 		MemTableSize: 64 * 1024 * 1024,
+		AuditLogger:  logFiles.AuditLogger(),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { database.Close() })
 
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0})
+	server := NewHTTPServer(database, HTTPServerConfig{Port: 0}, nil)
 	return server, tmpDir
 }
 
@@ -256,7 +266,7 @@ func TestAPIQueryRejectsTooLargeIndexWindow(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { database.Close() })
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQuerySamples: 2})
+	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQuerySamples: 2}, nil)
 
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "limited",
@@ -279,7 +289,7 @@ func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { database.Close() })
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1})
+	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1}, nil)
 	server.querySem <- struct{}{}
 
 	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/study/channels/0/data", nil)
@@ -295,7 +305,7 @@ func TestAPIMultiChannelQueryRejectsTooLargeIndexWindow(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { database.Close() })
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQuerySamples: 3})
+	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQuerySamples: 3}, nil)
 
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "limited-multi",
