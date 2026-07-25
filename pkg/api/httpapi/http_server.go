@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -31,7 +32,7 @@ type HTTPServerConfig struct {
 
 // HTTPServer is the HTTP API server for EEGDB.
 type HTTPServer struct {
-	database        *db.DB
+	database        api.HTTPService
 	logger          *slog.Logger
 	accessLogger    *slog.Logger
 	httpServer      *http.Server
@@ -44,6 +45,12 @@ type HTTPServer struct {
 
 // NewHTTPServer creates a new HTTP API server.
 func NewHTTPServer(database *db.DB, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
+	return NewHTTPServerWithService(database, cfg, accessLogger)
+}
+
+// NewHTTPServerWithService creates an HTTP API server from the application
+// service boundary. It is useful for embedding and focused transport tests.
+func NewHTTPServerWithService(database api.HTTPService, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
 	logger := common.L("api")
 	if accessLogger == nil {
 		accessLogger = common.L("http.access")

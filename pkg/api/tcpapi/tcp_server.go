@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -25,7 +26,7 @@ type TCPServerConfig struct {
 
 // TCPServer is a TCP server for high-throughput EEG data ingestion.
 type TCPServer struct {
-	database     *db.DB
+	database     api.TCPService
 	allowed      ipallow.List
 	listener     net.Listener
 	listenerMu   sync.Mutex
@@ -44,6 +45,12 @@ type TCPServer struct {
 
 // NewTCPServer creates a new TCP server.
 func NewTCPServer(database *db.DB, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
+	return NewTCPServerWithService(database, cfg, accessLogger)
+}
+
+// NewTCPServerWithService creates a TCP server from the application service
+// boundary. It is useful for embedding and focused transport tests.
+func NewTCPServerWithService(database api.TCPService, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
 	logger := common.L("tcp")
 	if accessLogger == nil {
 		accessLogger = common.L("tcp.access")

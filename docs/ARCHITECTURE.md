@@ -18,6 +18,7 @@ application bootstrap code rather than transport handlers.
   encoding. `routes.go` owns API version registration.
 - `pkg/api/tcpapi`: TCP listener/session lifecycle and protocol dispatch.
   `dispatch.go` maps authenticated frames to handlers.
+- `pkg/api/services.go`: transport-facing application service interfaces.
 - `pkg/api/pb`: current TCP message representations and codecs.
 
 Transport packages must not own log-file creation or storage paths. They receive
@@ -52,10 +53,12 @@ Only process startup should call the side-effecting methods in `runtime.go`.
 - `pkg/quality`: signal-quality analysis.
 - `pkg/coldstorage`: cold-storage backends.
 
-`pkg/db.DB` is intentionally retained as a compatibility facade. New transport
-code should prefer narrow service interfaces. As those interfaces stabilize,
-implementation-only packages can move under `internal/` without changing the
-public client surface.
+`pkg/db.DB` is intentionally retained as a compatibility facade. HTTP and TCP
+store only the service interfaces defined by `pkg/api`; their existing
+constructors still accept `*db.DB` for source compatibility, while
+`NewHTTPServerWithService` and `NewTCPServerWithService` support explicit
+dependency injection. As those interfaces stabilize, implementation-only
+packages can move under `internal/` without changing the public client surface.
 
 ## Cross-cutting services
 
