@@ -1,0 +1,173 @@
+package db
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/sstable"
+)
+
+// CreateStudy creates a study, assigning an ID when one is not supplied.
+func (db *DB) CreateStudy(study *common.Study) error {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+	return db.createStudy(study)
+}
+
+func (db *DB) createStudy(study *common.Study) error {
+	if study.StudyID == "" {
+		studyID, err := common.GenerateStudyID()
+		if err != nil {
+			db.logger.Error("generate study ID failed", "err", err)
+			return fmt.Errorf("generate study ID: %w", err)
+		}
+		study.StudyID = studyID
+	}
+	if study.CreatedAt.IsZero() {
+		study.CreatedAt = time.Now().UTC()
+	}
+	if err := db.store.CreateWithIndex(study, db.index); err != nil {
+		db.logger.Error("create study failed", "study_id", study.StudyID, "err", err)
+		return fmt.Errorf("store study: %w", err)
+	}
+	if len(study.Events) > 0 {
+		if err := db.eventIndex.ReplaceStudyEvents(study.StudyID, study.Events); err != nil {
+			return fmt.Errorf("index events: %w", err)
+		}
+	}
+	if len(study.Channels) > 0 {
+		db.memtables.SetStudyChannels(study.StudyID, study.Channels)
+	}
+	if db.ringbuf != nil && len(study.Channels) > 0 {
+		ids := make([]uint16, len(study.Channels))
+		for i, ch := range study.Channels {
+			ids[i] = ch.ChannelID
+		}
+		db.ringbuf.RegisterStudy(study.StudyID, ids)
+	}
+	db.logger.Info("study created", "study_id", study.StudyID)
+	detail := map[string]interface{}{"channels": len(study.Channels)}
+	if study.SourceFile != nil {
+		detail["source_uri"] = study.SourceFile.SourceURI
+		detail["original_name"] = study.SourceFile.OriginalName
+		detail["sha256"] = study.SourceFile.SHA256
+		detail["size_bytes"] = study.SourceFile.SizeBytes
+		detail["imported_by"] = study.SourceFile.ImportedBy
+		detail["software_version"] = study.SourceFile.SoftwareVersion
+		detail["format"] = study.SourceFile.Format
+	}
+	db.auditLog.Log("create_study", study.StudyID, detail)
+	return nil
+}
+
+// GetStudy retrieves a study by ID.
+func (db *DB) GetStudy(studyID string) (*common.Study, error) {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		db.logger.Warn("get study failed", "study_id", studyID, "err", err)
+		return nil, err
+	}
+	db.logger.Debug("study retrieved", "study_id", studyID)
+	return study, nil
+}
+
+// UpdateStudy updates a study.
+func (db *DB) UpdateStudy(study *common.Study) error {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+	if err := db.store.UpdateWithIndex(study, db.index); err != nil {
+		db.logger.Error("update study failed", "study_id", study.StudyID, "err", err)
+		return err
+	}
+	if len(study.Channels) > 0 {
+		db.memtables.SetStudyChannels(study.StudyID, study.Channels)
+	}
+	db.logger.Info("study updated", "study_id", study.StudyID)
+	return nil
+}
+
+// DeleteStudy logically deletes a study and schedules physical cleanup.
+func (db *DB) DeleteStudy(studyID string) error {
+	return db.DeleteStudyWithAuditDetail(studyID, nil)
+}
+
+// DeleteStudyWithAuditDetail deletes a study with extra audit context.
+func (db *DB) DeleteStudyWithAuditDetail(studyID string, detail map[string]interface{}) error {
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+	study, err := db.store.Get(studyID)
+	sstableCount := 0
+	var sourceHash string
+	if err == nil {
+		sstableCount = len(study.SSTableFiles)
+		if study.SourceFile != nil {
+			sourceHash = study.SourceFile.SHA256
+		}
+		if err := db.FlushMemTable(studyID); err != nil {
+			db.logger.Error("flush before delete failed", "study_id", studyID, "err", err)
+			return fmt.Errorf("flush before delete: %w", err)
+		}
+		study, err = db.store.Get(studyID)
+		if err != nil {
+			return err
+		}
+		deletedAt := time.Now().UTC()
+		for _, ref := range study.SSTableFiles {
+			if ref.FilePath == "" {
+				continue
+			}
+			if _, statErr := os.Stat(ref.FilePath); statErr == nil {
+				if err := sstable.MarkTombstone(ref.FilePath); err != nil {
+					db.logger.Error("tombstone sstable failed", "study_id", studyID, "path", ref.FilePath, "err", err)
+					return fmt.Errorf("tombstone sstable: %w", err)
+				}
+			} else if !errors.Is(statErr, os.ErrNotExist) {
+				return fmt.Errorf("stat sstable: %w", statErr)
+			}
+			if err := db.store.EnqueueGC(ref.FilePath, deletedAt); err != nil {
+				return fmt.Errorf("enqueue gc: %w", err)
+			}
+		}
+	}
+	db.memtables.DropStudy(studyID)
+	if db.ringbuf != nil {
+		db.ringbuf.DropStudy(studyID)
+	}
+	if db.wal != nil {
+		if err := db.wal.RemoveStudy(studyID); err != nil {
+			db.logger.Error("remove wal failed", "study_id", studyID, "err", err)
+			return fmt.Errorf("remove wal: %w", err)
+		}
+	}
+	if err := db.store.DeleteWithIndex(studyID, db.index); err != nil {
+		db.logger.Error("delete study failed", "study_id", studyID, "err", err)
+		return err
+	}
+	_ = db.eventIndex.DeleteStudy(studyID)
+	db.logger.Info("study deleted", "study_id", studyID)
+	auditDetail := map[string]interface{}{"sstable_count": sstableCount}
+	if sourceHash != "" {
+		auditDetail["source_sha256"] = sourceHash
+	}
+	for key, value := range detail {
+		auditDetail[key] = value
+	}
+	db.auditLog.Log("delete_study", studyID, auditDetail)
+	return nil
+}
+
+// FindStudies finds studies by attributes.
+func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
+	defer common.StartTimer(db.logger, "find_studies", "attrs", attrs)()
+	ids := db.index.FindStudies(attrs)
+	studies := make([]*common.Study, 0, len(ids))
+	for _, id := range ids {
+		if study, err := db.store.Get(id); err == nil {
+			studies = append(studies, study)
+		}
+	}
+	return studies, nil
+}
