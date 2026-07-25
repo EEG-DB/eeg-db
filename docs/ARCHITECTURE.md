@@ -60,6 +60,11 @@ constructors still accept `*db.DB` for source compatibility, while
 dependency injection. As those interfaces stabilize, implementation-only
 packages can move under `internal/` without changing the public client surface.
 
+The facade package keeps configuration in `options.go`, operational statistics
+in `stats.go`, and channel catalog helpers in `channel_metadata.go`. `db.go`
+owns the database lifecycle while remaining study, import, and signal methods
+are migrated into focused files incrementally.
+
 ## Cross-cutting services
 
 - `pkg/logging`: log-file ownership, routing, and rotation.

@@ -1,0 +1,72 @@
+package db
+
+import (
+	"time"
+
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb/pkg/common"
+)
+
+// Options configures the database.
+type Options struct {
+	DataDir               string
+	MemTableSize          int64               // max memtable size in bytes
+	BlockDurationMs       uint32              // max memtable/stream block span (ms); continuous data fills one block up to this
+	ImportBlockDurationMs uint32              // max EDF import block span (ms); continuous import uses one block up to this
+	FlushInterval         time.Duration       // automatic flush interval (0 = disabled)
+	SkipFlushOnClose      bool                // test hook: leave WAL data for recovery on next open
+	GCInterval            time.Duration       // background physical GC interval (0 = disabled)
+	GCGracePeriod         time.Duration       // delay after tombstone before os.Remove
+	RetentionDays         int                 // delete studies older than this (0 = disabled)
+	CompactionInterval    time.Duration       // background L0→L1 compaction (0 = disabled)
+	FlushBlockCodec       eegcodec.BlockCodec // memtable flush (default LZ4)
+	ImportBlockCodec      eegcodec.BlockCodec // EDF import (default best)
+	ImportLossyCodec      eegcodec.LossyCodec // EDF/TCP import lossy (none|dwt|dct|uv*)
+	ImportLossyParams     eegcodec.LossyParams
+	CompactBlockCodec     eegcodec.BlockCodec // L0→L1 compaction (default Zstd)
+	SegmentDurationSec    float64             // delta+bitpack window in seconds (default 1s)
+	RingBufferWindowMs    int                 // multi-channel align window (0 = disabled)
+	ColdOffloadLevel      int                 // offload SSTables at this level+ (0 = disabled)
+	ColdStorage           ColdStorageOptions
+	AuthEnabled           bool
+	AuditLogger           *audit.Logger
+}
+
+// DefaultOptions returns sensible defaults.
+func DefaultOptions() Options {
+	return Options{
+		DataDir:               "./data",
+		MemTableSize:          64 * 1024 * 1024,
+		BlockDurationMs:       common.DefaultBlockDurationMs,
+		ImportBlockDurationMs: common.DefaultImportBlockDurationMs,
+		FlushInterval:         5 * time.Minute,
+		GCInterval:            time.Hour,
+		GCGracePeriod:         24 * time.Hour,
+		FlushBlockCodec:       eegcodec.BlockCodecLZ4,
+		ImportBlockCodec:      eegcodec.BlockCodecBest,
+		ImportLossyCodec:      eegcodec.LossyCodecNone,
+		ImportLossyParams:     eegcodec.DefaultLossyParams(),
+		CompactBlockCodec:     eegcodec.BlockCodecZstd,
+		SegmentDurationSec:    common.DefaultSegmentDurationSec,
+	}
+}
+
+func applyOptionsDefaults(opts *Options) {
+	def := DefaultOptions()
+	if opts.DataDir == "" {
+		opts.DataDir = def.DataDir
+	}
+	if opts.MemTableSize == 0 {
+		opts.MemTableSize = def.MemTableSize
+	}
+	if opts.BlockDurationMs == 0 {
+		opts.BlockDurationMs = def.BlockDurationMs
+	}
+	if opts.ImportBlockDurationMs == 0 {
+		opts.ImportBlockDurationMs = def.ImportBlockDurationMs
+	}
+	if opts.SegmentDurationSec <= 0 {
+		opts.SegmentDurationSec = def.SegmentDurationSec
+	}
+}

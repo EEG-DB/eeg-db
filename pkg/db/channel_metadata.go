@@ -1,0 +1,26 @@
+package db
+
+import "github.com/eegdb/eegdb/pkg/common"
+
+// GetChannelDataType returns the DataType for a channel in a study.
+func (db *DB) GetChannelDataType(studyID string, channelID uint16) (uint8, error) {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return 0, err
+	}
+	for _, ch := range study.Channels {
+		if ch.ChannelID == channelID {
+			return ch.DataType, nil
+		}
+	}
+	return common.DataTypeADC_RAW_INT16, nil
+}
+
+// sortSSTableRefs sorts SSTable refs by their start index in ascending order.
+func sortSSTableRefs(refs []common.SSTableRef) {
+	for i := 1; i < len(refs); i++ {
+		for j := i; j > 0 && refs[j].IndexRange.Start < refs[j-1].IndexRange.Start; j-- {
+			refs[j], refs[j-1] = refs[j-1], refs[j]
+		}
+	}
+}
