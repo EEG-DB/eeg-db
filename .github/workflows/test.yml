@@ -58,11 +58,11 @@ jobs:
           CGO_ENABLED: '1'
         run: go vet ./...
 
-      - name: Unit tests
+      - name: Tests with cross-package coverage
         working-directory: eegdb
         env:
           CGO_ENABLED: '1'
-        run: go test -race -short -coverprofile=coverage.out ./...
+        run: go test -race -short -covermode=atomic -coverpkg='./pkg/...,./cmd/eegdb' -coverprofile=coverage.out ./...
 
       - name: Build server
         working-directory: eegdb
@@ -70,6 +70,9 @@ jobs:
           CGO_ENABLED: '1'
         run: go build ./cmd/eegdb
 
-      - name: Coverage summary
+      - name: Coverage summary and threshold
         working-directory: eegdb
-        run: go tool cover -func=coverage.out
+        run: |
+          go tool cover -func=coverage.out | tee coverage.txt
+          total="$(awk '/^total:/ {gsub(/%/, "", $3); print $3}' coverage.txt)"
+          awk -v total="$total" 'BEGIN { if (total + 0 < 60) exit 1 }'

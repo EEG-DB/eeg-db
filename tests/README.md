@@ -39,5 +39,14 @@ Run everything with:
 go test ./...
 ```
 
+To attribute black-box integration coverage back to the server packages, use:
+
+```bash
+go test -covermode=atomic -coverpkg='./pkg/...,./cmd/eegdb' -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
+```
+
+CI enforces a 60% aggregate coverage floor for the production packages.
+
 Static binary fixtures remain under the root `testdata` directory. Tests
 should prefer `t.TempDir()` for generated databases and temporary artifacts.

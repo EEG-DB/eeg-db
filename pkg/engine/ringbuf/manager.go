@@ -1,6 +1,7 @@
 package ringbuf
 
 import (
+	"sort"
 	"sync"
 )
 
@@ -133,6 +134,7 @@ func (sb *studyBuffer) tryFlush(studyID string, write WriteFunc) error {
 		} else {
 			return nil
 		}
+		sort.Slice(check, func(i, j int) bool { return check[i] < check[j] })
 		end := sb.nextWindowStart + sb.windowSamples
 		ready := true
 		windowData := make(map[uint16][]int16, len(check))
@@ -152,7 +154,8 @@ func (sb *studyBuffer) tryFlush(studyID string, write WriteFunc) error {
 		if !ready {
 			return nil
 		}
-		for ch, data := range windowData {
+		for _, ch := range check {
+			data := windowData[ch]
 			if err := write(studyID, ch, sb.nextWindowStart, data); err != nil {
 				return err
 			}
@@ -163,7 +166,13 @@ func (sb *studyBuffer) tryFlush(studyID string, write WriteFunc) error {
 }
 
 func (sb *studyBuffer) flushAll(studyID string, write WriteFunc) error {
-	for ch, cb := range sb.channels {
+	channels := make([]uint16, 0, len(sb.channels))
+	for ch := range sb.channels {
+		channels = append(channels, ch)
+	}
+	sort.Slice(channels, func(i, j int) bool { return channels[i] < channels[j] })
+	for _, ch := range channels {
+		cb := sb.channels[ch]
 		for _, seg := range cb.segments {
 			if len(seg.values) == 0 {
 				continue
