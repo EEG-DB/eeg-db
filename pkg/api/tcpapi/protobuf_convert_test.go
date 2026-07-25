@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/stretchr/testify/assert"
@@ -77,4 +78,23 @@ func TestChannelFromProtoRejectsNarrowingOverflow(t *testing.T) {
 		DigitalMin: int64(math.MinInt32) - 1,
 	})
 	require.ErrorContains(t, err, "digital_min out of range")
+}
+
+func TestProtobufBlockCodecMapping(t *testing.T) {
+	tests := []struct {
+		wire protocolv1.BlockCodec
+		want eegcodec.BlockCodec
+	}{
+		{protocolv1.BlockCodec_BLOCK_CODEC_LZ4, eegcodec.BlockCodecLZ4},
+		{protocolv1.BlockCodec_BLOCK_CODEC_ZSTD, eegcodec.BlockCodecZstd},
+		{protocolv1.BlockCodec_BLOCK_CODEC_FLAC, eegcodec.BlockCodecFLAC},
+		{protocolv1.BlockCodec_BLOCK_CODEC_WAVPACK, eegcodec.BlockCodecWavPack},
+		{protocolv1.BlockCodec_BLOCK_CODEC_BEST, eegcodec.BlockCodecBest},
+		{protocolv1.BlockCodec_BLOCK_CODEC_UNSPECIFIED, eegcodec.BlockCodecBest},
+	}
+	for _, test := range tests {
+		got, err := blockCodecFromProto(test.wire)
+		require.NoError(t, err)
+		assert.Equal(t, test.want, got)
+	}
 }

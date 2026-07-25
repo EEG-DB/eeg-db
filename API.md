@@ -47,10 +47,20 @@ eegdb token create myclient --role write --config eegdb.yaml
 
 **TCP**
 
-1. `HandshakeReq`：仅版本 + 客户端名
-2. `HandshakeResp`：成功时附带 32 字节 nonce（auth 开启时）
-3. `MsgAuthProof (0x03)`：`[name_len][name][proof:32]`
-4. `MsgAuthResp (0x04)`：`[status]`（0=成功）
+TCP 仅支持 Protobuf v1，完整帧为：
+
+```text
+[Magic:"EDB":3][Length:uint32-le][Envelope:protobuf][CRC32C:uint32-le]
+```
+
+1. 客户端发送 `Envelope.handshake_request`。
+2. 服务端返回 `handshake_response`；认证开启时附带 nonce。
+3. 客户端发送 `auth_request`，proof 仍使用上面的 SHA-256 公式。
+4. 服务端返回 `auth_response`，之后所有请求和响应通过 `request_id` 关联。
+
+协议源为 `proto/eegdb/v1/protocol.proto`。Magic、Length、CRC 或 Protobuf
+解析错误不会关闭已认证连接；服务端返回错误后重新搜索 `EDB` Magic。
+详见 `docs/TCP_PROTOBUF_V1.md`。
 
 ---
 

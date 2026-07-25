@@ -54,19 +54,20 @@ httpapi.NewHTTPServer
 ```text
 python_client / 自定义 TCP 客户端
   -> tcpapi.TCPServer.Start
-  -> handleConnection
-      -> Handshake
-      -> 可选 AuthProof
-      -> 循环读取 frame
-          -> MsgCreateStudy       -> db.CreateStudy
-          -> MsgWriteBatch        -> db.WriteContinuousBatch / WriteSampleBatch
-          -> MsgWriteEventsJSON   -> db.AppendEvents
-          -> MsgFlushStudy        -> db.FlushMemTable
-          -> MsgReadBatch         -> db.QueryChannelByIndex
-          -> MsgReadEventsJSON    -> db.QueryEvents
+  -> handleProtobufConnection
+      -> Envelope.handshake_request
+      -> 可选 Envelope.auth_request
+      -> ProtobufFrameReader 循环读取 EDB frame
+          -> create_study_request -> db.CreateStudy
+          -> write_batch_request  -> db.WriteContinuousBatch
+          -> write_events_request -> db.AppendEvents
+          -> flush_study_request  -> db.FlushMemTable
+          -> read_batch_request   -> db.QueryChannelByIndex
+          -> read_events_request  -> db.QueryEvents
 ```
 
-TCP 适合大批量样本，因为它避免了 HTTP multipart/JSON 的额外开销。事件走 JSON frame，是为了保留 `type/trial_id/source/confidence/attributes` 这套完整新 schema。
+TCP 适合大批量样本，因为它避免了 HTTP multipart/JSON 的额外开销。研究、
+通道、采样和事件都使用 `proto/eegdb/v1/protocol.proto` 生成的强类型消息。
 
 ## 4. 写入落盘链条
 

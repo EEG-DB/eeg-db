@@ -77,6 +77,13 @@ cmd_swagger() {
   go run "$SWAG_PKG" init -g main.go -d "$SWAG_DIRS" -o docs --parseInternal
 }
 
+cmd_generate() {
+  setup_go
+  cmd_swagger
+  ./scripts/proto.sh generate
+  go run ./cmd/gentcpfixtures
+}
+
 cmd_build() {
   cmd_swagger
   setup_go
@@ -195,6 +202,7 @@ usage() {
 EEGDB build / package / run script
 
 Usage:
+  $0 generate           Regenerate Swagger, Protobuf bindings, and TCP fixtures
   $0 swagger            Regenerate docs/ (swag init)
   $0 build              Swagger + compile to $BINARY
   $0 package            Build + dist tarball under $DIST_DIR/
@@ -224,6 +232,7 @@ main() {
   local cmd="${1:-help}"
   shift || true
   case "$cmd" in
+    generate) cmd_generate "$@" ;;
     swagger) cmd_swagger "$@" ;;
     build) cmd_build "$@" ;;
     package|pack) cmd_package "$@" ;;

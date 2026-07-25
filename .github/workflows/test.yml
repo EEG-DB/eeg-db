@@ -19,6 +19,11 @@ jobs:
           repository: eegdb/eegdb-codec
           path: eegdb-codec
 
+      - uses: actions/checkout@v4
+        with:
+          repository: eegdb/eegdb_client_py
+          path: eegdb_client_py
+
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25'
@@ -40,11 +45,29 @@ jobs:
         working-directory: eegdb
         run: go test ./pkg/api/pb ./pkg/api/tcpapi
 
-      - name: Verify protocol fixtures are current
+      - name: Verify Protobuf schema and generated bindings
+        working-directory: eegdb
+        run: |
+          make proto-generate
+          git diff --exit-code -- internal/gen/eegdb/v1/protocol.pb.go gen/python/eegdb/v1/protocol_pb2.py
+          cmp gen/python/eegdb/v1/protocol_pb2.py ../eegdb_client_py/eegdb_client/protocol/v1/protocol_pb2.py
+
+      - name: Verify Protobuf golden frames
         working-directory: eegdb
         run: |
           go run ./cmd/gentcpfixtures
-          git diff --exit-code -- testdata/tcp_protocol/v2_frames.json
+          git diff --exit-code -- testdata/tcp_protobuf_v1/frames.json
+          cmp testdata/tcp_protobuf_v1/frames.json ../eegdb_client_py/tests/fixtures/tcp_protobuf_v1_frames.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python Protobuf interoperability tests
+        working-directory: eegdb_client_py
+        run: |
+          python -m pip install numpy protobuf pytest
+          python -m pytest -q tests/test_tcp_protobuf.py tests/test_codec_local.py
 
       - name: Verify Swagger output is current
         working-directory: eegdb
