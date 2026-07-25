@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"encoding/json"
@@ -22,7 +22,7 @@ func TestAPIDownsampleQuery(t *testing.T) {
 	for i := range values {
 		values[i] = int16(i)
 	}
-	_, err := server.database.WriteSampleBatch(study.StudyID, 0, makeIndices(512), values)
+	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(512), values)
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodGet,
@@ -38,7 +38,7 @@ func TestAPIDownsampleQuery(t *testing.T) {
 func TestAPIQueryEvents(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{})
-	require.NoError(t, server.database.AppendEvents(study.StudyID, []common.Event{
+	require.NoError(t, server.Database.AppendEvents(study.StudyID, []common.Event{
 		{Onset: 100, Code: "A"},
 		{Onset: 200, Code: "B"},
 	}))
@@ -88,20 +88,12 @@ func TestAPIExportChannelArrow(t *testing.T) {
 			{"channel_id": 0, "label": "F3", "sample_rate": 512, "data_type": 1},
 		},
 	})
-	require.NoError(t, server.database.WriteSample(study.StudyID, 0, 0, 42))
-	require.NoError(t, server.database.FlushMemTable(study.StudyID))
+	require.NoError(t, server.Database.WriteSample(study.StudyID, 0, 0, 42))
+	require.NoError(t, server.Database.FlushMemTable(study.StudyID))
 
 	rr := makeRequest(t, server, http.MethodGet,
 		"/api/v1/studies/"+study.StudyID+"/channels/0/arrow", nil)
 	require.Equal(t, http.StatusOK, rr.Code)
 	assert.Contains(t, rr.Header().Get("Content-Type"), "arrow")
 	assert.NotEmpty(t, rr.Body.Bytes())
-}
-
-func makeIndices(n int) []uint64 {
-	out := make([]uint64, n)
-	for i := range out {
-		out[i] = uint64(i)
-	}
-	return out
 }

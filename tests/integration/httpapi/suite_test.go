@@ -1,0 +1,42 @@
+package httpapi_test
+
+import (
+	"net/http/httptest"
+	"testing"
+
+	"github.com/eegdb/eegdb/pkg/api/httpapi"
+	"github.com/eegdb/eegdb/pkg/common"
+	eegdbtest "github.com/eegdb/eegdb/testing"
+)
+
+type testServer = eegdbtest.HTTPHarness
+
+func setupTestServer(t *testing.T) (*testServer, string) {
+	t.Helper()
+	server := eegdbtest.NewHTTPHarness(t, httpapi.HTTPServerConfig{})
+	return server, server.DataDir
+}
+
+func setupTestServerWithConfig(t *testing.T, cfg httpapi.HTTPServerConfig) *testServer {
+	t.Helper()
+	return eegdbtest.NewHTTPHarness(t, cfg)
+}
+
+func makeRequest(t *testing.T, server *testServer, method, path string, body interface{}) *httptest.ResponseRecorder {
+	t.Helper()
+	return server.Request(t, method, path, body)
+}
+
+func postStudy(t *testing.T, server *testServer, body map[string]interface{}) common.Study {
+	t.Helper()
+	return server.PostStudy(t, body)
+}
+
+func waitForAdminJob(t *testing.T, server *testServer, jobID string) map[string]interface{} {
+	t.Helper()
+	return server.WaitForAdminJob(t, jobID)
+}
+
+func makeIndices(n int) []uint64 {
+	return eegdbtest.Indices(n)
+}

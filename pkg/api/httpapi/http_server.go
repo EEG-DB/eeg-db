@@ -177,6 +177,11 @@ func (s *HTTPServer) Start() error {
 	return s.httpServer.ListenAndServe()
 }
 
+// Handler exposes the configured HTTP stack for black-box tests and embedding.
+func (s *HTTPServer) Handler() http.Handler {
+	return s.httpServer.Handler
+}
+
 // Stop gracefully shuts down the HTTP server.
 func (s *HTTPServer) Stop() error {
 	s.logger.Info("API server shutting down")

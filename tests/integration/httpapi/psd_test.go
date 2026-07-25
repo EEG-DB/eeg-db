@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"encoding/json"
@@ -22,7 +22,7 @@ func TestAPIQueryPSD(t *testing.T) {
 		tsec := float64(i) / 100.0
 		samples[i] = int16(1000 * math.Sin(2*math.Pi*10*tsec))
 	}
-	_, err := server.database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(samples)), samples)
+	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(samples)), samples)
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodGet,
@@ -66,9 +66,9 @@ func TestAPIQueryMultiPSD(t *testing.T) {
 		alpha[i] = int16(1000 * math.Sin(2*math.Pi*10*tsec))
 		beta[i] = int16(1000 * math.Sin(2*math.Pi*20*tsec))
 	}
-	_, err := server.database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(alpha)), alpha)
+	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(alpha)), alpha)
 	require.NoError(t, err)
-	_, err = server.database.WriteSampleBatch(study.StudyID, 1, makeIndices(len(beta)), beta)
+	_, err = server.Database.WriteSampleBatch(study.StudyID, 1, makeIndices(len(beta)), beta)
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodGet,

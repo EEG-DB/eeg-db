@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"encoding/json"
@@ -53,9 +53,9 @@ func TestAPIChannelQueryQualityMarksAndFilter(t *testing.T) {
 			{"channel_id": 0, "label": "Fp1", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
 		},
 	})
-	_, err := server.database.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT16, []int16{1, 2, 3, 4})
+	_, err := server.Database.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT16, []int16{1, 2, 3, 4})
 	require.NoError(t, err)
-	require.NoError(t, server.database.FlushMemTable(study.StudyID))
+	require.NoError(t, server.Database.FlushMemTable(study.StudyID))
 
 	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/quality", map[string]interface{}{
 		"channel_id":  0,
@@ -86,7 +86,7 @@ func TestAPIQualityScore(t *testing.T) {
 		},
 	})
 	ch := uint16(0)
-	_, err := server.database.AddQualityAnnotation(common.QualityAnnotation{
+	_, err := server.Database.AddQualityAnnotation(common.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch,
 		StartIndex: 100,
@@ -122,7 +122,7 @@ func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
 	})
 	ch0 := uint16(0)
 	ch1 := uint16(1)
-	_, err := server.database.AddQualityAnnotation(common.QualityAnnotation{
+	_, err := server.Database.AddQualityAnnotation(common.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch0,
 		StartIndex: 100,
@@ -132,7 +132,7 @@ func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
 		Source:     common.QualitySourceManual,
 	})
 	require.NoError(t, err)
-	_, err = server.database.AddQualityAnnotation(common.QualityAnnotation{
+	_, err = server.Database.AddQualityAnnotation(common.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch1,
 		StartIndex: 600,
@@ -180,7 +180,7 @@ func TestAPIQualityScanUsesConfigurableOptions(t *testing.T) {
 	for i := range samples {
 		samples[i] = 42
 	}
-	_, err := server.database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(samples)), samples)
+	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(samples)), samples)
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/quality/scan", map[string]interface{}{
@@ -219,7 +219,7 @@ func TestAPIQualityScanAsyncJob(t *testing.T) {
 	for i := range samples {
 		samples[i] = 42
 	}
-	_, err := server.database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(samples)), samples)
+	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(samples)), samples)
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/quality/scan?async=1", map[string]interface{}{

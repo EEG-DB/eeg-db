@@ -1,4 +1,4 @@
-package httpapi
+package auth_test
 
 import (
 	"encoding/hex"

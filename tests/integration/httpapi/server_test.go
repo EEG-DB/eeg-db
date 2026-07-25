@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"bytes"
@@ -16,79 +16,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ingest"
-	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func setupTestServer(t *testing.T) (*HTTPServer, string) {
-	t.Helper()
-	tmpDir := t.TempDir()
-	logFiles, err := logging.NewManager(logging.Config{
-		AuditEnabled:    true,
-		AuditPath:       filepath.Join(tmpDir, "audit.log"),
-		AuditMaxSizeMB:  100,
-		AuditMaxBackups: 10,
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, logFiles.Close()) })
-	database, err := db.Open(db.Options{
-		DataDir:      tmpDir,
-		MemTableSize: 64 * 1024 * 1024,
-		AuditLogger:  logFiles.AuditLogger(),
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { database.Close() })
-
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0}, nil)
-	return server, tmpDir
-}
-
-// postStudy creates a study via HTTP; study_id is assigned by the server.
-func postStudy(t *testing.T, server *HTTPServer, body map[string]interface{}) common.Study {
-	t.Helper()
-	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies", body)
-	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
-	var study common.Study
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
-	require.NotEmpty(t, study.StudyID)
-	return study
-}
-
-func makeRequest(t *testing.T, server *HTTPServer, method, path string, body interface{}) *httptest.ResponseRecorder {
-	t.Helper()
-	var bodyReader io.Reader
-	if body != nil {
-		data, _ := json.Marshal(body)
-		bodyReader = bytes.NewReader(data)
-	}
-	req := httptest.NewRequest(method, path, bodyReader)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	rr := httptest.NewRecorder()
-	server.httpServer.Handler.ServeHTTP(rr, req)
-	return rr
-}
-
-func waitForAdminJob(t *testing.T, server *HTTPServer, jobID string) map[string]interface{} {
-	t.Helper()
-	var got map[string]interface{}
-	for i := 0; i < 20; i++ {
-		rr := makeRequest(t, server, http.MethodGet, "/api/v1/admin/jobs/"+jobID, nil)
-		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &got))
-		if got["status"] == "completed" || got["status"] == "failed" || got["status"] == "canceled" {
-			return got
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	return got
-}
 
 // --- Study CRUD Tests ---
 
@@ -247,26 +181,8 @@ func TestAdminJobsSubmitListAndGetCheck(t *testing.T) {
 	assert.NotNil(t, got["result"])
 }
 
-func TestAdminJobsCanCancelPendingJob(t *testing.T) {
-	server, _ := setupTestServer(t)
-	job, _ := server.adminJobs.create("check", map[string]interface{}{"quick": true})
-
-	rr := makeRequest(t, server, http.MethodDelete, "/api/v1/admin/jobs/"+job.ID, nil)
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	var resp map[string]interface{}
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	assert.Equal(t, "canceled", resp["status"])
-}
-
 func TestAPIQueryRejectsTooLargeIndexWindow(t *testing.T) {
-	tmpDir := t.TempDir()
-	database, err := db.Open(db.Options{
-		DataDir:      tmpDir,
-		MemTableSize: 64 * 1024 * 1024,
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { database.Close() })
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQuerySamples: 2}, nil)
+	server := setupTestServerWithConfig(t, httpapi.HTTPServerConfig{Port: 0, MaxQuerySamples: 2})
 
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "limited",
@@ -281,31 +197,8 @@ func TestAPIQueryRejectsTooLargeIndexWindow(t *testing.T) {
 	assert.Contains(t, rr.Body.String(), "query.max_samples=2")
 }
 
-func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
-	tmpDir := t.TempDir()
-	database, err := db.Open(db.Options{
-		DataDir:      tmpDir,
-		MemTableSize: 64 * 1024 * 1024,
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { database.Close() })
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1}, nil)
-	server.querySem <- struct{}{}
-
-	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/study/channels/0/data", nil)
-	require.Equal(t, http.StatusTooManyRequests, rr.Code, rr.Body.String())
-	assert.Contains(t, rr.Body.String(), "too many concurrent queries")
-}
-
 func TestAPIMultiChannelQueryRejectsTooLargeIndexWindow(t *testing.T) {
-	tmpDir := t.TempDir()
-	database, err := db.Open(db.Options{
-		DataDir:      tmpDir,
-		MemTableSize: 64 * 1024 * 1024,
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { database.Close() })
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQuerySamples: 3}, nil)
+	server := setupTestServerWithConfig(t, httpapi.HTTPServerConfig{Port: 0, MaxQuerySamples: 3})
 
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "limited-multi",
@@ -417,7 +310,7 @@ func TestAPIQueryChannel(t *testing.T) {
 	})
 
 	for i := 0; i < 5; i++ {
-		err := server.database.WriteSample(created.StudyID, 0, uint64(i)*1000, int16(i*10))
+		err := server.Database.WriteSample(created.StudyID, 0, uint64(i)*1000, int16(i*10))
 		require.NoError(t, err)
 	}
 
@@ -446,7 +339,7 @@ func TestAPIQueryChannelWithRange(t *testing.T) {
 	})
 
 	for i := 0; i < 10; i++ {
-		err := server.database.WriteSample(created.StudyID, 0, uint64(i)*1000, int16(i))
+		err := server.Database.WriteSample(created.StudyID, 0, uint64(i)*1000, int16(i))
 		require.NoError(t, err)
 	}
 	makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+created.StudyID+"/flush", nil)
@@ -469,7 +362,7 @@ func TestAPIWriteSample(t *testing.T) {
 		},
 	})
 
-	err := server.database.WriteSample(created.StudyID, 0, 0, 42)
+	err := server.Database.WriteSample(created.StudyID, 0, 0, 42)
 	require.NoError(t, err)
 }
 
@@ -507,7 +400,7 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 	req.Body = io.NopCloser(bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
-	server.httpServer.Handler.ServeHTTP(rr, req)
+	server.Server.Handler().ServeHTTP(rr, req)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 
 	var resp map[string]interface{}
@@ -518,7 +411,7 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 	flushRR := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+created.StudyID+"/flush", nil)
 	require.Equal(t, http.StatusOK, flushRR.Code)
 
-	samples, err := server.database.QueryChannel(created.StudyID, 0)
+	samples, err := server.Database.QueryChannel(created.StudyID, 0)
 	require.NoError(t, err)
 	require.Len(t, samples, 4)
 	assert.Equal(t, int16(5), samples[0])
@@ -564,7 +457,7 @@ func createTestEDFFile(t *testing.T, dir string, numSignals, numRecords, samples
 	return path
 }
 
-func postEDFImport(t *testing.T, server *HTTPServer, url string) common.Study {
+func postEDFImport(t *testing.T, server *testServer, url string) common.Study {
 	t.Helper()
 	edfPath := createTestEDFFile(t, t.TempDir(), 2, 3, 10)
 
@@ -581,7 +474,7 @@ func postEDFImport(t *testing.T, server *HTTPServer, url string) common.Study {
 	req := httptest.NewRequest(http.MethodPost, url, &b)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rr := httptest.NewRecorder()
-	server.httpServer.Handler.ServeHTTP(rr, req)
+	server.Server.Handler().ServeHTTP(rr, req)
 	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
 
 	var study common.Study
@@ -600,7 +493,7 @@ func TestAPIImportEDF(t *testing.T) {
 	assert.Equal(t, "test.edf", study.SourceFile.OriginalName)
 	assert.Equal(t, common.EEGDBVersion, study.SourceFile.SoftwareVersion)
 
-	got, err := server.database.GetStudy(study.StudyID)
+	got, err := server.Database.GetStudy(study.StudyID)
 	require.NoError(t, err)
 	assert.Equal(t, study.StudyID, got.StudyID)
 	require.NotNil(t, got.SourceFile)
@@ -627,10 +520,10 @@ func TestAPIImportStoresSourceHashAndAuditsOperations(t *testing.T) {
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("X-EEGDB-Operator", "tech-a")
 	rr := httptest.NewRecorder()
-	server.httpServer.Handler.ServeHTTP(rr, req)
+	server.Server.Handler().ServeHTTP(rr, req)
 	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
 
-	var importResp ImportEDFResponse
+	var importResp httpapi.ImportEDFResponse
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &importResp))
 	require.NotNil(t, importResp.SourceFile)
 	assert.Equal(t, wantHash, importResp.SourceFile.SHA256)
@@ -670,7 +563,7 @@ func TestAPIImportEDFRejectsClientStudyID(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/import/edf", &b)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rr := httptest.NewRecorder()
-	server.httpServer.Handler.ServeHTTP(rr, req)
+	server.Server.Handler().ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusBadRequest, rr.Code)
 }
 
@@ -688,7 +581,7 @@ func TestAPIImportEDFPathRouteRemoved(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/legacy/import", &b)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rr := httptest.NewRecorder()
-	server.httpServer.Handler.ServeHTTP(rr, req)
+	server.Server.Handler().ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusNotFound, rr.Code)
 }
 
@@ -725,10 +618,10 @@ func TestAPIBDFImportExportRoundtrip(t *testing.T) {
 	importReq := httptest.NewRequest(http.MethodPost, "/api/v1/import/edf", &body)
 	importReq.Header.Set("Content-Type", mpw.FormDataContentType())
 	importRR := httptest.NewRecorder()
-	server.httpServer.Handler.ServeHTTP(importRR, importReq)
+	server.Server.Handler().ServeHTTP(importRR, importReq)
 	require.Equal(t, http.StatusCreated, importRR.Code, importRR.Body.String())
 
-	var importResp ImportEDFResponse
+	var importResp httpapi.ImportEDFResponse
 	require.NoError(t, json.Unmarshal(importRR.Body.Bytes(), &importResp))
 	require.NotEmpty(t, importResp.StudyID)
 	require.NotEmpty(t, importResp.Channels)

@@ -2,6 +2,7 @@ package tcpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -65,7 +66,12 @@ func (s *TCPServer) Start(port int) error {
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
 	}
+	return s.Serve(ln)
+}
 
+// Serve accepts TCP connections from an existing listener.
+// It is useful for embedding and black-box integration tests.
+func (s *TCPServer) Serve(ln net.Listener) error {
 	s.listenerMu.Lock()
 	if s.stopped {
 		s.listenerMu.Unlock()
@@ -75,11 +81,14 @@ func (s *TCPServer) Start(port int) error {
 	s.listener = ln
 	s.listenerMu.Unlock()
 
-	s.logger.Info("TCP server listening", "addr", addr)
+	s.logger.Info("TCP server listening", "addr", ln.Addr().String())
 
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
 			select {
 			case <-s.stopCh:
 				return nil

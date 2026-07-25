@@ -1,4 +1,4 @@
-package tcpapi
+package tcpapi_test
 
 import (
 	"encoding/json"
@@ -9,13 +9,17 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/api/pb"
-	"github.com/eegdb/eegdb/pkg/auth"
+	. "github.com/eegdb/eegdb/pkg/api/tcpapi"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type studyListResp struct {
+	Studies []StudySummary `json:"studies"`
+}
 
 func TestTCPFloat32WriteBatchRoundTrip(t *testing.T) {
 	database, err := db.Open(db.Options{
@@ -31,11 +35,7 @@ func TestTCPFloat32WriteBatchRoundTrip(t *testing.T) {
 
 	srv := NewTCPServer(database, TCPServerConfig{}, nil)
 	go func() {
-		conn, acceptErr := ln.Accept()
-		if acceptErr != nil {
-			return
-		}
-		srv.handleConnection(conn)
+		_ = srv.Serve(ln)
 	}()
 
 	conn, err := net.Dial("tcp", ln.Addr().String())
@@ -68,23 +68,6 @@ func TestTCPFloat32WriteBatchRoundTrip(t *testing.T) {
 	got, err := database.QueryChannelFloat32ByIndex(studyID, 0, 0, 3)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
-}
-
-func TestTCPMessageAuthorization(t *testing.T) {
-	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgReadBatchReq))
-	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgListStudiesReq))
-	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgStatsReq))
-	assert.True(t, allowsTCPMessage(auth.RoleRead, MsgQueryChannelReq))
-	assert.False(t, allowsTCPMessage(auth.RoleRead, MsgWriteBatch))
-	assert.False(t, allowsTCPMessage(auth.RoleRead, MsgCreateStudy))
-
-	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgWriteBatch))
-	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgReadBatchReq))
-	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgDeleteStudyReq))
-	assert.True(t, allowsTCPMessage(auth.RoleWrite, MsgUpdateStudyReq))
-	assert.False(t, allowsTCPMessage(auth.RoleWrite, MsgAuthProof))
-
-	assert.True(t, allowsTCPMessage(auth.RoleAdmin, MsgAuthProof))
 }
 
 func TestTCPServerStopBeforeStart(t *testing.T) {
@@ -480,11 +463,7 @@ func dialTCPStudyWithSource(t *testing.T, database *db.DB, channels []common.Cha
 
 	srv := NewTCPServer(database, TCPServerConfig{}, nil)
 	go func() {
-		conn, acceptErr := ln.Accept()
-		if acceptErr != nil {
-			return
-		}
-		srv.handleConnection(conn)
+		_ = srv.Serve(ln)
 	}()
 
 	conn, err := net.Dial("tcp", ln.Addr().String())

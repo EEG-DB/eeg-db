@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"bytes"
@@ -9,8 +9,9 @@ import (
 	"os"
 	"testing"
 
+	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/eegdb/pkg/db"
+	eegdbtest "github.com/eegdb/eegdb/testing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,19 +20,17 @@ func TestAdminLoggingGETPUT(t *testing.T) {
 	common.Init(common.LogConfig{Level: slog.LevelInfo, Output: os.Stderr})
 	common.ApplyLogSettings(common.DefaultLogSettings())
 
-	d, err := db.Open(db.Options{DataDir: t.TempDir(), FlushInterval: 0})
-	require.NoError(t, err)
-	defer d.Close()
-
-	srv := NewHTTPServer(d, HTTPServerConfig{Port: 0}, nil)
+	srv := eegdbtest.NewHTTPHarness(t, httpapi.HTTPServerConfig{Port: 0})
 
 	t.Run("GET", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/logging", nil)
 		w := httptest.NewRecorder()
-		srv.httpServer.Handler.ServeHTTP(w, req)
+		srv.Server.Handler().ServeHTTP(w, req)
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var resp loggingSettingsResponse
+		var resp struct {
+			Level string `json:"level"`
+		}
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "info", resp.Level)
 	})
@@ -40,7 +39,7 @@ func TestAdminLoggingGETPUT(t *testing.T) {
 		body := `{"level":"debug","perf_enabled":true,"perf_verbose":true,"slow_threshold_ms":50}`
 		req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/logging", bytes.NewReader([]byte(body)))
 		w := httptest.NewRecorder()
-		srv.httpServer.Handler.ServeHTTP(w, req)
+		srv.Server.Handler().ServeHTTP(w, req)
 		assert.Equal(t, http.StatusOK, w.Code)
 
 		s := common.GetLogSettings()
