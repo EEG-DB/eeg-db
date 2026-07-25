@@ -378,7 +378,7 @@ cmd/compare-compression/   EDF compression comparison tool
 cmd/inspect-edb/           SSTable inspection tool
 docs/                      generated Swagger/OpenAPI docs
 pkg/api/                   HTTP API, middleware, metrics, auth handlers
-pkg/api/tcp/               TCP binary protocol server
+pkg/api/tcpapi/            TCP binary protocol server
 pkg/auth/                  token service and proof calculation
 pkg/coldstorage/           local/S3 cold-tier backends
 pkg/common/                shared types, IDs, logging, conversion helpers

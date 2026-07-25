@@ -1,4 +1,4 @@
-// Package tcp implements a length-prefixed TCP protocol whose transport-level
+// Package tcpapi implements a length-prefixed TCP protocol whose transport-level
 // envelope uses protobuf wire format.
 //
 // On the wire:

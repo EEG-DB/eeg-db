@@ -1,4 +1,4 @@
-.PHONY: all build swagger test test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
+.PHONY: all build generate swagger test-fixtures test test-unit test-integration test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
 	script-build script-package script-server script-test script-clean script-build-windows script-package-windows script-server-windows script-test-windows script-clean-windows
 
 BINARY_NAME=eegdb
@@ -24,12 +24,15 @@ SWAG_INIT := go run $(SWAG_PKG) init -g cmd/eegdb/main.go -o docs --parseDepende
 # Default target
 all: build
 
-# Regenerate docs/docs.go, docs/swagger.json, docs/swagger.yaml from handler annotations
+# Regenerate all committed generated sources.
+generate: swagger
+
+# Regenerate docs/docs.go, docs/swagger.json, docs/swagger.yaml from handler annotations.
 swagger:
 	$(SWAG_INIT)
 
-# Build the binary (refreshes Swagger docs first; requires gcc for EDFlib/cgo)
-build: swagger
+# Build the binary from the checked-in generated sources (requires gcc for EDFlib/cgo).
+build:
 ifeq ($(OS),Windows_NT)
 	$(PS) -Command "New-Item -ItemType Directory -Force -Path '$(BUILD_DIR)' | Out-Null; $$env:CGO_ENABLED='1'; go build -o '$(BUILD_DIR)/$(BINARY_NAME)$(BINARY_EXT)' ./cmd/eegdb"
 else
@@ -76,12 +79,23 @@ else
 	CGO_ENABLED=1 go run ./cmd/gentestfixtures
 endif
 
-# Run tests (requires gcc for EDFlib/cgo)
-test: test-fixtures
+# Run all tests (requires gcc for EDFlib/cgo).
+test: test-fixtures test-unit test-integration
+
+# Run package-level unit tests without regenerating fixtures.
+test-unit:
 ifeq ($(OS),Windows_NT)
-	$(PS) -Command "$$env:CGO_ENABLED='1'; go test -v ./..."
+	$(PS) -Command "$$env:CGO_ENABLED='1'; go test -v ./cmd/... ./pkg/... ./testing"
 else
-	CGO_ENABLED=1 go test -v ./...
+	CGO_ENABLED=1 go test -v ./cmd/... ./pkg/... ./testing
+endif
+
+# Run black-box transport integration tests.
+test-integration: test-fixtures
+ifeq ($(OS),Windows_NT)
+	$(PS) -Command "$$env:CGO_ENABLED='1'; go test -v ./tests/integration/..."
+else
+	CGO_ENABLED=1 go test -v ./tests/integration/...
 endif
 
 # Run tests with race detector

@@ -1,0 +1,22 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug EEGDB Server",
+            "type": "go",
+            "request": "launch",
+            "mode": "debug",
+            "program": "${workspaceFolder}/cmd/eegdb",
+            "output": "${workspaceFolder}/bin/__debug_eegdb.exe",
+            "cwd": "${workspaceFolder}",
+            "args": [
+                "--config",
+                "${workspaceFolder}/config.example.yaml",
+                "serve"
+            ],
+            "env": {
+                "CGO_ENABLED": "1"
+            }
+        }
+    ]
+}

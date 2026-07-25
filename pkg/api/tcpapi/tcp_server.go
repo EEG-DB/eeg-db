@@ -301,58 +301,11 @@ func (s *TCPServer) handleConnection(conn net.Conn) {
 			continue
 		}
 
-		outcome := "handled"
-		switch frame.MsgType {
-		case MsgWriteSample:
-			s.handleWriteSample(conn, frame.Payload)
-		case MsgWriteBatch:
-			s.handleWriteBatch(conn, frame.Payload)
-		case MsgCreateStudy:
-			s.handleCreateStudy(conn, frame.Payload)
-		case MsgWriteEvents:
-			s.handleWriteEvents(conn, frame.Payload)
-		case MsgWriteEventsJSON:
-			s.handleWriteEventsJSON(conn, frame.Payload)
-		case MsgFlushStudy:
-			s.handleFlushStudy(conn, frame.Payload)
-		case MsgHeartbeatReq:
-			if err := WriteFrame(conn, MsgHeartbeatResp, nil); err != nil {
-				s.logger.Warn("heartbeat response failed", "remote", remoteAddr, "err", err)
-				s.logTCPRequest(connectionID, requestID, remoteAddr, clientName, messageName, frame, "write_error", requestStarted)
-				return
-			}
-		case MsgStatsReq:
-			s.handleStats(conn)
-		case MsgListStudiesReq:
-			s.handleListStudies(conn)
-		case MsgGetStudyReq:
-			s.handleGetStudy(conn, frame.Payload)
-		case MsgSearchStudiesReq:
-			s.handleSearchStudies(conn, frame.Payload)
-		case MsgDeleteStudyReq:
-			s.handleDeleteStudy(conn, frame.Payload)
-		case MsgUpdateStudyReq:
-			s.handleUpdateStudy(conn, frame.Payload)
-		case MsgReadBatchReq:
-			s.handleReadBatch(conn, frame.Payload)
-		case MsgReadCompressedBatchReq:
-			s.handleReadCompressedBatch(conn, frame.Payload)
-		case MsgReadEventsReq:
-			s.handleReadEvents(conn, frame.Payload)
-		case MsgReadEventsJSONReq:
-			s.handleReadEventsJSON(conn, frame.Payload)
-		case MsgQueryChannelReq:
-			s.handleQueryChannel(conn, frame.Payload)
-		case MsgClose:
-			s.logger.Debug("close received", "remote", remoteAddr)
-			s.logTCPRequest(connectionID, requestID, remoteAddr, clientName, messageName, frame, "closed", requestStarted)
-			return
-		default:
-			outcome = "unknown"
-			s.logger.Warn("unknown message type", "remote", remoteAddr, "msg_type", frame.MsgType)
-			WriteFrame(conn, MsgError, EncodeError(0x03, fmt.Sprintf("unknown msg type: %02x", frame.MsgType)))
-		}
+		outcome, closeConnection := s.dispatchFrame(conn, frame, remoteAddr)
 		s.logTCPRequest(connectionID, requestID, remoteAddr, clientName, messageName, frame, outcome, requestStarted)
+		if closeConnection {
+			return
+		}
 	}
 }
 

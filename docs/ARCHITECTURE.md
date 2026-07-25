@@ -1,0 +1,81 @@
+# EEGDB Architecture
+
+This document describes the intended package boundaries. New code should follow
+these boundaries even while older code is migrated incrementally.
+
+## Entry points
+
+- `cmd/eegdb`: CLI parsing and process startup.
+- `cmd/gentestfixtures`: development and test fixture generation.
+- Other `cmd/*` programs are standalone diagnostics or benchmarks.
+
+Command packages should stay thin. Object construction and lifecycle belong in
+application bootstrap code rather than transport handlers.
+
+## Transport layer
+
+- `pkg/api/httpapi`: HTTP routing, middleware, request decoding, and response
+  encoding. `routes.go` owns API version registration.
+- `pkg/api/tcpapi`: TCP listener/session lifecycle and protocol dispatch.
+  `dispatch.go` maps authenticated frames to handlers.
+- `pkg/api/pb`: current TCP message representations and codecs.
+
+Transport packages must not own log-file creation or storage paths. They receive
+configured loggers from process bootstrap.
+
+HTTP routes are versioned by path. Add a separate `registerV2Routes` function
+when v2 is introduced; do not branch on the API version inside handlers.
+
+The current TCP wire format is compatibility-sensitive. Protobuf generation and
+the custom frame codec must not be consolidated without a protocol migration
+plan and client compatibility tests.
+
+## Configuration and bootstrap
+
+`pkg/config` is organized by responsibility:
+
+- `config.go`: YAML schema, defaults, loading, and validation.
+- `database.go`: mapping configuration to database runtime options.
+- `http.go`: mapping configuration to HTTP runtime settings.
+- `runtime.go`: explicit process-wide logging and cluster initialization.
+
+Only process startup should call the side-effecting methods in `runtime.go`.
+
+## Storage and domain services
+
+- `pkg/db`: current application-facing database facade.
+- `pkg/meta`: durable metadata and indexes.
+- `pkg/engine`: WAL, memtable, and hot-write machinery.
+- `pkg/sstable`: immutable storage format and readers/writers.
+- `pkg/ingest`: file import/export workflows.
+- `pkg/query`: reusable query algorithms.
+- `pkg/quality`: signal-quality analysis.
+- `pkg/coldstorage`: cold-storage backends.
+
+`pkg/db.DB` is intentionally retained as a compatibility facade. New transport
+code should prefer narrow service interfaces. As those interfaces stabilize,
+implementation-only packages can move under `internal/` without changing the
+public client surface.
+
+## Cross-cutting services
+
+- `pkg/logging`: log-file ownership, routing, and rotation.
+- `pkg/auth`: authentication and authorization.
+- `pkg/audit`: durable audit records.
+- `pkg/ipallow`: network allow-list parsing and matching.
+- `pkg/common`: legacy shared domain and observability primitives.
+
+Avoid adding unrelated helpers to `pkg/common`. Prefer a focused package, and
+migrate existing common code gradually to prevent dependency cycles.
+
+## Tests and generated files
+
+- Unit tests live beside the package they test.
+- Black-box HTTP and TCP tests live under `tests/integration`.
+- Shared external test harnesses live under `testing`.
+- Test inputs live under `testdata`.
+- Swagger files under `docs` are generated with `make generate`.
+
+`make build` compiles checked-in generated files and does not modify the source
+tree. CI or release preparation should run `make generate` and verify that the
+result is committed.
