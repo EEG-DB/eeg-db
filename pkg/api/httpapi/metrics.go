@@ -3,12 +3,15 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
+
+	"github.com/eegdb/eegdb/pkg/common"
 )
 
 func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
-
 	stats := s.database.Stats()
 	storage := s.database.StorageStats()
 	mem := s.database.MemTableStats()
@@ -51,6 +54,59 @@ func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "# HELP eegdb_query_inflight Current HTTP data queries in flight.")
 	fmt.Fprintln(w, "# TYPE eegdb_query_inflight gauge")
 	fmt.Fprintf(w, "eegdb_query_inflight %d\n", inFlight)
+
+	fmt.Fprintln(w, "# HELP eegdb_http_requests_total Total HTTP requests by response status.")
+	fmt.Fprintln(w, "# TYPE eegdb_http_requests_total counter")
+	s.httpMetrics.mu.RLock()
+	statusCodes := make([]int, 0, len(s.httpMetrics.statuses))
+	for status := range s.httpMetrics.statuses {
+		statusCodes = append(statusCodes, status)
+	}
+	sort.Ints(statusCodes)
+	for _, status := range statusCodes {
+		fmt.Fprintf(w, "eegdb_http_requests_total{status=\"%d\"} %d\n", status, s.httpMetrics.statuses[status])
+	}
+	s.httpMetrics.mu.RUnlock()
+	fmt.Fprintln(w, "# HELP eegdb_http_request_duration_seconds_total Total elapsed HTTP request time.")
+	fmt.Fprintln(w, "# TYPE eegdb_http_request_duration_seconds_total counter")
+	fmt.Fprintf(w, "eegdb_http_request_duration_seconds_total %f\n", float64(s.httpMetrics.durationNS.Load())/1e9)
+	fmt.Fprintln(w, "# HELP eegdb_http_response_bytes_total Total HTTP response bytes.")
+	fmt.Fprintln(w, "# TYPE eegdb_http_response_bytes_total counter")
+	fmt.Fprintf(w, "eegdb_http_response_bytes_total %d\n", s.httpMetrics.bytes.Load())
+	fmt.Fprintln(w, "# HELP eegdb_http_requests_inflight Current HTTP requests in flight.")
+	fmt.Fprintln(w, "# TYPE eegdb_http_requests_inflight gauge")
+	fmt.Fprintf(w, "eegdb_http_requests_inflight %d\n", s.httpMetrics.inflight.Load())
+	fmt.Fprintln(w, "# HELP eegdb_http_errors_total Total HTTP 5xx responses.")
+	fmt.Fprintln(w, "# TYPE eegdb_http_errors_total counter")
+	fmt.Fprintf(w, "eegdb_http_errors_total %d\n", s.httpMetrics.errors.Load())
+
+	opCounts, opDurations := common.OperationMetrics()
+	opNames := make([]string, 0, len(opCounts))
+	for name := range opCounts {
+		opNames = append(opNames, name)
+	}
+	sort.Strings(opNames)
+	fmt.Fprintln(w, "# HELP eegdb_operations_total Total measured internal operations.")
+	fmt.Fprintln(w, "# TYPE eegdb_operations_total counter")
+	fmt.Fprintln(w, "# HELP eegdb_operation_duration_seconds_total Total elapsed internal operation time.")
+	fmt.Fprintln(w, "# TYPE eegdb_operation_duration_seconds_total counter")
+	for _, name := range opNames {
+		label := escapeLabel(name)
+		fmt.Fprintf(w, "eegdb_operations_total{operation=\"%s\"} %d\n", label, opCounts[name])
+		fmt.Fprintf(w, "eegdb_operation_duration_seconds_total{operation=\"%s\"} %f\n", label, opDurations[name].Seconds())
+	}
+
+	var runtimeMem runtime.MemStats
+	runtime.ReadMemStats(&runtimeMem)
+	fmt.Fprintln(w, "# HELP go_goroutines Number of goroutines that currently exist.")
+	fmt.Fprintln(w, "# TYPE go_goroutines gauge")
+	fmt.Fprintf(w, "go_goroutines %d\n", runtime.NumGoroutine())
+	fmt.Fprintln(w, "# HELP go_memstats_alloc_bytes Bytes of allocated heap objects.")
+	fmt.Fprintln(w, "# TYPE go_memstats_alloc_bytes gauge")
+	fmt.Fprintf(w, "go_memstats_alloc_bytes %d\n", runtimeMem.Alloc)
+	fmt.Fprintln(w, "# HELP go_gc_cycles_total Completed garbage collection cycles.")
+	fmt.Fprintln(w, "# TYPE go_gc_cycles_total counter")
+	fmt.Fprintf(w, "go_gc_cycles_total %s\n", strconv.FormatUint(uint64(runtimeMem.NumGC), 10))
 
 	fmt.Fprintln(w, "# HELP eegdb_sstables_referenced_total Active SSTable references in metadata.")
 	fmt.Fprintln(w, "# TYPE eegdb_sstables_referenced_total gauge")

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -18,34 +20,59 @@ import (
 
 // TCPServerConfig configures the TCP server.
 type TCPServerConfig struct {
-	AllowedIPs ipallow.List
+	AllowedIPs       ipallow.List
+	AccessLogEnabled bool
+	AccessLogPath    string
 }
 
 // TCPServer is a TCP server for high-throughput EEG data ingestion.
 type TCPServer struct {
-	database    *db.DB
-	allowed     ipallow.List
-	listener    net.Listener
-	listenerMu  sync.Mutex
-	stopped     bool
-	logger      *slog.Logger
-	stopCh      chan struct{}
-	wg          sync.WaitGroup
-	connections map[net.Conn]struct{}
-	connCount   int64
-	connMu      sync.RWMutex
-	writeCount  uint64
-	writeMu     sync.RWMutex
+	database     *db.DB
+	allowed      ipallow.List
+	listener     net.Listener
+	listenerMu   sync.Mutex
+	stopped      bool
+	logger       *slog.Logger
+	accessLogger *slog.Logger
+	accessOutput io.Closer
+	stopCh       chan struct{}
+	wg           sync.WaitGroup
+	connections  map[net.Conn]struct{}
+	connCount    int64
+	connMu       sync.RWMutex
+	writeCount   uint64
+	writeMu      sync.RWMutex
+	accessLog    bool
 }
 
 // NewTCPServer creates a new TCP server.
 func NewTCPServer(database *db.DB, cfg TCPServerConfig) *TCPServer {
+	logger := common.L("tcp")
+	accessLogger := common.L("tcp.access")
+	var accessOutput io.Closer
+	if cfg.AccessLogEnabled && cfg.AccessLogPath != "" {
+		if err := os.MkdirAll(filepath.Dir(cfg.AccessLogPath), 0o755); err != nil {
+			logger.Error("create access log directory failed", "path", cfg.AccessLogPath, "error", err)
+		} else if output, err := os.OpenFile(cfg.AccessLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err != nil {
+			logger.Error("open access log failed", "path", cfg.AccessLogPath, "error", err)
+		} else {
+			accessOutput = output
+			accessLogger = common.NewLogger(common.LogConfig{
+				Level:  common.Level(),
+				Format: "text",
+				Output: output,
+			}).With("component", "tcp.access")
+		}
+	}
 	return &TCPServer{
-		database:    database,
-		allowed:     cfg.AllowedIPs,
-		logger:      common.L("tcp"),
-		stopCh:      make(chan struct{}),
-		connections: make(map[net.Conn]struct{}),
+		database:     database,
+		allowed:      cfg.AllowedIPs,
+		logger:       logger,
+		accessLogger: accessLogger,
+		accessOutput: accessOutput,
+		accessLog:    cfg.AccessLogEnabled,
+		stopCh:       make(chan struct{}),
+		connections:  make(map[net.Conn]struct{}),
 	}
 }
 
@@ -133,6 +160,13 @@ func (s *TCPServer) Stop() error {
 	s.connMu.Unlock()
 
 	s.wg.Wait()
+	if s.accessOutput != nil {
+		output := s.accessOutput
+		s.accessOutput = nil
+		if err := output.Close(); err != nil {
+			return err
+		}
+	}
 	s.logger.Info("TCP server stopped")
 	return nil
 }
@@ -155,7 +189,17 @@ func (s *TCPServer) Stats() map[string]interface{} {
 
 func (s *TCPServer) handleConnection(conn net.Conn) {
 	remoteAddr := conn.RemoteAddr().String()
-	s.logger.Debug("new TCP connection", "remote", remoteAddr)
+	connectionID := common.NewTraceID()
+	connectionStarted := time.Now()
+	s.logger.Info("tcp connection opened",
+		"connection_id", connectionID,
+		"remote", remoteAddr)
+	defer func() {
+		s.logger.Info("tcp connection closed",
+			"connection_id", connectionID,
+			"remote", remoteAddr,
+			"duration_ms", time.Since(connectionStarted).Milliseconds())
+	}()
 
 	// Set read timeout for initial handshake
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -235,6 +279,7 @@ func (s *TCPServer) handleConnection(conn net.Conn) {
 	}
 
 	s.logger.Info("handshake complete",
+		"connection_id", connectionID,
 		"remote", remoteAddr,
 		"client", clientName,
 		"version", version)
@@ -261,12 +306,18 @@ func (s *TCPServer) handleConnection(conn net.Conn) {
 			return
 		}
 
+		requestStarted := time.Now()
+		requestID := common.NewTraceID()
+		messageName := tcpMessageName(frame.MsgType)
+
 		if !allowsTCPMessage(role, frame.MsgType) {
 			s.logger.Warn("tcp forbidden", "remote", remoteAddr, "client", clientName, "role", role, "msg_type", frame.MsgType)
 			WriteFrame(conn, MsgError, EncodeError(0x04, "forbidden"))
+			s.logTCPRequest(connectionID, requestID, remoteAddr, clientName, messageName, frame, "forbidden", requestStarted)
 			continue
 		}
 
+		outcome := "handled"
 		switch frame.MsgType {
 		case MsgWriteSample:
 			s.handleWriteSample(conn, frame.Payload)
@@ -283,6 +334,7 @@ func (s *TCPServer) handleConnection(conn net.Conn) {
 		case MsgHeartbeatReq:
 			if err := WriteFrame(conn, MsgHeartbeatResp, nil); err != nil {
 				s.logger.Warn("heartbeat response failed", "remote", remoteAddr, "err", err)
+				s.logTCPRequest(connectionID, requestID, remoteAddr, clientName, messageName, frame, "write_error", requestStarted)
 				return
 			}
 		case MsgStatsReq:
@@ -309,11 +361,90 @@ func (s *TCPServer) handleConnection(conn net.Conn) {
 			s.handleQueryChannel(conn, frame.Payload)
 		case MsgClose:
 			s.logger.Debug("close received", "remote", remoteAddr)
+			s.logTCPRequest(connectionID, requestID, remoteAddr, clientName, messageName, frame, "closed", requestStarted)
 			return
 		default:
+			outcome = "unknown"
 			s.logger.Warn("unknown message type", "remote", remoteAddr, "msg_type", frame.MsgType)
 			WriteFrame(conn, MsgError, EncodeError(0x03, fmt.Sprintf("unknown msg type: %02x", frame.MsgType)))
 		}
+		s.logTCPRequest(connectionID, requestID, remoteAddr, clientName, messageName, frame, outcome, requestStarted)
+	}
+}
+
+func (s *TCPServer) logTCPRequest(connectionID, requestID, remote, client, messageName string, frame *Frame, outcome string, started time.Time) {
+	elapsed := time.Since(started)
+	operation := "tcp_" + messageName
+	common.ObserveOperation(operation, elapsed)
+	baseArgs := []any{
+		"protocol", "tcp",
+		"connection_id", connectionID,
+		"request_id", requestID,
+		"remote", remote,
+		"client", client,
+		"message", messageName,
+		"msg_type", fmt.Sprintf("0x%02x", frame.MsgType),
+		"payload_bytes", len(frame.Payload),
+		"outcome", outcome,
+		"duration_ms", elapsed.Milliseconds(),
+	}
+	if s.accessLog {
+		accessArgs := append([]any{"category", "access"}, baseArgs...)
+		s.accessLogger.Info("tcp access", accessArgs...)
+	}
+	if common.PerfEnabled() && elapsed >= common.SlowThreshold() {
+		perfArgs := append([]any{"category", "perf"}, baseArgs...)
+		perfArgs = append(perfArgs, "slow", true, "op_name", operation)
+		s.logger.Warn("slow tcp request", perfArgs...)
+	}
+}
+
+func tcpMessageName(msgType uint8) string {
+	switch msgType {
+	case MsgHandshakeReq:
+		return "handshake"
+	case MsgAuthProof:
+		return "auth"
+	case MsgWriteSample:
+		return "write_sample"
+	case MsgWriteBatch:
+		return "write_batch"
+	case MsgCreateStudy:
+		return "create_study"
+	case MsgWriteEvents:
+		return "write_events"
+	case MsgWriteEventsJSON:
+		return "write_events_json"
+	case MsgFlushStudy:
+		return "flush_study"
+	case MsgHeartbeatReq:
+		return "heartbeat"
+	case MsgStatsReq:
+		return "stats"
+	case MsgListStudiesReq:
+		return "list_studies"
+	case MsgGetStudyReq:
+		return "get_study"
+	case MsgSearchStudiesReq:
+		return "search_studies"
+	case MsgDeleteStudyReq:
+		return "delete_study"
+	case MsgUpdateStudyReq:
+		return "update_study"
+	case MsgReadBatchReq:
+		return "read_batch"
+	case MsgReadCompressedBatchReq:
+		return "read_compressed_batch"
+	case MsgReadEventsReq:
+		return "read_events"
+	case MsgReadEventsJSONReq:
+		return "read_events_json"
+	case MsgQueryChannelReq:
+		return "query_channel"
+	case MsgClose:
+		return "close"
+	default:
+		return "unknown"
 	}
 }
 

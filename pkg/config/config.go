@@ -24,6 +24,8 @@ type Config struct {
 	Auth        AuthConfig        `yaml:"auth"`
 	Cluster     ClusterConfig     `yaml:"cluster"`
 	Logging     LoggingConfig     `yaml:"logging"`
+	Diagnostics DiagnosticsConfig `yaml:"diagnostics"`
+	Audit       AuditConfig       `yaml:"audit"`
 }
 
 type ServerConfig struct {
@@ -92,11 +94,29 @@ type ClusterConfig struct {
 }
 
 type LoggingConfig struct {
-	Level           string `yaml:"level"`
-	Format          string `yaml:"format"`
-	PerfEnabled     *bool  `yaml:"perf_enabled"`
-	PerfVerbose     *bool  `yaml:"perf_verbose"`
-	SlowThresholdMS int64  `yaml:"slow_threshold_ms"`
+	Level           string          `yaml:"level"`
+	Format          string          `yaml:"format"`
+	PerfEnabled     *bool           `yaml:"perf_enabled"`
+	PerfVerbose     *bool           `yaml:"perf_verbose"`
+	SlowThresholdMS int64           `yaml:"slow_threshold_ms"`
+	AccessLog       AccessLogConfig `yaml:"access_log"`
+}
+
+type AccessLogConfig struct {
+	Enabled      bool   `yaml:"enabled"`
+	Path         string `yaml:"path"`
+	IncludeQuery bool   `yaml:"include_query"`
+}
+
+type DiagnosticsConfig struct {
+	MetricsEnabled bool `yaml:"metrics_enabled"`
+	PprofEnabled   bool `yaml:"pprof_enabled"`
+}
+
+type AuditConfig struct {
+	Enabled    bool  `yaml:"enabled"`
+	MaxSizeMB  int64 `yaml:"max_size_mb"`
+	MaxBackups int   `yaml:"max_backups"`
 }
 
 // Default returns production-friendly defaults (same as db.DefaultOptions + server defaults).
@@ -136,11 +156,14 @@ func Default() Config {
 		},
 		Logging: LoggingConfig{
 			Level:           "info",
-			Format:          "text",
+			Format:          "auto",
 			PerfEnabled:     &perfOn,
 			PerfVerbose:     &perfVerbose,
 			SlowThresholdMS: 100,
+			AccessLog:       AccessLogConfig{Enabled: true},
 		},
+		Diagnostics: DiagnosticsConfig{MetricsEnabled: true},
+		Audit:       AuditConfig{Enabled: true, MaxSizeMB: 100, MaxBackups: 10},
 	}
 	return cfg
 }
@@ -221,8 +244,11 @@ func (c *Config) validate() error {
 	if c.Logging.Level != "" && !validLogLevel(c.Logging.Level) {
 		return fmt.Errorf("logging.level must be debug, info, warn, or error")
 	}
-	if c.Logging.Format != "" && c.Logging.Format != "text" && c.Logging.Format != "json" {
-		return fmt.Errorf("logging.format must be text or json")
+	if c.Logging.Format != "" && c.Logging.Format != "auto" && c.Logging.Format != "text" && c.Logging.Format != "json" {
+		return fmt.Errorf("logging.format must be auto, text, or json")
+	}
+	if c.Audit.MaxSizeMB < 0 || c.Audit.MaxBackups < 0 {
+		return fmt.Errorf("audit rotation settings must be non-negative")
 	}
 	if _, err := c.AllowedIPList(); err != nil {
 		return err
@@ -333,7 +359,11 @@ func (c *Config) DBOptions() (db.Options, error) {
 				SecretKey: c.ColdStorage.S3.SecretKey,
 			},
 		},
-		AuthEnabled: c.Auth.Enabled,
+		AuthEnabled:     c.Auth.Enabled,
+		AuditEnabled:    c.Audit.Enabled,
+		AuditConfigured: true,
+		AuditMaxSizeMB:  c.Audit.MaxSizeMB,
+		AuditMaxBackups: c.Audit.MaxBackups,
 	}, nil
 }
 
@@ -404,23 +434,33 @@ func (c *Config) HTTPServerSettings() (HTTPServerSettings, error) {
 		return HTTPServerSettings{}, err
 	}
 	return HTTPServerSettings{
-		Port:               c.Server.HTTPPort,
-		ReadTimeout:        read,
-		WriteTimeout:       write,
-		MaxQuerySamples:    c.Query.MaxSamples,
-		MaxQueryConcurrent: c.Query.MaxConcurrent,
-		QueryTimeout:       queryTimeout,
+		Port:                  c.Server.HTTPPort,
+		ReadTimeout:           read,
+		WriteTimeout:          write,
+		MaxQuerySamples:       c.Query.MaxSamples,
+		MaxQueryConcurrent:    c.Query.MaxConcurrent,
+		QueryTimeout:          queryTimeout,
+		AccessLogEnabled:      c.Logging.AccessLog.Enabled,
+		AccessLogPath:         c.Logging.AccessLog.Path,
+		AccessLogIncludeQuery: c.Logging.AccessLog.IncludeQuery,
+		MetricsEnabled:        c.Diagnostics.MetricsEnabled,
+		PprofEnabled:          c.Diagnostics.PprofEnabled,
 	}, nil
 }
 
 // HTTPServerSettings is passed to httpapi.NewHTTPServer.
 type HTTPServerSettings struct {
-	Port               int
-	ReadTimeout        time.Duration
-	WriteTimeout       time.Duration
-	MaxQuerySamples    int
-	MaxQueryConcurrent int
-	QueryTimeout       time.Duration
+	Port                  int
+	ReadTimeout           time.Duration
+	WriteTimeout          time.Duration
+	MaxQuerySamples       int
+	MaxQueryConcurrent    int
+	QueryTimeout          time.Duration
+	AccessLogEnabled      bool
+	AccessLogPath         string
+	AccessLogIncludeQuery bool
+	MetricsEnabled        bool
+	PprofEnabled          bool
 }
 
 // ApplyLogging configures slog and runtime perf settings from the logging section.

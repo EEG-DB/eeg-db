@@ -50,6 +50,28 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 1000000, http.MaxQuerySamples)
 	assert.Equal(t, 16, http.MaxQueryConcurrent)
 	assert.Equal(t, 30*time.Second, http.QueryTimeout)
+	assert.True(t, http.AccessLogEnabled)
+	assert.True(t, http.MetricsEnabled)
+	assert.False(t, http.PprofEnabled)
+
+	opts, err := cfg.DBOptions()
+	require.NoError(t, err)
+	assert.True(t, opts.AuditEnabled)
+	assert.True(t, opts.AuditConfigured)
+	assert.Equal(t, int64(100), opts.AuditMaxSizeMB)
+	assert.Equal(t, 10, opts.AuditMaxBackups)
+}
+
+func TestDBOptionsPreservesExplicitlyDisabledAudit(t *testing.T) {
+	cfg := Default()
+	cfg.Audit.Enabled = false
+	cfg.Audit.MaxSizeMB = 0
+	cfg.Audit.MaxBackups = 0
+
+	opts, err := cfg.DBOptions()
+	require.NoError(t, err)
+	assert.False(t, opts.AuditEnabled)
+	assert.True(t, opts.AuditConfigured)
 }
 
 func TestLoadRejectsInvalidAllowedIP(t *testing.T) {

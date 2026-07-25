@@ -72,7 +72,20 @@ cluster:
 
 logging:
   level: info          # debug | info | warn | error
-  format: text         # text | json
+  format: auto         # auto | text | json
   perf_enabled: true
   perf_verbose: false
   slow_threshold_ms: 100
+  access_log:
+    enabled: true
+    path: ""            # empty writes with the main log stream
+    include_query: false
+
+diagnostics:
+  metrics_enabled: true
+  pprof_enabled: false  # admin-only /api/v1/admin/debug/pprof/
+
+audit:
+  enabled: true
+  max_size_mb: 100
+  max_backups: 10

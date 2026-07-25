@@ -1,13 +1,30 @@
 package httpapi
 
 import (
-	"log/slog"
 	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 )
+
+type observabilityConfig struct {
+	accessLogEnabled      bool
+	accessLogIncludeQuery bool
+}
+
+type httpMetrics struct {
+	requests   atomic.Uint64
+	errors     atomic.Uint64
+	bytes      atomic.Uint64
+	durationNS atomic.Uint64
+	inflight   atomic.Int64
+	mu         sync.RWMutex
+	statuses   map[int]uint64
+}
 
 type responseWriter struct {
 	http.ResponseWriter
@@ -30,10 +47,12 @@ func (w *responseWriter) Write(b []byte) (int, error) {
 }
 
 // loggingMiddleware logs each HTTP request with latency (category=perf).
-func loggingMiddleware(log *slog.Logger, next http.Handler) http.Handler {
+func (s *HTTPServer) loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		wrapped := &responseWriter{ResponseWriter: w}
+		s.httpMetrics.inflight.Add(1)
+		defer s.httpMetrics.inflight.Add(-1)
 
 		next.ServeHTTP(wrapped, r)
 
@@ -43,9 +62,9 @@ func loggingMiddleware(log *slog.Logger, next http.Handler) http.Handler {
 			status = http.StatusOK
 		}
 
-		args := []any{
-			"category", "perf",
+		baseArgs := []any{
 			"op", "http_request",
+			"request_id", common.RequestID(r.Context()),
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", status,
@@ -53,32 +72,61 @@ func loggingMiddleware(log *slog.Logger, next http.Handler) http.Handler {
 			"duration_ms", elapsed.Milliseconds(),
 			"remote", r.RemoteAddr,
 		}
+		if s.observability.accessLogIncludeQuery && r.URL.RawQuery != "" {
+			baseArgs = append(baseArgs, "query", r.URL.RawQuery)
+		}
+		s.httpMetrics.observe(status, wrapped.bytes, elapsed)
 
 		if status >= 500 {
-			log.Error("request failed", args...)
-			return
+			errorArgs := append([]any{"category", "access"}, baseArgs...)
+			s.logger.Error("request failed", errorArgs...)
 		}
 
-		if !common.PerfEnabled() {
-			return
+		if s.observability.accessLogEnabled {
+			accessArgs := append([]any{"category", "access", "protocol", "http"}, baseArgs...)
+			s.accessLogger.Info("http access", accessArgs...)
 		}
 
-		if elapsed >= common.SlowThreshold() {
-			args = append(args, "slow", true)
-			log.Warn("slow request", args...)
-			return
+		if common.PerfEnabled() && elapsed >= common.SlowThreshold() {
+			perfArgs := append([]any{"category", "perf", "protocol", "http"}, baseArgs...)
+			perfArgs = append(perfArgs, "slow", true)
+			s.logger.Warn("slow request", perfArgs...)
+		} else if common.PerfEnabled() && common.PerfVerbose() {
+			perfArgs := append([]any{"category", "perf", "protocol", "http"}, baseArgs...)
+			if common.DebugEnabled() {
+				s.logger.Debug("request", perfArgs...)
+			} else {
+				s.logger.Info("request", perfArgs...)
+			}
 		}
 
-		if !common.PerfVerbose() {
-			return
-		}
-
-		if common.DebugEnabled() {
-			log.Debug("request", args...)
-		} else {
-			log.Info("request", args...)
-		}
 	})
+}
+
+func requestIDMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimSpace(r.Header.Get("X-Request-ID"))
+		if id == "" || len(id) > 128 {
+			id = common.NewTraceID()
+		}
+		w.Header().Set("X-Request-ID", id)
+		next.ServeHTTP(w, r.WithContext(common.WithRequestID(r.Context(), id)))
+	})
+}
+
+func (m *httpMetrics) observe(status, bytes int, elapsed time.Duration) {
+	m.requests.Add(1)
+	m.bytes.Add(uint64(max(bytes, 0)))
+	m.durationNS.Add(uint64(elapsed))
+	if status >= 500 {
+		m.errors.Add(1)
+	}
+	m.mu.Lock()
+	if m.statuses == nil {
+		m.statuses = make(map[int]uint64)
+	}
+	m.statuses[status]++
+	m.mu.Unlock()
 }
 
 // ipAllowMiddleware rejects requests from hosts not in the allowlist.

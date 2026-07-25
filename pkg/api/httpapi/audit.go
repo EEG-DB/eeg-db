@@ -23,6 +23,7 @@ func requestAuditDetail(r *http.Request) map[string]interface{} {
 	detail := map[string]interface{}{
 		"operator":    requestOperator(r),
 		"remote_addr": clientAddress(r),
+		"request_id":  common.RequestID(r.Context()),
 	}
 	if p, ok := auth.PrincipalFromContext(r.Context()); ok {
 		detail["token_id"] = p.TokenID

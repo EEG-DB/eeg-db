@@ -318,13 +318,18 @@ func runServers(cfg config.Config) error {
 			return err
 		}
 		httpSrv := httpapi.NewHTTPServer(dbInstance, httpapi.HTTPServerConfig{
-			Port:               httpCfg.Port,
-			ReadTimeout:        httpCfg.ReadTimeout,
-			WriteTimeout:       httpCfg.WriteTimeout,
-			AllowedIPs:         allowed,
-			MaxQuerySamples:    httpCfg.MaxQuerySamples,
-			MaxQueryConcurrent: httpCfg.MaxQueryConcurrent,
-			QueryTimeout:       httpCfg.QueryTimeout,
+			Port:                  httpCfg.Port,
+			ReadTimeout:           httpCfg.ReadTimeout,
+			WriteTimeout:          httpCfg.WriteTimeout,
+			AllowedIPs:            allowed,
+			MaxQuerySamples:       httpCfg.MaxQuerySamples,
+			MaxQueryConcurrent:    httpCfg.MaxQueryConcurrent,
+			QueryTimeout:          httpCfg.QueryTimeout,
+			AccessLogEnabled:      httpCfg.AccessLogEnabled,
+			AccessLogPath:         httpCfg.AccessLogPath,
+			AccessLogIncludeQuery: httpCfg.AccessLogIncludeQuery,
+			MetricsDisabled:       !httpCfg.MetricsEnabled,
+			PprofEnabled:          httpCfg.PprofEnabled,
 		})
 		processes = append(processes, serverProcess{
 			name:  "HTTP",
@@ -356,7 +361,11 @@ func runServers(cfg config.Config) error {
 
 	if cfg.Server.TCPEnabled {
 		port := cfg.Server.TCPPort
-		tcpSrv := tcpapi.NewTCPServer(dbInstance, tcpapi.TCPServerConfig{AllowedIPs: allowed})
+		tcpSrv := tcpapi.NewTCPServer(dbInstance, tcpapi.TCPServerConfig{
+			AllowedIPs:       allowed,
+			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
+			AccessLogPath:    cfg.Logging.AccessLog.Path,
+		})
 		processes = append(processes, serverProcess{
 			name: "TCP",
 			start: func() error {

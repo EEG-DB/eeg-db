@@ -74,6 +74,10 @@ type Options struct {
 	ColdOffloadLevel      int                 // offload SSTables at this level+ (0 = disabled)
 	ColdStorage           ColdStorageOptions
 	AuthEnabled           bool
+	AuditEnabled          bool
+	AuditConfigured       bool
+	AuditMaxSizeMB        int64
+	AuditMaxBackups       int
 }
 
 // DefaultOptions returns sensible defaults
@@ -92,6 +96,10 @@ func DefaultOptions() Options {
 		ImportLossyParams:     eegcodec.DefaultLossyParams(),
 		CompactBlockCodec:     eegcodec.BlockCodecZstd,
 		SegmentDurationSec:    common.DefaultSegmentDurationSec,
+		AuditEnabled:          true,
+		AuditConfigured:       true,
+		AuditMaxSizeMB:        100,
+		AuditMaxBackups:       10,
 	}
 }
 
@@ -111,6 +119,12 @@ func applyOptionsDefaults(opts *Options) {
 	}
 	if opts.SegmentDurationSec <= 0 {
 		opts.SegmentDurationSec = def.SegmentDurationSec
+	}
+	if !opts.AuditConfigured {
+		opts.AuditEnabled = def.AuditEnabled
+		opts.AuditConfigured = true
+		opts.AuditMaxSizeMB = def.AuditMaxSizeMB
+		opts.AuditMaxBackups = def.AuditMaxBackups
 	}
 }
 
@@ -150,7 +164,14 @@ func Open(opts Options) (*DB, error) {
 
 	index := meta.NewIndex(store.DB())
 	eventIndex := meta.NewEventIndex(store.DB())
-	auditLog := audit.NewLogger(filepath.Join(opts.DataDir, "audit.log"))
+	var auditLog *audit.Logger
+	if opts.AuditEnabled {
+		auditLog = audit.NewRotatingLogger(
+			filepath.Join(opts.DataDir, "audit.log"),
+			opts.AuditMaxSizeMB,
+			opts.AuditMaxBackups,
+		)
+	}
 
 	wal, err := engine.NewWAL(walDir)
 	if err != nil {

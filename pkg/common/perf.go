@@ -13,12 +13,25 @@ func StartTimer(log *slog.Logger, op string, attrs ...any) func() {
 	}
 
 	start := time.Now()
+	traceID := NewTraceID()
+	if PerfVerbose() {
+		log.Debug("operation",
+			"category", "perf",
+			"trace_id", traceID,
+			"op_name", op,
+			"op_event", "start",
+		)
+	}
 	return func() {
 		elapsed := time.Since(start)
 		threshold := SlowThreshold()
+		ObserveOperation(op, elapsed)
 
 		args := append([]any{
 			"category", "perf",
+			"trace_id", traceID,
+			"op_name", op,
+			"op_event", "end",
 			"op", op,
 			"duration_ms", elapsed.Milliseconds(),
 		}, attrs...)
