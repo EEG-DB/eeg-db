@@ -36,6 +36,41 @@ function Invoke-Swagger {
     Require-Go
     Write-Host ">> swag init (docs/)"
     & go run $SwagPkg init -g cmd/eegdb/main.go -o docs --parseDependency --parseInternal
+    if ($LASTEXITCODE -ne 0) {
+        throw "Swagger generation failed"
+    }
+}
+
+function Invoke-ProtocolFixtures {
+    Require-Go
+    Write-Host ">> generate TCP protocol fixtures"
+    & go run ./cmd/gentcpfixtures
+    if ($LASTEXITCODE -ne 0) {
+        throw "TCP protocol fixture generation failed"
+    }
+}
+
+function Invoke-Generate {
+    Invoke-Swagger
+    Invoke-ProtocolFixtures
+}
+
+function Invoke-VerifyGenerated {
+    Invoke-Generate
+    & git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml testdata/tcp_protocol/v2_frames.json
+    if ($LASTEXITCODE -ne 0) {
+        throw "generated files are stale; review and commit the diff"
+    }
+    Write-Host ">> generated files are current"
+}
+
+function Invoke-ProtocolTest {
+    Require-Go
+    Write-Host ">> TCP protocol compatibility tests"
+    & go test ./pkg/api/pb ./pkg/api/tcpapi
+    if ($LASTEXITCODE -ne 0) {
+        throw "TCP protocol tests failed"
+    }
 }
 
 function Invoke-Build {
@@ -137,8 +172,15 @@ function Invoke-Test([string[]]$Args) {
     $env:CGO_ENABLED = "1"
     Write-Host ">> generate test fixtures (testdata/)"
     & go run ./cmd/gentestfixtures
+    if ($LASTEXITCODE -ne 0) {
+        throw "test fixture generation failed"
+    }
+    Invoke-ProtocolTest
     Write-Host ">> go test ./..."
     & go test ./... -count=1 @Args
+    if ($LASTEXITCODE -ne 0) {
+        throw "Go tests failed"
+    }
 }
 
 function Invoke-Clean {
@@ -156,6 +198,8 @@ EEGDB build / package / run script
 
 Usage:
   scripts/eegdb.ps1 swagger
+  scripts/eegdb.ps1 generate
+  scripts/eegdb.ps1 verify-generated
   scripts/eegdb.ps1 build
   scripts/eegdb.ps1 package
   scripts/eegdb.ps1 run server
@@ -166,6 +210,7 @@ Usage:
   scripts/eegdb.ps1 run restore SOURCE
   scripts/eegdb.ps1 run token create NAME --role ROLE
   scripts/eegdb.ps1 test [go test args...]
+  scripts/eegdb.ps1 test-protocol
   scripts/eegdb.ps1 clean
 
 Repo: $Root
@@ -174,10 +219,13 @@ Repo: $Root
 
 switch ($Command) {
     "swagger" { Invoke-Swagger }
+    "generate" { Invoke-Generate }
+    "verify-generated" { Invoke-VerifyGenerated }
     "build" { Invoke-Build }
     { $_ -in @("package", "pack") } { Invoke-Package }
     "run" { Invoke-Run $Rest }
     "test" { Invoke-Test $Rest }
+    "test-protocol" { Invoke-ProtocolTest }
     "clean" { Invoke-Clean }
     { $_ -in @("help", "-h", "--help") } { Show-Usage }
     default {
