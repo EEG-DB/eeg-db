@@ -112,8 +112,8 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 
 		log.Info("starting TCP server", "port", port)
 		fmt.Printf("EEGDB TCP server running on port %d\n", port)
-		fmt.Println("Protocol: EEGDB binary TCP protocol")
-		fmt.Println("Frame: [Magic:EE][Length:4][MsgType:1][Payload:N][CRC32:4]")
+		fmt.Println("Protocol: EEGDB Protobuf TCP protocol v1")
+		fmt.Println(`Frame: [Magic:"EDB":3][Length:uint32-le][Envelope:protobuf][CRC32C:uint32-le]`)
 		fmt.Println()
 	}
 

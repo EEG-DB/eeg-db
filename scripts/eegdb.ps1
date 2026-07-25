@@ -42,23 +42,13 @@ function Invoke-Swagger {
     }
 }
 
-function Invoke-ProtocolFixtures {
-    Require-Go
-    Write-Host ">> generate TCP protocol fixtures"
-    & go run ./cmd/gentcpfixtures
-    if ($LASTEXITCODE -ne 0) {
-        throw "TCP protocol fixture generation failed"
-    }
-}
-
 function Invoke-Generate {
     Invoke-Swagger
-    Invoke-ProtocolFixtures
 }
 
 function Invoke-VerifyGenerated {
     Invoke-Generate
-    & git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml testdata/tcp_protocol/v2_frames.json
+    & git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml
     if ($LASTEXITCODE -ne 0) {
         throw "generated files are stale; review and commit the diff"
     }

@@ -21,13 +21,13 @@ func TestTCPAccessLogCanUseSeparateFile(t *testing.T) {
 		AccessLogEnabled: true,
 	}, logFiles.AccessLogger("tcp.access"))
 
-	server.logTCPRequest(
+	server.logProtobufRequest(
 		"connection-1",
-		"request-1",
+		1,
 		"127.0.0.1:1234",
 		"test-client",
 		"write_batch",
-		&Frame{MsgType: MsgWriteBatch, Payload: []byte{1, 2, 3}},
+		3,
 		"handled",
 		time.Now(),
 	)
@@ -39,12 +39,7 @@ func TestTCPAccessLogCanUseSeparateFile(t *testing.T) {
 	require.Contains(t, string(data), `msg="tcp access"`)
 	require.Contains(t, string(data), "component=tcp.access")
 	require.Contains(t, string(data), "connection_id=connection-1")
-	require.Contains(t, string(data), "request_id=request-1")
+	require.Contains(t, string(data), "request_id=1")
 	require.Contains(t, string(data), "message=write_batch")
 	require.Contains(t, string(data), "payload_bytes=3")
-}
-
-func TestTCPMessageName(t *testing.T) {
-	require.Equal(t, "query_channel", tcpMessageName(MsgQueryChannelReq))
-	require.Equal(t, "unknown", tcpMessageName(0xFE))
 }

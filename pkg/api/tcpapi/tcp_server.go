@@ -129,7 +129,7 @@ func (s *TCPServer) Serve(ln net.Listener) error {
 				c.Close()
 			}()
 
-			s.handleConnection(c)
+			s.handleProtobufConnection(c)
 		}(conn)
 	}
 }

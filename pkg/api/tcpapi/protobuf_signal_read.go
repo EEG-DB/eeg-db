@@ -10,6 +10,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
+const maxReadBatchSamples = 65536
+
 func (s *TCPServer) handleProtobufReadBatch(conn net.Conn, request *protocolv1.ReadBatchRequest) (*protocolv1.Envelope, error) {
 	channelID, endIndex, err := validateProtobufRead(request.GetStudyId(), request.GetChannelId(), request.GetStartIndex(), request.GetSampleCount())
 	if err != nil {
@@ -320,4 +322,17 @@ func (s *TCPServer) auditProtobufRead(conn net.Conn, studyID string, channelID u
 		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
 		"idx_start": startIndex, "idx_end": endIndex, "sample_count": count, "data_type": dataType.String(), "mode": mode,
 	})
+}
+
+func (s *TCPServer) channelSampleRate(studyID string, channelID uint16) float64 {
+	study, err := s.database.GetStudy(studyID)
+	if err != nil {
+		return 0
+	}
+	for _, channel := range study.Channels {
+		if channel.ChannelID == channelID {
+			return channel.SampleRate
+		}
+	}
+	return 0
 }
