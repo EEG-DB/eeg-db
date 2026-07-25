@@ -8,6 +8,13 @@ import (
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
+// listAPITokens godoc
+// @Summary      List API tokens
+// @Description  List token metadata without returning token secrets
+// @Tags         auth
+// @Produce      json
+// @Success      200  {object}  map[string]interface{}
+// @Router       /api/v1/admin/tokens [get]
 func (s *HTTPServer) listAPITokens(w http.ResponseWriter, r *http.Request) {
 	tokens, err := s.database.Auth().ListTokens()
 	if err != nil {
@@ -35,6 +42,16 @@ func (s *HTTPServer) listAPITokens(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{"tokens": out})
 }
 
+// createAPIToken godoc
+// @Summary      Create an API token
+// @Description  Create a token and return its secret once
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request  body  map[string]string  true  "Token name and role"
+// @Success      201  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/admin/tokens [post]
 func (s *HTTPServer) createAPIToken(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
@@ -57,6 +74,15 @@ func (s *HTTPServer) createAPIToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleAdminTokenRevoke godoc
+// @Summary      Revoke an API token
+// @Description  Revoke an API token by numeric ID
+// @Tags         auth
+// @Produce      json
+// @Param        tokenID  path  int  true  "Token ID"
+// @Success      200  {object}  map[string]string
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/admin/tokens/{tokenID} [delete]
 func (s *HTTPServer) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("tokenID"), 10, 64)
 	if err != nil || id <= 0 {
@@ -70,6 +96,13 @@ func (s *HTTPServer) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
 }
 
+// handleAuthNonce godoc
+// @Summary      Issue an authentication nonce
+// @Description  Return a short-lived nonce for challenge-response authentication
+// @Tags         auth
+// @Produce      json
+// @Success      200  {object}  map[string]interface{}
+// @Router       /api/v1/auth/nonce [get]
 func (s *HTTPServer) handleAuthNonce(w http.ResponseWriter, r *http.Request) {
 	svc := s.database.Auth()
 	if svc == nil || !svc.Enabled() {

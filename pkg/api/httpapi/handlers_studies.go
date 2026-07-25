@@ -97,11 +97,11 @@ func (s *HTTPServer) handleListStudies(w http.ResponseWriter, r *http.Request) {
 // @Tags         studies
 // @Accept       json
 // @Produce      json
-// @Param        id   path      string  true  "Study ID"
+// @Param        studyID  path      string  true  "Study ID"
 // @Success      200  {object}  common.Study
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/studies/{id} [get]
+// @Router       /api/v1/studies/{studyID} [get]
 func (s *HTTPServer) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")
@@ -135,12 +135,12 @@ type UpdateStudyRequest struct {
 // @Tags         studies
 // @Accept       json
 // @Produce      json
-// @Param        id       path      string             true  "Study ID"
+// @Param        studyID  path      string             true  "Study ID"
 // @Param        request  body      UpdateStudyRequest  true  "Study update request"
 // @Success      200      {object}  common.Study
 // @Failure      400      {object}  map[string]string
 // @Failure      404      {object}  map[string]string
-// @Router       /api/v1/studies/{id} [put]
+// @Router       /api/v1/studies/{studyID} [put]
 func (s *HTTPServer) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")
@@ -190,11 +190,11 @@ func (s *HTTPServer) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 // @Tags         studies
 // @Accept       json
 // @Produce      json
-// @Param        id   path      string  true  "Study ID"
+// @Param        studyID  path      string  true  "Study ID"
 // @Success      200  {object}  map[string]string  "{\"status\":\"deleted\"}"
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/studies/{id} [delete]
+// @Router       /api/v1/studies/{studyID} [delete]
 func (s *HTTPServer) handleDeleteStudy(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")

@@ -8,6 +8,23 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
+// handleQueryTrials godoc
+// @Summary      Query trials
+// @Description  Group study events by trial ID and filter the resulting trials
+// @Tags         analysis
+// @Produce      json
+// @Param        studyID       path   string  true   "Study ID"
+// @Param        trial_id      query  string  false  "Trial ID"
+// @Param        stimulus_code query  string  false  "Stimulus code"
+// @Param        response_code query  string  false  "Response code"
+// @Param        condition     query  string  false  "Trial condition"
+// @Param        start         query  int     false  "Start timestamp in microseconds"
+// @Param        end           query  int     false  "End timestamp in microseconds"
+// @Param        correct       query  bool    false  "Correct response filter"
+// @Param        has_artifact  query  bool    false  "Artifact presence filter"
+// @Success      200  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/trials [get]
 func (s *HTTPServer) handleQueryTrials(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

@@ -1,6 +1,6 @@
 basePath: /
 definitions:
-  github_com_eegdb_eegdb_pkg_common.ChannelDef:
+  common.ChannelDef:
     properties:
       channel_id:
         description: 2 bytes
@@ -48,7 +48,7 @@ definitions:
         description: 8 bytes
         type: string
     type: object
-  github_com_eegdb_eegdb_pkg_common.Event:
+  common.Event:
     properties:
       attributes:
         additionalProperties:
@@ -78,14 +78,133 @@ definitions:
       type:
         type: string
     type: object
-  github_com_eegdb_eegdb_pkg_common.IndexRange:
+  common.IndexRange:
     properties:
       end:
         type: integer
       start:
         type: integer
     type: object
-  github_com_eegdb_eegdb_pkg_common.SSTableRef:
+  common.QualityAnnotation:
+    properties:
+      algorithm:
+        type: string
+      algorithm_version:
+        type: string
+      channel_id:
+        type: integer
+      confidence:
+        type: number
+      created_at:
+        type: string
+      end_index:
+        type: integer
+      end_time_us:
+        type: integer
+      id:
+        type: integer
+      metrics:
+        additionalProperties: true
+        type: object
+      review_note:
+        type: string
+      reviewed_by:
+        type: string
+      severity:
+        type: string
+      source:
+        type: string
+      start_index:
+        type: integer
+      start_time_us:
+        type: integer
+      study_id:
+        type: string
+      type:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  common.QualityScanReport:
+    properties:
+      algorithm:
+        type: string
+      algorithm_version:
+        type: string
+      annotations:
+        items:
+          $ref: '#/definitions/common.QualityAnnotation'
+        type: array
+      detector_options: {}
+      scanned_channels:
+        type: integer
+      study_id:
+        type: string
+      summaries:
+        items:
+          $ref: '#/definitions/common.QualitySummary'
+        type: array
+    type: object
+  common.QualityScore:
+    properties:
+      annotation_count:
+        type: integer
+      artifact_overlap_ratio:
+        type: number
+      bad_sample_ratio:
+        type: number
+      channel_id:
+        type: integer
+      dominant_issues:
+        items:
+          type: string
+        type: array
+      end_index:
+        type: integer
+      grade:
+        type: string
+      issue_breakdown:
+        additionalProperties:
+          format: float64
+          type: number
+        type: object
+      score:
+        type: number
+      start_index:
+        type: integer
+      study_id:
+        type: string
+      unusable_sample_ratio:
+        type: number
+    type: object
+  common.QualitySummary:
+    properties:
+      algorithm:
+        type: string
+      algorithm_version:
+        type: string
+      annotation_count:
+        type: integer
+      bad_count:
+        type: integer
+      bad_sample_count:
+        type: integer
+      channel_id:
+        type: integer
+      last_quality_scan_at:
+        type: string
+      study_id:
+        type: string
+      unusable_count:
+        type: integer
+      unusable_sample_count:
+        type: integer
+      updated_at:
+        type: string
+      worst_severity:
+        type: string
+    type: object
+  common.SSTableRef:
     properties:
       created_at:
         type: string
@@ -94,7 +213,7 @@ definitions:
       file_path:
         type: string
       index_range:
-        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.IndexRange'
+        $ref: '#/definitions/common.IndexRange'
       level:
         description: 0=L0 flush, 1=L1 compact, ...
         type: integer
@@ -108,7 +227,7 @@ definitions:
       tombstone:
         type: boolean
     type: object
-  github_com_eegdb_eegdb_pkg_common.SourceFileMetadata:
+  common.SourceFileMetadata:
     properties:
       format:
         type: string
@@ -131,13 +250,13 @@ definitions:
       stored_path:
         type: string
     type: object
-  github_com_eegdb_eegdb_pkg_common.Study:
+  common.Study:
     properties:
       attributes:
-        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs'
+        $ref: '#/definitions/common.StudyAttrs'
       channels:
         items:
-          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef'
+          $ref: '#/definitions/common.ChannelDef'
         type: array
       created_at:
         type: string
@@ -148,7 +267,7 @@ definitions:
         type: integer
       events:
         items:
-          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.Event'
+          $ref: '#/definitions/common.Event'
         type: array
       name:
         type: string
@@ -160,7 +279,7 @@ definitions:
         description: EDF recording start (UTC)
         type: string
       source_file:
-        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata'
+        $ref: '#/definitions/common.SourceFileMetadata'
       source_file_format:
         description: edf|edfplus|bdf|bdfplus (from EDFlib, not extension)
         type: string
@@ -169,7 +288,7 @@ definitions:
         type: string
       sstable_files:
         items:
-          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.SSTableRef'
+          $ref: '#/definitions/common.SSTableRef'
         type: array
       start_index:
         type: integer
@@ -178,7 +297,7 @@ definitions:
       subject_id:
         type: string
     type: object
-  github_com_eegdb_eegdb_pkg_common.StudyAttrs:
+  common.StudyAttrs:
     properties:
       condition:
         type: string
@@ -205,7 +324,71 @@ definitions:
       session:
         type: string
     type: object
-  pkg_api_httpapi.ChannelDataResponse:
+  db.ChannelQueryResult:
+    properties:
+      channel_id:
+        type: integer
+      data_type:
+        type: string
+      references:
+        items:
+          type: integer
+        type: array
+      sample_count:
+        type: integer
+      samples: {}
+      unit:
+        type: string
+    type: object
+  db.CheckIssue:
+    properties:
+      file_path:
+        type: string
+      message:
+        type: string
+      severity:
+        type: string
+      study_id:
+        type: string
+    type: object
+  db.CheckResult:
+    properties:
+      block_index_gaps:
+        type: integer
+      block_index_overlaps:
+        type: integer
+      checked_blocks:
+        type: integer
+      checked_sstables:
+        type: integer
+      corrupt_sstables:
+        type: integer
+      index_range_mismatches:
+        type: integer
+      invalid_channels:
+        type: integer
+      invalid_studies:
+        type: integer
+      issues:
+        items:
+          $ref: '#/definitions/db.CheckIssue'
+        type: array
+      missing_sstables:
+        type: integer
+      ok:
+        type: boolean
+      orphan_sstables:
+        type: integer
+      referenced_sstables:
+        type: integer
+      remote_only_sstables:
+        type: integer
+      studies:
+        type: integer
+      verified_checksum_blocks:
+        type: integer
+    type: object
+  httpapi.ChannelDataResponse:
     description: Response for channel data query
     properties:
       channel_id:
@@ -222,30 +405,30 @@ definitions:
         example: study_001
         type: string
     type: object
-  pkg_api_httpapi.CreateStudyRequest:
+  httpapi.CreateStudyRequest:
     description: Request body for creating a new study
     properties:
       attributes:
-        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs'
+        $ref: '#/definitions/common.StudyAttrs'
       channels:
         items:
-          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef'
+          $ref: '#/definitions/common.ChannelDef'
         type: array
       name:
         example: Baseline Recording
         type: string
       source_file:
-        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata'
+        $ref: '#/definitions/common.SourceFileMetadata'
     type: object
-  pkg_api_httpapi.ImportEDFResponse:
+  httpapi.ImportEDFResponse:
     description: Import result; study_id is always server-generated and returned in
       the response.
     properties:
       attributes:
-        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs'
+        $ref: '#/definitions/common.StudyAttrs'
       channels:
         items:
-          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef'
+          $ref: '#/definitions/common.ChannelDef'
         type: array
       end_index:
         type: integer
@@ -258,7 +441,7 @@ definitions:
       resume_job_id:
         type: string
       source_file:
-        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata'
+        $ref: '#/definitions/common.SourceFileMetadata'
       source_file_format:
         description: from EDFlib content, not filename
         example: bdfplus
@@ -273,20 +456,20 @@ definitions:
         example: "1792181234567892992"
         type: string
     type: object
-  pkg_api_httpapi.UpdateStudyRequest:
+  httpapi.UpdateStudyRequest:
     description: Request body for updating a study
     properties:
       attributes:
-        $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs'
+        $ref: '#/definitions/common.StudyAttrs'
       channels:
         items:
-          $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef'
+          $ref: '#/definitions/common.ChannelDef'
         type: array
       name:
         example: Updated Name
         type: string
     type: object
-  pkg_api_httpapi.WriteBatchRequest:
+  httpapi.WriteBatchRequest:
     description: Request body for batch writing samples
     properties:
       start_index:
@@ -297,7 +480,7 @@ definitions:
           type: integer
         type: array
     type: object
-  pkg_api_httpapi.WriteBatchResponse:
+  httpapi.WriteBatchResponse:
     description: Response for batch write
     properties:
       status:
@@ -307,7 +490,7 @@ definitions:
         example: 512
         type: integer
     type: object
-  pkg_api_httpapi.WriteSampleRequest:
+  httpapi.WriteSampleRequest:
     description: Request body for writing a single sample
     properties:
       sample_index:
@@ -315,6 +498,232 @@ definitions:
         type: integer
       value:
         example: 100
+        type: integer
+    type: object
+  httpapi.adminJob:
+    properties:
+      created_at:
+        type: string
+      error:
+        type: string
+      finished_at:
+        type: string
+      job_id:
+        type: string
+      params:
+        additionalProperties: true
+        type: object
+      progress:
+        type: number
+      result: {}
+      started_at:
+        type: string
+      status:
+        type: string
+      type:
+        type: string
+    type: object
+  httpapi.epochResponse:
+    properties:
+      artifact_aware:
+        type: boolean
+      channels:
+        items:
+          type: integer
+        type: array
+      count:
+        type: integer
+      epochs:
+        items:
+          $ref: '#/definitions/httpapi.epochWindow'
+        type: array
+      physical:
+        type: boolean
+      post_ms:
+        type: integer
+      pre_ms:
+        type: integer
+      references:
+        items:
+          type: integer
+        type: array
+      rejected_count:
+        type: integer
+      study_id:
+        type: string
+    type: object
+  httpapi.epochWindow:
+    properties:
+      artifacts:
+        items:
+          $ref: '#/definitions/common.Event'
+        type: array
+      channels:
+        items:
+          $ref: '#/definitions/db.ChannelQueryResult'
+        type: array
+      end_us:
+        type: integer
+      event:
+        $ref: '#/definitions/common.Event'
+      has_artifact:
+        type: boolean
+      idx_end:
+        type: integer
+      idx_start:
+        type: integer
+      start_us:
+        type: integer
+    type: object
+  httpapi.erpChannel:
+    properties:
+      channel_id:
+        type: integer
+      count:
+        type: integer
+      data_type:
+        type: string
+      mean:
+        items:
+          type: number
+        type: array
+      sample_count:
+        type: integer
+      sem:
+        items:
+          type: number
+        type: array
+      std:
+        items:
+          type: number
+        type: array
+      unit:
+        type: string
+    type: object
+  httpapi.erpResponse:
+    properties:
+      baseline_end_ms:
+        type: integer
+      baseline_start_ms:
+        type: integer
+      channels:
+        items:
+          $ref: '#/definitions/httpapi.erpChannel'
+        type: array
+      count:
+        type: integer
+      physical:
+        type: boolean
+      post_ms:
+        type: integer
+      pre_ms:
+        type: integer
+      references:
+        items:
+          type: integer
+        type: array
+      rejected_count:
+        type: integer
+      sample_rate:
+        type: number
+      study_id:
+        type: string
+      time_axis_ms:
+        items:
+          type: number
+        type: array
+    type: object
+  httpapi.eventsWriteRequest:
+    properties:
+      events:
+        items:
+          $ref: '#/definitions/common.Event'
+        type: array
+    type: object
+  httpapi.loggingSettingsRequest:
+    properties:
+      level:
+        type: string
+      perf_enabled:
+        type: boolean
+      perf_verbose:
+        type: boolean
+      slow_threshold_ms:
+        type: integer
+    type: object
+  httpapi.loggingSettingsResponse:
+    properties:
+      debug_enabled:
+        type: boolean
+      level:
+        type: string
+      perf_enabled:
+        type: boolean
+      perf_verbose:
+        type: boolean
+      slow_threshold_ms:
+        type: integer
+    type: object
+  httpapi.qualityScoresResponse:
+    properties:
+      channels:
+        items:
+          $ref: '#/definitions/common.QualityScore'
+        type: array
+      range_samples:
+        type: integer
+      range_step:
+        type: integer
+      ranges:
+        items:
+          $ref: '#/definitions/common.QualityScore'
+        type: array
+      study:
+        $ref: '#/definitions/common.QualityScore'
+      study_id:
+        type: string
+    type: object
+  quality.DetectorOptions:
+    properties:
+      bad_channel_ratio:
+        type: number
+      blink_amplitude_uv:
+        type: number
+      blink_channels:
+        items:
+          type: string
+        type: array
+      blink_low_freq_ratio:
+        type: number
+      flatline_max_delta:
+        type: integer
+      flatline_min_samples:
+        type: integer
+      high_amplitude_abs:
+        type: integer
+      high_freq_bad_ratio:
+        type: number
+      high_freq_max_hz:
+        type: number
+      high_freq_min_hz:
+        type: number
+      high_freq_warn_ratio:
+        type: number
+      line_frequency:
+        type: number
+      line_noise_bad_ratio:
+        type: number
+      line_noise_band_hz:
+        type: number
+      line_noise_warn_ratio:
+        type: number
+      saturation_margin:
+        type: integer
+      saturation_ratio:
+        type: number
+      spike_delta_abs:
+        type: integer
+      window_samples:
         type: integer
     type: object
 host: localhost:8080
@@ -332,6 +741,331 @@ info:
   title: EEGDB API
   version: "1.0"
 paths:
+  /api/v1/admin/check:
+    get:
+      description: Run a synchronous check or submit an asynchronous integrity job
+      parameters:
+      - description: Skip expensive checksum verification
+        in: query
+        name: quick
+        type: boolean
+      - description: Submit as an asynchronous job
+        in: query
+        name: async
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/db.CheckResult'
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/httpapi.adminJob'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/db.CheckResult'
+      summary: Check database integrity
+      tags:
+      - admin
+  /api/v1/admin/check/jobs/{jobID}:
+    get:
+      description: Return the status and result of an asynchronous integrity check
+      parameters:
+      - description: Job ID
+        in: path
+        name: jobID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.adminJob'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get integrity-check job
+      tags:
+      - admin
+  /api/v1/admin/compact:
+    post:
+      description: Trigger storage compaction for one study
+      parameters:
+      - description: Study ID
+        in: query
+        name: study_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Compact a study
+      tags:
+      - admin
+  /api/v1/admin/jobs:
+    get:
+      description: List integrity-check and quality-scan jobs
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: List admin jobs
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      description: Submit an integrity check or quality scan
+      parameters:
+      - description: Job request
+        in: body
+        name: request
+        required: true
+        schema:
+          additionalProperties: true
+          type: object
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/httpapi.adminJob'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create an admin job
+      tags:
+      - admin
+  /api/v1/admin/jobs/{jobID}:
+    delete:
+      description: Request cancellation of a queued or running admin job
+      parameters:
+      - description: Job ID
+        in: path
+        name: jobID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.adminJob'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Cancel an admin job
+      tags:
+      - admin
+    get:
+      description: Return one admin job by ID
+      parameters:
+      - description: Job ID
+        in: path
+        name: jobID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.adminJob'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get an admin job
+      tags:
+      - admin
+  /api/v1/admin/logging:
+    get:
+      description: Return the active log level and performance-log settings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.loggingSettingsResponse'
+      summary: Get runtime logging settings
+      tags:
+      - admin
+    patch:
+      consumes:
+      - application/json
+      description: Replace or partially update log level and performance-log settings
+      parameters:
+      - description: Logging settings
+        in: body
+        name: settings
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.loggingSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.loggingSettingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update runtime logging settings
+      tags:
+      - admin
+    put:
+      consumes:
+      - application/json
+      description: Replace or partially update log level and performance-log settings
+      parameters:
+      - description: Logging settings
+        in: body
+        name: settings
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.loggingSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.loggingSettingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update runtime logging settings
+      tags:
+      - admin
+  /api/v1/admin/tokens:
+    get:
+      description: List token metadata without returning token secrets
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: List API tokens
+      tags:
+      - auth
+    post:
+      consumes:
+      - application/json
+      description: Create a token and return its secret once
+      parameters:
+      - description: Token name and role
+        in: body
+        name: request
+        required: true
+        schema:
+          additionalProperties:
+            type: string
+          type: object
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create an API token
+      tags:
+      - auth
+  /api/v1/admin/tokens/{tokenID}:
+    delete:
+      description: Revoke an API token by numeric ID
+      parameters:
+      - description: Token ID
+        in: path
+        name: tokenID
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Revoke an API token
+      tags:
+      - auth
+  /api/v1/auth/nonce:
+    get:
+      description: Return a short-lived nonce for challenge-response authentication
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Issue an authentication nonce
+      tags:
+      - auth
   /api/v1/import/edf:
     post:
       consumes:
@@ -362,7 +1096,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/pkg_api_httpapi.ImportEDFResponse'
+            $ref: '#/definitions/httpapi.ImportEDFResponse'
         "400":
           description: Bad Request
           schema:
@@ -422,14 +1156,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/pkg_api_httpapi.CreateStudyRequest'
+          $ref: '#/definitions/httpapi.CreateStudyRequest'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.Study'
+            $ref: '#/definitions/common.Study'
         "400":
           description: Bad Request
           schema:
@@ -445,7 +1179,7 @@ paths:
       summary: Create a new study
       tags:
       - studies
-  /api/v1/studies/{id}:
+  /api/v1/studies/{studyID}:
     delete:
       consumes:
       - application/json
@@ -453,7 +1187,7 @@ paths:
       parameters:
       - description: Study ID
         in: path
-        name: id
+        name: studyID
         required: true
         type: string
       produces:
@@ -487,7 +1221,7 @@ paths:
       parameters:
       - description: Study ID
         in: path
-        name: id
+        name: studyID
         required: true
         type: string
       produces:
@@ -496,7 +1230,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.Study'
+            $ref: '#/definitions/common.Study'
         "400":
           description: Bad Request
           schema:
@@ -519,7 +1253,7 @@ paths:
       parameters:
       - description: Study ID
         in: path
-        name: id
+        name: studyID
         required: true
         type: string
       - description: Study update request
@@ -527,14 +1261,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/pkg_api_httpapi.UpdateStudyRequest'
+          $ref: '#/definitions/httpapi.UpdateStudyRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/github_com_eegdb_eegdb_pkg_common.Study'
+            $ref: '#/definitions/common.Study'
         "400":
           description: Bad Request
           schema:
@@ -550,7 +1284,7 @@ paths:
       summary: Update a study
       tags:
       - studies
-  /api/v1/studies/{id}/batch:
+  /api/v1/studies/{studyID}/batch:
     post:
       consumes:
       - application/json
@@ -559,7 +1293,7 @@ paths:
       parameters:
       - description: Study ID
         in: path
-        name: id
+        name: studyID
         required: true
         type: string
       - description: Channel ID
@@ -572,14 +1306,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/pkg_api_httpapi.WriteBatchRequest'
+          $ref: '#/definitions/httpapi.WriteBatchRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/pkg_api_httpapi.WriteBatchResponse'
+            $ref: '#/definitions/httpapi.WriteBatchResponse'
         "400":
           description: Bad Request
           schema:
@@ -589,7 +1323,51 @@ paths:
       summary: Write batch samples
       tags:
       - channels
-  /api/v1/studies/{id}/channels/{ch}/data:
+  /api/v1/studies/{studyID}/channels/{channelID}/arrow:
+    get:
+      description: Export a channel sample-index range as an Apache Arrow IPC stream
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Channel ID
+        in: path
+        name: channelID
+        required: true
+        type: integer
+      - description: Start sample index
+        in: query
+        name: idx_start
+        type: integer
+      - description: End sample index
+        in: query
+        name: idx_end
+        type: integer
+      produces:
+      - application/vnd.apache.arrow.stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Export channel as Arrow
+      tags:
+      - channels
+  /api/v1/studies/{studyID}/channels/{channelID}/data:
     get:
       consumes:
       - application/json
@@ -597,12 +1375,12 @@ paths:
       parameters:
       - description: Study ID
         in: path
-        name: id
+        name: studyID
         required: true
         type: string
       - description: Channel ID
         in: path
-        name: ch
+        name: channelID
         required: true
         type: integer
       - description: Start timestamp (us since epoch)
@@ -631,7 +1409,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/pkg_api_httpapi.ChannelDataResponse'
+            $ref: '#/definitions/httpapi.ChannelDataResponse'
         "400":
           description: Bad Request
           schema:
@@ -654,12 +1432,12 @@ paths:
       parameters:
       - description: Study ID
         in: path
-        name: id
+        name: studyID
         required: true
         type: string
       - description: Channel ID
         in: path
-        name: ch
+        name: channelID
         required: true
         type: integer
       - description: Sample data
@@ -667,7 +1445,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/pkg_api_httpapi.WriteSampleRequest'
+          $ref: '#/definitions/httpapi.WriteSampleRequest'
       produces:
       - application/json
       responses:
@@ -686,7 +1464,300 @@ paths:
       summary: Write single sample
       tags:
       - channels
-  /api/v1/studies/{id}/export:
+  /api/v1/studies/{studyID}/channels/data:
+    get:
+      description: Read aligned sample-index ranges from multiple channels
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Comma-separated channel IDs
+        in: query
+        name: ids
+        required: true
+        type: string
+      - description: Start sample index
+        in: query
+        name: idx_start
+        type: integer
+      - description: End sample index
+        in: query
+        name: idx_end
+        type: integer
+      - description: Return physical values
+        in: query
+        name: physical
+        type: boolean
+      - description: Comma-separated reference channel IDs
+        in: query
+        name: reference
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query multiple channels
+      tags:
+      - channels
+  /api/v1/studies/{studyID}/epochs:
+    get:
+      description: Read multi-channel windows around matching study events
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Milliseconds before each event
+        in: query
+        name: pre_ms
+        required: true
+        type: integer
+      - description: Milliseconds after each event
+        in: query
+        name: post_ms
+        required: true
+        type: integer
+      - description: Comma-separated channel IDs
+        in: query
+        name: channels
+        type: string
+      - description: Event type
+        in: query
+        name: type
+        type: string
+      - description: Event code prefix
+        in: query
+        name: code
+        type: string
+      - description: Trial ID
+        in: query
+        name: trial_id
+        type: string
+      - description: Event source
+        in: query
+        name: source
+        type: string
+      - description: Return physical values
+        in: query
+        name: physical
+        type: boolean
+      - description: Comma-separated reference channel IDs
+        in: query
+        name: reference
+        type: string
+      - description: Reject epochs overlapping artifacts
+        in: query
+        name: reject_artifact
+        type: boolean
+      - description: Include overlapping artifact events
+        in: query
+        name: include_artifacts
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.epochResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query event-locked epochs
+      tags:
+      - analysis
+  /api/v1/studies/{studyID}/erp:
+    get:
+      description: Aggregate event-locked epochs into mean, standard deviation, and
+        SEM
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Milliseconds before each event
+        in: query
+        name: pre_ms
+        required: true
+        type: integer
+      - description: Milliseconds after each event
+        in: query
+        name: post_ms
+        required: true
+        type: integer
+      - description: Comma-separated channel IDs
+        in: query
+        name: channels
+        type: string
+      - description: Event type
+        in: query
+        name: type
+        type: string
+      - description: Event code prefix
+        in: query
+        name: code
+        type: string
+      - description: Trial ID
+        in: query
+        name: trial_id
+        type: string
+      - description: Event source
+        in: query
+        name: source
+        type: string
+      - description: Return physical values
+        in: query
+        name: physical
+        type: boolean
+      - description: Comma-separated reference channel IDs
+        in: query
+        name: reference
+        type: string
+      - description: Reject epochs overlapping artifacts
+        in: query
+        name: reject_artifact
+        type: boolean
+      - description: Baseline start relative to event
+        in: query
+        name: baseline_start_ms
+        type: integer
+      - description: Baseline end relative to event
+        in: query
+        name: baseline_end_ms
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.erpResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query ERP aggregates
+      tags:
+      - analysis
+  /api/v1/studies/{studyID}/events:
+    get:
+      description: Query events by time, channel, code, type, trial, or source
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Start timestamp in microseconds
+        in: query
+        name: start
+        type: integer
+      - description: End timestamp in microseconds
+        in: query
+        name: end
+        type: integer
+      - description: Channel ID
+        in: query
+        name: channel
+        type: integer
+      - description: Event code prefix
+        in: query
+        name: code
+        type: string
+      - description: Event type
+        in: query
+        name: type
+        type: string
+      - description: Trial ID
+        in: query
+        name: trial_id
+        type: string
+      - description: Event source
+        in: query
+        name: source
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query study events
+      tags:
+      - events
+    post:
+      consumes:
+      - application/json
+      description: Append a batch of normalized events to a study
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Events to append
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.eventsWriteRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Append study events
+      tags:
+      - events
+  /api/v1/studies/{studyID}/export:
     post:
       consumes:
       - application/json
@@ -694,7 +1765,7 @@ paths:
       parameters:
       - description: Study ID
         in: path
-        name: id
+        name: studyID
         required: true
         type: string
       produces:
@@ -719,7 +1790,7 @@ paths:
       summary: Export EDF file
       tags:
       - studies
-  /api/v1/studies/{id}/flush:
+  /api/v1/studies/{studyID}/flush:
     post:
       consumes:
       - application/json
@@ -727,7 +1798,7 @@ paths:
       parameters:
       - description: Study ID
         in: path
-        name: id
+        name: studyID
         required: true
         type: string
       produces:
@@ -754,6 +1825,345 @@ paths:
       summary: Flush memtable
       tags:
       - studies
+  /api/v1/studies/{studyID}/psd:
+    get:
+      description: Compute Welch PSD and EEG band-power summaries for one or more
+        channels
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Comma-separated channel IDs
+        in: query
+        name: channels
+        type: string
+      - description: Start sample index
+        in: query
+        name: idx_start
+        type: integer
+      - description: End sample index
+        in: query
+        name: idx_end
+        type: integer
+      - description: Convert digital samples to physical values
+        in: query
+        name: physical
+        type: boolean
+      - description: Comma-separated reference channel IDs
+        in: query
+        name: reference
+        type: string
+      - default: 2
+        description: Welch window length in seconds
+        in: query
+        name: window_sec
+        type: number
+      - default: 0.5
+        description: Window overlap ratio
+        in: query
+        name: overlap
+        type: number
+      - description: Minimum frequency
+        in: query
+        name: fmin
+        type: number
+      - description: Maximum frequency
+        in: query
+        name: fmax
+        type: number
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query PSD and band power
+      tags:
+      - analysis
+  /api/v1/studies/{studyID}/quality:
+    get:
+      description: Query quality annotations and summaries for a study
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Quality type
+        in: query
+        name: type
+        type: string
+      - description: Severity
+        in: query
+        name: severity
+        type: string
+      - description: Annotation source
+        in: query
+        name: source
+        type: string
+      - description: Channel ID
+        in: query
+        name: channel
+        type: integer
+      - description: Start sample index
+        in: query
+        name: idx_start
+        type: integer
+      - description: End sample index
+        in: query
+        name: idx_end
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query quality annotations
+      tags:
+      - quality
+    post:
+      consumes:
+      - application/json
+      description: Add a manual or external quality annotation to a study
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Quality annotation
+        in: body
+        name: annotation
+        required: true
+        schema:
+          $ref: '#/definitions/common.QualityAnnotation'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/common.QualityAnnotation'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Add a quality annotation
+      tags:
+      - quality
+  /api/v1/studies/{studyID}/quality/scan:
+    post:
+      consumes:
+      - application/json
+      description: Run the built-in artifact and signal-quality detector
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Submit as an asynchronous job
+        in: query
+        name: async
+        type: boolean
+      - description: Detector thresholds
+        in: body
+        name: options
+        schema:
+          $ref: '#/definitions/quality.DetectorOptions'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.QualityScanReport'
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/httpapi.adminJob'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Scan study quality
+      tags:
+      - quality
+  /api/v1/studies/{studyID}/quality/score:
+    get:
+      description: Calculate one quality score for a study, channel, or index range
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Channel ID
+        in: query
+        name: channel
+        type: integer
+      - description: Start sample index
+        in: query
+        name: idx_start
+        type: integer
+      - description: End sample index
+        in: query
+        name: idx_end
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/common.QualityScore'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Calculate a quality score
+      tags:
+      - quality
+  /api/v1/studies/{studyID}/quality/scores:
+    get:
+      description: Return study, channel, and optional fixed-range quality scores
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Comma-separated channel IDs
+        in: query
+        name: channels
+        type: string
+      - description: Start sample index
+        in: query
+        name: idx_start
+        type: integer
+      - description: End sample index
+        in: query
+        name: idx_end
+        type: integer
+      - description: Samples per score window
+        in: query
+        name: range_samples
+        type: integer
+      - description: Score window step
+        in: query
+        name: range_step
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.qualityScoresResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Calculate quality scores
+      tags:
+      - quality
+  /api/v1/studies/{studyID}/trials:
+    get:
+      description: Group study events by trial ID and filter the resulting trials
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Trial ID
+        in: query
+        name: trial_id
+        type: string
+      - description: Stimulus code
+        in: query
+        name: stimulus_code
+        type: string
+      - description: Response code
+        in: query
+        name: response_code
+        type: string
+      - description: Trial condition
+        in: query
+        name: condition
+        type: string
+      - description: Start timestamp in microseconds
+        in: query
+        name: start
+        type: integer
+      - description: End timestamp in microseconds
+        in: query
+        name: end
+        type: integer
+      - description: Correct response filter
+        in: query
+        name: correct
+        type: boolean
+      - description: Artifact presence filter
+        in: query
+        name: has_artifact
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query trials
+      tags:
+      - analysis
   /api/v1/studies/search:
     get:
       consumes:
@@ -801,6 +2211,34 @@ paths:
       summary: Search studies
       tags:
       - studies
+  /health:
+    get:
+      description: Report whether the HTTP process is running
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Health check
+      tags:
+      - system
+  /metrics:
+    get:
+      description: Export database, HTTP, query, storage, and Go runtime metrics
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+      summary: Prometheus metrics
+      tags:
+      - system
 schemes:
 - http
 swagger: "2.0"

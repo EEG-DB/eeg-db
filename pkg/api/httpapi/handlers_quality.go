@@ -22,6 +22,21 @@ type qualityScoresResponse struct {
 	RangeStep    uint64                `json:"range_step,omitempty"`
 }
 
+// handleQueryQuality godoc
+// @Summary      Query quality annotations
+// @Description  Query quality annotations and summaries for a study
+// @Tags         quality
+// @Produce      json
+// @Param        studyID   path   string  true   "Study ID"
+// @Param        type      query  string  false  "Quality type"
+// @Param        severity  query  string  false  "Severity"
+// @Param        source    query  string  false  "Annotation source"
+// @Param        channel   query  int     false  "Channel ID"
+// @Param        idx_start query  int     false  "Start sample index"
+// @Param        idx_end   query  int     false  "End sample index"
+// @Success      200  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/quality [get]
 func (s *HTTPServer) handleQueryQuality(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -54,6 +69,17 @@ func (s *HTTPServer) handleQueryQuality(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// handleAddQualityAnnotation godoc
+// @Summary      Add a quality annotation
+// @Description  Add a manual or external quality annotation to a study
+// @Tags         quality
+// @Accept       json
+// @Produce      json
+// @Param        studyID    path  string                    true  "Study ID"
+// @Param        annotation body  common.QualityAnnotation  true  "Quality annotation"
+// @Success      201  {object}  common.QualityAnnotation
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/quality [post]
 func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -85,6 +111,18 @@ func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.R
 // Request body is decoded directly into quality.DetectorOptions, then normalized
 // and validated before DB work starts. This makes the scan response reproducible:
 // report.detector_options is the exact option set used by db.ScanQuality.
+// @Summary      Scan study quality
+// @Description  Run the built-in artifact and signal-quality detector
+// @Tags         quality
+// @Accept       json
+// @Produce      json
+// @Param        studyID path   string                   true   "Study ID"
+// @Param        async   query  bool                     false  "Submit as an asynchronous job"
+// @Param        options body   quality.DetectorOptions  false  "Detector thresholds"
+// @Success      200  {object}  common.QualityScanReport
+// @Success      202  {object}  adminJob
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/quality/scan [post]
 func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -115,6 +153,18 @@ func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, report)
 }
 
+// handleQualityScore godoc
+// @Summary      Calculate a quality score
+// @Description  Calculate one quality score for a study, channel, or index range
+// @Tags         quality
+// @Produce      json
+// @Param        studyID   path   string  true   "Study ID"
+// @Param        channel   query  int     false  "Channel ID"
+// @Param        idx_start query  int     false  "Start sample index"
+// @Param        idx_end   query  int     false  "End sample index"
+// @Success      200  {object}  common.QualityScore
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/quality/score [get]
 func (s *HTTPServer) handleQualityScore(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -155,6 +205,21 @@ func (s *HTTPServer) handleQualityScore(w http.ResponseWriter, r *http.Request) 
 //   - idx_start / idx_end restrict every scope to an index interval
 //   - range_samples enables fixed-window range scoring
 //   - range_step overrides the range step; default equals range_samples
+//
+// @Summary      Calculate quality scores
+// @Description  Return study, channel, and optional fixed-range quality scores
+// @Tags         quality
+// @Produce      json
+// @Param        studyID      path   string  true   "Study ID"
+// @Param        channels     query  string  false  "Comma-separated channel IDs"
+// @Param        idx_start    query  int     false  "Start sample index"
+// @Param        idx_end      query  int     false  "End sample index"
+// @Param        range_samples query int     false  "Samples per score window"
+// @Param        range_step   query  int     false  "Score window step"
+// @Success      200  {object}  qualityScoresResponse
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/quality/scores [get]
 func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {

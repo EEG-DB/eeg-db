@@ -69,11 +69,12 @@ require_config() {
 # --- Commands -----------------------------------------------------------------
 
 SWAG_PKG="github.com/swaggo/swag/cmd/swag@v1.16.6"
+SWAG_DIRS="cmd/eegdb,pkg/api/httpapi,pkg/common,pkg/db,pkg/quality,pkg/query"
 
 cmd_swagger() {
   setup_go
   echo ">> swag init (docs/)"
-  go run "$SWAG_PKG" init -g cmd/eegdb/main.go -o docs --parseDependency --parseInternal
+  go run "$SWAG_PKG" init -g main.go -d "$SWAG_DIRS" -o docs --parseInternal
 }
 
 cmd_build() {

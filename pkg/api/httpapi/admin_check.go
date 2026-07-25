@@ -8,6 +8,16 @@ import (
 )
 
 // handleAdminCheck runs a read-only integrity check.
+// @Summary      Check database integrity
+// @Description  Run a synchronous check or submit an asynchronous integrity job
+// @Tags         admin
+// @Produce      json
+// @Param        quick  query  bool  false  "Skip expensive checksum verification"
+// @Param        async  query  bool  false  "Submit as an asynchronous job"
+// @Success      200  {object}  db.CheckResult
+// @Success      202  {object}  adminJob
+// @Failure      409  {object}  db.CheckResult
+// @Router       /api/v1/admin/check [get]
 func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 	quick := r.URL.Query().Get("quick")
 	quickMode := quick == "1" || strings.EqualFold(quick, "true")
@@ -29,6 +39,15 @@ func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, result)
 }
 
+// handleAdminCheckJob godoc
+// @Summary      Get integrity-check job
+// @Description  Return the status and result of an asynchronous integrity check
+// @Tags         admin
+// @Produce      json
+// @Param        jobID  path  string  true  "Job ID"
+// @Success      200  {object}  adminJob
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/admin/check/jobs/{jobID} [get]
 func (s *HTTPServer) handleAdminCheckJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobID")
 	if id == "" {

@@ -10,6 +10,19 @@ import (
 )
 
 // handleQueryMultiChannel queries multiple channels: GET .../channels/data?ids=0,1,2
+// @Summary      Query multiple channels
+// @Description  Read aligned sample-index ranges from multiple channels
+// @Tags         channels
+// @Produce      json
+// @Param        studyID   path   string  true   "Study ID"
+// @Param        ids       query  string  true   "Comma-separated channel IDs"
+// @Param        idx_start query  int     false  "Start sample index"
+// @Param        idx_end   query  int     false  "End sample index"
+// @Param        physical  query  bool    false  "Return physical values"
+// @Param        reference query  string  false  "Comma-separated reference channel IDs"
+// @Success      200  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/channels/data [get]
 func (s *HTTPServer) handleQueryMultiChannel(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

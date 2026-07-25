@@ -19,7 +19,8 @@ endif
 
 # swag version should match github.com/swaggo/swag in go.mod
 SWAG_PKG := github.com/swaggo/swag/cmd/swag@v1.16.6
-SWAG_INIT := go run $(SWAG_PKG) init -g cmd/eegdb/main.go -o docs --parseDependency --parseInternal
+SWAG_DIRS := cmd/eegdb,pkg/api/httpapi,pkg/common,pkg/db,pkg/quality,pkg/query
+SWAG_INIT := go run $(SWAG_PKG) init -g main.go -d $(SWAG_DIRS) -o docs --parseInternal
 
 # Default target
 all: build

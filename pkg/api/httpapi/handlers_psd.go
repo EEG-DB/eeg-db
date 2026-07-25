@@ -35,6 +35,24 @@ type psdChannel struct {
 // Single-channel and multi-channel PSD deliberately use the same response
 // shape. Each channel owns its own Welch result so callers can compare band
 // power across channels without learning multiple API formats.
+// @Summary      Query PSD and band power
+// @Description  Compute Welch PSD and EEG band-power summaries for one or more channels
+// @Tags         analysis
+// @Produce      json
+// @Param        studyID    path   string  true   "Study ID"
+// @Param        channels   query  string  false  "Comma-separated channel IDs"
+// @Param        idx_start  query  int     false  "Start sample index"
+// @Param        idx_end    query  int     false  "End sample index"
+// @Param        physical   query  bool    false  "Convert digital samples to physical values"
+// @Param        reference  query  string  false  "Comma-separated reference channel IDs"
+// @Param        window_sec query  number  false  "Welch window length in seconds" default(2)
+// @Param        overlap    query  number  false  "Window overlap ratio" default(0.5)
+// @Param        fmin       query  number  false  "Minimum frequency"
+// @Param        fmax       query  number  false  "Maximum frequency"
+// @Success      200  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/psd [get]
 func (s *HTTPServer) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

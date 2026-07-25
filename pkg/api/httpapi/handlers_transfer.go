@@ -150,11 +150,11 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 // @Tags         studies
 // @Accept       json
 // @Produce      octet-stream
-// @Param        id   path      string  true  "Study ID"
+// @Param        studyID  path      string  true  "Study ID"
 // @Success      200  {file}    binary  "EDF file"
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/studies/{id}/export [post]
+// @Router       /api/v1/studies/{studyID}/export [post]
 func (s *HTTPServer) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")

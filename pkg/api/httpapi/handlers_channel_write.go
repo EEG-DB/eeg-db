@@ -24,12 +24,12 @@ type WriteSampleRequest struct {
 // @Tags         channels
 // @Accept       json
 // @Produce      json
-// @Param        id       path      string              true  "Study ID"
-// @Param        ch       path      int                 true  "Channel ID"
+// @Param        studyID    path      string              true  "Study ID"
+// @Param        channelID  path      int                 true  "Channel ID"
 // @Param        request  body      WriteSampleRequest  true  "Sample data"
 // @Success      200      {object}  map[string]string   "{\"status\":\"ok\"}"
 // @Failure      400      {object}  map[string]string
-// @Router       /api/v1/studies/{id}/channels/{ch}/data [post]
+// @Router       /api/v1/studies/{studyID}/channels/{channelID}/data [post]
 func (s *HTTPServer) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 
 	studyID, channelID, ok := pathStudyAndChannel(r)
@@ -108,12 +108,12 @@ type WriteBatchResponse struct {
 // @Tags         channels
 // @Accept       json
 // @Produce      json
-// @Param        id       path      string             true  "Study ID"
+// @Param        studyID  path      string             true  "Study ID"
 // @Param        channel  query     int                true  "Channel ID"
 // @Param        request  body      WriteBatchRequest  true  "Batch sample data"
 // @Success      200      {object}  WriteBatchResponse
 // @Failure      400      {object}  map[string]string
-// @Router       /api/v1/studies/{id}/batch [post]
+// @Router       /api/v1/studies/{studyID}/batch [post]
 func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")
@@ -215,11 +215,11 @@ func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 // @Tags         studies
 // @Accept       json
 // @Produce      json
-// @Param        id   path      string  true  "Study ID"
+// @Param        studyID  path      string  true  "Study ID"
 // @Success      200  {object}  map[string]string  "{\"status\":\"flushed\"}"
 // @Failure      400  {object}  map[string]string
 // @Failure      500  {object}  map[string]string
-// @Router       /api/v1/studies/{id}/flush [post]
+// @Router       /api/v1/studies/{studyID}/flush [post]
 func (s *HTTPServer) handleFlushMemTable(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")
@@ -235,14 +235,3 @@ func (s *HTTPServer) handleFlushMemTable(w http.ResponseWriter, r *http.Request)
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "flushed"})
 }
-
-// --- Stats handler ---
-
-// handleStats returns database statistics
-// @Summary      Get database stats
-// @Description  Get database and memtable statistics
-// @Tags         system
-// @Accept       json
-// @Produce      json
-// @Success      200  {object}  map[string]interface{}
-// @Router       /api/v1/stats [get]

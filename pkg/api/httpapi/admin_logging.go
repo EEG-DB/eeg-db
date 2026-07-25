@@ -34,10 +34,28 @@ func settingsToResponse(s common.LogSettings) loggingSettingsResponse {
 	}
 }
 
+// getAdminLogging godoc
+// @Summary      Get runtime logging settings
+// @Description  Return the active log level and performance-log settings
+// @Tags         admin
+// @Produce      json
+// @Success      200  {object}  loggingSettingsResponse
+// @Router       /api/v1/admin/logging [get]
 func (s *HTTPServer) getAdminLogging(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, settingsToResponse(common.GetLogSettings()))
 }
 
+// updateAdminLogging godoc
+// @Summary      Update runtime logging settings
+// @Description  Replace or partially update log level and performance-log settings
+// @Tags         admin
+// @Accept       json
+// @Produce      json
+// @Param        settings  body  loggingSettingsRequest  true  "Logging settings"
+// @Success      200  {object}  loggingSettingsResponse
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/admin/logging [put]
+// @Router       /api/v1/admin/logging [patch]
 func (s *HTTPServer) updateAdminLogging(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
 	if err != nil {

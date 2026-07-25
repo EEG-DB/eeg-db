@@ -11,6 +11,13 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
+// handleMetrics godoc
+// @Summary      Prometheus metrics
+// @Description  Export database, HTTP, query, storage, and Go runtime metrics
+// @Tags         system
+// @Produce      text/plain
+// @Success      200  {string}  string
+// @Router       /metrics [get]
 func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	stats := s.database.Stats()
 	storage := s.database.StorageStats()

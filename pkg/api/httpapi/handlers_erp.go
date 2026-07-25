@@ -37,6 +37,28 @@ type erpChannel struct {
 	DataType    string    `json:"data_type"`
 }
 
+// handleQueryERP godoc
+// @Summary      Query ERP aggregates
+// @Description  Aggregate event-locked epochs into mean, standard deviation, and SEM
+// @Tags         analysis
+// @Produce      json
+// @Param        studyID           path   string  true   "Study ID"
+// @Param        pre_ms            query  int     true   "Milliseconds before each event"
+// @Param        post_ms           query  int     true   "Milliseconds after each event"
+// @Param        channels          query  string  false  "Comma-separated channel IDs"
+// @Param        type              query  string  false  "Event type"
+// @Param        code              query  string  false  "Event code prefix"
+// @Param        trial_id          query  string  false  "Trial ID"
+// @Param        source            query  string  false  "Event source"
+// @Param        physical          query  bool    false  "Return physical values"
+// @Param        reference         query  string  false  "Comma-separated reference channel IDs"
+// @Param        reject_artifact   query  bool    false  "Reject epochs overlapping artifacts"
+// @Param        baseline_start_ms query  int     false  "Baseline start relative to event"
+// @Param        baseline_end_ms   query  int     false  "Baseline end relative to event"
+// @Success      200  {object}  erpResponse
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/erp [get]
 func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

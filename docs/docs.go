@@ -24,6 +24,498 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/admin/check": {
+            "get": {
+                "description": "Run a synchronous check or submit an asynchronous integrity job",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Check database integrity",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "Skip expensive checksum verification",
+                        "name": "quick",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Submit as an asynchronous job",
+                        "name": "async",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/db.CheckResult"
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.adminJob"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/db.CheckResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/check/jobs/{jobID}": {
+            "get": {
+                "description": "Return the status and result of an asynchronous integrity check",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get integrity-check job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "jobID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.adminJob"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/compact": {
+            "post": {
+                "description": "Trigger storage compaction for one study",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Compact a study",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "study_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/jobs": {
+            "get": {
+                "description": "List integrity-check and quality-scan jobs",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List admin jobs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Submit an integrity check or quality scan",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Create an admin job",
+                "parameters": [
+                    {
+                        "description": "Job request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.adminJob"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/jobs/{jobID}": {
+            "get": {
+                "description": "Return one admin job by ID",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get an admin job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "jobID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.adminJob"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Request cancellation of a queued or running admin job",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Cancel an admin job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "jobID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.adminJob"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/logging": {
+            "get": {
+                "description": "Return the active log level and performance-log settings",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get runtime logging settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace or partially update log level and performance-log settings",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update runtime logging settings",
+                "parameters": [
+                    {
+                        "description": "Logging settings",
+                        "name": "settings",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Replace or partially update log level and performance-log settings",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update runtime logging settings",
+                "parameters": [
+                    {
+                        "description": "Logging settings",
+                        "name": "settings",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/tokens": {
+            "get": {
+                "description": "List token metadata without returning token secrets",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "List API tokens",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Create a token and return its secret once",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Create an API token",
+                "parameters": [
+                    {
+                        "description": "Token name and role",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/tokens/{tokenID}": {
+            "delete": {
+                "description": "Revoke an API token by numeric ID",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Revoke an API token",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Token ID",
+                        "name": "tokenID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/nonce": {
+            "get": {
+                "description": "Return a short-lived nonce for challenge-response authentication",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Issue an authentication nonce",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/edf": {
             "post": {
                 "description": "Upload an EDF file. Study ID is auto-generated (snowflake) and returned in the response body. Only file is required.",
@@ -68,7 +560,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/pkg_api_httpapi.ImportEDFResponse"
+                            "$ref": "#/definitions/httpapi.ImportEDFResponse"
                         }
                     },
                     "400": {
@@ -158,7 +650,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/pkg_api_httpapi.CreateStudyRequest"
+                            "$ref": "#/definitions/httpapi.CreateStudyRequest"
                         }
                     }
                 ],
@@ -166,7 +658,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.Study"
+                            "$ref": "#/definitions/common.Study"
                         }
                     },
                     "400": {
@@ -261,7 +753,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{id}": {
+        "/api/v1/studies/{studyID}": {
             "get": {
                 "description": "Get detailed information about a specific study",
                 "consumes": [
@@ -278,7 +770,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Study ID",
-                        "name": "id",
+                        "name": "studyID",
                         "in": "path",
                         "required": true
                     }
@@ -287,7 +779,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.Study"
+                            "$ref": "#/definitions/common.Study"
                         }
                     },
                     "400": {
@@ -326,7 +818,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Study ID",
-                        "name": "id",
+                        "name": "studyID",
                         "in": "path",
                         "required": true
                     },
@@ -336,7 +828,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/pkg_api_httpapi.UpdateStudyRequest"
+                            "$ref": "#/definitions/httpapi.UpdateStudyRequest"
                         }
                     }
                 ],
@@ -344,7 +836,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.Study"
+                            "$ref": "#/definitions/common.Study"
                         }
                     },
                     "400": {
@@ -383,7 +875,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Study ID",
-                        "name": "id",
+                        "name": "studyID",
                         "in": "path",
                         "required": true
                     }
@@ -419,7 +911,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{id}/batch": {
+        "/api/v1/studies/{studyID}/batch": {
             "post": {
                 "description": "Write multiple samples to a channel in batch (supports JSON and Protobuf)",
                 "consumes": [
@@ -436,7 +928,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Study ID",
-                        "name": "id",
+                        "name": "studyID",
                         "in": "path",
                         "required": true
                     },
@@ -453,7 +945,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/pkg_api_httpapi.WriteBatchRequest"
+                            "$ref": "#/definitions/httpapi.WriteBatchRequest"
                         }
                     }
                 ],
@@ -461,7 +953,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/pkg_api_httpapi.WriteBatchResponse"
+                            "$ref": "#/definitions/httpapi.WriteBatchResponse"
                         }
                     },
                     "400": {
@@ -476,7 +968,143 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{id}/channels/{ch}/data": {
+        "/api/v1/studies/{studyID}/channels/data": {
+            "get": {
+                "description": "Read aligned sample-index ranges from multiple channels",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Query multiple channels",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated channel IDs",
+                        "name": "ids",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start sample index",
+                        "name": "idx_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End sample index",
+                        "name": "idx_end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Return physical values",
+                        "name": "physical",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated reference channel IDs",
+                        "name": "reference",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/channels/{channelID}/arrow": {
+            "get": {
+                "description": "Export a channel sample-index range as an Apache Arrow IPC stream",
+                "produces": [
+                    "application/vnd.apache.arrow.stream"
+                ],
+                "tags": [
+                    "channels"
+                ],
+                "summary": "Export channel as Arrow",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Channel ID",
+                        "name": "channelID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start sample index",
+                        "name": "idx_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End sample index",
+                        "name": "idx_end",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/channels/{channelID}/data": {
             "get": {
                 "description": "Query EEG channel data by sample index range or timestamp range",
                 "consumes": [
@@ -493,14 +1121,14 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Study ID",
-                        "name": "id",
+                        "name": "studyID",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "integer",
                         "description": "Channel ID",
-                        "name": "ch",
+                        "name": "channelID",
                         "in": "path",
                         "required": true
                     },
@@ -539,7 +1167,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/pkg_api_httpapi.ChannelDataResponse"
+                            "$ref": "#/definitions/httpapi.ChannelDataResponse"
                         }
                     },
                     "400": {
@@ -578,14 +1206,14 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Study ID",
-                        "name": "id",
+                        "name": "studyID",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "integer",
                         "description": "Channel ID",
-                        "name": "ch",
+                        "name": "channelID",
                         "in": "path",
                         "required": true
                     },
@@ -595,7 +1223,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/pkg_api_httpapi.WriteSampleRequest"
+                            "$ref": "#/definitions/httpapi.WriteSampleRequest"
                         }
                     }
                 ],
@@ -621,7 +1249,373 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{id}/export": {
+        "/api/v1/studies/{studyID}/epochs": {
+            "get": {
+                "description": "Read multi-channel windows around matching study events",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "analysis"
+                ],
+                "summary": "Query event-locked epochs",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Milliseconds before each event",
+                        "name": "pre_ms",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Milliseconds after each event",
+                        "name": "post_ms",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated channel IDs",
+                        "name": "channels",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event type",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event code prefix",
+                        "name": "code",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trial ID",
+                        "name": "trial_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event source",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Return physical values",
+                        "name": "physical",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated reference channel IDs",
+                        "name": "reference",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Reject epochs overlapping artifacts",
+                        "name": "reject_artifact",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include overlapping artifact events",
+                        "name": "include_artifacts",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.epochResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/erp": {
+            "get": {
+                "description": "Aggregate event-locked epochs into mean, standard deviation, and SEM",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "analysis"
+                ],
+                "summary": "Query ERP aggregates",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Milliseconds before each event",
+                        "name": "pre_ms",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Milliseconds after each event",
+                        "name": "post_ms",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated channel IDs",
+                        "name": "channels",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event type",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event code prefix",
+                        "name": "code",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trial ID",
+                        "name": "trial_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event source",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Return physical values",
+                        "name": "physical",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated reference channel IDs",
+                        "name": "reference",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Reject epochs overlapping artifacts",
+                        "name": "reject_artifact",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Baseline start relative to event",
+                        "name": "baseline_start_ms",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Baseline end relative to event",
+                        "name": "baseline_end_ms",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.erpResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/events": {
+            "get": {
+                "description": "Query events by time, channel, code, type, trial, or source",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Query study events",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start timestamp in microseconds",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End timestamp in microseconds",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Channel ID",
+                        "name": "channel",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event code prefix",
+                        "name": "code",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event type",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trial ID",
+                        "name": "trial_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event source",
+                        "name": "source",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Append a batch of normalized events to a study",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Append study events",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Events to append",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.eventsWriteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/export": {
             "post": {
                 "description": "Export a study to EDF format for download",
                 "consumes": [
@@ -638,7 +1632,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Study ID",
-                        "name": "id",
+                        "name": "studyID",
                         "in": "path",
                         "required": true
                     }
@@ -671,7 +1665,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{id}/flush": {
+        "/api/v1/studies/{studyID}/flush": {
             "post": {
                 "description": "Force flush the in-memory data to persistent SSTable storage",
                 "consumes": [
@@ -688,7 +1682,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "Study ID",
-                        "name": "id",
+                        "name": "studyID",
                         "in": "path",
                         "required": true
                     }
@@ -723,10 +1717,561 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/api/v1/studies/{studyID}/psd": {
+            "get": {
+                "description": "Compute Welch PSD and EEG band-power summaries for one or more channels",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "analysis"
+                ],
+                "summary": "Query PSD and band power",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated channel IDs",
+                        "name": "channels",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start sample index",
+                        "name": "idx_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End sample index",
+                        "name": "idx_end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Convert digital samples to physical values",
+                        "name": "physical",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated reference channel IDs",
+                        "name": "reference",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "default": 2,
+                        "description": "Welch window length in seconds",
+                        "name": "window_sec",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "default": 0.5,
+                        "description": "Window overlap ratio",
+                        "name": "overlap",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "description": "Minimum frequency",
+                        "name": "fmin",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "description": "Maximum frequency",
+                        "name": "fmax",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/quality": {
+            "get": {
+                "description": "Query quality annotations and summaries for a study",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "quality"
+                ],
+                "summary": "Query quality annotations",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Quality type",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Severity",
+                        "name": "severity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Annotation source",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Channel ID",
+                        "name": "channel",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start sample index",
+                        "name": "idx_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End sample index",
+                        "name": "idx_end",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a manual or external quality annotation to a study",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "quality"
+                ],
+                "summary": "Add a quality annotation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Quality annotation",
+                        "name": "annotation",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/common.QualityAnnotation"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/common.QualityAnnotation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/quality/scan": {
+            "post": {
+                "description": "Run the built-in artifact and signal-quality detector",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "quality"
+                ],
+                "summary": "Scan study quality",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Submit as an asynchronous job",
+                        "name": "async",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Detector thresholds",
+                        "name": "options",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/quality.DetectorOptions"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.QualityScanReport"
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.adminJob"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/quality/score": {
+            "get": {
+                "description": "Calculate one quality score for a study, channel, or index range",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "quality"
+                ],
+                "summary": "Calculate a quality score",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Channel ID",
+                        "name": "channel",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start sample index",
+                        "name": "idx_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End sample index",
+                        "name": "idx_end",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/common.QualityScore"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/quality/scores": {
+            "get": {
+                "description": "Return study, channel, and optional fixed-range quality scores",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "quality"
+                ],
+                "summary": "Calculate quality scores",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated channel IDs",
+                        "name": "channels",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start sample index",
+                        "name": "idx_start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End sample index",
+                        "name": "idx_end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Samples per score window",
+                        "name": "range_samples",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Score window step",
+                        "name": "range_step",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.qualityScoresResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/studies/{studyID}/trials": {
+            "get": {
+                "description": "Group study events by trial ID and filter the resulting trials",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "analysis"
+                ],
+                "summary": "Query trials",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Study ID",
+                        "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trial ID",
+                        "name": "trial_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Stimulus code",
+                        "name": "stimulus_code",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Response code",
+                        "name": "response_code",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trial condition",
+                        "name": "condition",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Start timestamp in microseconds",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "End timestamp in microseconds",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Correct response filter",
+                        "name": "correct",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Artifact presence filter",
+                        "name": "has_artifact",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/health": {
+            "get": {
+                "description": "Report whether the HTTP process is running",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "Health check",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/metrics": {
+            "get": {
+                "description": "Export database, HTTP, query, storage, and Go runtime metrics",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "Prometheus metrics",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
-        "github_com_eegdb_eegdb_pkg_common.ChannelDef": {
+        "common.ChannelDef": {
             "type": "object",
             "properties": {
                 "channel_id": {
@@ -791,7 +2336,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_eegdb_eegdb_pkg_common.Event": {
+        "common.Event": {
             "type": "object",
             "properties": {
                 "attributes": {
@@ -835,7 +2380,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_eegdb_eegdb_pkg_common.IndexRange": {
+        "common.IndexRange": {
             "type": "object",
             "properties": {
                 "end": {
@@ -846,7 +2391,186 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_eegdb_eegdb_pkg_common.SSTableRef": {
+        "common.QualityAnnotation": {
+            "type": "object",
+            "properties": {
+                "algorithm": {
+                    "type": "string"
+                },
+                "algorithm_version": {
+                    "type": "string"
+                },
+                "channel_id": {
+                    "type": "integer"
+                },
+                "confidence": {
+                    "type": "number"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "end_index": {
+                    "type": "integer"
+                },
+                "end_time_us": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "metrics": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "review_note": {
+                    "type": "string"
+                },
+                "reviewed_by": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "start_time_us": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "common.QualityScanReport": {
+            "type": "object",
+            "properties": {
+                "algorithm": {
+                    "type": "string"
+                },
+                "algorithm_version": {
+                    "type": "string"
+                },
+                "annotations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.QualityAnnotation"
+                    }
+                },
+                "detector_options": {},
+                "scanned_channels": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "summaries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.QualitySummary"
+                    }
+                }
+            }
+        },
+        "common.QualityScore": {
+            "type": "object",
+            "properties": {
+                "annotation_count": {
+                    "type": "integer"
+                },
+                "artifact_overlap_ratio": {
+                    "type": "number"
+                },
+                "bad_sample_ratio": {
+                    "type": "number"
+                },
+                "channel_id": {
+                    "type": "integer"
+                },
+                "dominant_issues": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end_index": {
+                    "type": "integer"
+                },
+                "grade": {
+                    "type": "string"
+                },
+                "issue_breakdown": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "number",
+                        "format": "float64"
+                    }
+                },
+                "score": {
+                    "type": "number"
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "unusable_sample_ratio": {
+                    "type": "number"
+                }
+            }
+        },
+        "common.QualitySummary": {
+            "type": "object",
+            "properties": {
+                "algorithm": {
+                    "type": "string"
+                },
+                "algorithm_version": {
+                    "type": "string"
+                },
+                "annotation_count": {
+                    "type": "integer"
+                },
+                "bad_count": {
+                    "type": "integer"
+                },
+                "bad_sample_count": {
+                    "type": "integer"
+                },
+                "channel_id": {
+                    "type": "integer"
+                },
+                "last_quality_scan_at": {
+                    "type": "string"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "unusable_count": {
+                    "type": "integer"
+                },
+                "unusable_sample_count": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "worst_severity": {
+                    "type": "string"
+                }
+            }
+        },
+        "common.SSTableRef": {
             "type": "object",
             "properties": {
                 "created_at": {
@@ -859,7 +2583,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "index_range": {
-                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.IndexRange"
+                    "$ref": "#/definitions/common.IndexRange"
                 },
                 "level": {
                     "description": "0=L0 flush, 1=L1 compact, ...",
@@ -880,7 +2604,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_eegdb_eegdb_pkg_common.SourceFileMetadata": {
+        "common.SourceFileMetadata": {
             "type": "object",
             "properties": {
                 "format": {
@@ -915,16 +2639,16 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_eegdb_eegdb_pkg_common.Study": {
+        "common.Study": {
             "type": "object",
             "properties": {
                 "attributes": {
-                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs"
+                    "$ref": "#/definitions/common.StudyAttrs"
                 },
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef"
+                        "$ref": "#/definitions/common.ChannelDef"
                     }
                 },
                 "created_at": {
@@ -940,7 +2664,7 @@ const docTemplate = `{
                 "events": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.Event"
+                        "$ref": "#/definitions/common.Event"
                     }
                 },
                 "name": {
@@ -957,7 +2681,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source_file": {
-                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata"
+                    "$ref": "#/definitions/common.SourceFileMetadata"
                 },
                 "source_file_format": {
                     "description": "edf|edfplus|bdf|bdfplus (from EDFlib, not extension)",
@@ -970,7 +2694,7 @@ const docTemplate = `{
                 "sstable_files": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.SSTableRef"
+                        "$ref": "#/definitions/common.SSTableRef"
                     }
                 },
                 "start_index": {
@@ -984,7 +2708,7 @@ const docTemplate = `{
                 }
             }
         },
-        "github_com_eegdb_eegdb_pkg_common.StudyAttrs": {
+        "common.StudyAttrs": {
             "type": "object",
             "properties": {
                 "condition": {
@@ -1025,7 +2749,104 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api_httpapi.ChannelDataResponse": {
+        "db.ChannelQueryResult": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "integer"
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "references": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "sample_count": {
+                    "type": "integer"
+                },
+                "samples": {},
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "db.CheckIssue": {
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "study_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "db.CheckResult": {
+            "type": "object",
+            "properties": {
+                "block_index_gaps": {
+                    "type": "integer"
+                },
+                "block_index_overlaps": {
+                    "type": "integer"
+                },
+                "checked_blocks": {
+                    "type": "integer"
+                },
+                "checked_sstables": {
+                    "type": "integer"
+                },
+                "corrupt_sstables": {
+                    "type": "integer"
+                },
+                "index_range_mismatches": {
+                    "type": "integer"
+                },
+                "invalid_channels": {
+                    "type": "integer"
+                },
+                "invalid_studies": {
+                    "type": "integer"
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/db.CheckIssue"
+                    }
+                },
+                "missing_sstables": {
+                    "type": "integer"
+                },
+                "ok": {
+                    "type": "boolean"
+                },
+                "orphan_sstables": {
+                    "type": "integer"
+                },
+                "referenced_sstables": {
+                    "type": "integer"
+                },
+                "remote_only_sstables": {
+                    "type": "integer"
+                },
+                "studies": {
+                    "type": "integer"
+                },
+                "verified_checksum_blocks": {
+                    "type": "integer"
+                }
+            }
+        },
+        "httpapi.ChannelDataResponse": {
             "description": "Response for channel data query",
             "type": "object",
             "properties": {
@@ -1049,17 +2870,17 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api_httpapi.CreateStudyRequest": {
+        "httpapi.CreateStudyRequest": {
             "description": "Request body for creating a new study",
             "type": "object",
             "properties": {
                 "attributes": {
-                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs"
+                    "$ref": "#/definitions/common.StudyAttrs"
                 },
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef"
+                        "$ref": "#/definitions/common.ChannelDef"
                     }
                 },
                 "name": {
@@ -1067,21 +2888,21 @@ const docTemplate = `{
                     "example": "Baseline Recording"
                 },
                 "source_file": {
-                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata"
+                    "$ref": "#/definitions/common.SourceFileMetadata"
                 }
             }
         },
-        "pkg_api_httpapi.ImportEDFResponse": {
+        "httpapi.ImportEDFResponse": {
             "description": "Import result; study_id is always server-generated and returned in the response.",
             "type": "object",
             "properties": {
                 "attributes": {
-                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs"
+                    "$ref": "#/definitions/common.StudyAttrs"
                 },
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef"
+                        "$ref": "#/definitions/common.ChannelDef"
                     }
                 },
                 "end_index": {
@@ -1099,7 +2920,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source_file": {
-                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.SourceFileMetadata"
+                    "$ref": "#/definitions/common.SourceFileMetadata"
                 },
                 "source_file_format": {
                     "description": "from EDFlib content, not filename",
@@ -1121,17 +2942,17 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api_httpapi.UpdateStudyRequest": {
+        "httpapi.UpdateStudyRequest": {
             "description": "Request body for updating a study",
             "type": "object",
             "properties": {
                 "attributes": {
-                    "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.StudyAttrs"
+                    "$ref": "#/definitions/common.StudyAttrs"
                 },
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/github_com_eegdb_eegdb_pkg_common.ChannelDef"
+                        "$ref": "#/definitions/common.ChannelDef"
                     }
                 },
                 "name": {
@@ -1140,7 +2961,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api_httpapi.WriteBatchRequest": {
+        "httpapi.WriteBatchRequest": {
             "description": "Request body for batch writing samples",
             "type": "object",
             "properties": {
@@ -1156,7 +2977,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api_httpapi.WriteBatchResponse": {
+        "httpapi.WriteBatchResponse": {
             "description": "Response for batch write",
             "type": "object",
             "properties": {
@@ -1170,7 +2991,7 @@ const docTemplate = `{
                 }
             }
         },
-        "pkg_api_httpapi.WriteSampleRequest": {
+        "httpapi.WriteSampleRequest": {
             "description": "Request body for writing a single sample",
             "type": "object",
             "properties": {
@@ -1181,6 +3002,349 @@ const docTemplate = `{
                 "value": {
                     "type": "integer",
                     "example": 100
+                }
+            }
+        },
+        "httpapi.adminJob": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "job_id": {
+                    "type": "string"
+                },
+                "params": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "progress": {
+                    "type": "number"
+                },
+                "result": {},
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpapi.epochResponse": {
+            "type": "object",
+            "properties": {
+                "artifact_aware": {
+                    "type": "boolean"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "epochs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/httpapi.epochWindow"
+                    }
+                },
+                "physical": {
+                    "type": "boolean"
+                },
+                "post_ms": {
+                    "type": "integer"
+                },
+                "pre_ms": {
+                    "type": "integer"
+                },
+                "references": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "rejected_count": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpapi.epochWindow": {
+            "type": "object",
+            "properties": {
+                "artifacts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.Event"
+                    }
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/db.ChannelQueryResult"
+                    }
+                },
+                "end_us": {
+                    "type": "integer"
+                },
+                "event": {
+                    "$ref": "#/definitions/common.Event"
+                },
+                "has_artifact": {
+                    "type": "boolean"
+                },
+                "idx_end": {
+                    "type": "integer"
+                },
+                "idx_start": {
+                    "type": "integer"
+                },
+                "start_us": {
+                    "type": "integer"
+                }
+            }
+        },
+        "httpapi.erpChannel": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "integer"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "mean": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "sample_count": {
+                    "type": "integer"
+                },
+                "sem": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "std": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpapi.erpResponse": {
+            "type": "object",
+            "properties": {
+                "baseline_end_ms": {
+                    "type": "integer"
+                },
+                "baseline_start_ms": {
+                    "type": "integer"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/httpapi.erpChannel"
+                    }
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "physical": {
+                    "type": "boolean"
+                },
+                "post_ms": {
+                    "type": "integer"
+                },
+                "pre_ms": {
+                    "type": "integer"
+                },
+                "references": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "rejected_count": {
+                    "type": "integer"
+                },
+                "sample_rate": {
+                    "type": "number"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "time_axis_ms": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                }
+            }
+        },
+        "httpapi.eventsWriteRequest": {
+            "type": "object",
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.Event"
+                    }
+                }
+            }
+        },
+        "httpapi.loggingSettingsRequest": {
+            "type": "object",
+            "properties": {
+                "level": {
+                    "type": "string"
+                },
+                "perf_enabled": {
+                    "type": "boolean"
+                },
+                "perf_verbose": {
+                    "type": "boolean"
+                },
+                "slow_threshold_ms": {
+                    "type": "integer"
+                }
+            }
+        },
+        "httpapi.loggingSettingsResponse": {
+            "type": "object",
+            "properties": {
+                "debug_enabled": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "perf_enabled": {
+                    "type": "boolean"
+                },
+                "perf_verbose": {
+                    "type": "boolean"
+                },
+                "slow_threshold_ms": {
+                    "type": "integer"
+                }
+            }
+        },
+        "httpapi.qualityScoresResponse": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.QualityScore"
+                    }
+                },
+                "range_samples": {
+                    "type": "integer"
+                },
+                "range_step": {
+                    "type": "integer"
+                },
+                "ranges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/common.QualityScore"
+                    }
+                },
+                "study": {
+                    "$ref": "#/definitions/common.QualityScore"
+                },
+                "study_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "quality.DetectorOptions": {
+            "type": "object",
+            "properties": {
+                "bad_channel_ratio": {
+                    "type": "number"
+                },
+                "blink_amplitude_uv": {
+                    "type": "number"
+                },
+                "blink_channels": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "blink_low_freq_ratio": {
+                    "type": "number"
+                },
+                "flatline_max_delta": {
+                    "type": "integer"
+                },
+                "flatline_min_samples": {
+                    "type": "integer"
+                },
+                "high_amplitude_abs": {
+                    "type": "integer"
+                },
+                "high_freq_bad_ratio": {
+                    "type": "number"
+                },
+                "high_freq_max_hz": {
+                    "type": "number"
+                },
+                "high_freq_min_hz": {
+                    "type": "number"
+                },
+                "high_freq_warn_ratio": {
+                    "type": "number"
+                },
+                "line_frequency": {
+                    "type": "number"
+                },
+                "line_noise_bad_ratio": {
+                    "type": "number"
+                },
+                "line_noise_band_hz": {
+                    "type": "number"
+                },
+                "line_noise_warn_ratio": {
+                    "type": "number"
+                },
+                "saturation_margin": {
+                    "type": "integer"
+                },
+                "saturation_ratio": {
+                    "type": "number"
+                },
+                "spike_delta_abs": {
+                    "type": "integer"
+                },
+                "window_samples": {
+                    "type": "integer"
                 }
             }
         }

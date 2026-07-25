@@ -12,6 +12,22 @@ type eventsWriteRequest struct {
 	Events []common.Event `json:"events"`
 }
 
+// handleReadEventsHTTP godoc
+// @Summary      Query study events
+// @Description  Query events by time, channel, code, type, trial, or source
+// @Tags         events
+// @Produce      json
+// @Param        studyID  path   string  true   "Study ID"
+// @Param        start    query  int     false  "Start timestamp in microseconds"
+// @Param        end      query  int     false  "End timestamp in microseconds"
+// @Param        channel  query  int     false  "Channel ID"
+// @Param        code     query  string  false  "Event code prefix"
+// @Param        type     query  string  false  "Event type"
+// @Param        trial_id query  string  false  "Trial ID"
+// @Param        source   query  string  false  "Event source"
+// @Success      200  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/events [get]
 func (s *HTTPServer) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
@@ -84,6 +100,17 @@ func (s *HTTPServer) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request
 	})
 }
 
+// handleWriteEventsHTTP godoc
+// @Summary      Append study events
+// @Description  Append a batch of normalized events to a study
+// @Tags         events
+// @Accept       json
+// @Produce      json
+// @Param        studyID  path  string              true  "Study ID"
+// @Param        request  body  eventsWriteRequest  true  "Events to append"
+// @Success      201  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/events [post]
 func (s *HTTPServer) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -116,6 +143,18 @@ func (s *HTTPServer) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Reques
 }
 
 // handleExportChannelArrow exports channel data as Apache Arrow IPC stream.
+// @Summary      Export channel as Arrow
+// @Description  Export a channel sample-index range as an Apache Arrow IPC stream
+// @Tags         channels
+// @Produce      application/vnd.apache.arrow.stream
+// @Param        studyID   path   string  true   "Study ID"
+// @Param        channelID path   int     true   "Channel ID"
+// @Param        idx_start query  int     false  "Start sample index"
+// @Param        idx_end   query  int     false  "End sample index"
+// @Success      200  {file}    binary
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/channels/{channelID}/arrow [get]
 func (s *HTTPServer) handleExportChannelArrow(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
@@ -171,6 +210,14 @@ func (s *HTTPServer) handleExportChannelArrow(w http.ResponseWriter, r *http.Req
 }
 
 // handleAdminCompact triggers L0→L1 and L1→L2 compaction for a study.
+// @Summary      Compact a study
+// @Description  Trigger storage compaction for one study
+// @Tags         admin
+// @Produce      json
+// @Param        study_id  query  string  true  "Study ID"
+// @Success      200  {object}  map[string]string
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/admin/compact [post]
 func (s *HTTPServer) handleAdminCompact(w http.ResponseWriter, r *http.Request) {
 	studyID := r.URL.Query().Get("study_id")
 	if studyID == "" {

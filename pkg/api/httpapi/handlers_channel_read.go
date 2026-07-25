@@ -23,8 +23,8 @@ type ChannelDataResponse struct {
 // @Tags         channels
 // @Accept       json
 // @Produce      json
-// @Param        id         path      string  true   "Study ID"
-// @Param        ch         path      int     true   "Channel ID"
+// @Param        studyID    path      string  true   "Study ID"
+// @Param        channelID  path      int     true   "Channel ID"
 // @Param        start      query     int     false  "Start timestamp (us since epoch)"
 // @Param        end        query     int     false  "End timestamp (us since epoch)"
 // @Param        idx_start  query     int     false  "Start sample index"
@@ -33,7 +33,7 @@ type ChannelDataResponse struct {
 // @Success      200        {object}  ChannelDataResponse
 // @Failure      400        {object}  map[string]string
 // @Failure      404        {object}  map[string]string
-// @Router       /api/v1/studies/{id}/channels/{ch}/data [get]
+// @Router       /api/v1/studies/{studyID}/channels/{channelID}/data [get]
 func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

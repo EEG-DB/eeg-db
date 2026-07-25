@@ -17,6 +17,7 @@ $MainPkg = "./cmd/eegdb"
 $ExeExt = if ($IsWindows -or $env:OS -eq "Windows_NT") { ".exe" } else { "" }
 $Binary = Join-Path $BuildDir ($BinaryName + $ExeExt)
 $SwagPkg = "github.com/swaggo/swag/cmd/swag@v1.16.6"
+$SwagDirs = "cmd/eegdb,pkg/api/httpapi,pkg/common,pkg/db,pkg/quality,pkg/query"
 
 function Require-Go {
     if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
@@ -35,7 +36,7 @@ function Get-VersionString {
 function Invoke-Swagger {
     Require-Go
     Write-Host ">> swag init (docs/)"
-    & go run $SwagPkg init -g cmd/eegdb/main.go -o docs --parseDependency --parseInternal
+    & go run $SwagPkg init -g main.go -d $SwagDirs -o docs --parseInternal
     if ($LASTEXITCODE -ne 0) {
         throw "Swagger generation failed"
     }

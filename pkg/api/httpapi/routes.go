@@ -69,6 +69,13 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/auth/nonce", s.handleAuthNonce)
 }
 
+// handleHealth godoc
+// @Summary      Health check
+// @Description  Report whether the HTTP process is running
+// @Tags         system
+// @Produce      json
+// @Success      200  {object}  map[string]string
+// @Router       /health [get]
 func handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

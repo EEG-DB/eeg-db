@@ -34,6 +34,27 @@ type epochWindow struct {
 	ChannelResults []db.ChannelQueryResult `json:"channels"`
 }
 
+// handleQueryEpochs godoc
+// @Summary      Query event-locked epochs
+// @Description  Read multi-channel windows around matching study events
+// @Tags         analysis
+// @Produce      json
+// @Param        studyID          path   string  true   "Study ID"
+// @Param        pre_ms           query  int     true   "Milliseconds before each event"
+// @Param        post_ms          query  int     true   "Milliseconds after each event"
+// @Param        channels         query  string  false  "Comma-separated channel IDs"
+// @Param        type             query  string  false  "Event type"
+// @Param        code             query  string  false  "Event code prefix"
+// @Param        trial_id         query  string  false  "Trial ID"
+// @Param        source           query  string  false  "Event source"
+// @Param        physical         query  bool    false  "Return physical values"
+// @Param        reference        query  string  false  "Comma-separated reference channel IDs"
+// @Param        reject_artifact  query  bool    false  "Reject epochs overlapping artifacts"
+// @Param        include_artifacts query bool    false  "Include overlapping artifact events"
+// @Success      200  {object}  epochResponse
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/studies/{studyID}/epochs [get]
 func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
