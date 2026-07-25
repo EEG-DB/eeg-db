@@ -40,6 +40,8 @@ protocol version is increased:
 
 Run `make test-protocol` for the server-side protocol gate. Client repositories
 must run their own golden-frame suite before a release.
+The language-neutral fixture format and Python example are documented in
+[`testdata/tcp_protocol/README.md`](../testdata/tcp_protocol/README.md).
 
 ## Target structure
 
