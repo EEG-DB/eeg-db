@@ -1346,17 +1346,20 @@ func (x *ChannelDefinition) GetTransducer() string {
 }
 
 type StudyAttributes struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Lab           string                 `protobuf:"bytes,1,opt,name=lab,proto3" json:"lab,omitempty"`
-	Paradigm      string                 `protobuf:"bytes,2,opt,name=paradigm,proto3" json:"paradigm,omitempty"`
-	DeviceType    string                 `protobuf:"bytes,3,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
-	Population    string                 `protobuf:"bytes,4,opt,name=population,proto3" json:"population,omitempty"`
-	Condition     string                 `protobuf:"bytes,5,opt,name=condition,proto3" json:"condition,omitempty"`
-	Session       string                 `protobuf:"bytes,6,opt,name=session,proto3" json:"session,omitempty"`
-	SubjectId     string                 `protobuf:"bytes,7,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	Custom        map[string]string      `protobuf:"bytes,8,rep,name=custom,proto3" json:"custom,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	Lab                   string                 `protobuf:"bytes,1,opt,name=lab,proto3" json:"lab,omitempty"`
+	Paradigm              string                 `protobuf:"bytes,2,opt,name=paradigm,proto3" json:"paradigm,omitempty"`
+	DeviceType            string                 `protobuf:"bytes,3,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
+	Population            string                 `protobuf:"bytes,4,opt,name=population,proto3" json:"population,omitempty"`
+	Condition             string                 `protobuf:"bytes,5,opt,name=condition,proto3" json:"condition,omitempty"`
+	Session               string                 `protobuf:"bytes,6,opt,name=session,proto3" json:"session,omitempty"`
+	PrincipalInvestigator string                 `protobuf:"bytes,7,opt,name=principal_investigator,json=principalInvestigator,proto3" json:"principal_investigator,omitempty"`
+	DeviceSerial          string                 `protobuf:"bytes,8,opt,name=device_serial,json=deviceSerial,proto3" json:"device_serial,omitempty"`
+	SamplingRate          string                 `protobuf:"bytes,9,opt,name=sampling_rate,json=samplingRate,proto3" json:"sampling_rate,omitempty"`
+	EthicsApproval        string                 `protobuf:"bytes,10,opt,name=ethics_approval,json=ethicsApproval,proto3" json:"ethics_approval,omitempty"`
+	Custom                map[string]string      `protobuf:"bytes,11,rep,name=custom,proto3" json:"custom,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *StudyAttributes) Reset() {
@@ -1431,9 +1434,30 @@ func (x *StudyAttributes) GetSession() string {
 	return ""
 }
 
-func (x *StudyAttributes) GetSubjectId() string {
+func (x *StudyAttributes) GetPrincipalInvestigator() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PrincipalInvestigator
+	}
+	return ""
+}
+
+func (x *StudyAttributes) GetDeviceSerial() string {
+	if x != nil {
+		return x.DeviceSerial
+	}
+	return ""
+}
+
+func (x *StudyAttributes) GetSamplingRate() string {
+	if x != nil {
+		return x.SamplingRate
+	}
+	return ""
+}
+
+func (x *StudyAttributes) GetEthicsApproval() string {
+	if x != nil {
+		return x.EthicsApproval
 	}
 	return ""
 }
@@ -1455,6 +1479,8 @@ type SourceFileMetadata struct {
 	ImportedBy       string                 `protobuf:"bytes,6,opt,name=imported_by,json=importedBy,proto3" json:"imported_by,omitempty"`
 	SoftwareVersion  string                 `protobuf:"bytes,7,opt,name=software_version,json=softwareVersion,proto3" json:"software_version,omitempty"`
 	ImportedAtUnixMs int64                  `protobuf:"varint,8,opt,name=imported_at_unix_ms,json=importedAtUnixMs,proto3" json:"imported_at_unix_ms,omitempty"`
+	StoredPath       string                 `protobuf:"bytes,9,opt,name=stored_path,json=storedPath,proto3" json:"stored_path,omitempty"`
+	ModifiedAtUnixMs int64                  `protobuf:"varint,10,opt,name=modified_at_unix_ms,json=modifiedAtUnixMs,proto3" json:"modified_at_unix_ms,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1541,6 +1567,20 @@ func (x *SourceFileMetadata) GetSoftwareVersion() string {
 func (x *SourceFileMetadata) GetImportedAtUnixMs() int64 {
 	if x != nil {
 		return x.ImportedAtUnixMs
+	}
+	return 0
+}
+
+func (x *SourceFileMetadata) GetStoredPath() string {
+	if x != nil {
+		return x.StoredPath
+	}
+	return ""
+}
+
+func (x *SourceFileMetadata) GetModifiedAtUnixMs() int64 {
+	if x != nil {
+		return x.ModifiedAtUnixMs
 	}
 	return 0
 }
@@ -3095,7 +3135,7 @@ func (x *FlushStudyResponse) GetStudyId() string {
 
 type Event struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventId       uint64                 `protobuf:"varint,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
 	OnsetUs       int64                  `protobuf:"varint,3,opt,name=onset_us,json=onsetUs,proto3" json:"onset_us,omitempty"`
 	DurationUs    int64                  `protobuf:"varint,4,opt,name=duration_us,json=durationUs,proto3" json:"duration_us,omitempty"`
@@ -3140,11 +3180,11 @@ func (*Event) Descriptor() ([]byte, []int) {
 	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{36}
 }
 
-func (x *Event) GetEventId() uint64 {
+func (x *Event) GetEventId() string {
 	if x != nil {
 		return x.EventId
 	}
-	return 0
+	return ""
 }
 
 func (x *Event) GetType() string {
@@ -3812,7 +3852,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\tprefilter\x18\v \x01(\tR\tprefilter\x12\x1e\n" +
 	"\n" +
 	"transducer\x18\f \x01(\tR\n" +
-	"transducer\"\xd1\x02\n" +
+	"transducer\"\xdc\x03\n" +
 	"\x0fStudyAttributes\x12\x10\n" +
 	"\x03lab\x18\x01 \x01(\tR\x03lab\x12\x1a\n" +
 	"\bparadigm\x18\x02 \x01(\tR\bparadigm\x12\x1f\n" +
@@ -3822,13 +3862,16 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"population\x18\x04 \x01(\tR\n" +
 	"population\x12\x1c\n" +
 	"\tcondition\x18\x05 \x01(\tR\tcondition\x12\x18\n" +
-	"\asession\x18\x06 \x01(\tR\asession\x12\x1d\n" +
-	"\n" +
-	"subject_id\x18\a \x01(\tR\tsubjectId\x12=\n" +
-	"\x06custom\x18\b \x03(\v2%.eegdb.v1.StudyAttributes.CustomEntryR\x06custom\x1a9\n" +
+	"\asession\x18\x06 \x01(\tR\asession\x125\n" +
+	"\x16principal_investigator\x18\a \x01(\tR\x15principalInvestigator\x12#\n" +
+	"\rdevice_serial\x18\b \x01(\tR\fdeviceSerial\x12#\n" +
+	"\rsampling_rate\x18\t \x01(\tR\fsamplingRate\x12'\n" +
+	"\x0fethics_approval\x18\n" +
+	" \x01(\tR\x0eethicsApproval\x12=\n" +
+	"\x06custom\x18\v \x03(\v2%.eegdb.v1.StudyAttributes.CustomEntryR\x06custom\x1a9\n" +
 	"\vCustomEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa2\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf2\x02\n" +
 	"\x12SourceFileMetadata\x12#\n" +
 	"\roriginal_name\x18\x01 \x01(\tR\foriginalName\x12\x1d\n" +
 	"\n" +
@@ -3840,7 +3883,11 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\vimported_by\x18\x06 \x01(\tR\n" +
 	"importedBy\x12)\n" +
 	"\x10software_version\x18\a \x01(\tR\x0fsoftwareVersion\x12-\n" +
-	"\x13imported_at_unix_ms\x18\b \x01(\x03R\x10importedAtUnixMs\"\xa2\x03\n" +
+	"\x13imported_at_unix_ms\x18\b \x01(\x03R\x10importedAtUnixMs\x12\x1f\n" +
+	"\vstored_path\x18\t \x01(\tR\n" +
+	"storedPath\x12-\n" +
+	"\x13modified_at_unix_ms\x18\n" +
+	" \x01(\x03R\x10modifiedAtUnixMs\"\xa2\x03\n" +
 	"\x05Study\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
@@ -3988,7 +4035,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x12FlushStudyResponse\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\"\x9a\x03\n" +
 	"\x05Event\x12\x19\n" +
-	"\bevent_id\x18\x01 \x01(\x04R\aeventId\x12\x12\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x19\n" +
 	"\bonset_us\x18\x03 \x01(\x03R\aonsetUs\x12\x1f\n" +
 	"\vduration_us\x18\x04 \x01(\x03R\n" +

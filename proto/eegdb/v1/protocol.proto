@@ -142,8 +142,11 @@ message StudyAttributes {
   string population = 4;
   string condition = 5;
   string session = 6;
-  string subject_id = 7;
-  map<string, string> custom = 8;
+  string principal_investigator = 7;
+  string device_serial = 8;
+  string sampling_rate = 9;
+  string ethics_approval = 10;
+  map<string, string> custom = 11;
 }
 
 message SourceFileMetadata {
@@ -155,6 +158,8 @@ message SourceFileMetadata {
   string imported_by = 6;
   string software_version = 7;
   int64 imported_at_unix_ms = 8;
+  string stored_path = 9;
+  int64 modified_at_unix_ms = 10;
 }
 
 message Study {
@@ -313,7 +318,7 @@ message FlushStudyResponse {
 }
 
 message Event {
-  uint64 event_id = 1;
+  string event_id = 1;
   string type = 2;
   int64 onset_us = 3;
   int64 duration_us = 4;
