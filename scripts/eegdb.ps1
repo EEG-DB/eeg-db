@@ -42,13 +42,23 @@ function Invoke-Swagger {
     }
 }
 
+function Invoke-ProtocolFixtures {
+    Require-Go
+    Write-Host ">> generate Protobuf v1 TCP fixtures"
+    & go run ./cmd/gentcpfixtures
+    if ($LASTEXITCODE -ne 0) {
+        throw "TCP protocol fixture generation failed"
+    }
+}
+
 function Invoke-Generate {
     Invoke-Swagger
+    Invoke-ProtocolFixtures
 }
 
 function Invoke-VerifyGenerated {
     Invoke-Generate
-    & git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml
+    & git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml testdata/tcp_protobuf_v1/frames.json
     if ($LASTEXITCODE -ne 0) {
         throw "generated files are stale; review and commit the diff"
     }
