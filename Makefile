@@ -1,4 +1,4 @@
-.PHONY: all build generate swagger test-fixtures test test-unit test-integration test-protocol test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
+.PHONY: all build generate swagger proto-lint proto-generate test-fixtures test test-unit test-integration test-protocol test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
 	script-build script-package script-server script-test script-clean script-build-windows script-package-windows script-server-windows script-test-windows script-generate-windows script-test-protocol-windows script-clean-windows
 
 BINARY_NAME=eegdb
@@ -27,6 +27,12 @@ all: build
 
 # Regenerate all committed generated sources.
 generate: swagger
+
+proto-lint:
+	go run github.com/bufbuild/buf/cmd/buf@v1.72.0 lint
+
+proto-generate: proto-lint
+	go run github.com/bufbuild/buf/cmd/buf@v1.72.0 generate
 
 # Regenerate docs/docs.go, docs/swagger.json, docs/swagger.yaml from handler annotations.
 swagger:
