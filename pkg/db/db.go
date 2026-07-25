@@ -170,70 +170,6 @@ func (db *DB) Auth() *auth.Service {
 	return db.auth
 }
 
-// recoverAllStudies recovers WAL data for all existing studies
-func (db *DB) recoverAllStudies() error {
-	studies := db.store.GetAll()
-	if len(studies) == 0 {
-		return nil
-	}
-
-	dbLog.Info("recovering WAL", "study_count", len(studies))
-	for _, study := range studies {
-		// Cache channel defs so auto-flush during/after recovery writes valid SSTables.
-		if len(study.Channels) > 0 {
-			db.memtables.SetStudyChannels(study.StudyID, study.Channels)
-			if db.ringbuf != nil {
-				ids := make([]uint16, len(study.Channels))
-				for i, ch := range study.Channels {
-					ids[i] = ch.ChannelID
-				}
-				db.ringbuf.RegisterStudy(study.StudyID, ids)
-			}
-		}
-		if err := db.memtables.Recover(study.StudyID, study.Channels); err != nil {
-			dbLog.Warn("recover study failed", "study_id", study.StudyID, "err", err)
-			// Continue recovering other studies
-		}
-	}
-	return nil
-}
-
-// onMemTableFlushed is called after a memtable is flushed to SSTable
-func (db *DB) onMemTableFlushed(studyID string, path string) error {
-	study, err := db.store.Get(studyID)
-	if err != nil {
-		dbLog.Error("flush callback: study not found, SSTable metadata not updated", "study_id", studyID, "path", path, "err", err)
-		return err
-	}
-
-	ref := common.SSTableRef{FilePath: path, Level: 0, CreatedAt: time.Now().UTC()}
-	if reader, err := sstable.NewReader(path); err == nil {
-		header := reader.Header()
-		ref.IndexRange = common.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
-		ref.NumBlocks = reader.BlockCount()
-		reader.Close()
-	}
-	if fi, err := os.Stat(path); err == nil {
-		ref.DataSize = fi.Size()
-	}
-
-	study.SSTableFiles = append(study.SSTableFiles, ref)
-	if ref.IndexRange.End > study.EndIndex {
-		study.EndIndex = ref.IndexRange.End
-	}
-	if study.NumSamples < int64(ref.IndexRange.End) {
-		study.NumSamples = int64(ref.IndexRange.End)
-	}
-
-	if err := db.store.Update(study); err != nil {
-		dbLog.Error("flush callback: update study failed", "study_id", studyID, "err", err)
-		return err
-	}
-
-	dbLog.Info("flush callback: updated study", "study_id", studyID, "sstable_path", path)
-	return nil
-}
-
 // Close closes the database
 func (db *DB) Close() error {
 	db.logger.Info("closing database")
@@ -950,37 +886,4 @@ func (db *DB) QueryChannelInt24Range(studyID string, channelID uint16, startTime
 	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
 	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
 	return db.QueryChannelInt24ByIndex(studyID, channelID, startIndex, endIndex)
-}
-
-// FlushMemTable flushes a study's memtable to SSTable
-func (db *DB) FlushMemTable(studyID string) error {
-	defer common.StartTimer(db.logger, "flush_memtable", "study_id", studyID)()
-
-	if db.ringbuf != nil {
-		if err := db.ringbuf.Flush(studyID); err != nil {
-			return fmt.Errorf("ringbuf flush: %w", err)
-		}
-	}
-
-	db.logger.Info("flushing memtable", "study_id", studyID)
-	study, err := db.store.Get(studyID)
-	if err != nil {
-		return err
-	}
-
-	path, err := db.memtables.Flush(studyID, study.Channels, func(studyID string, path string) error {
-		return db.onMemTableFlushed(studyID, path)
-	})
-	if err != nil {
-		db.logger.Error("flush memtable failed", "study_id", studyID, "err", err)
-		return fmt.Errorf("flush memtable: %w", err)
-	}
-
-	if path != "" {
-		db.logger.Info("memtable flushed", "study_id", studyID, "path", path)
-	} else {
-		db.logger.Debug("memtable flush skipped (empty)", "study_id", studyID)
-	}
-
-	return nil
 }

@@ -61,9 +61,10 @@ dependency injection. As those interfaces stabilize, implementation-only
 packages can move under `internal/` without changing the public client surface.
 
 The facade package keeps configuration in `options.go`, operational statistics
-in `stats.go`, and channel catalog helpers in `channel_metadata.go`. `db.go`
-owns the database lifecycle while remaining study, import, and signal methods
-are migrated into focused files incrementally.
+in `stats.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery
+coordination in `recovery.go`, and explicit flush orchestration in `flush.go`.
+`db.go` owns the database lifecycle while remaining study, import, and signal
+methods are migrated into focused files incrementally.
 
 ## Cross-cutting services
 

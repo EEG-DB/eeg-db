@@ -1,0 +1,68 @@
+package db
+
+import (
+	"os"
+	"time"
+
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/sstable"
+)
+
+// recoverAllStudies recovers WAL data for all existing studies.
+func (db *DB) recoverAllStudies() error {
+	studies := db.store.GetAll()
+	if len(studies) == 0 {
+		return nil
+	}
+	dbLog.Info("recovering WAL", "study_count", len(studies))
+	for _, study := range studies {
+		if len(study.Channels) > 0 {
+			db.memtables.SetStudyChannels(study.StudyID, study.Channels)
+			if db.ringbuf != nil {
+				ids := make([]uint16, len(study.Channels))
+				for i, ch := range study.Channels {
+					ids[i] = ch.ChannelID
+				}
+				db.ringbuf.RegisterStudy(study.StudyID, ids)
+			}
+		}
+		if err := db.memtables.Recover(study.StudyID, study.Channels); err != nil {
+			dbLog.Warn("recover study failed", "study_id", study.StudyID, "err", err)
+		}
+	}
+	return nil
+}
+
+// onMemTableFlushed records the SSTable created by a memtable flush.
+func (db *DB) onMemTableFlushed(studyID string, path string) error {
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		dbLog.Error("flush callback: study not found, SSTable metadata not updated", "study_id", studyID, "path", path, "err", err)
+		return err
+	}
+
+	ref := common.SSTableRef{FilePath: path, Level: 0, CreatedAt: time.Now().UTC()}
+	if reader, err := sstable.NewReader(path); err == nil {
+		header := reader.Header()
+		ref.IndexRange = common.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
+		ref.NumBlocks = reader.BlockCount()
+		reader.Close()
+	}
+	if fi, err := os.Stat(path); err == nil {
+		ref.DataSize = fi.Size()
+	}
+
+	study.SSTableFiles = append(study.SSTableFiles, ref)
+	if ref.IndexRange.End > study.EndIndex {
+		study.EndIndex = ref.IndexRange.End
+	}
+	if study.NumSamples < int64(ref.IndexRange.End) {
+		study.NumSamples = int64(ref.IndexRange.End)
+	}
+	if err := db.store.Update(study); err != nil {
+		dbLog.Error("flush callback: update study failed", "study_id", studyID, "err", err)
+		return err
+	}
+	dbLog.Info("flush callback: updated study", "study_id", studyID, "sstable_path", path)
+	return nil
+}

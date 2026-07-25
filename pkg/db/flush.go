@@ -1,0 +1,37 @@
+package db
+
+import (
+	"fmt"
+
+	"github.com/eegdb/eegdb/pkg/common"
+)
+
+// FlushMemTable flushes a study's memtable to SSTable.
+func (db *DB) FlushMemTable(studyID string) error {
+	defer common.StartTimer(db.logger, "flush_memtable", "study_id", studyID)()
+
+	if db.ringbuf != nil {
+		if err := db.ringbuf.Flush(studyID); err != nil {
+			return fmt.Errorf("ringbuf flush: %w", err)
+		}
+	}
+
+	db.logger.Info("flushing memtable", "study_id", studyID)
+	study, err := db.store.Get(studyID)
+	if err != nil {
+		return err
+	}
+	path, err := db.memtables.Flush(studyID, study.Channels, func(studyID string, path string) error {
+		return db.onMemTableFlushed(studyID, path)
+	})
+	if err != nil {
+		db.logger.Error("flush memtable failed", "study_id", studyID, "err", err)
+		return fmt.Errorf("flush memtable: %w", err)
+	}
+	if path != "" {
+		db.logger.Info("memtable flushed", "study_id", studyID, "path", path)
+	} else {
+		db.logger.Debug("memtable flush skipped (empty)", "study_id", studyID)
+	}
+	return nil
+}
