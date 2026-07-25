@@ -36,11 +36,39 @@ jobs:
           CGO_ENABLED: '1'
         run: go run ./cmd/gentestfixtures
 
+      - name: Protocol compatibility tests
+        working-directory: eegdb
+        run: go test ./pkg/api/pb ./pkg/api/tcpapi
+
+      - name: Verify protocol fixtures are current
+        working-directory: eegdb
+        run: |
+          go run ./cmd/gentcpfixtures
+          git diff --exit-code -- testdata/tcp_protocol/v2_frames.json
+
+      - name: Verify Swagger output is current
+        working-directory: eegdb
+        run: |
+          make swagger
+          git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml
+
+      - name: Vet
+        working-directory: eegdb
+        env:
+          CGO_ENABLED: '1'
+        run: go vet ./...
+
       - name: Unit tests
         working-directory: eegdb
         env:
           CGO_ENABLED: '1'
         run: go test -race -short -coverprofile=coverage.out ./...
+
+      - name: Build server
+        working-directory: eegdb
+        env:
+          CGO_ENABLED: '1'
+        run: go build ./cmd/eegdb
 
       - name: Coverage summary
         working-directory: eegdb

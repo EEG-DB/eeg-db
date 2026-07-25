@@ -5,6 +5,14 @@ import (
 	"strconv"
 )
 
+// handleStats returns database statistics.
+// @Summary      Get database stats
+// @Description  Get database and memtable statistics
+// @Tags         system
+// @Accept       json
+// @Produce      json
+// @Success      200  {object}  map[string]interface{}
+// @Router       /api/v1/stats [get]
 func (s *HTTPServer) handleStats(w http.ResponseWriter, r *http.Request) {
 
 	stats := s.database.Stats()

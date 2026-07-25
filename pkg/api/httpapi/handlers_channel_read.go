@@ -8,6 +8,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
+// ChannelDataResponse represents channel query response.
+// @Description Response for channel data query
 type ChannelDataResponse struct {
 	StudyID     string  `json:"study_id" example:"study_001"`
 	ChannelID   uint16  `json:"channel_id" example:"0"`

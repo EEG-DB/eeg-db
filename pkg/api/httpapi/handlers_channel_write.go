@@ -11,6 +11,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/api/pb"
 )
 
+// WriteSampleRequest represents a single sample write request.
+// @Description Request body for writing a single sample
 type WriteSampleRequest struct {
 	SampleIndex uint64 `json:"sample_index" example:"0"`
 	Value       int16  `json:"value" example:"100"`

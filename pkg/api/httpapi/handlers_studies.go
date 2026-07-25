@@ -9,6 +9,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/common"
 )
 
+// CreateStudyRequest represents the request body for creating a study.
+// @Description Request body for creating a new study
 type CreateStudyRequest struct {
 	Name       string                     `json:"name" example:"Baseline Recording"`
 	Attributes common.StudyAttrs          `json:"attributes"`

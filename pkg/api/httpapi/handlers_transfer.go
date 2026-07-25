@@ -15,6 +15,9 @@ import (
 
 const maxImportEDFUploadBytes int64 = 2 << 30 // 2 GiB
 
+// ImportEDFResponse is returned after a successful EDF import.
+// study_id is assigned by the server in the response body (not a required upload field).
+// @Description Import result; study_id is always server-generated and returned in the response.
 type ImportEDFResponse struct {
 	StudyID             string                     `json:"study_id" example:"1792181234567892992"`
 	Name                string                     `json:"name" example:"1792181234567892992"`
