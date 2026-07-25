@@ -64,8 +64,11 @@ The facade package keeps configuration in `options.go`, operational statistics
 in `stats.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery
 coordination in `recovery.go`, and explicit flush orchestration in `flush.go`.
 Study catalog operations live in `study_catalog.go`. `db.go` owns the database
-lifecycle while remaining import and signal methods are migrated into focused
-files incrementally.
+lifecycle and the compact set of core signal reads. EDF import orchestration
+lives in `edf_import.go`, and streaming/batch writes live in `signal_write.go`.
+Typed queries, event operations, import resume, and compaction in
+`extended_operations.go` remain a later split because those sections share more
+storage-specific helpers.
 
 ## Cross-cutting services
 
