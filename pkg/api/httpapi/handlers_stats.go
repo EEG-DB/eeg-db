@@ -1,0 +1,27 @@
+package httpapi
+
+import (
+	"net/http"
+	"strconv"
+)
+
+func (s *HTTPServer) handleStats(w http.ResponseWriter, r *http.Request) {
+
+	stats := s.database.Stats()
+	memtableStats := s.database.MemTableStats()
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"db":       stats,
+		"memtable": memtableStats,
+	})
+}
+
+// --- Helper functions ---
+
+func pathStudyAndChannel(r *http.Request) (string, uint16, bool) {
+	studyID := r.PathValue("studyID")
+	chID, err := strconv.ParseUint(r.PathValue("channelID"), 10, 16)
+	if err != nil {
+		return "", 0, false
+	}
+	return studyID, uint16(chID), true
+}
