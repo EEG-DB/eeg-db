@@ -154,6 +154,18 @@ func Default() Config {
 	return cfg
 }
 
+func defaultStorageConfig() StorageConfig {
+	return StorageConfig{
+		DataDir:                  "./data",
+		MemTableSize:             64 * 1024 * 1024,
+		MaxBlockDurationMs:       domain.DefaultBlockDurationMs,
+		ImportMaxBlockDurationMs: domain.DefaultImportBlockDurationMs,
+		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
+		FlushInterval:            "5m",
+		CompactionInterval:       "1h",
+	}
+}
+
 func validLogLevel(level string) bool {
 	switch strings.ToLower(strings.TrimSpace(level)) {
 	case "debug", "info", "warn", "warning", "error":

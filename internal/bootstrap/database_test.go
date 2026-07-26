@@ -1,0 +1,21 @@
+package bootstrap
+
+import (
+	"testing"
+	"time"
+
+	"github.com/eegdb/eegdb/pkg/config"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
+	options, err := DBOptions(config.Default())
+	require.NoError(t, err)
+	assert.Equal(t, "./data", options.DataDir)
+	assert.Equal(t, uint32(1000), options.BlockDurationMs)
+	assert.Equal(t, uint32(10000), options.ImportBlockDurationMs)
+	assert.Equal(t, 5*time.Minute, options.FlushInterval)
+	assert.Equal(t, time.Hour, options.GCInterval)
+	assert.Equal(t, 24*time.Hour, options.GCGracePeriod)
+}

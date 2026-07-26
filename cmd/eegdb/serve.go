@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/api/tcpapi"
 	"github.com/eegdb/eegdb/pkg/config"
@@ -29,7 +29,7 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 		return fmt.Errorf("no server protocol enabled")
 	}
 
-	dbOpts, err := cfg.DBOptions()
+	dbOpts, err := bootstrap.DBOptions(cfg)
 	if err != nil {
 		return err
 	}
@@ -42,22 +42,8 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 	if err := ensureAuthReady(dbInstance); err != nil {
 		return err
 	}
-	httpServices := application.HTTPServices{
-		StudyService:       dbInstance,
-		SignalReadService:  dbInstance,
-		SignalWriteService: dbInstance,
-		EventService:       dbInstance,
-		QualityService:     dbInstance,
-		MaintenanceService: dbInstance,
-		RuntimeService:     dbInstance,
-	}
-	tcpServices := application.TCPServices{
-		TCPStudyService:       dbInstance,
-		SignalReadService:     dbInstance,
-		TCPSignalWriteService: dbInstance,
-		TCPEventService:       dbInstance,
-		TCPRuntimeService:     dbInstance,
-	}
+	httpServices := bootstrap.HTTPServices(dbInstance)
+	tcpServices := bootstrap.TCPServices(dbInstance)
 
 	allowed, err := cfg.AllowedIPList()
 	if err != nil {

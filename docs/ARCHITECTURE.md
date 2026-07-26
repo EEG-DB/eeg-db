@@ -7,6 +7,7 @@ these boundaries even while older code is migrated incrementally.
 
 - `cmd/eegdb`: CLI parsing and process startup.
 - `cmd/gentestfixtures`: development and test fixture generation.
+- `internal/bootstrap`: runtime option mapping and service composition.
 - Other `cmd/*` programs are standalone diagnostics or benchmarks.
 
 Command packages should stay thin. Object construction and lifecycle belong in
@@ -35,14 +36,15 @@ plan and client compatibility tests. See
 
 ## Configuration and bootstrap
 
-`pkg/config` is organized by responsibility:
+`pkg/config` owns configuration data only:
 
 - `config.go`: YAML schema, defaults, loading, and validation.
-- `database.go`: mapping configuration to database runtime options.
 - `http.go`: mapping configuration to HTTP runtime settings.
 - `runtime.go`: explicit process-wide logging and cluster initialization.
 
-Only process startup should call the side-effecting methods in `runtime.go`.
+`internal/bootstrap` maps validated configuration to database options and
+composes transport service collections. Only process startup should call the
+side-effecting methods in `runtime.go`.
 
 ## Storage and domain services
 

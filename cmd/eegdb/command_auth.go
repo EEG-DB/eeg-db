@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -10,7 +11,7 @@ import (
 )
 
 func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role string, list bool, revokeID int64) error {
-	dbOpts, err := cfg.DBOptions()
+	dbOpts, err := bootstrap.DBOptions(cfg)
 	if err != nil {
 		return err
 	}

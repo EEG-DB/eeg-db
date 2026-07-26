@@ -15,16 +15,12 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	cfg := Default()
 	assert.True(t, cfg.Server.HTTPEnabled)
 	assert.False(t, cfg.Server.TCPEnabled)
-	opts, err := cfg.DBOptions()
-	require.NoError(t, err)
-	assert.Equal(t, "./data", opts.DataDir)
-	assert.Equal(t, int64(64*1024*1024), opts.MemTableSize)
-	assert.Equal(t, uint32(1000), opts.BlockDurationMs)
-	assert.Equal(t, uint32(10000), opts.ImportBlockDurationMs)
-	assert.Equal(t, 1.0, opts.SegmentDurationSec)
-	assert.Equal(t, 5*time.Minute, opts.FlushInterval)
-	assert.Equal(t, time.Hour, opts.GCInterval)
-	assert.Equal(t, 24*time.Hour, opts.GCGracePeriod)
+	assert.Equal(t, "./data", cfg.Storage.DataDir)
+	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
+	assert.Equal(t, uint32(1000), cfg.Storage.MaxBlockDurationMs)
+	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxBlockDurationMs)
+	assert.Equal(t, 1.0, cfg.Storage.SegmentDurationSec)
+	assert.Equal(t, "5m", cfg.Storage.FlushInterval)
 }
 
 func TestLoadExampleYAML(t *testing.T) {

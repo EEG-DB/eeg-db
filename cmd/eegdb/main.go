@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -92,7 +93,7 @@ func main() {
 		return
 	}
 
-	dbOpts, err := cfg.DBOptions()
+	dbOpts, err := bootstrap.DBOptions(cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "config: %v\n", err)
 		exit(1)
