@@ -389,7 +389,7 @@ pkg/requestctx/            request correlation context helpers
 pkg/logging/               logging runtime, performance metrics, and file outputs
 github.com/eegdb/eegdb-codec
                            signal, event, block, lossy, FLAC/WavPack codecs
-pkg/db/                    public DB API, import/export, compaction, GC
+pkg/db/                    compatibility DB facade and composed application services
 pkg/engine/                WAL, MemTable, ring buffer, compaction engine
 pkg/ingest/                EDF/BDF import/export and validation
 pkg/meta/                  SQLite metadata, indexes, event index, migrations

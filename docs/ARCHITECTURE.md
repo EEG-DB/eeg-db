@@ -60,6 +60,11 @@ store and accept only the service interfaces defined by
 `internal/application`; `*db.DB` satisfies those interfaces at the composition
 root.
 
+The production composition root wraps that facade with `db.NewServices`,
+which exposes four narrow objects: `StudyService`, `SignalService`,
+`MaintenanceService`, and `RuntimeService`. Transports receive the composed
+`db.Services` value instead of the raw database handle.
+
 Long-running application operations accept `context.Context`. HTTP handlers
 pass the request context, admin jobs pass their cancelable job context, and
 cold-storage backends pass it to local copies and AWS SDK calls.

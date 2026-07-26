@@ -41,6 +41,7 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 	if err := ensureAuthReady(dbInstance); err != nil {
 		return err
 	}
+	services := db.NewServices(dbInstance)
 
 	allowed, err := cfg.AllowedIPList()
 	if err != nil {
@@ -54,7 +55,7 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 		if err != nil {
 			return err
 		}
-		httpSrv := httpapi.NewHTTPServer(dbInstance, httpapi.HTTPServerConfig{
+		httpSrv := httpapi.NewHTTPServer(services, httpapi.HTTPServerConfig{
 			Port:                  httpCfg.Port,
 			ReadTimeout:           httpCfg.ReadTimeout,
 			WriteTimeout:          httpCfg.WriteTimeout,
@@ -101,7 +102,7 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 			return err
 		}
 		port := tcpCfg.Port
-		tcpSrv := tcpapi.NewTCPServer(dbInstance, tcpapi.TCPServerConfig{
+		tcpSrv := tcpapi.NewTCPServer(services, tcpapi.TCPServerConfig{
 			AllowedIPs:       allowed,
 			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
 			ReadTimeout:      tcpCfg.ReadTimeout,

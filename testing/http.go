@@ -50,7 +50,7 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 	})
 	require.NoError(t, err)
 
-	server := httpapi.NewHTTPServer(database, cfg, accessLogger)
+	server := httpapi.NewHTTPServer(db.NewServices(database), cfg, accessLogger)
 	t.Cleanup(func() {
 		require.NoError(t, database.Close())
 		require.NoError(t, logFiles.Close())
