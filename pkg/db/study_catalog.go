@@ -20,10 +20,10 @@ func (db *DB) CreateStudy(ctx context.Context, study *domain.Study) error {
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	return db.createStudy(study)
+	return db.createStudy(ctx, study)
 }
 
-func (db *DB) createStudy(study *domain.Study) error {
+func (db *DB) createStudy(ctx context.Context, study *domain.Study) error {
 	if study.StudyID == "" {
 		studyID, err := idgen.GenerateStudyID()
 		if err != nil {
@@ -35,12 +35,12 @@ func (db *DB) createStudy(study *domain.Study) error {
 	if study.CreatedAt.IsZero() {
 		study.CreatedAt = time.Now().UTC()
 	}
-	if err := db.store.CreateWithIndex(study, db.index); err != nil {
+	if err := db.store.CreateWithIndex(ctx, study, db.index); err != nil {
 		db.logger.Error("create study failed", "study_id", study.StudyID, "err", err)
 		return fmt.Errorf("store study: %w", err)
 	}
 	if len(study.Events) > 0 {
-		if err := db.eventIndex.ReplaceStudyEvents(study.StudyID, study.Events); err != nil {
+		if err := db.eventIndex.ReplaceStudyEvents(ctx, study.StudyID, study.Events); err != nil {
 			return fmt.Errorf("index events: %w", err)
 		}
 	}
@@ -74,7 +74,7 @@ func (db *DB) GetStudy(ctx context.Context, studyID string) (*domain.Study, erro
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		db.logger.Warn("get study failed", "study_id", studyID, "err", err)
 		return nil, err
@@ -90,7 +90,7 @@ func (db *DB) UpdateStudy(ctx context.Context, study *domain.Study) error {
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	if err := db.store.UpdateWithIndex(study, db.index); err != nil {
+	if err := db.store.UpdateWithIndex(ctx, study, db.index); err != nil {
 		db.logger.Error("update study failed", "study_id", study.StudyID, "err", err)
 		return err
 	}
@@ -113,7 +113,7 @@ func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, de
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	sstableCount := 0
 	var sourceHash string
 	if err == nil {
@@ -125,7 +125,7 @@ func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, de
 			db.logger.Error("flush before delete failed", "study_id", studyID, "err", err)
 			return fmt.Errorf("flush before delete: %w", err)
 		}
-		study, err = db.store.Get(studyID)
+		study, err = db.store.Get(ctx, studyID)
 		if err != nil {
 			return err
 		}
@@ -142,7 +142,7 @@ func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, de
 			} else if !errors.Is(statErr, os.ErrNotExist) {
 				return fmt.Errorf("stat sstable: %w", statErr)
 			}
-			if err := db.store.EnqueueGC(ref.FilePath, deletedAt); err != nil {
+			if err := db.store.EnqueueGC(ctx, ref.FilePath, deletedAt); err != nil {
 				return fmt.Errorf("enqueue gc: %w", err)
 			}
 		}
@@ -157,11 +157,11 @@ func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, de
 			return fmt.Errorf("remove wal: %w", err)
 		}
 	}
-	if err := db.store.DeleteWithIndex(studyID, db.index); err != nil {
+	if err := db.store.DeleteWithIndex(ctx, studyID, db.index); err != nil {
 		db.logger.Error("delete study failed", "study_id", studyID, "err", err)
 		return err
 	}
-	_ = db.eventIndex.DeleteStudy(studyID)
+	_ = db.eventIndex.DeleteStudy(ctx, studyID)
 	db.logger.Info("study deleted", "study_id", studyID)
 	auditDetail := map[string]interface{}{"sstable_count": sstableCount}
 	if sourceHash != "" {
@@ -177,13 +177,13 @@ func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, de
 // FindStudies finds studies by attributes.
 func (db *DB) FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error) {
 	defer logging.StartTimer(db.logger, "find_studies", "attrs", attrs)()
-	ids := db.index.FindStudies(attrs)
+	ids := db.index.FindStudies(ctx, attrs)
 	studies := make([]*domain.Study, 0, len(ids))
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if study, err := db.store.Get(id); err == nil {
+		if study, err := db.store.Get(ctx, id); err == nil {
 			studies = append(studies, study)
 		}
 	}

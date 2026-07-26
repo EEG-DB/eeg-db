@@ -21,7 +21,7 @@ func (db *DB) FlushMemTable(ctx context.Context, studyID string) error {
 	}
 
 	db.logger.Info("flushing memtable", "study_id", studyID)
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return err
 	}

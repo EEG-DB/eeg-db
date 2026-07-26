@@ -26,7 +26,7 @@ func (db *DB) compactStudyAtLevel(ctx context.Context, studyID string, compactFn
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (db *DB) compactStudyAtLevel(ctx context.Context, studyID string, compactFn
 	if err := db.maybeOffloadSSTable(ctx, studyID, &study.SSTableFiles[refIdx]); err != nil {
 		return err
 	}
-	if err := db.store.Update(study); err != nil {
+	if err := db.store.Update(ctx, study); err != nil {
 		return err
 	}
 	deletedAt := time.Now().UTC()
@@ -63,7 +63,7 @@ func (db *DB) compactStudyAtLevel(ctx context.Context, studyID string, compactFn
 		if err := sstable.MarkTombstone(p); err != nil {
 			return fmt.Errorf("tombstone compacted sstable %s: %w", p, err)
 		}
-		if err := db.store.EnqueueGC(p, deletedAt); err != nil {
+		if err := db.store.EnqueueGC(ctx, p, deletedAt); err != nil {
 			return fmt.Errorf("enqueue compacted sstable gc %s: %w", p, err)
 		}
 	}

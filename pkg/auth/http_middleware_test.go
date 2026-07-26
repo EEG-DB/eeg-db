@@ -1,6 +1,7 @@
 package auth_test
 
 import (
+	"context"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -25,7 +26,7 @@ func openTestAuthService(t *testing.T, enabled bool) *auth.Service {
 
 func TestAuthMiddlewareBlocksWithoutToken(t *testing.T) {
 	svc := openTestAuthService(t, true)
-	plain, _, err := svc.CreateToken("test", auth.RoleRead)
+	plain, _, err := svc.CreateToken(context.Background(), "test", auth.RoleRead)
 	require.NoError(t, err)
 
 	mux := http.NewServeMux()

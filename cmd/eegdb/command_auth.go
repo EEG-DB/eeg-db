@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
@@ -26,7 +27,7 @@ func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role s
 	defer d.Close()
 	svc := d.Runtime().Auth()
 	if createName != "" {
-		plain, rec, err := svc.CreateToken(createName, auth.Role(role))
+		plain, rec, err := svc.CreateToken(context.Background(), createName, auth.Role(role))
 		if err != nil {
 			return err
 		}
@@ -38,7 +39,7 @@ func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role s
 		return nil
 	}
 	if list {
-		tokens, err := svc.ListTokens()
+		tokens, err := svc.ListTokens(context.Background())
 		if err != nil {
 			return err
 		}
@@ -52,7 +53,7 @@ func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role s
 		return nil
 	}
 	if revokeID > 0 {
-		return svc.RevokeByID(revokeID)
+		return svc.RevokeByID(context.Background(), revokeID)
 	}
 	return fmt.Errorf("no auth command specified")
 }

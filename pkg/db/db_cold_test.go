@@ -38,7 +38,7 @@ func TestColdStorageDownloadOnRead(t *testing.T) {
 			IndexRange: domain.IndexRange{Start: 0, End: 1},
 		}},
 	}
-	require.NoError(t, db.store.Create(study))
+	require.NoError(t, db.store.Create(context.Background(), study))
 
 	payload := []byte("fake-sstable")
 	require.NoError(t, db.coldStore.Upload(context.Background(),

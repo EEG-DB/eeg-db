@@ -7,13 +7,14 @@ import (
 )
 
 func (db *DB) ensureEventIndex() error {
-	studies := db.store.GetAll()
+	ctx := context.Background()
+	studies := db.store.GetAll(ctx)
 	for _, s := range studies {
 		if len(s.Events) == 0 {
 			continue
 		}
 		var count int
-		if err := db.store.DB().QueryRow(
+		if err := db.store.DB().QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM study_events WHERE study_id = ?`, s.StudyID,
 		).Scan(&count); err != nil {
 			return fmt.Errorf("count events for %s: %w", s.StudyID, err)
@@ -21,7 +22,7 @@ func (db *DB) ensureEventIndex() error {
 		if count == len(s.Events) {
 			continue
 		}
-		if err := db.eventIndex.ReplaceStudyEvents(s.StudyID, s.Events); err != nil {
+		if err := db.eventIndex.ReplaceStudyEvents(ctx, s.StudyID, s.Events); err != nil {
 			return err
 		}
 	}
@@ -29,19 +30,19 @@ func (db *DB) ensureEventIndex() error {
 }
 
 // RunRetentionPolicy deletes studies older than RetentionDays.
-func (db *DB) RunRetentionPolicy() error {
+func (db *DB) RunRetentionPolicy(ctx context.Context) error {
 	if db.opts.RetentionDays <= 0 {
 		return nil
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -db.opts.RetentionDays)
 	var expired []string
-	for _, study := range db.store.GetAll() {
+	for _, study := range db.store.GetAll(ctx) {
 		if study.CreatedAt.Before(cutoff) {
 			expired = append(expired, study.StudyID)
 		}
 	}
 	for _, studyID := range expired {
-		if err := db.DeleteStudy(context.Background(), studyID); err != nil {
+		if err := db.DeleteStudy(ctx, studyID); err != nil {
 			db.logger.Warn("retention delete failed", "study_id", studyID, "err", err)
 			continue
 		}

@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 
@@ -27,10 +28,10 @@ func TestEventIndexQueryFilter(t *testing.T) {
 		{Onset: 200, Code: "stim_B", Type: domain.EventTypeStimulus, TrialID: "t2", Source: "bids", ChannelID: 1},
 		{Onset: 300, Code: "resp", Type: domain.EventTypeResponse, TrialID: "t2", Source: "manual", ChannelID: 0xFFFF},
 	}
-	require.NoError(t, idx.ReplaceStudyEvents("s1", events))
+	require.NoError(t, idx.ReplaceStudyEvents(context.Background(), "s1", events))
 
 	ch := uint16(1)
-	got, err := idx.Query("s1", domain.QueryEventsFilter{
+	got, err := idx.Query(context.Background(), "s1", domain.QueryEventsFilter{
 		StartUS:    150,
 		EndUS:      250,
 		CodePrefix: "stim",
@@ -39,6 +40,7 @@ func TestEventIndexQueryFilter(t *testing.T) {
 		TrialID:    "t2",
 		Source:     "bids",
 	})
+
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "stim_B", got[0].Code)
@@ -49,9 +51,9 @@ func TestEventIndexQueryFilter(t *testing.T) {
 func TestEventIndexDeleteStudy(t *testing.T) {
 	store := openTestStore(t)
 	idx := NewEventIndex(store.DB())
-	require.NoError(t, idx.ReplaceStudyEvents("s1", []domain.Event{{Type: domain.EventTypeMarker, Onset: 1, Code: "x"}}))
-	require.NoError(t, idx.DeleteStudy("s1"))
-	got, err := idx.Query("s1", domain.QueryEventsFilter{})
+	require.NoError(t, idx.ReplaceStudyEvents(context.Background(), "s1", []domain.Event{{Type: domain.EventTypeMarker, Onset: 1, Code: "x"}}))
+	require.NoError(t, idx.DeleteStudy(context.Background(), "s1"))
+	got, err := idx.Query(context.Background(), "s1", domain.QueryEventsFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }

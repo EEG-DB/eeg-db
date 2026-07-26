@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"sort"
@@ -23,13 +24,13 @@ func NewIndex(db *sql.DB) *Index {
 }
 
 // IndexStudy adds or updates a study in the index.
-func (idx *Index) IndexStudy(study *domain.Study) {
-	tx, err := idx.db.Begin()
+func (idx *Index) IndexStudy(ctx context.Context, study *domain.Study) {
+	tx, err := idx.db.BeginTx(ctx, nil)
 	if err != nil {
 		indexLog.Error("index study failed: begin tx", "study_id", study.StudyID, "err", err)
 		return
 	}
-	if err := idx.indexStudyTx(tx, study); err != nil {
+	if err := idx.indexStudyTx(ctx, tx, study); err != nil {
 		tx.Rollback()
 		indexLog.Error("index study failed", "study_id", study.StudyID, "err", err)
 		return
@@ -42,13 +43,13 @@ func (idx *Index) IndexStudy(study *domain.Study) {
 }
 
 // RemoveStudy removes a study from the index.
-func (idx *Index) RemoveStudy(studyID string) {
-	tx, err := idx.db.Begin()
+func (idx *Index) RemoveStudy(ctx context.Context, studyID string) {
+	tx, err := idx.db.BeginTx(ctx, nil)
 	if err != nil {
 		indexLog.Error("remove study from index failed: begin tx", "study_id", studyID, "err", err)
 		return
 	}
-	if err := idx.removeStudyTx(tx, studyID); err != nil {
+	if err := idx.removeStudyTx(ctx, tx, studyID); err != nil {
 		tx.Rollback()
 		indexLog.Error("remove study from index failed", "study_id", studyID, "err", err)
 		return
@@ -61,13 +62,13 @@ func (idx *Index) RemoveStudy(studyID string) {
 }
 
 // FindStudies returns study IDs matching ALL given attributes (AND semantics).
-func (idx *Index) FindStudies(attrs map[string]string) []string {
+func (idx *Index) FindStudies(ctx context.Context, attrs map[string]string) []string {
 	if len(attrs) == 0 {
 		return nil
 	}
 
 	query, args := buildFindStudiesQuery(attrs)
-	rows, err := idx.db.Query(query, args...)
+	rows, err := idx.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		indexLog.Error("find studies failed", "err", err)
 		return nil
@@ -90,13 +91,13 @@ func (idx *Index) FindStudies(attrs map[string]string) []string {
 }
 
 // FindStudiesByAttr finds studies by a single attribute.
-func (idx *Index) FindStudiesByAttr(key, value string) []string {
-	return idx.FindStudies(map[string]string{key: value})
+func (idx *Index) FindStudiesByAttr(ctx context.Context, key, value string) []string {
+	return idx.FindStudies(ctx, map[string]string{key: value})
 }
 
 // GetStudyAttrs returns the indexed attributes for a study.
-func (idx *Index) GetStudyAttrs(studyID string) (map[string]string, bool) {
-	rows, err := idx.db.Query(
+func (idx *Index) GetStudyAttrs(ctx context.Context, studyID string) (map[string]string, bool) {
+	rows, err := idx.db.QueryContext(ctx,
 		`SELECT attr_key, attr_value FROM study_attrs WHERE study_id = ?`,
 		studyID,
 	)
@@ -125,21 +126,21 @@ func (idx *Index) GetStudyAttrs(studyID string) (map[string]string, bool) {
 }
 
 // Rebuild rebuilds the index from a list of studies.
-func (idx *Index) Rebuild(studies []*domain.Study) {
-	tx, err := idx.db.Begin()
+func (idx *Index) Rebuild(ctx context.Context, studies []*domain.Study) {
+	tx, err := idx.db.BeginTx(ctx, nil)
 	if err != nil {
 		indexLog.Error("rebuild index failed: begin tx", "err", err)
 		return
 	}
 
-	if _, err := tx.Exec(`DELETE FROM study_attrs`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM study_attrs`); err != nil {
 		tx.Rollback()
 		indexLog.Error("rebuild index failed: clear attrs", "err", err)
 		return
 	}
 
 	for _, study := range studies {
-		if err := insertStudyAttrsTx(tx, study.StudyID, study.Attributes.ToMap()); err != nil {
+		if err := insertStudyAttrsTx(ctx, tx, study.StudyID, study.Attributes.ToMap()); err != nil {
 			tx.Rollback()
 			indexLog.Error("rebuild index failed for study", "study_id", study.StudyID, "err", err)
 			return
@@ -155,12 +156,12 @@ func (idx *Index) Rebuild(studies []*domain.Study) {
 }
 
 // Stats returns index statistics.
-func (idx *Index) Stats() map[string]interface{} {
+func (idx *Index) Stats(ctx context.Context) map[string]interface{} {
 	var numStudies int
-	_ = idx.db.QueryRow(`SELECT COUNT(DISTINCT study_id) FROM study_attrs`).Scan(&numStudies)
+	_ = idx.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT study_id) FROM study_attrs`).Scan(&numStudies)
 
 	var numPostings int
-	_ = idx.db.QueryRow(
+	_ = idx.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM (SELECT DISTINCT attr_key, attr_value FROM study_attrs)`,
 	).Scan(&numPostings)
 
@@ -170,23 +171,23 @@ func (idx *Index) Stats() map[string]interface{} {
 	}
 }
 
-func (idx *Index) indexStudyTx(tx *sql.Tx, study *domain.Study) error {
-	if err := deleteStudyAttrsTx(tx, study.StudyID); err != nil {
+func (idx *Index) indexStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
+	if err := deleteStudyAttrsTx(ctx, tx, study.StudyID); err != nil {
 		return err
 	}
-	return insertStudyAttrsTx(tx, study.StudyID, study.Attributes.ToMap())
+	return insertStudyAttrsTx(ctx, tx, study.StudyID, study.Attributes.ToMap())
 }
 
-func (idx *Index) removeStudyTx(tx *sql.Tx, studyID string) error {
-	return deleteStudyAttrsTx(tx, studyID)
+func (idx *Index) removeStudyTx(ctx context.Context, tx *sql.Tx, studyID string) error {
+	return deleteStudyAttrsTx(ctx, tx, studyID)
 }
 
-func insertStudyAttrsTx(tx *sql.Tx, studyID string, attrs map[string]string) error {
+func insertStudyAttrsTx(ctx context.Context, tx *sql.Tx, studyID string, attrs map[string]string) error {
 	for k, v := range attrs {
 		if err := ValidateAttrKey(k); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(
+		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO study_attrs(study_id, attr_key, attr_value) VALUES (?, ?, ?)`,
 			studyID, k, v,
 		); err != nil {
@@ -196,8 +197,8 @@ func insertStudyAttrsTx(tx *sql.Tx, studyID string, attrs map[string]string) err
 	return nil
 }
 
-func deleteStudyAttrsTx(tx *sql.Tx, studyID string) error {
-	_, err := tx.Exec(`DELETE FROM study_attrs WHERE study_id = ?`, studyID)
+func deleteStudyAttrsTx(ctx context.Context, tx *sql.Tx, studyID string) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM study_attrs WHERE study_id = ?`, studyID)
 	if err != nil {
 		return fmt.Errorf("delete attrs for %s: %w", studyID, err)
 	}

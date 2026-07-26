@@ -50,7 +50,7 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 		{ChannelID: 0, Label: "Cz", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 0},
 		{ChannelID: 0, Label: "Cz duplicate", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
 	}
-	require.NoError(t, db.store.Update(stored))
+	require.NoError(t, db.store.Update(context.Background(), stored))
 
 	result, err := db.CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
 	require.NoError(t, err)
@@ -78,7 +78,7 @@ func TestDBCheckReportsStudyCoverageMismatch(t *testing.T) {
 	require.NoError(t, err)
 	stored.EndIndex = 99
 	stored.NumSamples = 99
-	require.NoError(t, db.store.Update(stored))
+	require.NoError(t, db.store.Update(context.Background(), stored))
 
 	result, err := db.CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
 	require.NoError(t, err)

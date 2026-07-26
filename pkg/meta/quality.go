@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -13,24 +14,24 @@ const studyLevelChannelKey int64 = -1
 
 // AddQualityAnnotation stores a single quality annotation and refreshes
 // rollups for the affected study.
-func (s *Store) AddQualityAnnotation(annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
+func (s *Store) AddQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
 	if annotation.StudyID == "" {
 		return domain.QualityAnnotation{}, fmt.Errorf("study ID is required")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.Begin()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.QualityAnnotation{}, err
 	}
 	defer tx.Rollback()
 
-	stored, err := insertQualityAnnotationTx(tx, annotation)
+	stored, err := insertQualityAnnotationTx(ctx, tx, annotation)
 	if err != nil {
 		return domain.QualityAnnotation{}, err
 	}
-	if err := rebuildQualitySummariesTx(tx, annotation.StudyID, annotation.Algorithm, annotation.AlgorithmVersion); err != nil {
+	if err := rebuildQualitySummariesTx(ctx, tx, annotation.StudyID, annotation.Algorithm, annotation.AlgorithmVersion); err != nil {
 		return domain.QualityAnnotation{}, err
 	}
 	return stored, tx.Commit()
@@ -38,20 +39,20 @@ func (s *Store) AddQualityAnnotation(annotation domain.QualityAnnotation) (domai
 
 // ReplaceAutoQualityAnnotations replaces automatic detector output for a study
 // and algorithm version. Manual and imported annotations are preserved.
-func (s *Store) ReplaceAutoQualityAnnotations(studyID, algorithm, version string, annotations []domain.QualityAnnotation) error {
+func (s *Store) ReplaceAutoQualityAnnotations(ctx context.Context, studyID, algorithm, version string, annotations []domain.QualityAnnotation) error {
 	if studyID == "" {
 		return fmt.Errorf("study ID is required")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.Begin()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(
+	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM quality_annotations WHERE study_id = ? AND source = ? AND algorithm = ? AND algorithm_version = ?`,
 		studyID, domain.QualitySourceAuto, algorithm, version,
 	); err != nil {
@@ -62,18 +63,18 @@ func (s *Store) ReplaceAutoQualityAnnotations(studyID, algorithm, version string
 		annotation.Source = domain.QualitySourceAuto
 		annotation.Algorithm = algorithm
 		annotation.AlgorithmVersion = version
-		if _, err := insertQualityAnnotationTx(tx, annotation); err != nil {
+		if _, err := insertQualityAnnotationTx(ctx, tx, annotation); err != nil {
 			return err
 		}
 	}
-	if err := rebuildQualitySummariesTx(tx, studyID, algorithm, version); err != nil {
+	if err := rebuildQualitySummariesTx(ctx, tx, studyID, algorithm, version); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 // QueryQualityAnnotations returns quality annotations matching the filter.
-func (s *Store) QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
+func (s *Store) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
 	if filter.StudyID == "" {
 		return nil, fmt.Errorf("study ID is required")
 	}
@@ -119,7 +120,7 @@ func (s *Store) QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]dom
 	}
 	query += ` ORDER BY start_index, channel_id, id`
 
-	rows, err := s.db.Query(query, args...)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,14 +138,14 @@ func (s *Store) QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]dom
 }
 
 // QualitySummaries returns study-level and channel-level quality rollups.
-func (s *Store) QualitySummaries(studyID string) ([]domain.QualitySummary, error) {
+func (s *Store) QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error) {
 	if studyID == "" {
 		return nil, fmt.Errorf("study ID is required")
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.Query(`SELECT study_id, channel_id, annotation_count, bad_count, unusable_count,
+	rows, err := s.db.QueryContext(ctx, `SELECT study_id, channel_id, annotation_count, bad_count, unusable_count,
 		bad_sample_count, unusable_sample_count, worst_severity, last_quality_scan_at,
 		algorithm, algorithm_version, updated_at
 		FROM quality_summaries WHERE study_id = ? ORDER BY channel_id`, studyID)
@@ -165,18 +166,18 @@ func (s *Store) QualitySummaries(studyID string) ([]domain.QualitySummary, error
 }
 
 // DeleteStudyQuality removes all quality metadata for a study.
-func (s *Store) DeleteStudyQuality(studyID string) error {
+func (s *Store) DeleteStudyQuality(ctx context.Context, studyID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`DELETE FROM quality_annotations WHERE study_id = ?`, studyID)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM quality_annotations WHERE study_id = ?`, studyID)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`DELETE FROM quality_summaries WHERE study_id = ?`, studyID)
+	_, err = s.db.ExecContext(ctx, `DELETE FROM quality_summaries WHERE study_id = ?`, studyID)
 	return err
 }
 
-func insertQualityAnnotationTx(tx *sql.Tx, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
+func insertQualityAnnotationTx(ctx context.Context, tx *sql.Tx, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
 	now := time.Now().UTC()
 	if annotation.CreatedAt.IsZero() {
 		annotation.CreatedAt = now
@@ -206,7 +207,7 @@ func insertQualityAnnotationTx(tx *sql.Tx, annotation domain.QualityAnnotation) 
 	if annotation.ChannelID != nil {
 		channel = *annotation.ChannelID
 	}
-	res, err := tx.Exec(`INSERT INTO quality_annotations(
+	res, err := tx.ExecContext(ctx, `INSERT INTO quality_annotations(
 		study_id, channel_id, start_index, end_index, start_time_us, end_time_us,
 		type, severity, confidence, source, algorithm, algorithm_version, metrics_json,
 		created_at, updated_at, reviewed_by, review_note)
@@ -224,11 +225,11 @@ func insertQualityAnnotationTx(tx *sql.Tx, annotation domain.QualityAnnotation) 
 	return annotation, nil
 }
 
-func rebuildQualitySummariesTx(tx *sql.Tx, studyID, algorithm, version string) error {
-	if _, err := tx.Exec(`DELETE FROM quality_summaries WHERE study_id = ?`, studyID); err != nil {
+func rebuildQualitySummariesTx(ctx context.Context, tx *sql.Tx, studyID, algorithm, version string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM quality_summaries WHERE study_id = ?`, studyID); err != nil {
 		return err
 	}
-	rows, err := tx.Query(`SELECT channel_id, severity, start_index, end_index FROM quality_annotations WHERE study_id = ?`, studyID)
+	rows, err := tx.QueryContext(ctx, `SELECT channel_id, severity, start_index, end_index FROM quality_annotations WHERE study_id = ?`, studyID)
 	if err != nil {
 		return err
 	}
@@ -285,7 +286,7 @@ func rebuildQualitySummariesTx(tx *sql.Tx, studyID, algorithm, version string) e
 		if summary.AnnotationCount == 0 {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT INTO quality_summaries(
+		if _, err := tx.ExecContext(ctx, `INSERT INTO quality_summaries(
 			study_id, channel_id, annotation_count, bad_count, unusable_count,
 			bad_sample_count, unusable_sample_count, worst_severity, last_quality_scan_at,
 			algorithm, algorithm_version, updated_at)

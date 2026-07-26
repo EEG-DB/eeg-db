@@ -1,6 +1,10 @@
 package db
 
-import "github.com/eegdb/eegdb/pkg/auth"
+import (
+	"context"
+
+	"github.com/eegdb/eegdb/pkg/auth"
+)
 
 // Runtime exposes process-facing database capabilities without adding
 // operational concerns to the storage facade.
@@ -29,22 +33,22 @@ func (r *Runtime) DataDir() string {
 }
 
 // Stats returns database statistics.
-func (r *Runtime) Stats() map[string]interface{} {
+func (r *Runtime) Stats(ctx context.Context) map[string]interface{} {
 	return map[string]interface{}{
-		"studies":       r.database.store.Count(),
-		"index_stats":   r.database.index.Stats(),
-		"storage_stats": r.StorageStats(),
+		"studies":       r.database.store.Count(ctx),
+		"index_stats":   r.database.index.Stats(ctx),
+		"storage_stats": r.StorageStats(ctx),
 		"data_dir":      r.database.dataDir,
 	}
 }
 
 // StorageStats returns lightweight SSTable reference statistics from metadata.
-func (r *Runtime) StorageStats() map[string]interface{} {
+func (r *Runtime) StorageStats(ctx context.Context) map[string]interface{} {
 	referenced := 0
 	tombstoned := 0
 	remoteOnly := 0
 	var bytes int64
-	for _, study := range r.database.store.GetAll() {
+	for _, study := range r.database.store.GetAll(ctx) {
 		for _, ref := range study.SSTableFiles {
 			if ref.Tombstone {
 				tombstoned++

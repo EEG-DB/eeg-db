@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	require.NoError(t, migrate(db))
+	require.NoError(t, migrate(context.Background(), db))
 
 	var version int
 	require.NoError(t, db.QueryRow(`PRAGMA user_version`).Scan(&version))
@@ -40,7 +41,7 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	).Scan(&eventColumnCount))
 	assert.Equal(t, 6, eventColumnCount)
 
-	require.NoError(t, migrate(db))
+	require.NoError(t, migrate(context.Background(), db))
 }
 
 func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
@@ -51,7 +52,7 @@ func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
 	_, err = db.Exec(`PRAGMA user_version = 2`)
 	require.NoError(t, err)
 
-	err = migrate(db)
+	err = migrate(context.Background(), db)
 	require.ErrorContains(t, err, "unsupported metadata schema version 2")
 }
 
@@ -61,5 +62,5 @@ func TestNewStoreRunsMigrate(t *testing.T) {
 
 	_, err := os.Stat(filepath.Join(dir, "meta.db"))
 	require.NoError(t, err)
-	assert.Equal(t, 0, store.Count())
+	assert.Equal(t, 0, store.Count(context.Background()))
 }

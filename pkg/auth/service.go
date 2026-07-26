@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -55,7 +56,7 @@ func (s *Service) IssueNonce() ([]byte, error) {
 }
 
 // ValidateProof checks name + nonce + proof (never accepts plaintext token on the wire).
-func (s *Service) ValidateProof(name string, nonce, proof []byte) (TokenRecord, error) {
+func (s *Service) ValidateProof(ctx context.Context, name string, nonce, proof []byte) (TokenRecord, error) {
 	if !s.Enabled() {
 		return TokenRecord{Name: "anonymous", Role: RoleAdmin}, nil
 	}
@@ -69,7 +70,7 @@ func (s *Service) ValidateProof(name string, nonce, proof []byte) (TokenRecord, 
 	if err := s.nonces.consume(nonce); err != nil {
 		return TokenRecord{}, err
 	}
-	rec, hashHex, err := s.lookupByName(name)
+	rec, hashHex, err := s.lookupByName(ctx, name)
 	if err != nil {
 		return TokenRecord{}, err
 	}
@@ -85,7 +86,7 @@ func (s *Service) ValidateProof(name string, nonce, proof []byte) (TokenRecord, 
 }
 
 // ValidateTCPProof validates TCP auth proof (nonce from handshake, single connection use).
-func (s *Service) ValidateTCPProof(name string, nonce, proof []byte) (TokenRecord, error) {
+func (s *Service) ValidateTCPProof(ctx context.Context, name string, nonce, proof []byte) (TokenRecord, error) {
 	if !s.Enabled() {
 		return TokenRecord{Name: "anonymous", Role: RoleAdmin}, nil
 	}
@@ -93,7 +94,7 @@ func (s *Service) ValidateTCPProof(name string, nonce, proof []byte) (TokenRecor
 	if name == "" || len(nonce) != NonceSize || len(proof) != ProofSize {
 		return TokenRecord{}, fmt.Errorf("invalid auth proof")
 	}
-	rec, hashHex, err := s.lookupByName(name)
+	rec, hashHex, err := s.lookupByName(ctx, name)
 	if err != nil {
 		return TokenRecord{}, err
 	}
@@ -108,11 +109,11 @@ func (s *Service) ValidateTCPProof(name string, nonce, proof []byte) (TokenRecor
 	return rec, nil
 }
 
-func (s *Service) lookupByName(name string) (TokenRecord, string, error) {
+func (s *Service) lookupByName(ctx context.Context, name string) (TokenRecord, string, error) {
 	var rec TokenRecord
 	var hashHex string
 	var created, revoked sql.NullString
-	err := s.db.QueryRow(`
+	err := s.db.QueryRowContext(ctx, `
 		SELECT id, name, role, token_hash, created_at, revoked_at
 		FROM api_tokens WHERE name = ?`, name,
 	).Scan(&rec.ID, &rec.Name, &rec.Role, &hashHex, &created, &revoked)
@@ -132,7 +133,7 @@ func (s *Service) lookupByName(name string) (TokenRecord, string, error) {
 }
 
 // CreateToken generates a new token, stores its hash, and returns the plaintext once.
-func (s *Service) CreateToken(name string, role Role) (plaintext string, rec TokenRecord, err error) {
+func (s *Service) CreateToken(ctx context.Context, name string, role Role) (plaintext string, rec TokenRecord, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", TokenRecord{}, fmt.Errorf("token name required")
@@ -146,7 +147,7 @@ func (s *Service) CreateToken(name string, role Role) (plaintext string, rec Tok
 	}
 	hash := hashToken(plaintext)
 	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := s.db.Exec(`
+	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO api_tokens(token_hash, name, role, created_at)
 		VALUES (?, ?, ?, ?)`, hash, name, string(role), now)
 	if err != nil {
@@ -161,8 +162,8 @@ func (s *Service) CreateToken(name string, role Role) (plaintext string, rec Tok
 }
 
 // ListTokens returns active and revoked token metadata.
-func (s *Service) ListTokens() ([]TokenRecord, error) {
-	rows, err := s.db.Query(`
+func (s *Service) ListTokens(ctx context.Context) ([]TokenRecord, error) {
+	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, name, role, created_at, revoked_at
 		FROM api_tokens ORDER BY id`)
 	if err != nil {
@@ -188,9 +189,9 @@ func (s *Service) ListTokens() ([]TokenRecord, error) {
 }
 
 // RevokeByID marks a token revoked.
-func (s *Service) RevokeByID(id int64) error {
+func (s *Service) RevokeByID(ctx context.Context, id int64) error {
 	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := s.db.Exec(`UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, now, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, now, id)
 	if err != nil {
 		return err
 	}
@@ -202,9 +203,9 @@ func (s *Service) RevokeByID(id int64) error {
 }
 
 // ActiveCount returns non-revoked token count.
-func (s *Service) ActiveCount() (int, error) {
+func (s *Service) ActiveCount(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM api_tokens WHERE revoked_at IS NULL`).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE revoked_at IS NULL`).Scan(&n)
 	return n, err
 }
 

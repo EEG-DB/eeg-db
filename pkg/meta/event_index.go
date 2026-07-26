@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -19,17 +20,17 @@ func NewEventIndex(db *sql.DB) *EventIndex {
 }
 
 // ReplaceStudyEvents rebuilds index rows for a study.
-func (idx *EventIndex) ReplaceStudyEvents(studyID string, events []domain.Event) error {
-	tx, err := idx.db.Begin()
+func (idx *EventIndex) ReplaceStudyEvents(ctx context.Context, studyID string, events []domain.Event) error {
+	tx, err := idx.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(`DELETE FROM study_events WHERE study_id = ?`, studyID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM study_events WHERE study_id = ?`, studyID); err != nil {
 		return fmt.Errorf("clear study events: %w", err)
 	}
-	stmt, err := tx.Prepare(`
+	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO study_events(
 			study_id, onset_us, channel_id, code, duration_us, description,
 			event_id, event_type, trial_id, source, confidence, attributes_json
@@ -50,7 +51,7 @@ func (idx *EventIndex) ReplaceStudyEvents(studyID string, events []domain.Event)
 			}
 			attrsJSON = string(b)
 		}
-		if _, err := stmt.Exec(
+		if _, err := stmt.ExecContext(ctx,
 			studyID, e.Onset, e.ChannelID, e.Code, e.Duration, e.Description,
 			e.EventID, e.Type, e.TrialID, e.Source, e.Confidence, attrsJSON,
 		); err != nil {
@@ -61,13 +62,13 @@ func (idx *EventIndex) ReplaceStudyEvents(studyID string, events []domain.Event)
 }
 
 // DeleteStudy removes all indexed events for a study.
-func (idx *EventIndex) DeleteStudy(studyID string) error {
-	_, err := idx.db.Exec(`DELETE FROM study_events WHERE study_id = ?`, studyID)
+func (idx *EventIndex) DeleteStudy(ctx context.Context, studyID string) error {
+	_, err := idx.db.ExecContext(ctx, `DELETE FROM study_events WHERE study_id = ?`, studyID)
 	return err
 }
 
 // Query returns events matching filter using indexed lookup.
-func (idx *EventIndex) Query(studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
+func (idx *EventIndex) Query(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
 	query := `
 		SELECT onset_us, channel_id, code, duration_us, description,
 		       event_id, event_type, trial_id, source, confidence, attributes_json
@@ -104,7 +105,7 @@ func (idx *EventIndex) Query(studyID string, filter domain.QueryEventsFilter) ([
 	}
 	query += ` ORDER BY onset_us`
 
-	rows, err := idx.db.Query(query, args...)
+	rows, err := idx.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -131,12 +132,12 @@ func (idx *EventIndex) Query(studyID string, filter domain.QueryEventsFilter) ([
 }
 
 // RebuildAll indexes events for every study (startup / migration).
-func (idx *EventIndex) RebuildAll(studies []*domain.Study) error {
+func (idx *EventIndex) RebuildAll(ctx context.Context, studies []*domain.Study) error {
 	for _, s := range studies {
 		if len(s.Events) == 0 {
 			continue
 		}
-		if err := idx.ReplaceStudyEvents(s.StudyID, s.Events); err != nil {
+		if err := idx.ReplaceStudyEvents(ctx, s.StudyID, s.Events); err != nil {
 			return err
 		}
 	}

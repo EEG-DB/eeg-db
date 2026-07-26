@@ -29,7 +29,7 @@ func PrincipalFromContext(ctx context.Context) (Principal, bool) {
 // middleware.
 type HTTPAuthenticator interface {
 	Enabled() bool
-	ValidateProof(name string, nonce, proof []byte) (TokenRecord, error)
+	ValidateProof(ctx context.Context, name string, nonce, proof []byte) (TokenRecord, error)
 }
 
 // HTTPMiddleware enforces proof-based auth when authentication is enabled.
@@ -61,7 +61,7 @@ func HTTPMiddleware(svc HTTPAuthenticator, next http.Handler) http.Handler {
 			return
 		}
 
-		rec, err := svc.ValidateProof(name, nonce, proof)
+		rec, err := svc.ValidateProof(r.Context(), name, nonce, proof)
 		if err != nil {
 			writeUnauthorized(w)
 			return

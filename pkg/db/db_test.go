@@ -113,7 +113,7 @@ func TestDBListStudies(t *testing.T) {
 	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "B"}})
 	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "C"}})
 
-	ids := db.ListStudies()
+	ids := db.ListStudies(context.Background())
 	assert.Len(t, ids, 3)
 }
 
@@ -304,7 +304,7 @@ func TestDBStats(t *testing.T) {
 	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "A"}})
 	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "B"}})
 
-	stats := db.Runtime().Stats()
+	stats := db.Runtime().Stats(context.Background())
 	assert.Equal(t, 2, stats["studies"])
 }
 
@@ -333,7 +333,7 @@ func TestDBPersistenceAcrossReopen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "L1", got.Attributes.Lab)
 
-	ids := db2.ListStudies()
+	ids := db2.ListStudies(context.Background())
 	assert.Len(t, ids, 2)
 
 	// FindStudies should work after reopen

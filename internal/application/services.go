@@ -17,7 +17,7 @@ import (
 type StudyService interface {
 	CreateStudy(ctx context.Context, study *domain.Study) error
 	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
-	ListStudies() []string
+	ListStudies(ctx context.Context) []string
 	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
 	UpdateStudy(ctx context.Context, study *domain.Study) error
 	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
@@ -81,18 +81,18 @@ type MaintenanceService interface {
 type HTTPAuthService interface {
 	Enabled() bool
 	IssueNonce() ([]byte, error)
-	ValidateProof(name string, nonce, proof []byte) (auth.TokenRecord, error)
-	CreateToken(name string, role auth.Role) (string, auth.TokenRecord, error)
-	ListTokens() ([]auth.TokenRecord, error)
-	RevokeByID(id int64) error
+	ValidateProof(ctx context.Context, name string, nonce, proof []byte) (auth.TokenRecord, error)
+	CreateToken(ctx context.Context, name string, role auth.Role) (string, auth.TokenRecord, error)
+	ListTokens(ctx context.Context) ([]auth.TokenRecord, error)
+	RevokeByID(ctx context.Context, id int64) error
 }
 
 // RuntimeService exposes operational data used by transport endpoints.
 type RuntimeService interface {
 	Audit(action, studyID string, detail map[string]interface{})
 	DataDir() string
-	Stats() map[string]interface{}
-	StorageStats() map[string]interface{}
+	Stats(ctx context.Context) map[string]interface{}
+	StorageStats(ctx context.Context) map[string]interface{}
 	MemTableStats() map[string]interface{}
 }
 
@@ -113,7 +113,7 @@ type HTTPServices struct {
 type TCPStudyService interface {
 	CreateStudy(ctx context.Context, study *domain.Study) error
 	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
-	ListStudies() []string
+	ListStudies(ctx context.Context) []string
 	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
 	UpdateStudy(ctx context.Context, study *domain.Study) error
 	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
@@ -136,14 +136,14 @@ type TCPSignalWriteService interface {
 // handshake.
 type TCPAuthService interface {
 	Enabled() bool
-	ValidateTCPProof(name string, nonce, proof []byte) (auth.TokenRecord, error)
+	ValidateTCPProof(ctx context.Context, name string, nonce, proof []byte) (auth.TokenRecord, error)
 }
 
 // TCPRuntimeService is the operational subset used by TCP sessions.
 type TCPRuntimeService interface {
 	Audit(action, studyID string, detail map[string]interface{})
-	Stats() map[string]interface{}
-	StorageStats() map[string]interface{}
+	Stats(ctx context.Context) map[string]interface{}
+	StorageStats(ctx context.Context) map[string]interface{}
 	MemTableStats() map[string]interface{}
 }
 

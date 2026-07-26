@@ -9,7 +9,7 @@ func (db *DB) GetChannelDataType(ctx context.Context, studyID string, channelID 
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return 0, err
 	}

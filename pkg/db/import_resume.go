@@ -57,7 +57,7 @@ func (db *DB) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study,
 	if err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(job.StudyID)
+	study, err := db.store.Get(ctx, job.StudyID)
 	if err != nil {
 		return nil, err
 	}
@@ -82,11 +82,11 @@ func (db *DB) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study,
 		study.EndIndex = uint64(result.NumSamples)
 	}
 	study.NumSamples = result.NumSamples
-	if err := db.store.Update(study); err != nil {
+	if err := db.store.Update(ctx, study); err != nil {
 		return nil, err
 	}
 	if len(study.Events) > 0 {
-		_ = db.eventIndex.ReplaceStudyEvents(job.StudyID, study.Events)
+		_ = db.eventIndex.ReplaceStudyEvents(ctx, job.StudyID, study.Events)
 	}
 	if result.Completed {
 		_ = ingest.DeleteImportJob(db.dataDir, jobID)
@@ -101,7 +101,7 @@ func (db *DB) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study,
 }
 
 // ImportEDFPartial imports at most maxRecords EDF data records and saves a resume job if incomplete.
-func (db *DB) ImportEDFPartial(filePath string, attrs domain.StudyAttrs, maxRecords int) (*domain.Study, string, error) {
+func (db *DB) ImportEDFPartial(ctx context.Context, filePath string, attrs domain.StudyAttrs, maxRecords int) (*domain.Study, string, error) {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
@@ -114,7 +114,7 @@ func (db *DB) ImportEDFPartial(filePath string, attrs domain.StudyAttrs, maxReco
 		return nil, "", err
 	}
 	study := buildStudyFromImportResult(studyID, attrs, result)
-	if err := db.createStudy(study); err != nil {
+	if err := db.createStudy(ctx, study); err != nil {
 		_ = os.Remove(result.SSTablePath)
 		return nil, "", err
 	}

@@ -8,7 +8,7 @@ import (
 )
 
 func (db *DB) QueryChannelFloat32Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float32, error) {
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func (db *DB) QueryChannelFloat32ByIndex(ctx context.Context, studyID string, ch
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func (db *DB) QueryChannelFloat32ByIndex(ctx context.Context, studyID string, ch
 
 // QueryChannelFloat64Range reads float64 samples in a time range (microseconds).
 func (db *DB) QueryChannelFloat64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float64, error) {
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func (db *DB) QueryChannelFloat64ByIndex(ctx context.Context, studyID string, ch
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func (db *DB) QueryChannelFloat64ByIndex(ctx context.Context, studyID string, ch
 
 // QueryChannelInt64Range reads int64 samples in a time range (microseconds).
 func (db *DB) QueryChannelInt64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int64, error) {
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func (db *DB) QueryChannelInt64ByIndex(ctx context.Context, studyID string, chan
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +253,7 @@ func (db *DB) QueryChannelDownsample(ctx context.Context, studyID string, channe
 	if err != nil {
 		return nil, 0, err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, 0, err
 	}

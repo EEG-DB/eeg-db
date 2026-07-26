@@ -7,8 +7,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func (db *DB) validateWriteTarget(studyID string, channelID uint16, dataType uint8) error {
-	study, err := db.store.Get(studyID)
+func (db *DB) validateWriteTarget(ctx context.Context, studyID string, channelID uint16, dataType uint8) error {
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (db *DB) WriteSample(ctx context.Context, studyID string, channelID uint16,
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	if err := db.validateWriteTarget(studyID, channelID, domain.DataTypeADC_RAW_INT16); err != nil {
+	if err := db.validateWriteTarget(ctx, studyID, channelID, domain.DataTypeADC_RAW_INT16); err != nil {
 		return err
 	}
 	if db.ringbuf != nil {
@@ -64,7 +64,7 @@ func (db *DB) WriteSampleBatch(ctx context.Context, studyID string, channelID ui
 	if len(sampleIndices) != len(values) {
 		return 0, fmt.Errorf("sampleIndices and values length mismatch")
 	}
-	if err := db.validateWriteTarget(studyID, channelID, domain.DataTypeADC_RAW_INT16); err != nil {
+	if err := db.validateWriteTarget(ctx, studyID, channelID, domain.DataTypeADC_RAW_INT16); err != nil {
 		return 0, err
 	}
 	if db.ringbuf != nil && len(sampleIndices) > 0 && isContiguousIndices(sampleIndices) {
@@ -94,7 +94,7 @@ func (db *DB) WriteContinuousBatch(ctx context.Context, studyID string, channelI
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	if err := db.validateWriteTarget(studyID, channelID, dataType); err != nil {
+	if err := db.validateWriteTarget(ctx, studyID, channelID, dataType); err != nil {
 		return 0, err
 	}
 	if dataType == domain.DataTypeADC_RAW_INT16 {

@@ -214,7 +214,7 @@ func TestImportEDFPartialResume(t *testing.T) {
 	require.NoError(t, err)
 
 	db := openTestDB(t)
-	study, jobID, err := db.ImportEDFPartial(edfPath, domain.StudyAttrs{Lab: "resume"}, 4)
+	study, jobID, err := db.ImportEDFPartial(context.Background(), edfPath, domain.StudyAttrs{Lab: "resume"}, 4)
 	require.NoError(t, err)
 	assert.NotEmpty(t, jobID)
 
@@ -356,7 +356,7 @@ func TestRunCompactionAll(t *testing.T) {
 	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 1, 2))
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	require.NoError(t, db.RunCompactionAll())
+	require.NoError(t, db.RunCompactionAll(context.Background()))
 	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	var l1 int

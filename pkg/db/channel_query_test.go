@@ -145,7 +145,7 @@ func TestRetentionPolicy(t *testing.T) {
 		CreatedAt: time.Now().UTC().AddDate(0, 0, -30),
 	}
 	require.NoError(t, db.CreateStudy(context.Background(), old))
-	require.NoError(t, db.RunRetentionPolicy())
+	require.NoError(t, db.RunRetentionPolicy(context.Background()))
 
 	_, err = db.GetStudy(context.Background(), "old-study")
 	assert.Error(t, err)

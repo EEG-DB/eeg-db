@@ -15,7 +15,7 @@ import (
 // @Router       /api/v1/stats [get]
 func (s *HTTPServer) handleStats(w http.ResponseWriter, r *http.Request) {
 
-	stats := s.services.Stats()
+	stats := s.services.Stats(r.Context())
 	memtableStats := s.services.MemTableStats()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"db":       stats,

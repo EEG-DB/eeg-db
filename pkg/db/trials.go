@@ -14,7 +14,7 @@ func (db *DB) QueryTrials(ctx context.Context, studyID string, filter domain.Que
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := db.store.Get(studyID); err != nil {
+	if _, err := db.store.Get(ctx, studyID); err != nil {
 		return nil, err
 	}
 	events, err := db.QueryEvents(ctx, studyID, domain.QueryEventsFilter{

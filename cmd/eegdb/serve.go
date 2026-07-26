@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
@@ -157,7 +158,7 @@ func ensureAuthReady(d *db.DB) error {
 	if svc == nil || !svc.Enabled() {
 		return nil
 	}
-	n, err := svc.ActiveCount()
+	n, err := svc.ActiveCount(context.Background())
 	if err != nil {
 		return err
 	}

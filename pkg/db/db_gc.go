@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"time"
@@ -19,10 +20,10 @@ func (db *DB) startBackgroundGC(interval time.Duration) {
 		for {
 			select {
 			case <-ticker.C:
-				if err := db.RunStorageGC(); err != nil {
+				if err := db.RunStorageGC(context.Background()); err != nil {
 					db.logger.Warn("storage GC failed", "err", err)
 				}
-				if err := db.RunRetentionPolicy(); err != nil {
+				if err := db.RunRetentionPolicy(context.Background()); err != nil {
 					db.logger.Warn("retention policy failed", "err", err)
 				}
 			case <-db.background.gc.stop:
@@ -38,9 +39,9 @@ func (db *DB) stopBackgroundGC() {
 }
 
 // RunStorageGC removes tombstoned SSTable files whose grace period has elapsed.
-func (db *DB) RunStorageGC() error {
+func (db *DB) RunStorageGC(ctx context.Context) error {
 	cutoff := time.Now().UTC().Add(-db.opts.GCGracePeriod)
-	paths, err := db.store.ListPendingGCBefore(cutoff)
+	paths, err := db.store.ListPendingGCBefore(ctx, cutoff)
 	if err != nil {
 		return err
 	}
@@ -48,7 +49,7 @@ func (db *DB) RunStorageGC() error {
 		tombstoned, err := sstable.IsTombstone(path)
 		if err != nil {
 			if os.IsNotExist(err) {
-				if err := db.store.DequeueGC(path); err != nil {
+				if err := db.store.DequeueGC(ctx, path); err != nil {
 					return fmt.Errorf("dequeue missing gc %s: %w", path, err)
 				}
 				continue
@@ -64,7 +65,7 @@ func (db *DB) RunStorageGC() error {
 			db.logger.Warn("remove sstable failed", "path", path, "err", err)
 			continue
 		}
-		if err := db.store.DequeueGC(path); err != nil {
+		if err := db.store.DequeueGC(ctx, path); err != nil {
 			return fmt.Errorf("dequeue gc %s: %w", path, err)
 		}
 		db.logger.Debug("sstable physically removed", "path", path)

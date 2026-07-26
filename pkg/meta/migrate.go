@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 )
@@ -120,9 +121,9 @@ CREATE INDEX IF NOT EXISTS idx_quality_summaries_study
     ON quality_summaries(study_id);
 `
 
-func migrate(db *sql.DB) error {
+func migrate(ctx context.Context, db *sql.DB) error {
 	var userVersion int
-	if err := db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVersion); err != nil {
 		return fmt.Errorf("read user_version: %w", err)
 	}
 
@@ -133,16 +134,16 @@ func migrate(db *sql.DB) error {
 		return fmt.Errorf("unsupported metadata schema version %d; expected %d", userVersion, schemaVersion)
 	}
 
-	tx, err := db.Begin()
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin schema initialization: %w", err)
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(currentSchema); err != nil {
+	if _, err := tx.ExecContext(ctx, currentSchema); err != nil {
 		return fmt.Errorf("initialize metadata schema: %w", err)
 	}
-	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
 		return fmt.Errorf("set metadata schema version: %w", err)
 	}
 	if err := tx.Commit(); err != nil {

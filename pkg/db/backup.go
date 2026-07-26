@@ -32,7 +32,7 @@ type BackupFile struct {
 }
 
 // Backup creates a checked directory snapshot at destDir.
-func (db *DB) Backup(destDir string) (*BackupManifest, error) {
+func (db *DB) Backup(ctx context.Context, destDir string) (*BackupManifest, error) {
 	if strings.TrimSpace(destDir) == "" {
 		return nil, fmt.Errorf("backup destination is required")
 	}
@@ -47,14 +47,14 @@ func (db *DB) Backup(destDir string) (*BackupManifest, error) {
 	}
 
 	for _, studyID := range db.memtables.GetAllStudyIDs() {
-		if err := db.FlushMemTable(context.Background(), studyID); err != nil {
+		if err := db.FlushMemTable(ctx, studyID); err != nil {
 			return nil, fmt.Errorf("flush %s before backup: %w", studyID, err)
 		}
 	}
-	if _, err := db.store.DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+	if _, err := db.store.DB().ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		return nil, fmt.Errorf("sqlite checkpoint: %w", err)
 	}
-	check, err := db.Check(context.Background())
+	check, err := db.Check(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("pre-backup check: %w", err)
 	}

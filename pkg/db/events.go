@@ -13,7 +13,7 @@ func (db *DB) AppendEvents(ctx context.Context, studyID string, events []domain.
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return err
 	}
@@ -25,18 +25,18 @@ func (db *DB) AppendEvents(ctx context.Context, studyID string, events []domain.
 	sort.Slice(study.Events, func(i, j int) bool {
 		return study.Events[i].Onset < study.Events[j].Onset
 	})
-	if err := db.store.Update(study); err != nil {
+	if err := db.store.Update(ctx, study); err != nil {
 		return err
 	}
-	return db.eventIndex.ReplaceStudyEvents(studyID, study.Events)
+	return db.eventIndex.ReplaceStudyEvents(ctx, studyID, study.Events)
 }
 
 // ReplaceEventsBySource replaces events for a study that match an exact source.
-func (db *DB) ReplaceEventsBySource(studyID, source string, events []domain.Event) error {
+func (db *DB) ReplaceEventsBySource(ctx context.Context, studyID, source string, events []domain.Event) error {
 	if source == "" {
 		return fmt.Errorf("source is required")
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return err
 	}
@@ -54,19 +54,19 @@ func (db *DB) ReplaceEventsBySource(studyID, source string, events []domain.Even
 	sort.Slice(study.Events, func(i, j int) bool {
 		return study.Events[i].Onset < study.Events[j].Onset
 	})
-	if err := db.store.Update(study); err != nil {
+	if err := db.store.Update(ctx, study); err != nil {
 		return err
 	}
-	return db.eventIndex.ReplaceStudyEvents(studyID, study.Events)
+	return db.eventIndex.ReplaceStudyEvents(ctx, studyID, study.Events)
 }
 
 // ReplaceEventsBySourceAlgorithm replaces automatic events matching source,
 // algorithm, and algorithm_version attributes.
-func (db *DB) ReplaceEventsBySourceAlgorithm(studyID, source, algorithm, version string, events []domain.Event) error {
+func (db *DB) ReplaceEventsBySourceAlgorithm(ctx context.Context, studyID, source, algorithm, version string, events []domain.Event) error {
 	if source == "" || algorithm == "" || version == "" {
 		return fmt.Errorf("source, algorithm, and version are required")
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return err
 	}
@@ -85,10 +85,10 @@ func (db *DB) ReplaceEventsBySourceAlgorithm(studyID, source, algorithm, version
 	sort.Slice(study.Events, func(i, j int) bool {
 		return study.Events[i].Onset < study.Events[j].Onset
 	})
-	if err := db.store.Update(study); err != nil {
+	if err := db.store.Update(ctx, study); err != nil {
 		return err
 	}
-	return db.eventIndex.ReplaceStudyEvents(studyID, study.Events)
+	return db.eventIndex.ReplaceStudyEvents(ctx, studyID, study.Events)
 }
 
 // QueryEvents returns study events matching filter.
@@ -96,13 +96,13 @@ func (db *DB) QueryEvents(ctx context.Context, studyID string, filter domain.Que
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := db.store.Get(studyID); err != nil {
+	if _, err := db.store.Get(ctx, studyID); err != nil {
 		return nil, err
 	}
 	filter.Type = strings.ToLower(strings.TrimSpace(filter.Type))
 	filter.TrialID = strings.TrimSpace(filter.TrialID)
 	filter.Source = strings.TrimSpace(filter.Source)
-	return db.eventIndex.Query(studyID, filter)
+	return db.eventIndex.Query(ctx, studyID, filter)
 }
 
 // CompactStudy merges SSTables for a study: L0→L1 then L1→L2 when each level has ≥2 files.

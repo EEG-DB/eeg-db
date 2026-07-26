@@ -81,7 +81,7 @@ func (s *HTTPServer) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 // @Router       /api/v1/studies [get]
 func (s *HTTPServer) handleListStudies(w http.ResponseWriter, r *http.Request) {
 
-	ids := s.services.ListStudies()
+	ids := s.services.ListStudies(r.Context())
 	s.auditRequest(r, "list_studies", "", map[string]interface{}{
 		"count": len(ids),
 	})

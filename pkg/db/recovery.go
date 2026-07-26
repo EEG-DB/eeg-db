@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"os"
 	"time"
 
@@ -10,7 +11,7 @@ import (
 
 // recoverAllStudies recovers WAL data for all existing studies.
 func (db *DB) recoverAllStudies() error {
-	studies := db.store.GetAll()
+	studies := db.store.GetAll(context.Background())
 	if len(studies) == 0 {
 		return nil
 	}
@@ -35,7 +36,8 @@ func (db *DB) recoverAllStudies() error {
 
 // onMemTableFlushed records the SSTable created by a memtable flush.
 func (db *DB) onMemTableFlushed(studyID string, path string) error {
-	study, err := db.store.Get(studyID)
+	ctx := context.Background()
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		dbLog.Error("flush callback: study not found, SSTable metadata not updated", "study_id", studyID, "path", path, "err", err)
 		return err
@@ -59,7 +61,7 @@ func (db *DB) onMemTableFlushed(studyID string, path string) error {
 	if study.NumSamples < int64(ref.IndexRange.End) {
 		study.NumSamples = int64(ref.IndexRange.End)
 	}
-	if err := db.store.Update(study); err != nil {
+	if err := db.store.Update(ctx, study); err != nil {
 		dbLog.Error("flush callback: update study failed", "study_id", studyID, "err", err)
 		return err
 	}

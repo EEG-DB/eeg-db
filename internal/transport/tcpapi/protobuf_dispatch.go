@@ -98,7 +98,7 @@ func (s *TCPServer) dispatchProtobufEnvelope(ctx context.Context, conn net.Conn,
 	case *protocolv1.Envelope_ReadEventsRequest:
 		response, err = s.handleProtobufReadEvents(ctx, conn, body.ReadEventsRequest)
 	case *protocolv1.Envelope_StatsRequest:
-		response, err = s.handleProtobufStats()
+		response, err = s.handleProtobufStats(ctx)
 	default:
 		err = &protobufRequestError{
 			code:    protocolv1.ErrorCode_ERROR_CODE_UNSUPPORTED_MESSAGE,

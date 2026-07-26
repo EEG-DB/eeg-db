@@ -51,7 +51,7 @@ func (s *TCPServer) handleProtobufCreateStudy(ctx context.Context, request *prot
 }
 
 func (s *TCPServer) handleProtobufListStudies(ctx context.Context, conn net.Conn) (*protocolv1.Envelope, error) {
-	ids := s.services.ListStudies()
+	ids := s.services.ListStudies(ctx)
 	studies := make([]*protocolv1.Study, 0, len(ids))
 	for _, id := range ids {
 		study, err := s.services.GetStudy(ctx, id)
@@ -278,9 +278,9 @@ func eventFilterFromProto(filter *protocolv1.EventFilter) (domain.QueryEventsFil
 	return out, nil
 }
 
-func (s *TCPServer) handleProtobufStats() (*protocolv1.Envelope, error) {
-	response := &protocolv1.StatsResponse{StudyCount: uint64(len(s.services.ListStudies()))}
-	storage := s.services.StorageStats()
+func (s *TCPServer) handleProtobufStats(ctx context.Context) (*protocolv1.Envelope, error) {
+	response := &protocolv1.StatsResponse{StudyCount: uint64(len(s.services.ListStudies(ctx)))}
+	storage := s.services.StorageStats(ctx)
 	response.ReferencedSstableCount = nonNegativeUint64(numberFromMap(storage, "referenced_sstables"))
 	response.ReferencedSstableBytes = nonNegativeUint64(numberFromMap(storage, "referenced_bytes"))
 

@@ -194,7 +194,7 @@ func (db *DB) Close() error {
 // QueryChannel reads all samples for a channel from a study's SSTables and memtable
 func (db *DB) QueryChannel(ctx context.Context, studyID string, channelID uint16) ([]int16, error) {
 	db.logger.Debug("query channel", "study_id", studyID, "channel_id", channelID)
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ func (db *DB) QueryChannelByIndex(ctx context.Context, studyID string, channelID
 		"channel_id", channelID,
 		"start_index", startIndex,
 		"end_index", endIndex)
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +306,7 @@ func (db *DB) QueryChannelRange(ctx context.Context, studyID string, channelID u
 		"channel_id", channelID,
 		"start_time", startTime,
 		"end_time", endTime)
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +330,7 @@ func (db *DB) QueryChannelRange(ctx context.Context, studyID string, channelID u
 
 // QueryChannelInt24 reads all int24 samples for a channel.
 func (db *DB) QueryChannelInt24(ctx context.Context, studyID string, channelID uint16) ([]int32, error) {
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -346,7 +346,7 @@ func (db *DB) QueryChannelInt24ByIndex(ctx context.Context, studyID string, chan
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -414,7 +414,7 @@ func (db *DB) QueryChannelInt24ByIndex(ctx context.Context, studyID string, chan
 
 // QueryChannelInt24Range reads int24 samples in a time range (microseconds).
 func (db *DB) QueryChannelInt24Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int32, error) {
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}

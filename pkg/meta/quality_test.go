@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"context"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -11,10 +12,10 @@ import (
 func TestStoreQualityAnnotationsAndSummaries(t *testing.T) {
 	store := openTestStore(t)
 	study := makeTestStudy("quality_001")
-	require.NoError(t, store.Create(study))
+	require.NoError(t, store.Create(context.Background(), study))
 
 	ch := uint16(0)
-	stored, err := store.AddQualityAnnotation(domain.QualityAnnotation{
+	stored, err := store.AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch,
 		StartIndex: 10,
@@ -26,9 +27,10 @@ func TestStoreQualityAnnotationsAndSummaries(t *testing.T) {
 			"variance": 0,
 		},
 	})
+
 	require.NoError(t, err)
 	assert.NotZero(t, stored.ID)
-	_, err = store.AddQualityAnnotation(domain.QualityAnnotation{
+	_, err = store.AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		StartIndex: 15,
 		EndIndex:   25,
@@ -36,21 +38,23 @@ func TestStoreQualityAnnotationsAndSummaries(t *testing.T) {
 		Severity:   domain.QualitySeverityBad,
 		Source:     domain.QualitySourceManual,
 	})
+
 	require.NoError(t, err)
 
 	start, end := uint64(0), uint64(30)
-	got, err := store.QueryQualityAnnotations(domain.QueryQualityFilter{
+	got, err := store.QueryQualityAnnotations(context.Background(), domain.QueryQualityFilter{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch,
 		StartIndex: &start,
 		EndIndex:   &end,
 	})
+
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, domain.QualityTypeFlatline, got[0].Type)
 	assert.Equal(t, float64(0), got[0].Metrics["variance"])
 
-	summaries, err := store.QualitySummaries(study.StudyID)
+	summaries, err := store.QualitySummaries(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	require.Len(t, summaries, 2)
 	assert.Equal(t, domain.QualitySeverityUnusable, summaries[0].WorstSeverity)

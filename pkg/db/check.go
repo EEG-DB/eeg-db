@@ -25,7 +25,7 @@ func (db *DB) CheckWithOptions(ctx context.Context, opts maintenance.CheckOption
 	res := &maintenance.CheckResult{OK: true}
 	referenced := make(map[string]struct{})
 
-	studies := db.store.GetAll()
+	studies := db.store.GetAll(ctx)
 	res.Studies = len(studies)
 
 	for _, study := range studies {

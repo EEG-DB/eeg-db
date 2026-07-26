@@ -18,10 +18,10 @@ func (db *DB) AddQualityAnnotation(ctx context.Context, annotation domain.Qualit
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	if _, err := db.store.Get(annotation.StudyID); err != nil {
+	if _, err := db.store.Get(ctx, annotation.StudyID); err != nil {
 		return domain.QualityAnnotation{}, err
 	}
-	stored, err := db.store.AddQualityAnnotation(annotation)
+	stored, err := db.store.AddQualityAnnotation(ctx, annotation)
 	if err != nil {
 		return domain.QualityAnnotation{}, err
 	}
@@ -39,10 +39,10 @@ func (db *DB) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQu
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := db.store.Get(filter.StudyID); err != nil {
+	if _, err := db.store.Get(ctx, filter.StudyID); err != nil {
 		return nil, err
 	}
-	return db.store.QueryQualityAnnotations(filter)
+	return db.store.QueryQualityAnnotations(ctx, filter)
 }
 
 // QualitySummaries returns study-level and channel-level quality rollups.
@@ -50,10 +50,10 @@ func (db *DB) QualitySummaries(ctx context.Context, studyID string) ([]domain.Qu
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := db.store.Get(studyID); err != nil {
+	if _, err := db.store.Get(ctx, studyID); err != nil {
 		return nil, err
 	}
-	return db.store.QualitySummaries(studyID)
+	return db.store.QualitySummaries(ctx, studyID)
 }
 
 // QualityScore computes a quality score for a study, channel, or index range.
@@ -61,11 +61,11 @@ func (db *DB) QualityScore(ctx context.Context, filter domain.QueryQualityFilter
 	if err := ctx.Err(); err != nil {
 		return domain.QualityScore{}, err
 	}
-	study, err := db.store.Get(filter.StudyID)
+	study, err := db.store.Get(ctx, filter.StudyID)
 	if err != nil {
 		return domain.QualityScore{}, err
 	}
-	annotations, err := db.store.QueryQualityAnnotations(filter)
+	annotations, err := db.store.QueryQualityAnnotations(ctx, filter)
 	if err != nil {
 		return domain.QualityScore{}, err
 	}
@@ -137,7 +137,7 @@ func (db *DB) ScanQuality(ctx context.Context, studyID string, opts quality.Dete
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
-	study, err := db.store.Get(studyID)
+	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return domain.QualityScanReport{}, err
 	}
@@ -173,14 +173,14 @@ func (db *DB) ScanQuality(ctx context.Context, studyID string, opts quality.Dete
 	if err := ctx.Err(); err != nil {
 		return domain.QualityScanReport{}, err
 	}
-	if err := db.store.ReplaceAutoQualityAnnotations(studyID, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, annotations); err != nil {
+	if err := db.store.ReplaceAutoQualityAnnotations(ctx, studyID, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, annotations); err != nil {
 		return domain.QualityScanReport{}, err
 	}
 	artifactEvents := mergeArtifactEvents(qualityAnnotationsToArtifactEvents(annotations), int64(100*1000))
-	if err := db.ReplaceEventsBySourceAlgorithm(studyID, domain.EventSourceFromQuality, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, artifactEvents); err != nil {
+	if err := db.ReplaceEventsBySourceAlgorithm(ctx, studyID, domain.EventSourceFromQuality, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, artifactEvents); err != nil {
 		return domain.QualityScanReport{}, err
 	}
-	summaries, err := db.store.QualitySummaries(studyID)
+	summaries, err := db.store.QualitySummaries(ctx, studyID)
 	if err != nil {
 		return domain.QualityScanReport{}, err
 	}

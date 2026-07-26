@@ -73,7 +73,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			_ = s.writeProtobufError(conn, authEnvelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "expected auth request", false)
 			return
 		}
-		record, authErr := authService.ValidateTCPProof(authRequest.GetTokenName(), nonce, authRequest.GetProof())
+		record, authErr := authService.ValidateTCPProof(ctx, authRequest.GetTokenName(), nonce, authRequest.GetProof())
 		if authErr != nil {
 			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "token_name", authRequest.GetTokenName(), "err", authErr)
 			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), &protocolv1.Envelope{

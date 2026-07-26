@@ -242,7 +242,7 @@ func startAuthenticatedProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.P
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = database.Close() })
-	plaintext, _, err := database.Runtime().Auth().CreateToken("integration-writer", auth.RoleWrite)
+	plaintext, _, err := database.Runtime().Auth().CreateToken(context.Background(), "integration-writer", auth.RoleWrite)
 	require.NoError(t, err)
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

@@ -55,16 +55,16 @@ func TestDBDeleteStudyTombstoneAndGC(t *testing.T) {
 	_, err = sstable.NewReader(sstablePath)
 	assert.Error(t, err)
 
-	n, err := db.store.PendingGCCount()
+	n, err := db.store.PendingGCCount(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 
-	require.NoError(t, db.RunStorageGC())
+	require.NoError(t, db.RunStorageGC(context.Background()))
 
 	_, err = os.Stat(sstablePath)
 	assert.True(t, os.IsNotExist(err))
 
-	n, err = db.store.PendingGCCount()
+	n, err = db.store.PendingGCCount(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 0, n)
 }
@@ -151,12 +151,12 @@ func TestRunStorageGCSkipsNonTombstonedFile(t *testing.T) {
 	require.Len(t, study.SSTableFiles, 1)
 	path := study.SSTableFiles[0].FilePath
 
-	require.NoError(t, db.store.EnqueueGC(path, time.Now().UTC()))
-	require.NoError(t, db.RunStorageGC())
+	require.NoError(t, db.store.EnqueueGC(context.Background(), path, time.Now().UTC()))
+	require.NoError(t, db.RunStorageGC(context.Background()))
 
 	_, err = os.Stat(path)
 	require.NoError(t, err)
-	n, err := db.store.PendingGCCount()
+	n, err := db.store.PendingGCCount(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 }

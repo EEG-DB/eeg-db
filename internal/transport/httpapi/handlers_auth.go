@@ -16,7 +16,7 @@ import (
 // @Success      200  {object}  map[string]interface{}
 // @Router       /api/v1/admin/tokens [get]
 func (s *HTTPServer) listAPITokens(w http.ResponseWriter, r *http.Request) {
-	tokens, err := s.services.AuthService.ListTokens()
+	tokens, err := s.services.AuthService.ListTokens(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -61,7 +61,7 @@ func (s *HTTPServer) createAPIToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	plain, rec, err := s.services.AuthService.CreateToken(req.Name, auth.Role(req.Role))
+	plain, rec, err := s.services.AuthService.CreateToken(r.Context(), req.Name, auth.Role(req.Role))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -89,7 +89,7 @@ func (s *HTTPServer) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid token id")
 		return
 	}
-	if err := s.services.AuthService.RevokeByID(id); err != nil {
+	if err := s.services.AuthService.RevokeByID(r.Context(), id); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

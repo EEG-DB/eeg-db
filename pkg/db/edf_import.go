@@ -63,7 +63,7 @@ func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs do
 			NumBlocks: result.NumBlocks, DataSize: dataSize,
 		}},
 	}
-	if err := db.createStudy(study); err != nil {
+	if err := db.createStudy(ctx, study); err != nil {
 		_ = os.Remove(result.SSTablePath)
 		return nil, fmt.Errorf("create study: %w", err)
 	}

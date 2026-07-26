@@ -87,7 +87,7 @@ func TestDBFlushMemTableNonexistentStudy(t *testing.T) {
 func TestDBListStudiesEmpty(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	ids := db.ListStudies()
+	ids := db.ListStudies(context.Background())
 	assert.Empty(t, ids)
 }
 
@@ -107,7 +107,7 @@ func TestDBStatsExtra(t *testing.T) {
 		},
 	})
 
-	stats := db.Runtime().Stats()
+	stats := db.Runtime().Stats(context.Background())
 	assert.Equal(t, 2, stats["studies"])
 	assert.Contains(t, stats, "index_stats")
 	assert.Contains(t, stats, "storage_stats")
@@ -184,7 +184,7 @@ func TestDBBackupRestoreRoundTrip(t *testing.T) {
 	})
 	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{7, 8, 9})
 	require.NoError(t, err)
-	manifest, err := database.Backup(backupDir)
+	manifest, err := database.Backup(context.Background(), backupDir)
 	require.NoError(t, err)
 	require.NotEmpty(t, manifest.Files)
 	require.NoError(t, database.Close())
@@ -222,7 +222,7 @@ func TestRestoreBackupRejectsChecksumMismatch(t *testing.T) {
 	})
 	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{1})
 	require.NoError(t, err)
-	manifest, err := database.Backup(backupDir)
+	manifest, err := database.Backup(context.Background(), backupDir)
 	require.NoError(t, err)
 	require.NoError(t, database.Close())
 	require.NotEmpty(t, manifest.Files)
