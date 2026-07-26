@@ -20,7 +20,7 @@ import (
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
-	"github.com/eegdb/eegdb/pkg/api/httpapi"
+	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"

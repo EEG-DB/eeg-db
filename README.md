@@ -379,8 +379,8 @@ cmd/compare-compression/   EDF compression comparison tool
 cmd/inspect-edb/           SSTable inspection tool
 docs/                      generated Swagger/OpenAPI docs
 internal/application/      transport-neutral use-case interfaces and DTOs
-pkg/api/httpapi/           HTTP API, middleware, metrics, auth handlers
-pkg/api/tcpapi/            TCP binary protocol server
+internal/transport/httpapi/           HTTP API, middleware, metrics, auth handlers
+internal/transport/tcpapi/            TCP binary protocol server
 pkg/auth/                  token service and proof calculation
 pkg/coldstorage/           local/S3 cold-tier backends
 pkg/domain/                shared EEG domain types and conversions

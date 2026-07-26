@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/api/httpapi"
+	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/logging"
 	eegdbtest "github.com/eegdb/eegdb/testing"
 	"github.com/stretchr/testify/assert"

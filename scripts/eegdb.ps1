@@ -17,7 +17,7 @@ $MainPkg = "./cmd/eegdb"
 $ExeExt = if ($IsWindows -or $env:OS -eq "Windows_NT") { ".exe" } else { "" }
 $Binary = Join-Path $BuildDir ($BinaryName + $ExeExt)
 $SwagPkg = "github.com/swaggo/swag/cmd/swag@v1.16.6"
-$SwagDirs = "cmd/eegdb,pkg/api/httpapi,internal/application,pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query"
+$SwagDirs = "cmd/eegdb,internal/transport/httpapi,internal/application,pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query"
 $PythonClientDir = if ($env:PYTHON_CLIENT_DIR) { $env:PYTHON_CLIENT_DIR } else { Join-Path $Root "..\eegdb_client_py" }
 
 function Require-Go {
@@ -93,7 +93,7 @@ function Invoke-VerifyGenerated {
 function Invoke-ProtocolTest {
     Require-Go
     Write-Host ">> TCP protocol compatibility tests"
-    & go test ./pkg/api/httpapi ./pkg/api/tcpapi
+    & go test ./internal/transport/httpapi ./internal/transport/tcpapi
     if ($LASTEXITCODE -ne 0) {
         throw "TCP protocol tests failed"
     }

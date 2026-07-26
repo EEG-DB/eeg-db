@@ -20,7 +20,7 @@ endif
 
 # swag version should match github.com/swaggo/swag in go.mod
 SWAG_PKG := github.com/swaggo/swag/cmd/swag@v1.16.6
-SWAG_DIRS := cmd/eegdb,pkg/api/httpapi,internal/application,pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query
+SWAG_DIRS := cmd/eegdb,internal/transport/httpapi,internal/application,pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query
 SWAG_INIT := go run $(SWAG_PKG) init -g main.go -d $(SWAG_DIRS) -o docs --parseInternal
 
 # Default target
@@ -125,7 +125,7 @@ endif
 
 # Run the server-side TCP framing and payload compatibility tests.
 test-protocol:
-	go test ./pkg/api/httpapi ./pkg/api/tcpapi
+	go test ./internal/transport/httpapi ./internal/transport/tcpapi
 
 # Run tests with race detector
 test-race: test-fixtures

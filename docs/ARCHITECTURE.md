@@ -15,9 +15,9 @@ application bootstrap code rather than transport handlers.
 
 ## Transport layer
 
-- `pkg/api/httpapi`: HTTP routing, middleware, request decoding, and response
+- `internal/transport/httpapi`: HTTP routing, middleware, request decoding, and response
   encoding. `routes.go` owns API version registration.
-- `pkg/api/tcpapi`: TCP listener/session lifecycle and protocol dispatch.
+- `internal/transport/tcpapi`: TCP listener/session lifecycle and protocol dispatch.
   `protobuf_dispatch.go` maps authenticated frames to handlers.
 - `internal/application`: transport-facing use cases and analysis logic. It
   does not import the database package.

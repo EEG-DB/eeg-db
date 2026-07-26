@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/pkg/api/httpapi"
-	"github.com/eegdb/eegdb/pkg/api/tcpapi"
+	"github.com/eegdb/eegdb/internal/transport/httpapi"
+	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"

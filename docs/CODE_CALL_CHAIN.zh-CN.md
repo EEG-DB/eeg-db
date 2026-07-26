@@ -171,8 +171,8 @@ handleQualityScan
 ## 8. 读代码建议
 
 1. 看 `cmd/eegdb/main.go` 理解进程如何组装。
-2. 看 `pkg/api/httpapi/http_server.go` 理解 HTTP 路由。
-3. 看 `pkg/api/tcpapi/tcp_server.go`、`protobuf_dispatch.go` 和 `protobuf_handlers.go` 理解 TCP 协议。
+2. 看 `internal/transport/httpapi/http_server.go` 理解 HTTP 路由。
+3. 看 `internal/transport/tcpapi/tcp_server.go`、`protobuf_dispatch.go` 和 `protobuf_handlers.go` 理解 TCP 协议。
 4. 看 `pkg/db/db.go` 理解 DB 门面和组件组合。
 5. 看 `pkg/sstable/writer.go` / `reader.go` 理解物理文件。
-6. 看 `pkg/quality/detector.go`、`pkg/query/psd.go`、`pkg/api/httpapi/handlers_erp.go` 理解分析功能。
+6. 看 `pkg/quality/detector.go`、`pkg/query/psd.go`、`internal/transport/httpapi/handlers_erp.go` 理解分析功能。

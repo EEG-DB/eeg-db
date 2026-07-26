@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/api/tcpapi"
+	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"google.golang.org/protobuf/proto"
 )
 
