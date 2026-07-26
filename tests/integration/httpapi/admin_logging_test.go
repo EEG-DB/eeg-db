@@ -9,9 +9,9 @@ import (
 	"os"
 	"testing"
 
+	httpapitest "github.com/eegdb/eegdb/internal/testutil/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/logging"
-	eegdbtest "github.com/eegdb/eegdb/testing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +20,7 @@ func TestAdminLoggingGETPUT(t *testing.T) {
 	logging.Init(logging.LogConfig{Level: slog.LevelInfo, Output: os.Stderr})
 	logging.ApplyLogSettings(logging.DefaultLogSettings())
 
-	srv := eegdbtest.NewHTTPHarness(t, httpapi.HTTPServerConfig{Port: 0})
+	srv := httpapitest.NewHTTPHarness(t, httpapi.HTTPServerConfig{Port: 0})
 
 	t.Run("GET", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/logging", nil)

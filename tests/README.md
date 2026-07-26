@@ -24,8 +24,8 @@ tests/integration/
 └── tcpapi/    # TCP connection and protocol round trips
 ```
 
-Shared databases, servers, clients, fixtures, and log capture belong in the
-root `testing` package rather than being copied into each test suite.
+Shared databases, servers, clients, fixtures, and log capture belong under
+`internal/testutil` rather than being copied into each test suite.
 
 Run integration tests with:
 

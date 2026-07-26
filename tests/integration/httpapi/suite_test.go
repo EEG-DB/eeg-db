@@ -4,22 +4,22 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	httpapitest "github.com/eegdb/eegdb/internal/testutil/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/domain"
-	eegdbtest "github.com/eegdb/eegdb/testing"
 )
 
-type testServer = eegdbtest.HTTPHarness
+type testServer = httpapitest.HTTPHarness
 
 func setupTestServer(t *testing.T) (*testServer, string) {
 	t.Helper()
-	server := eegdbtest.NewHTTPHarness(t, httpapi.HTTPServerConfig{})
+	server := httpapitest.NewHTTPHarness(t, httpapi.HTTPServerConfig{})
 	return server, server.DataDir
 }
 
 func setupTestServerWithConfig(t *testing.T, cfg httpapi.HTTPServerConfig) *testServer {
 	t.Helper()
-	return eegdbtest.NewHTTPHarness(t, cfg)
+	return httpapitest.NewHTTPHarness(t, cfg)
 }
 
 func makeRequest(t *testing.T, server *testServer, method, path string, body interface{}) *httptest.ResponseRecorder {
@@ -38,5 +38,5 @@ func waitForAdminJob(t *testing.T, server *testServer, jobID string) map[string]
 }
 
 func makeIndices(n int) []uint64 {
-	return eegdbtest.Indices(n)
+	return httpapitest.Indices(n)
 }

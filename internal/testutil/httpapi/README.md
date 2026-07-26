@@ -1,4 +1,4 @@
-# EEGDB test helpers
+# HTTP API test helpers
 
 This package contains reusable test infrastructure rather than test cases.
 
@@ -6,5 +6,5 @@ This package contains reusable test infrastructure rather than test cases.
 - Request helpers exercise the public HTTP middleware stack.
 - All resources are registered with `testing.TB.Cleanup`.
 
-The package name is `eegdbtest` to avoid confusion with Go's standard
-`testing` package.
+The package is internal because no production consumer should depend on test
+infrastructure.

@@ -1,5 +1,5 @@
-// Package eegdbtest provides reusable black-box test harnesses for EEGDB.
-package eegdbtest
+// Package httpapitest provides reusable black-box HTTP test harnesses.
+package httpapitest
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -51,17 +51,7 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 	})
 	require.NoError(t, err)
 
-	server := httpapi.NewHTTPServer(application.HTTPServices{
-		StudyService:       database,
-		SignalReadService:  database,
-		SignalWriteService: database,
-		EventService:       database,
-		QualityService:     database,
-		MaintenanceService: database,
-		RuntimeService:     database.Runtime(),
-		AnalysisService:    application.NewAnalysisService(database, database),
-		AuthService:        database.Runtime().Auth(),
-	}, cfg, accessLogger)
+	server := httpapi.NewHTTPServer(bootstrap.HTTPServices(database), cfg, accessLogger)
 	t.Cleanup(func() {
 		require.NoError(t, database.Close())
 		require.NoError(t, logFiles.Close())

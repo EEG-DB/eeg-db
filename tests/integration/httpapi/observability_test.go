@@ -8,15 +8,15 @@ import (
 	"path/filepath"
 	"testing"
 
+	httpapitest "github.com/eegdb/eegdb/internal/testutil/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/logging"
-	eegdbtest "github.com/eegdb/eegdb/testing"
 	"github.com/stretchr/testify/require"
 )
 
-func newObservabilityTestServer(t *testing.T, cfg httpapi.HTTPServerConfig, accessLogger *slog.Logger) *eegdbtest.HTTPHarness {
+func newObservabilityTestServer(t *testing.T, cfg httpapi.HTTPServerConfig, accessLogger *slog.Logger) *httpapitest.HTTPHarness {
 	t.Helper()
-	return eegdbtest.NewHTTPHarnessWithAccessLogger(t, cfg, accessLogger)
+	return httpapitest.NewHTTPHarnessWithAccessLogger(t, cfg, accessLogger)
 }
 
 func TestRequestIDIsGeneratedAndEchoed(t *testing.T) {
@@ -71,7 +71,7 @@ func TestMetricsEndpointCanBeDisabled(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, rr.Code)
 }
 
-func performRequest(server *eegdbtest.HTTPHarness, method, path string) *httptest.ResponseRecorder {
+func performRequest(server *httpapitest.HTTPHarness, method, path string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	recorder := httptest.NewRecorder()
 	server.Server.Handler().ServeHTTP(recorder, req)
