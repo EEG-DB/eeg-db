@@ -56,11 +56,13 @@ Only process startup should call the side-effecting methods in `runtime.go`.
 - `pkg/coldstorage`: cold-storage backends.
 
 `pkg/db.DB` is intentionally retained as a compatibility facade. HTTP and TCP
-store only the service interfaces defined by `internal/application`; their existing
-constructors still accept `*db.DB` for source compatibility, while
-`NewHTTPServerWithService` and `NewTCPServerWithService` support explicit
-dependency injection. As those interfaces stabilize, implementation-only
-packages can move under `internal/` without changing the public client surface.
+store and accept only the service interfaces defined by
+`internal/application`; `*db.DB` satisfies those interfaces at the composition
+root.
+
+Long-running application operations accept `context.Context`. HTTP handlers
+pass the request context, admin jobs pass their cancelable job context, and
+cold-storage backends pass it to local copies and AWS SDK calls.
 
 The facade package keeps configuration in `options.go`, operational statistics
 in `stats.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery

@@ -179,7 +179,7 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		if s.rejectIndexWindowTooLarge(w, startIndex, endIndex, len(channelIDs)) {
 			return
 		}
-		results, err := s.database.QueryChannelsByIndex(studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
+		results, err := s.database.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return

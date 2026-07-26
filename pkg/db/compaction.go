@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -12,16 +13,23 @@ import (
 )
 
 func (db *DB) CompactStudy(studyID string) error {
+	return db.CompactStudyContext(context.Background(), studyID)
+}
+
+func (db *DB) CompactStudyContext(ctx context.Context, studyID string) error {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
-	if err := db.compactStudyAtLevel(studyID, compaction.CompactStudyL0); err != nil {
+	if err := db.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL0); err != nil {
 		return err
 	}
-	return db.compactStudyAtLevel(studyID, compaction.CompactStudyL1)
+	return db.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL1)
 }
 
-func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*domain.Study, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
+func (db *DB) compactStudyAtLevel(ctx context.Context, studyID string, compactFn func(*domain.Study, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return err
@@ -33,6 +41,9 @@ func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*domain.Study, 
 	if outPath == "" {
 		return nil
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	for i := range study.SSTableFiles {
 		for _, p := range removed {
 			if study.SSTableFiles[i].FilePath == p {
@@ -42,7 +53,7 @@ func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*domain.Study, 
 	}
 	study.SSTableFiles = append(study.SSTableFiles, newRef)
 	refIdx := len(study.SSTableFiles) - 1
-	if err := db.maybeOffloadSSTable(studyID, &study.SSTableFiles[refIdx]); err != nil {
+	if err := db.maybeOffloadSSTable(ctx, studyID, &study.SSTableFiles[refIdx]); err != nil {
 		return err
 	}
 	if err := db.store.Update(study); err != nil {
@@ -50,6 +61,9 @@ func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*domain.Study, 
 	}
 	deletedAt := time.Now().UTC()
 	for _, p := range removed {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err := sstable.MarkTombstone(p); err != nil {
 			return fmt.Errorf("tombstone compacted sstable %s: %w", p, err)
 		}

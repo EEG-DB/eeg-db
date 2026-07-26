@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,14 +40,14 @@ func (db *DB) ensureSSTableLocal(ref domain.SSTableRef) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(localPath), 0755); err != nil {
 		return "", err
 	}
-	if err := db.coldStore.Download(ref.RemoteKey, localPath); err != nil {
+	if err := db.coldStore.Download(context.Background(), ref.RemoteKey, localPath); err != nil {
 		return "", fmt.Errorf("cold download %s: %w", ref.RemoteKey, err)
 	}
 	db.logger.Info("sstable pulled from cold storage", "key", ref.RemoteKey, "path", localPath)
 	return localPath, nil
 }
 
-func (db *DB) maybeOffloadSSTable(studyID string, ref *domain.SSTableRef) error {
+func (db *DB) maybeOffloadSSTable(ctx context.Context, studyID string, ref *domain.SSTableRef) error {
 	if db.coldStore == nil || db.opts.ColdOffloadLevel <= 0 {
 		return nil
 	}
@@ -57,7 +58,7 @@ func (db *DB) maybeOffloadSSTable(studyID string, ref *domain.SSTableRef) error 
 		return nil
 	}
 	key := studyID + "/" + filepath.Base(ref.FilePath)
-	if err := db.coldStore.Upload(ref.FilePath, key); err != nil {
+	if err := db.coldStore.Upload(ctx, ref.FilePath, key); err != nil {
 		return fmt.Errorf("cold upload: %w", err)
 	}
 	ref.RemoteKey = key

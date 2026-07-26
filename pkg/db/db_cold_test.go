@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,7 +41,7 @@ func TestColdStorageDownloadOnRead(t *testing.T) {
 	require.NoError(t, db.store.Create(study))
 
 	payload := []byte("fake-sstable")
-	require.NoError(t, db.coldStore.Upload(
+	require.NoError(t, db.coldStore.Upload(context.Background(),
 		writeTempFile(t, payload),
 		study.SSTableFiles[0].RemoteKey,
 	))

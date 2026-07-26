@@ -73,13 +73,13 @@ func (b *S3Backend) objectKey(key string) string {
 	return b.prefix + strings.TrimPrefix(key, "/")
 }
 
-func (b *S3Backend) Upload(localPath, key string) error {
+func (b *S3Backend) Upload(ctx context.Context, localPath, key string) error {
 	f, err := os.Open(localPath)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	_, err = b.client.PutObject(context.Background(), &s3.PutObjectInput{
+	_, err = b.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(b.bucket),
 		Key:    aws.String(b.objectKey(key)),
 		Body:   f,
@@ -87,8 +87,8 @@ func (b *S3Backend) Upload(localPath, key string) error {
 	return err
 }
 
-func (b *S3Backend) Download(key, localPath string) error {
-	out, err := b.client.GetObject(context.Background(), &s3.GetObjectInput{
+func (b *S3Backend) Download(ctx context.Context, key, localPath string) error {
+	out, err := b.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(b.bucket),
 		Key:    aws.String(b.objectKey(key)),
 	})
@@ -104,12 +104,12 @@ func (b *S3Backend) Download(key, localPath string) error {
 		return err
 	}
 	defer f.Close()
-	_, err = io.Copy(f, out.Body)
+	_, err = io.Copy(f, &contextReader{ctx: ctx, reader: out.Body})
 	return err
 }
 
-func (b *S3Backend) Delete(key string) error {
-	_, err := b.client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
+func (b *S3Backend) Delete(ctx context.Context, key string) error {
+	_, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(b.bucket),
 		Key:    aws.String(b.objectKey(key)),
 	})

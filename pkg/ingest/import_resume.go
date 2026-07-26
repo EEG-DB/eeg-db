@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"os"
@@ -16,16 +17,23 @@ import (
 // ImportFromRecord continues an EDF import from the given data record index.
 // Writes remaining records to a new L0 SSTable file.
 func (imp *EDFImporter) ImportFromRecord(filePath, studyID string, attrs domain.StudyAttrs, fromRecord int, _ string) (*ImportResult, error) {
-	return imp.importRecords(filePath, studyID, attrs, fromRecord, 0)
+	return imp.ImportFromRecordContext(context.Background(), filePath, studyID, attrs, fromRecord, "")
+}
+
+func (imp *EDFImporter) ImportFromRecordContext(ctx context.Context, filePath, studyID string, attrs domain.StudyAttrs, fromRecord int, _ string) (*ImportResult, error) {
+	return imp.importRecords(ctx, filePath, studyID, attrs, fromRecord, 0)
 }
 
 // ImportWithMaxRecords imports at most maxRecords data records (for checkpoint/resume).
 func (imp *EDFImporter) ImportWithMaxRecords(filePath, studyID string, attrs domain.StudyAttrs, maxRecords int) (*ImportResult, error) {
-	return imp.importRecords(filePath, studyID, attrs, 0, maxRecords)
+	return imp.importRecords(context.Background(), filePath, studyID, attrs, 0, maxRecords)
 }
 
-func (imp *EDFImporter) importRecords(filePath, studyID string, attrs domain.StudyAttrs, fromRecord, maxRecords int) (*ImportResult, error) {
+func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID string, attrs domain.StudyAttrs, fromRecord, maxRecords int) (*ImportResult, error) {
 	defer logging.StartTimer(ingestLogger, "import_records", "file_path", filePath, "study_id", studyID, "from_record", fromRecord)()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	reader, err := edflib.OpenRead(filePath, true)
 	if err != nil {
@@ -190,6 +198,9 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs domain.Stu
 
 	// Advance edflib read cursor to fromRecord (sequential reader).
 	for rec := 0; rec < fromRecord; rec++ {
+		if err := ctx.Err(); err != nil {
+			return failPartial(rec, err)
+		}
 		for sig := 0; sig < hdr.NumSignals; sig++ {
 			if bdf {
 				if _, err := readRecordSamplesInt24(reader, hdr, sig); err != nil {
@@ -204,6 +215,9 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs domain.Stu
 	}
 
 	for rec := fromRecord; rec < endRecord; rec++ {
+		if err := ctx.Err(); err != nil {
+			return failPartial(rec, err)
+		}
 		if imp.FailAfterRecord > 0 && rec >= imp.FailAfterRecord {
 			return failPartial(rec, fmt.Errorf("import aborted at record %d (test hook)", rec))
 		}

@@ -27,7 +27,7 @@ func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := s.database.CheckWithOptions(application.CheckOptions{Quick: quickMode})
+	result, err := s.database.CheckWithOptionsContext(r.Context(), application.CheckOptions{Quick: quickMode})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

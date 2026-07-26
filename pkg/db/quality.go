@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sort"
@@ -118,6 +119,13 @@ func (db *DB) QualityScore(filter domain.QueryQualityFilter) (domain.QualityScor
 // The raw EEG samples are never modified. Quality state is stored as metadata
 // and mirrored artifacts, so analysis code can decide whether to reject or mark.
 func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+	return db.ScanQualityContext(context.Background(), studyID, opts)
+}
+
+func (db *DB) ScanQualityContext(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.QualityScanReport{}, err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
@@ -133,6 +141,9 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (domain.
 	var annotations []domain.QualityAnnotation
 	scanned := 0
 	for _, channel := range study.Channels {
+		if err := ctx.Err(); err != nil {
+			return domain.QualityScanReport{}, err
+		}
 		if channel.DataType != 0 && channel.DataType != domain.DataTypeADC_RAW_INT16 {
 			continue
 		}
@@ -151,6 +162,9 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (domain.
 		annotations = append(annotations, quality.DetectInt16Channel(studyID, channel, study.StartIndex, samples, opts)...)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return domain.QualityScanReport{}, err
+	}
 	if err := db.store.ReplaceAutoQualityAnnotations(studyID, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, annotations); err != nil {
 		return domain.QualityScanReport{}, err
 	}

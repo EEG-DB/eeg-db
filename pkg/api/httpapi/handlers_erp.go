@@ -167,7 +167,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		if int(endIndex-startIndex) != expectedSamples {
 			continue
 		}
-		results, err := s.database.QueryChannelsByIndex(studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
+		results, err := s.database.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return

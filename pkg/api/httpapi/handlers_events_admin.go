@@ -224,7 +224,7 @@ func (s *HTTPServer) handleAdminCompact(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	if err := s.database.CompactStudy(studyID); err != nil {
+	if err := s.database.CompactStudyContext(r.Context(), studyID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

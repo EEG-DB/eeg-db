@@ -4,6 +4,7 @@
 package application
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -88,8 +89,8 @@ type StudyService interface {
 	FindStudies(attrs map[string]string) ([]*domain.Study, error)
 	UpdateStudy(study *domain.Study) error
 	DeleteStudyWithAuditDetail(studyID string, detail map[string]interface{}) error
-	ImportEDFResume(jobID string) (*domain.Study, error)
-	ImportEDFWithSource(filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
+	ImportEDFResumeContext(ctx context.Context, jobID string) (*domain.Study, error)
+	ImportEDFWithSourceContext(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
 }
 
 // SignalReadService provides typed and multi-channel signal queries.
@@ -110,7 +111,7 @@ type SignalReadService interface {
 	QueryChannelDownsample(studyID string, channelID uint16, startIndex, endIndex uint64, factor int, method string) ([]int16, float64, error)
 	QueryChannelRereferenceByIndex(studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error)
 	QueryChannelRereferenceRange(studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error)
-	QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error)
+	QueryChannelsByIndexContext(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error)
 }
 
 // SignalWriteService accepts streaming and batch signal writes.
@@ -134,13 +135,13 @@ type QualityService interface {
 	QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
 	QualityScore(filter domain.QueryQualityFilter) (domain.QualityScore, error)
 	QualitySummaries(studyID string) ([]domain.QualitySummary, error)
-	ScanQuality(studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
+	ScanQualityContext(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
 // MaintenanceService provides administrative consistency and compaction tasks.
 type MaintenanceService interface {
-	CheckWithOptions(opts CheckOptions) (*CheckResult, error)
-	CompactStudy(studyID string) error
+	CheckWithOptionsContext(ctx context.Context, opts CheckOptions) (*CheckResult, error)
+	CompactStudyContext(ctx context.Context, studyID string) error
 }
 
 // RuntimeService exposes process services needed by transport middleware and

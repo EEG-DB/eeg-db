@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/internal/application"
@@ -75,6 +76,14 @@ type ChannelQueryResult = application.ChannelQueryResult
 
 // QueryChannelsByIndex loads multiple channels in parallel (int16 path).
 func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error) {
+	return db.QueryChannelsByIndexContext(context.Background(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
+}
+
+// QueryChannelsByIndexContext loads multiple channels in parallel and honors cancellation.
+func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	type item struct {
 		idx    int
 		result ChannelQueryResult
@@ -83,6 +92,10 @@ func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startInd
 	ch := make(chan item, len(channelIDs))
 	for i, cid := range channelIDs {
 		go func(idx int, channelID uint16) {
+			if err := ctx.Err(); err != nil {
+				ch <- item{idx: idx, err: err}
+				return
+			}
 			if len(referenceIDs) > 0 {
 				samples, unit, err := db.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, startIndex, endIndex)
 				if err != nil {
@@ -134,7 +147,12 @@ func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startInd
 	}
 	out := make([]ChannelQueryResult, len(channelIDs))
 	for range channelIDs {
-		it := <-ch
+		var it item
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case it = <-ch:
+		}
 		if it.err != nil {
 			return nil, it.err
 		}

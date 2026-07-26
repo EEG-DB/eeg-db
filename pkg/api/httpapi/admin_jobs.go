@@ -153,8 +153,8 @@ func cloneAdminJob(job *adminJob) *adminJob {
 
 func (s *HTTPServer) submitCheckJob(quick bool) *adminJob {
 	job, ctx := s.adminJobs.create("check", map[string]interface{}{"quick": quick})
-	go s.adminJobs.run(job.ID, ctx, func(context.Context) (interface{}, error) {
-		return s.database.CheckWithOptions(application.CheckOptions{Quick: quick})
+	go s.adminJobs.run(job.ID, ctx, func(ctx context.Context) (interface{}, error) {
+		return s.database.CheckWithOptionsContext(ctx, application.CheckOptions{Quick: quick})
 	})
 	return job
 }
@@ -164,8 +164,8 @@ func (s *HTTPServer) submitQualityScanJob(studyID string, opts quality.DetectorO
 		"study_id":         studyID,
 		"detector_options": opts.Normalize(),
 	})
-	go s.adminJobs.run(job.ID, ctx, func(context.Context) (interface{}, error) {
-		return s.database.ScanQuality(studyID, opts)
+	go s.adminJobs.run(job.ID, ctx, func(ctx context.Context) (interface{}, error) {
+		return s.database.ScanQualityContext(ctx, studyID, opts)
 	})
 	return job
 }

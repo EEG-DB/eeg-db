@@ -145,7 +145,7 @@ func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, s.submitQualityScanJob(studyID, opts))
 		return
 	}
-	report, err := s.database.ScanQuality(studyID, opts)
+	report, err := s.database.ScanQualityContext(r.Context(), studyID, opts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

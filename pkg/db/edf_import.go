@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,13 @@ func (db *DB) ImportEDF(filePath string, attrs domain.StudyAttrs) (*domain.Study
 
 // ImportEDFWithSource imports an EDF/BDF file and records source provenance.
 func (db *DB) ImportEDFWithSource(filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
+	return db.ImportEDFWithSourceContext(context.Background(), filePath, attrs, source)
+}
+
+func (db *DB) ImportEDFWithSourceContext(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	studyID, err := idgen.GenerateStudyID()
@@ -26,7 +34,10 @@ func (db *DB) ImportEDFWithSource(filePath string, attrs domain.StudyAttrs, sour
 	}
 	defer logging.StartTimer(db.logger, "import_edf", "file_path", filePath, "study_id", studyID)()
 	db.logger.Info("importing EDF", "file_path", filePath, "study_id", studyID)
-	result, err := db.importer.Import(filePath, studyID, attrs)
+	result, err := db.importer.ImportContext(ctx, filePath, studyID, attrs)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
 	if err != nil {
 		if result != nil && !result.Completed && result.LastRecord > 0 && result.SSTablePath != "" {
 			study, jobID, saveErr := db.savePartialImportJob(filePath, studyID, attrs, result)

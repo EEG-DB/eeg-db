@@ -1,6 +1,7 @@
 package coldstorage
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -10,9 +11,9 @@ import (
 
 // Backend stores cold SSTable files off the local hot tier.
 type Backend interface {
-	Upload(localPath, key string) error
-	Download(key, localPath string) error
-	Delete(key string) error
+	Upload(ctx context.Context, localPath, key string) error
+	Download(ctx context.Context, key, localPath string) error
+	Delete(ctx context.Context, key string) error
 }
 
 // LocalBackend copies files to a directory (dev/test without S3).
@@ -27,7 +28,7 @@ func NewLocalBackend(root string) (*LocalBackend, error) {
 	return &LocalBackend{Root: root}, nil
 }
 
-func (b *LocalBackend) Upload(localPath, key string) error {
+func (b *LocalBackend) Upload(ctx context.Context, localPath, key string) error {
 	dst, err := b.pathForKey(key)
 	if err != nil {
 		return err
@@ -35,10 +36,10 @@ func (b *LocalBackend) Upload(localPath, key string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
 		return err
 	}
-	return copyFile(localPath, dst)
+	return copyFile(ctx, localPath, dst)
 }
 
-func (b *LocalBackend) Download(key, localPath string) error {
+func (b *LocalBackend) Download(ctx context.Context, key, localPath string) error {
 	src, err := b.pathForKey(key)
 	if err != nil {
 		return err
@@ -46,10 +47,13 @@ func (b *LocalBackend) Download(key, localPath string) error {
 	if err := os.MkdirAll(filepath.Dir(localPath), 0755); err != nil {
 		return err
 	}
-	return copyFile(src, localPath)
+	return copyFile(ctx, src, localPath)
 }
 
-func (b *LocalBackend) Delete(key string) error {
+func (b *LocalBackend) Delete(ctx context.Context, key string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	path, err := b.pathForKey(key)
 	if err != nil {
 		return err
@@ -84,7 +88,10 @@ func (b *LocalBackend) pathForKey(key string) (string, error) {
 	return cleanPath, nil
 }
 
-func copyFile(src, dst string) error {
+func copyFile(ctx context.Context, src, dst string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return fmt.Errorf("open src: %w", err)
@@ -94,9 +101,21 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return fmt.Errorf("create dst: %w", err)
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	if _, err := io.Copy(out, &contextReader{ctx: ctx, reader: in}); err != nil {
 		out.Close()
 		return fmt.Errorf("copy: %w", err)
 	}
 	return out.Close()
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r *contextReader) Read(data []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(data)
 }

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,6 +23,14 @@ func (db *DB) Check() (*CheckResult, error) {
 
 // CheckWithOptions validates metadata references and optionally local SSTable readability.
 func (db *DB) CheckWithOptions(opts CheckOptions) (*CheckResult, error) {
+	return db.CheckWithOptionsContext(context.Background(), opts)
+}
+
+// CheckWithOptionsContext validates metadata and honors cancellation between files.
+func (db *DB) CheckWithOptionsContext(ctx context.Context, opts CheckOptions) (*CheckResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	res := &CheckResult{OK: true}
 	referenced := make(map[string]struct{})
 
@@ -29,9 +38,15 @@ func (db *DB) CheckWithOptions(opts CheckOptions) (*CheckResult, error) {
 	res.Studies = len(studies)
 
 	for _, study := range studies {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		db.checkStudyMetadata(study, res)
 		var activeRefs []domain.SSTableRef
 		for _, ref := range study.SSTableFiles {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			if ref.Tombstone {
 				continue
 			}

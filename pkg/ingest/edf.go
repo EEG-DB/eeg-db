@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -67,7 +68,11 @@ type ImportResult struct {
 
 // Import reads an EDF/BDF file and produces an SSTable + Study metadata.
 func (imp *EDFImporter) Import(filePath string, studyID string, attrs domain.StudyAttrs) (*ImportResult, error) {
-	return imp.importRecords(filePath, studyID, attrs, 0, 0)
+	return imp.ImportContext(context.Background(), filePath, studyID, attrs)
+}
+
+func (imp *EDFImporter) ImportContext(ctx context.Context, filePath string, studyID string, attrs domain.StudyAttrs) (*ImportResult, error) {
+	return imp.importRecords(ctx, filePath, studyID, attrs, 0, 0)
 }
 
 // readRecordSamples reads one data record for a signal. BDF 24-bit samples are normalized to SSTable int16 storage.

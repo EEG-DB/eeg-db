@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -83,7 +84,7 @@ func (s *HTTPServer) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request)
 	if s.rejectIndexWindowTooLarge(w, params.StartIndex, params.EndIndex, len(channelIDs)) {
 		return
 	}
-	channels, err := s.computePSDChannels(studyID, study, channelIDs, params)
+	channels, err := s.computePSDChannels(r.Context(), studyID, study, channelIDs, params)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -164,7 +165,7 @@ func parsePSDParams(r *http.Request, study *domain.Study) (psdParams, error) {
 // computePSDChannels is the data-to-analysis bridge:
 // DB loads aligned channel ranges, channelSamplesAsFloat64 normalizes the
 // returned sample type, and query.WelchPSD computes freqs/power/bands.
-func (s *HTTPServer) computePSDChannels(studyID string, study *domain.Study, channelIDs []uint16, params psdParams) ([]psdChannel, error) {
+func (s *HTTPServer) computePSDChannels(ctx context.Context, studyID string, study *domain.Study, channelIDs []uint16, params psdParams) ([]psdChannel, error) {
 	for _, channelID := range channelIDs {
 		ch, ok := findChannel(study, channelID)
 		if !ok {
@@ -174,7 +175,7 @@ func (s *HTTPServer) computePSDChannels(studyID string, study *domain.Study, cha
 			return nil, fmt.Errorf("psd currently supports int16 channels")
 		}
 	}
-	results, err := s.database.QueryChannelsByIndex(studyID, channelIDs, params.StartIndex, params.EndIndex, params.Physical, params.References)
+	results, err := s.database.QueryChannelsByIndexContext(ctx, studyID, channelIDs, params.StartIndex, params.EndIndex, params.Physical, params.References)
 	if err != nil {
 		return nil, err
 	}

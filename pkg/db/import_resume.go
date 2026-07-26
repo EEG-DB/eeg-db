@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"time"
@@ -42,6 +43,13 @@ func (db *DB) savePartialImportJob(filePath, studyID string, attrs domain.StudyA
 
 // QueryChannelFloat32Range reads float32 samples in a time range (microseconds).
 func (db *DB) ImportEDFResume(jobID string) (*domain.Study, error) {
+	return db.ImportEDFResumeContext(context.Background(), jobID)
+}
+
+func (db *DB) ImportEDFResumeContext(ctx context.Context, jobID string) (*domain.Study, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
@@ -49,7 +57,10 @@ func (db *DB) ImportEDFResume(jobID string) (*domain.Study, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := db.importer.ImportFromRecord(job.FilePath, job.StudyID, job.Attrs, job.LastRecord, job.SSTablePath)
+	result, err := db.importer.ImportFromRecordContext(ctx, job.FilePath, job.StudyID, job.Attrs, job.LastRecord, job.SSTablePath)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
 	if err != nil {
 		return nil, err
 	}
