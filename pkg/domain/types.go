@@ -44,8 +44,7 @@ type SampleCount struct {
 type ColumnChunk struct {
 	ChannelID  uint16
 	DataType   uint8
-	StartIndex uint64  // Starting sample index for this chunk (first sample's index)
-	Timestamps []int64 // Deprecated: use StartIndex for implicit timestamps
+	StartIndex uint64 // Starting sample index for this chunk (first sample's index)
 
 	Samples   []int16   // DataTypeADC_RAW_INT16
 	Samples24 []int32   // DataTypeADC_RAW_INT24 (24-bit values, sign-extended in int32)
@@ -82,11 +81,10 @@ const (
 	EventTypeMarker   = "marker"
 )
 
-// Event represents a study event or annotation. Type is optional for legacy
-// imports; when present it should use one of the EEGDB event schema types.
+// Event represents a study event or annotation.
 type Event struct {
 	EventID     string            `json:"event_id,omitempty"`
-	Type        string            `json:"type,omitempty"`
+	Type        string            `json:"type"`
 	Onset       int64             `json:"onset_us"`              // us since epoch
 	Duration    int64             `json:"duration_us,omitempty"` // us, 0 = instantaneous
 	ChannelID   uint16            `json:"channel_id"`            // 0xFFFF = global
@@ -106,7 +104,7 @@ func (e Event) EndUS() int64 {
 	return e.Onset + e.Duration
 }
 
-// Normalize fills compatibility defaults for events from legacy importers.
+// Normalize canonicalizes textual event fields before validation and storage.
 func (e Event) Normalize() Event {
 	e.Type = strings.ToLower(strings.TrimSpace(e.Type))
 	e.Code = strings.TrimSpace(e.Code)
@@ -119,7 +117,7 @@ func (e Event) Normalize() Event {
 func (e Event) Validate() error {
 	e = e.Normalize()
 	switch e.Type {
-	case "", EventTypeStimulus, EventTypeResponse, EventTypeArtifact, EventTypeMarker:
+	case EventTypeStimulus, EventTypeResponse, EventTypeArtifact, EventTypeMarker:
 	default:
 		return fmt.Errorf("invalid event type %q", e.Type)
 	}

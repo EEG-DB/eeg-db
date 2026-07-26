@@ -12,13 +12,13 @@ import (
 func defaultStorageConfig() StorageConfig {
 	def := db.DefaultOptions()
 	return StorageConfig{
-		DataDir:               def.DataDir,
-		MemTableSize:          def.MemTableSize,
-		BlockDurationMs:       def.BlockDurationMs,
-		ImportBlockDurationMs: def.ImportBlockDurationMs,
-		SegmentDurationSec:    def.SegmentDurationSec,
-		FlushInterval:         def.FlushInterval.String(),
-		CompactionInterval:    "1h",
+		DataDir:                  def.DataDir,
+		MemTableSize:             def.MemTableSize,
+		MaxBlockDurationMs:       def.BlockDurationMs,
+		ImportMaxBlockDurationMs: def.ImportBlockDurationMs,
+		SegmentDurationSec:       def.SegmentDurationSec,
+		FlushInterval:            def.FlushInterval.String(),
+		CompactionInterval:       "1h",
 	}
 }
 
@@ -58,23 +58,11 @@ func (c *Config) DBOptions() (db.Options, error) {
 		return db.Options{}, err
 	}
 
-	flushMaxMs := c.Storage.MaxBlockDurationMs
-	if flushMaxMs == 0 {
-		flushMaxMs = c.Storage.BlockDurationMs
-	}
-	importBlockMs := c.Storage.ImportBlockDurationMs
-	if importBlockMs == 0 {
-		importBlockMs = c.Storage.ImportMaxBlockDurationMs
-	}
-	if importBlockMs == 0 {
-		importBlockMs = flushMaxMs
-	}
-
 	return db.Options{
 		DataDir:               c.Storage.DataDir,
 		MemTableSize:          c.Storage.MemTableSize,
-		BlockDurationMs:       flushMaxMs,
-		ImportBlockDurationMs: importBlockMs,
+		BlockDurationMs:       c.Storage.MaxBlockDurationMs,
+		ImportBlockDurationMs: c.Storage.ImportMaxBlockDurationMs,
 		FlushInterval:         flush,
 		GCInterval:            gcInt,
 		GCGracePeriod:         gcGrace,

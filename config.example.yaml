@@ -20,7 +20,6 @@ storage:
   max_block_duration_ms: 60000           # realtime memtable flush
   import_max_block_duration_ms: 10000  # EDF import: max 10s per block (continuous data fills until cap)
   segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
-  # Legacy aliases: block_duration_ms, import_block_duration_ms
   flush_interval: 5m
   # Multi-channel TCP align window (ms); 0 disables ring buffer
   ring_buffer_window_ms: 0

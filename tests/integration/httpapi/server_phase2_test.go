@@ -39,8 +39,8 @@ func TestAPIQueryEvents(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{})
 	require.NoError(t, server.Database.AppendEvents(study.StudyID, []domain.Event{
-		{Onset: 100, Code: "A"},
-		{Onset: 200, Code: "B"},
+		{Type: domain.EventTypeMarker, Onset: 100, Code: "A"},
+		{Type: domain.EventTypeMarker, Onset: 200, Code: "B"},
 	}))
 
 	rr := makeRequest(t, server, http.MethodGet,

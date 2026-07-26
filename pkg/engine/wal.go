@@ -488,18 +488,7 @@ func validateWALChecksum(data []byte, got uint32) error {
 	if walChecksum(data) == got {
 		return nil
 	}
-	if legacyWALChecksum(data) == got {
-		return nil
-	}
 	return fmt.Errorf("wal checksum mismatch")
-}
-
-func legacyWALChecksum(data []byte) uint32 {
-	var sum uint32
-	for _, b := range data {
-		sum += uint32(b)
-	}
-	return sum
 }
 
 func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {

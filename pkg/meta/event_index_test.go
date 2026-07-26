@@ -49,7 +49,7 @@ func TestEventIndexQueryFilter(t *testing.T) {
 func TestEventIndexDeleteStudy(t *testing.T) {
 	store := openTestStore(t)
 	idx := NewEventIndex(store.DB())
-	require.NoError(t, idx.ReplaceStudyEvents("s1", []domain.Event{{Onset: 1, Code: "x"}}))
+	require.NoError(t, idx.ReplaceStudyEvents("s1", []domain.Event{{Type: domain.EventTypeMarker, Onset: 1, Code: "x"}}))
 	require.NoError(t, idx.DeleteStudy("s1"))
 	got, err := idx.Query("s1", domain.QueryEventsFilter{})
 	require.NoError(t, err)

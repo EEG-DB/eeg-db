@@ -69,10 +69,10 @@ Request: `[name_len:1][name][channels_json_len:4][channels_json][attrs_json_len:
 `channels_json` is a JSON array of channel definitions matching `domain.ChannelDef` fields:
 `channel_id`, `label`, `sample_rate`, `data_type`, `physical_min`, `physical_max`, etc.
 
-`attrs_json` is optional (length `0` for legacy clients). When present it is a JSON object
+`attrs_json` is optional. When present it is a JSON object
 matching `domain.StudyAttrs` (`lab`, `paradigm`, `device_type`, ...).
 
-`source_file_json` is optional (length `0` for legacy clients). When present it is a JSON
+`source_file_json` is optional. When present it is a JSON
 object matching `domain.SourceFileMetadata`; FIF/CDT clients should compute and send this
 metadata before streaming converted samples:
 
@@ -121,7 +121,7 @@ onset int64 | duration int64 | channel_id uint16 | code_len uint16 | code | desc
 - INT16 and non-INT16 typed batches use WAL. Data stays in memtable until `FlushStudy` (or
   memtable full / close); call `FlushStudy` after the upload stream so SSTables are durable.
   If a request fails mid-stream, reconnect and retry from the last acknowledged index.
-- WAL records include CRC32 checksums; older byte-sum records remain readable for compatibility.
+- WAL records use CRC32 checksums.
 - Study ID is server-assigned via CreateStudy; do not reuse IDs across sessions.
 
 ## Query / Download (v2)

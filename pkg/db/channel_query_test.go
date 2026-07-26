@@ -101,7 +101,7 @@ func TestEventIndexRebuildOnReopen(t *testing.T) {
 	study := &domain.Study{
 		StudyID: "evt-study",
 		Events: []domain.Event{
-			{Onset: 100, Code: "a", ChannelID: 0xFFFF},
+			{Type: domain.EventTypeMarker, Onset: 100, Code: "a", ChannelID: 0xFFFF},
 		},
 	}
 	require.NoError(t, db1.CreateStudy(study))

@@ -127,6 +127,7 @@ func edfAnnotationsToEvents(annots []edflib.Annotation, start time.Time) []domai
 			continue
 		}
 		events = append(events, domain.Event{
+			Type:        domain.EventTypeMarker,
 			Onset:       startUs + a.OnsetUs,
 			Duration:    a.DurationUs,
 			ChannelID:   0xFFFF,

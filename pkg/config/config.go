@@ -38,10 +38,8 @@ type ServerConfig struct {
 type StorageConfig struct {
 	DataDir                  string `yaml:"data_dir"`
 	MemTableSize             int64  `yaml:"memtable_size"`
-	BlockDurationMs          uint32 `yaml:"block_duration_ms"`            // max flush block span (ms)
-	ImportBlockDurationMs    uint32 `yaml:"import_block_duration_ms"`     // max import block span (ms)
-	MaxBlockDurationMs       uint32 `yaml:"max_block_duration_ms"`        // alias for block_duration_ms
-	ImportMaxBlockDurationMs uint32 `yaml:"import_max_block_duration_ms"` // alias for import_block_duration_ms
+	MaxBlockDurationMs       uint32 `yaml:"max_block_duration_ms"`        // max flush block span (ms)
+	ImportMaxBlockDurationMs uint32 `yaml:"import_max_block_duration_ms"` // max import block span (ms)
 	FlushInterval            string `yaml:"flush_interval"`
 	CompactionInterval       string `yaml:"compaction_interval"`
 	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
@@ -202,8 +200,11 @@ func (c *Config) validate() error {
 	if c.Query.MaxConcurrent < 0 {
 		return fmt.Errorf("query.max_concurrent must be non-negative")
 	}
-	if c.Storage.BlockDurationMs == 0 {
-		c.Storage.BlockDurationMs = domain.DefaultBlockDurationMs
+	if c.Storage.MaxBlockDurationMs == 0 {
+		c.Storage.MaxBlockDurationMs = domain.DefaultBlockDurationMs
+	}
+	if c.Storage.ImportMaxBlockDurationMs == 0 {
+		c.Storage.ImportMaxBlockDurationMs = domain.DefaultImportBlockDurationMs
 	}
 	if c.Cluster.SnowflakeNodeID < 0 || c.Cluster.SnowflakeNodeID > 1023 {
 		return fmt.Errorf("cluster.snowflake_node_id must be 0–1023")

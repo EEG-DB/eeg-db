@@ -150,9 +150,9 @@ func TestQueryEventsFilter(t *testing.T) {
 	db := openTestDB(t)
 	study := mustCreateStudy(t, db, &domain.Study{})
 	events := []domain.Event{
-		{Onset: 1000, Code: "stim_A", ChannelID: 0xFFFF},
-		{Onset: 2000, Code: "stim_B", ChannelID: 1},
-		{Onset: 3000, Code: "resp_1", ChannelID: 0xFFFF},
+		{Type: domain.EventTypeStimulus, Onset: 1000, Code: "stim_A", ChannelID: 0xFFFF},
+		{Type: domain.EventTypeStimulus, Onset: 2000, Code: "stim_B", ChannelID: 1},
+		{Type: domain.EventTypeResponse, Onset: 3000, Code: "resp_1", ChannelID: 0xFFFF},
 	}
 	require.NoError(t, db.AppendEvents(study.StudyID, events))
 
@@ -234,7 +234,7 @@ func TestAppendEventsPersists(t *testing.T) {
 	db := openTestDB(t)
 	study := mustCreateStudy(t, db, &domain.Study{})
 	require.NoError(t, db.AppendEvents(study.StudyID, []domain.Event{
-		{Onset: time.Now().UnixMicro(), Code: "test"},
+		{Type: domain.EventTypeMarker, Onset: time.Now().UnixMicro(), Code: "test"},
 	}))
 	reloaded, err := db.GetStudy(study.StudyID)
 	require.NoError(t, err)

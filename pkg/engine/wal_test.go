@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"encoding/binary"
 	"math"
 	"os"
 	"path/filepath"
@@ -105,33 +104,6 @@ func TestWALRecoverSkipsChecksumMismatch(t *testing.T) {
 	records, err := wal2.Recover("study_bad_crc")
 	require.NoError(t, err)
 	assert.Empty(t, records)
-}
-
-func TestWALRecoverAcceptsLegacyChecksum(t *testing.T) {
-	basePath := t.TempDir()
-	studyID := "study_legacy_crc"
-	studyDir := filepath.Join(basePath, studyID)
-	require.NoError(t, os.MkdirAll(studyDir, 0755))
-	rec := WALRecord{
-		Sequence:    1,
-		StudyID:     studyID,
-		ChannelID:   2,
-		SampleIndex: 3,
-		Value:       123,
-	}
-	data := serializeWALRecord(rec)
-	studyLen := int(binary.LittleEndian.Uint32(data[24:28]))
-	crcEnd := 28 + studyLen
-	binary.LittleEndian.PutUint32(data[crcEnd:], legacyWALChecksum(data[:crcEnd]))
-	require.NoError(t, os.WriteFile(filepath.Join(studyDir, "000001.wal"), data, 0644))
-
-	wal, err := NewWAL(basePath)
-	require.NoError(t, err)
-	defer wal.Close()
-	records, err := wal.Recover(studyID)
-	require.NoError(t, err)
-	require.Len(t, records, 1)
-	assert.Equal(t, int16(123), records[0].Value)
 }
 
 func TestWALRecoverEmpty(t *testing.T) {

@@ -74,6 +74,7 @@ func TestIndexRangeZero(t *testing.T) {
 
 func TestEventBasic(t *testing.T) {
 	evt := Event{
+		Type:        EventTypeMarker,
 		Onset:       1000000, // 1 second in us
 		Duration:    500000,  // 0.5 second
 		ChannelID:   1,
@@ -88,6 +89,7 @@ func TestEventBasic(t *testing.T) {
 
 func TestEventGlobal(t *testing.T) {
 	evt := Event{
+		Type:      EventTypeMarker,
 		Onset:     2000000,
 		ChannelID: 0xFFFF, // global event
 		Code:      "MARKER",
@@ -140,24 +142,13 @@ func TestColumnChannelBasic(t *testing.T) {
 	assert.Equal(t, int16(100), ch.Samples[0])
 }
 
-func TestColumnChunkWithTimestamps(t *testing.T) {
-	ch := ColumnChunk{
-		ChannelID:  2,
-		DataType:   DataTypeADC_RAW_INT16,
-		Samples:    []int16{100, 200},
-		Timestamps: []int64{1000000, 2000000},
-	}
-	assert.Len(t, ch.Timestamps, 2)
-	assert.Equal(t, int64(1000000), ch.Timestamps[0])
-}
-
 func TestColumnChunkEvents(t *testing.T) {
 	ch := ColumnChunk{
 		ChannelID: 0,
 		DataType:  DataTypeEVENT,
 		Events: []Event{
-			{Onset: 1000000, Code: "EVT1"},
-			{Onset: 2000000, Code: "EVT2"},
+			{Type: EventTypeMarker, Onset: 1000000, Code: "EVT1"},
+			{Type: EventTypeMarker, Onset: 2000000, Code: "EVT2"},
 		},
 	}
 	assert.Len(t, ch.Events, 2)
