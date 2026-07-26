@@ -75,7 +75,7 @@ func (s *HTTPServer) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request
 	filter.TrialID = q.Get("trial_id")
 	filter.Source = q.Get("source")
 
-	events, err := s.services.QueryEvents(studyID, filter)
+	events, err := s.services.QueryEvents(r.Context(), studyID, filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -128,7 +128,7 @@ func (s *HTTPServer) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "events is required")
 		return
 	}
-	if err := s.services.AppendEvents(studyID, req.Events); err != nil {
+	if err := s.services.AppendEvents(r.Context(), studyID, req.Events); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -185,7 +185,7 @@ func (s *HTTPServer) handleExportChannelArrow(w http.ResponseWriter, r *http.Req
 		}
 		endIndex = n
 	}
-	study, err := s.services.GetStudy(studyID)
+	study, err := s.services.GetStudy(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -193,7 +193,7 @@ func (s *HTTPServer) handleExportChannelArrow(w http.ResponseWriter, r *http.Req
 	if endIndex == 0 {
 		endIndex = study.EndIndex
 	}
-	data, err := exportChannelArrow(s.services, study, channelID, startIndex, endIndex)
+	data, err := exportChannelArrow(r.Context(), s.services, study, channelID, startIndex, endIndex)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -224,7 +224,7 @@ func (s *HTTPServer) handleAdminCompact(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	if err := s.services.CompactStudyContext(r.Context(), studyID); err != nil {
+	if err := s.services.CompactStudy(r.Context(), studyID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

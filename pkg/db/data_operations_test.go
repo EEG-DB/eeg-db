@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -19,13 +20,13 @@ func TestQueryChannelInt24RoundTrip(t *testing.T) {
 	})
 
 	want := []int32{10, -20, 30, -40}
-	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT24, want)
+	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT24, want)
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	got, err := db.QueryChannelInt24ByIndex(study.StudyID, 0, 0, 4)
+	got, err := db.QueryChannelInt24ByIndex(context.Background(), study.StudyID, 0, 0, 4)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -39,13 +40,13 @@ func TestQueryChannelFloat64RoundTrip(t *testing.T) {
 	})
 
 	want := []float64{1.25, 2.5, 3.75}
-	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeFLOAT64, want)
+	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeFLOAT64, want)
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	got, err := db.QueryChannelFloat64ByIndex(study.StudyID, 0, 0, 3)
+	got, err := db.QueryChannelFloat64ByIndex(context.Background(), study.StudyID, 0, 0, 3)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -59,13 +60,13 @@ func TestQueryChannelInt64RoundTrip(t *testing.T) {
 	})
 
 	want := []int64{100, -200, 300}
-	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeINT64, want)
+	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeINT64, want)
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	got, err := db.QueryChannelInt64ByIndex(study.StudyID, 0, 0, 3)
+	got, err := db.QueryChannelInt64ByIndex(context.Background(), study.StudyID, 0, 0, 3)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -79,13 +80,13 @@ func TestQueryChannelFloat32RoundTrip(t *testing.T) {
 	})
 
 	want := []float32{1.5, 2.5, 3.5, 4.5}
-	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
+	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	got, err := db.QueryChannelFloat32ByIndex(study.StudyID, 0, 0, 4)
+	got, err := db.QueryChannelFloat32ByIndex(context.Background(), study.StudyID, 0, 0, 4)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -106,17 +107,17 @@ func TestFloat32BatchPersistsAfterReopen(t *testing.T) {
 	})
 
 	want := []float32{1.25, 2.25, 3.25}
-	n, err := d.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
+	n, err := d.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
 	require.NoError(t, err)
 	require.Equal(t, len(want), n)
 	// Typed batches accumulate in memtable/WAL; flush before close so SSTable is durable.
-	require.NoError(t, d.FlushMemTable(study.StudyID))
+	require.NoError(t, d.FlushMemTable(context.Background(), study.StudyID))
 	require.NoError(t, d.Close())
 
 	reopened, err := Open(opts)
 	require.NoError(t, err)
 	t.Cleanup(func() { reopened.Close() })
-	got, err := reopened.QueryChannelFloat32ByIndex(study.StudyID, 0, 0, uint64(len(want)))
+	got, err := reopened.QueryChannelFloat32ByIndex(context.Background(), study.StudyID, 0, 0, uint64(len(want)))
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -137,10 +138,10 @@ func TestQueryChannelDownsample(t *testing.T) {
 	for i := range indices {
 		indices[i] = uint64(i)
 	}
-	_, err := db.WriteSampleBatch(study.StudyID, 0, indices, samples)
+	_, err := db.WriteSampleBatch(context.Background(), study.StudyID, 0, indices, samples)
 	require.NoError(t, err)
 
-	got, rate, err := db.QueryChannelDownsample(study.StudyID, 0, 0, 5120, 8, "mean")
+	got, rate, err := db.QueryChannelDownsample(context.Background(), study.StudyID, 0, 0, 5120, 8, "mean")
 	require.NoError(t, err)
 	assert.Equal(t, 640, len(got))
 	assert.InDelta(t, 64.0, rate, 0.01)
@@ -154,9 +155,9 @@ func TestQueryEventsFilter(t *testing.T) {
 		{Type: domain.EventTypeStimulus, Onset: 2000, Code: "stim_B", ChannelID: 1},
 		{Type: domain.EventTypeResponse, Onset: 3000, Code: "resp_1", ChannelID: 0xFFFF},
 	}
-	require.NoError(t, db.AppendEvents(study.StudyID, events))
+	require.NoError(t, db.AppendEvents(context.Background(), study.StudyID, events))
 
-	filtered, err := db.QueryEvents(study.StudyID, domain.QueryEventsFilter{
+	filtered, err := db.QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
 		StartUS:    1500,
 		EndUS:      2500,
 		CodePrefix: "stim",
@@ -175,22 +176,22 @@ func TestCompactStudyL0(t *testing.T) {
 	})
 
 	write := func(start uint64, val int16) {
-		_, err := db.WriteSampleBatch(study.StudyID, 0, []uint64{start}, []int16{val})
+		_, err := db.WriteSampleBatch(context.Background(), study.StudyID, 0, []uint64{start}, []int16{val})
 		require.NoError(t, err)
 	}
 	write(0, 10)
 	write(1, 11)
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 	write(2, 20)
 	write(3, 21)
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	study, err := db.GetStudy(study.StudyID)
+	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(study.SSTableFiles), 2)
 
-	require.NoError(t, db.CompactStudy(study.StudyID))
-	study, err = db.GetStudy(study.StudyID)
+	require.NoError(t, db.CompactStudy(context.Background(), study.StudyID))
+	study, err = db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 
 	var l1 int
@@ -201,7 +202,7 @@ func TestCompactStudyL0(t *testing.T) {
 	}
 	assert.Equal(t, 1, l1)
 
-	got, err := db.QueryChannelByIndex(study.StudyID, 0, 0, 4)
+	got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 4)
 	require.NoError(t, err)
 	assert.Equal(t, []int16{10, 11, 20, 21}, got)
 }
@@ -216,16 +217,16 @@ func TestImportEDFPartialResume(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, jobID)
 
-	study2, err := db.ImportEDFResume(jobID)
+	study2, err := db.ImportEDFResume(context.Background(), jobID)
 	require.NoError(t, err)
 	assert.Equal(t, study.StudyID, study2.StudyID)
 
-	full, err := db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "full"})
+	full, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "full"})
 	require.NoError(t, err)
 
-	got, err := db.QueryChannelByIndex(study2.StudyID, 0, 0, ^uint64(0))
+	got, err := db.QueryChannelByIndex(context.Background(), study2.StudyID, 0, 0, ^uint64(0))
 	require.NoError(t, err)
-	want, err := db.QueryChannelByIndex(full.StudyID, 0, 0, ^uint64(0))
+	want, err := db.QueryChannelByIndex(context.Background(), full.StudyID, 0, 0, ^uint64(0))
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -233,10 +234,10 @@ func TestImportEDFPartialResume(t *testing.T) {
 func TestAppendEventsPersists(t *testing.T) {
 	db := openTestDB(t)
 	study := mustCreateStudy(t, db, &domain.Study{})
-	require.NoError(t, db.AppendEvents(study.StudyID, []domain.Event{
+	require.NoError(t, db.AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeMarker, Onset: time.Now().UnixMicro(), Code: "test"},
 	}))
-	reloaded, err := db.GetStudy(study.StudyID)
+	reloaded, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	assert.Len(t, reloaded.Events, 1)
 }
@@ -250,29 +251,29 @@ func TestCompactStudyL1(t *testing.T) {
 	})
 
 	write := func(start uint64, val int16) {
-		_, err := db.WriteSampleBatch(study.StudyID, 0, []uint64{start}, []int16{val})
+		_, err := db.WriteSampleBatch(context.Background(), study.StudyID, 0, []uint64{start}, []int16{val})
 		require.NoError(t, err)
 	}
 
 	// Round 1: two L0 → one L1
 	write(0, 10)
 	write(1, 11)
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 	write(2, 20)
 	write(3, 21)
-	require.NoError(t, db.FlushMemTable(study.StudyID))
-	require.NoError(t, db.CompactStudy(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	require.NoError(t, db.CompactStudy(context.Background(), study.StudyID))
 
 	// Round 2: two more L0 → second L1 (now two active L1 files)
 	write(4, 30)
 	write(5, 31)
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 	write(6, 40)
 	write(7, 41)
-	require.NoError(t, db.FlushMemTable(study.StudyID))
-	require.NoError(t, db.CompactStudy(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	require.NoError(t, db.CompactStudy(context.Background(), study.StudyID))
 
-	study, err := db.GetStudy(study.StudyID)
+	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 
 	var l2 int
@@ -283,7 +284,7 @@ func TestCompactStudyL1(t *testing.T) {
 	}
 	assert.Equal(t, 1, l2)
 
-	got, err := db.QueryChannelByIndex(study.StudyID, 0, 0, 8)
+	got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 8)
 	require.NoError(t, err)
 	assert.Equal(t, []int16{10, 11, 20, 21, 30, 31, 40, 41}, got)
 }
@@ -295,10 +296,10 @@ func TestCompactStudyNoOpSingleL0(t *testing.T) {
 			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
-	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 1))
-	require.NoError(t, db.FlushMemTable(study.StudyID))
-	require.NoError(t, db.CompactStudy(study.StudyID))
-	study, err := db.GetStudy(study.StudyID)
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 1))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	require.NoError(t, db.CompactStudy(context.Background(), study.StudyID))
+	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	assert.Len(t, study.SSTableFiles, 1)
 }
@@ -312,12 +313,12 @@ func TestQueryChannelFloat32Range(t *testing.T) {
 	})
 
 	want := []float32{1.0, 2.0, 3.0, 4.0, 5.0}
-	_, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
+	_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
 	require.NoError(t, err)
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
 	// 100 Hz → 10ms per sample; query index 2..3 → 20ms..30ms (exclusive end at 40ms → indices 2,3)
-	got, err := db.QueryChannelFloat32Range(study.StudyID, 0, 20_000, 40_000)
+	got, err := db.QueryChannelFloat32Range(context.Background(), study.StudyID, 0, 20_000, 40_000)
 	require.NoError(t, err)
 	assert.Equal(t, []float32{3.0, 4.0}, got)
 }
@@ -330,14 +331,14 @@ func TestImportEDFSavesJobOnFailure(t *testing.T) {
 	db := openTestDB(t)
 	db.importer.FailAfterRecord = 4
 
-	_, err = db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "fail"})
+	_, err = db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "fail"})
 	var inc *domain.ImportIncompleteError
 	require.ErrorAs(t, err, &inc)
 	assert.NotEmpty(t, inc.JobID)
 	assert.NotNil(t, inc.Study)
 
 	db.importer.FailAfterRecord = 0
-	study, resumeErr := db.ImportEDFResume(inc.JobID)
+	study, resumeErr := db.ImportEDFResume(context.Background(), inc.JobID)
 	require.NoError(t, resumeErr)
 	assert.Equal(t, inc.Study.StudyID, study.StudyID)
 }
@@ -349,13 +350,13 @@ func TestRunCompactionAll(t *testing.T) {
 			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
-	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 1))
-	require.NoError(t, db.FlushMemTable(study.StudyID))
-	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 2))
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 1))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 1, 2))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
 	require.NoError(t, db.RunCompactionAll())
-	study, err := db.GetStudy(study.StudyID)
+	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	var l1 int
 	for _, ref := range study.SSTableFiles {

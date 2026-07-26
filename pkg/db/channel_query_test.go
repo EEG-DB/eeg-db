@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,16 +21,16 @@ func TestChunkIteratorWindows(t *testing.T) {
 		},
 	})
 	for i := uint64(0); i < 10; i++ {
-		require.NoError(t, db.WriteSample(study.StudyID, 0, i, int16(i)))
+		require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, i, int16(i)))
 	}
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
 	it, err := NewChunkIterator(db, study.StudyID, 0, 0, 10, 4, 4)
 	require.NoError(t, err)
 
 	var chunks []Chunk
 	for {
-		c, ok, err := it.Next()
+		c, ok, err := it.Next(context.Background())
 		require.NoError(t, err)
 		if !ok {
 			break
@@ -49,11 +50,11 @@ func TestQueryChannelsByIndexPhysical(t *testing.T) {
 			{ChannelID: 1, Label: "F4", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -500, PhysicalMax: 500},
 		},
 	})
-	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 0))
-	require.NoError(t, db.WriteSample(study.StudyID, 1, 0, 1000))
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 0))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 1, 0, 1000))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	results, err := db.QueryChannelsByIndex(study.StudyID, []uint16{0, 1}, 0, 2, true, nil)
+	results, err := db.QueryChannelsByIndex(context.Background(), study.StudyID, []uint16{0, 1}, 0, 2, true, nil)
 	require.NoError(t, err)
 	require.Len(t, results, 2)
 	phys0, ok := results[0].Samples.([]float64)
@@ -70,12 +71,12 @@ func TestQueryChannelRereferenceByIndex(t *testing.T) {
 			{ChannelID: 2, Label: "M2", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
 		},
 	})
-	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 100))
-	require.NoError(t, db.WriteSample(study.StudyID, 1, 0, 20))
-	require.NoError(t, db.WriteSample(study.StudyID, 2, 0, 40))
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 100))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 1, 0, 20))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 2, 0, 40))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	got, unit, err := db.QueryChannelRereferenceByIndex(study.StudyID, 0, []uint16{1, 2}, 0, 1)
+	got, unit, err := db.QueryChannelRereferenceByIndex(context.Background(), study.StudyID, 0, []uint16{1, 2}, 0, 1)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "uV", unit)
@@ -104,14 +105,14 @@ func TestEventIndexRebuildOnReopen(t *testing.T) {
 			{Type: domain.EventTypeMarker, Onset: 100, Code: "a", ChannelID: 0xFFFF},
 		},
 	}
-	require.NoError(t, db1.CreateStudy(study))
+	require.NoError(t, db1.CreateStudy(context.Background(), study))
 	require.NoError(t, db1.Close())
 
 	db2, err := Open(opts)
 	require.NoError(t, err)
 	defer db2.Close()
 
-	got, err := db2.QueryEvents("evt-study", domain.QueryEventsFilter{CodePrefix: "a"})
+	got, err := db2.QueryEvents(context.Background(), "evt-study", domain.QueryEventsFilter{CodePrefix: "a"})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 }
@@ -143,10 +144,10 @@ func TestRetentionPolicy(t *testing.T) {
 		StudyID:   "old-study",
 		CreatedAt: time.Now().UTC().AddDate(0, 0, -30),
 	}
-	require.NoError(t, db.CreateStudy(old))
+	require.NoError(t, db.CreateStudy(context.Background(), old))
 	require.NoError(t, db.RunRetentionPolicy())
 
-	_, err = db.GetStudy("old-study")
+	_, err = db.GetStudy(context.Background(), "old-study")
 	assert.Error(t, err)
 
 	require.NoError(t, logFiles.Close())

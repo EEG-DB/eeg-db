@@ -3,6 +3,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -18,7 +19,7 @@ func TestAPIImportEDFPlusEventsQuery(t *testing.T) {
 	edfPath, _, err := edffixture.CreateAnnotatedEDFForTest(tmpDir)
 	require.NoError(t, err)
 
-	study, err := server.Database.ImportEDF(edfPath, domain.StudyAttrs{Lab: "annot_api"})
+	study, err := server.Database.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "annot_api"})
 	require.NoError(t, err)
 	require.NotEmpty(t, study.Events)
 

@@ -47,7 +47,7 @@ type Chunk struct {
 }
 
 // Next returns the next chunk or ok=false at end.
-func (it *ChunkIterator) Next() (Chunk, bool, error) {
+func (it *ChunkIterator) Next(ctx context.Context) (Chunk, bool, error) {
 	if it.nextIndex >= it.endIndex {
 		return Chunk{}, false, nil
 	}
@@ -58,7 +58,7 @@ func (it *ChunkIterator) Next() (Chunk, bool, error) {
 	if chunkEnd <= it.nextIndex {
 		return Chunk{}, false, nil
 	}
-	samples, err := it.db.QueryChannelByIndex(it.studyID, it.channelID, it.nextIndex, chunkEnd)
+	samples, err := it.db.QueryChannelByIndex(ctx, it.studyID, it.channelID, it.nextIndex, chunkEnd)
 	if err != nil {
 		return Chunk{}, false, err
 	}
@@ -70,13 +70,8 @@ func (it *ChunkIterator) Next() (Chunk, bool, error) {
 	return Chunk{StartIndex: start, Samples: samples}, true, nil
 }
 
-// QueryChannelsByIndex loads multiple channels in parallel (int16 path).
-func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error) {
-	return db.QueryChannelsByIndexContext(context.Background(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
-}
-
-// QueryChannelsByIndexContext loads multiple channels in parallel and honors cancellation.
-func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error) {
+// QueryChannelsByIndex loads multiple channels in parallel and honors cancellation.
+func (db *DB) QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -93,7 +88,7 @@ func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, c
 				return
 			}
 			if len(referenceIDs) > 0 {
-				samples, unit, err := db.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, startIndex, endIndex)
+				samples, unit, err := db.QueryChannelRereferenceByIndex(ctx, studyID, channelID, referenceIDs, startIndex, endIndex)
 				if err != nil {
 					ch <- item{idx: idx, err: err}
 					return
@@ -109,7 +104,7 @@ func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, c
 				return
 			}
 
-			samples, err := db.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+			samples, err := db.QueryChannelByIndex(ctx, studyID, channelID, startIndex, endIndex)
 			if err != nil {
 				ch <- item{idx: idx, err: err}
 				return
@@ -121,7 +116,7 @@ func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, c
 				Samples:     samples,
 			}
 			if physical {
-				study, stErr := db.GetStudy(studyID)
+				study, stErr := db.GetStudy(ctx, studyID)
 				if stErr != nil {
 					ch <- item{idx: idx, err: stErr}
 					return
@@ -159,11 +154,11 @@ func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, c
 
 // QueryChannelRereferenceByIndex returns target channel physical values after
 // subtracting the average physical value of one or more reference channels.
-func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error) {
+func (db *DB) QueryChannelRereferenceByIndex(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error) {
 	if len(referenceIDs) == 0 {
 		return nil, "", fmt.Errorf("at least one reference channel is required")
 	}
-	study, err := db.GetStudy(studyID)
+	study, err := db.GetStudy(ctx, studyID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -175,7 +170,7 @@ func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, r
 		return nil, "", fmt.Errorf("rereference requires int16 channel %d", channelID)
 	}
 
-	targetRaw, err := db.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+	targetRaw, err := db.QueryChannelByIndex(ctx, studyID, channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, "", err
 	}
@@ -183,6 +178,9 @@ func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, r
 	minLen := len(targetPhys)
 	refPhys := make([][]float64, 0, len(referenceIDs))
 	for _, refID := range referenceIDs {
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
 		refDef, ok := findChannelDef(study, refID)
 		if !ok {
 			return nil, "", fmt.Errorf("reference channel %d not found", refID)
@@ -190,7 +188,7 @@ func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, r
 		if refDef.DataType != domain.DataTypeADC_RAW_INT16 {
 			return nil, "", fmt.Errorf("rereference requires int16 reference channel %d", refID)
 		}
-		raw, err := db.QueryChannelByIndex(studyID, refID, startIndex, endIndex)
+		raw, err := db.QueryChannelByIndex(ctx, studyID, refID, startIndex, endIndex)
 		if err != nil {
 			return nil, "", err
 		}
@@ -218,8 +216,8 @@ func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, r
 
 // QueryChannelRereferenceRange reads a time range in microseconds and applies
 // query-time re-referencing.
-func (db *DB) QueryChannelRereferenceRange(studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error) {
-	study, err := db.GetStudy(studyID)
+func (db *DB) QueryChannelRereferenceRange(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error) {
+	study, err := db.GetStudy(ctx, studyID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -233,7 +231,7 @@ func (db *DB) QueryChannelRereferenceRange(studyID string, channelID uint16, ref
 	}
 	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
 	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
-	return db.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, startIndex, endIndex)
+	return db.QueryChannelRereferenceByIndex(ctx, studyID, channelID, referenceIDs, startIndex, endIndex)
 }
 
 func findChannelDef(study *domain.Study, channelID uint16) (domain.ChannelDef, bool) {

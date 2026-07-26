@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -25,10 +26,10 @@ func TestDBWALRecoveryOnReopen(t *testing.T) {
 		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 	study := &domain.Study{Name: "WAL Recover", Channels: channels}
-	require.NoError(t, db1.CreateStudy(study))
+	require.NoError(t, db1.CreateStudy(context.Background(), study))
 
 	for i := 0; i < 5; i++ {
-		require.NoError(t, db1.WriteSample(study.StudyID, 0, uint64(i), int16(10+i)))
+		require.NoError(t, db1.WriteSample(context.Background(), study.StudyID, 0, uint64(i), int16(10+i)))
 	}
 	require.NoError(t, db1.Close())
 
@@ -36,7 +37,7 @@ func TestDBWALRecoveryOnReopen(t *testing.T) {
 	require.NoError(t, err)
 	defer db2.Close()
 
-	samples, err := db2.QueryChannel(study.StudyID, 0)
+	samples, err := db2.QueryChannel(context.Background(), study.StudyID, 0)
 	require.NoError(t, err)
 	require.Len(t, samples, 5)
 	assert.Equal(t, int16(10), samples[0])
@@ -56,13 +57,13 @@ func TestDBWriteSampleBatchAndFlush(t *testing.T) {
 
 	indices := []uint64{0, 1, 2, 3}
 	values := []int16{11, 22, 33, 44}
-	n, err := db.WriteSampleBatch(study.StudyID, 0, indices, values)
+	n, err := db.WriteSampleBatch(context.Background(), study.StudyID, 0, indices, values)
 	require.NoError(t, err)
 	assert.Equal(t, 4, n)
 
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	samples, err := db.QueryChannel(study.StudyID, 0)
+	samples, err := db.QueryChannel(context.Background(), study.StudyID, 0)
 	require.NoError(t, err)
 	require.Len(t, samples, 4)
 	assert.Equal(t, int16(11), samples[0])

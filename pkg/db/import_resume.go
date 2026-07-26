@@ -11,9 +11,9 @@ import (
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
-func (db *DB) savePartialImportJob(filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
+func (db *DB) savePartialImportJob(ctx context.Context, filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
 	study := buildStudyFromImportResult(studyID, attrs, result)
-	if err := db.CreateStudy(study); err != nil {
+	if err := db.CreateStudy(ctx, study); err != nil {
 		return nil, "", err
 	}
 	if len(study.Channels) > 0 {
@@ -39,11 +39,7 @@ func (db *DB) savePartialImportJob(filePath, studyID string, attrs domain.StudyA
 }
 
 // QueryChannelFloat32Range reads float32 samples in a time range (microseconds).
-func (db *DB) ImportEDFResume(jobID string) (*domain.Study, error) {
-	return db.ImportEDFResumeContext(context.Background(), jobID)
-}
-
-func (db *DB) ImportEDFResumeContext(ctx context.Context, jobID string) (*domain.Study, error) {
+func (db *DB) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -17,11 +17,11 @@ type adminJobOperationsStub struct {
 	scan  func(context.Context, string, quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
-func (s adminJobOperationsStub) CheckWithOptionsContext(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error) {
+func (s adminJobOperationsStub) CheckWithOptions(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error) {
 	return s.check(ctx, opts)
 }
 
-func (s adminJobOperationsStub) ScanQualityContext(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+func (s adminJobOperationsStub) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
 	return s.scan(ctx, studyID, opts)
 }
 

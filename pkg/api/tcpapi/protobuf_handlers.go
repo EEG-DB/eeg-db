@@ -41,7 +41,7 @@ func (s *TCPServer) handleProtobufCreateStudy(request *protocolv1.CreateStudyReq
 		SourceFile: source,
 		CreatedAt:  time.Now().UTC(),
 	}
-	if err := s.services.CreateStudy(study); err != nil {
+	if err := s.services.CreateStudy(s.ctx, study); err != nil {
 		return nil, protobufServiceError(err)
 	}
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_CreateStudyResponse{
@@ -53,7 +53,7 @@ func (s *TCPServer) handleProtobufListStudies(conn net.Conn) (*protocolv1.Envelo
 	ids := s.services.ListStudies()
 	studies := make([]*protocolv1.Study, 0, len(ids))
 	for _, id := range ids {
-		study, err := s.services.GetStudy(id)
+		study, err := s.services.GetStudy(s.ctx, id)
 		if err != nil {
 			s.logger.Warn("list studies get failed", "study_id", id, "err", err)
 			continue
@@ -72,7 +72,7 @@ func (s *TCPServer) handleProtobufGetStudy(conn net.Conn, request *protocolv1.Ge
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
-	study, err := s.services.GetStudy(request.GetStudyId())
+	study, err := s.services.GetStudy(s.ctx, request.GetStudyId())
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -85,7 +85,7 @@ func (s *TCPServer) handleProtobufGetStudy(conn net.Conn, request *protocolv1.Ge
 }
 
 func (s *TCPServer) handleProtobufSearchStudies(conn net.Conn, request *protocolv1.SearchStudiesRequest) (*protocolv1.Envelope, error) {
-	studies, err := s.services.FindStudies(request.GetAttributes())
+	studies, err := s.services.FindStudies(s.ctx, request.GetAttributes())
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -105,7 +105,7 @@ func (s *TCPServer) handleProtobufUpdateStudy(request *protocolv1.UpdateStudyReq
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
-	study, err := s.services.GetStudy(request.GetStudyId())
+	study, err := s.services.GetStudy(s.ctx, request.GetStudyId())
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -122,7 +122,7 @@ func (s *TCPServer) handleProtobufUpdateStudy(request *protocolv1.UpdateStudyReq
 		}
 		study.Channels = channels
 	}
-	if err := s.services.UpdateStudy(study); err != nil {
+	if err := s.services.UpdateStudy(s.ctx, study); err != nil {
 		return nil, protobufServiceError(err)
 	}
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_UpdateStudyResponse{
@@ -134,7 +134,7 @@ func (s *TCPServer) handleProtobufDeleteStudy(conn net.Conn, request *protocolv1
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
-	if err := s.services.DeleteStudyWithAuditDetail(request.GetStudyId(), map[string]interface{}{
+	if err := s.services.DeleteStudyWithAuditDetail(s.ctx, request.GetStudyId(), map[string]interface{}{
 		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(),
 	}); err != nil {
 		return nil, protobufServiceError(err)
@@ -154,7 +154,7 @@ func (s *TCPServer) handleProtobufWriteSample(request *protocolv1.WriteSampleReq
 	if request.GetValue() < math.MinInt16 || request.GetValue() > math.MaxInt16 {
 		return nil, invalidProtobufRequest("value out of range: %d", request.GetValue())
 	}
-	if err := s.services.WriteSample(request.GetStudyId(), uint16(request.GetChannelId()), request.GetSampleIndex(), int16(request.GetValue())); err != nil {
+	if err := s.services.WriteSample(s.ctx, request.GetStudyId(), uint16(request.GetChannelId()), request.GetSampleIndex(), int16(request.GetValue())); err != nil {
 		return nil, protobufServiceError(err)
 	}
 	s.writeMu.Lock()
@@ -180,7 +180,7 @@ func (s *TCPServer) handleProtobufWriteBatch(request *protocolv1.WriteBatchReque
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	written, err := s.services.WriteContinuousBatch(request.GetStudyId(), uint16(request.GetChannelId()), request.GetStartIndex(), dataType, samples)
+	written, err := s.services.WriteContinuousBatch(s.ctx, request.GetStudyId(), uint16(request.GetChannelId()), request.GetStartIndex(), dataType, samples)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -196,7 +196,7 @@ func (s *TCPServer) handleProtobufFlushStudy(request *protocolv1.FlushStudyReque
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
-	if err := s.services.FlushMemTable(request.GetStudyId()); err != nil {
+	if err := s.services.FlushMemTable(s.ctx, request.GetStudyId()); err != nil {
 		return nil, protobufServiceError(err)
 	}
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_FlushStudyResponse{
@@ -219,7 +219,7 @@ func (s *TCPServer) handleProtobufWriteEvents(request *protocolv1.WriteEventsReq
 	if len(events) == 0 {
 		return nil, invalidProtobufRequest("events is required")
 	}
-	if err := s.services.AppendEvents(request.GetStudyId(), events); err != nil {
+	if err := s.services.AppendEvents(s.ctx, request.GetStudyId(), events); err != nil {
 		return nil, protobufServiceError(err)
 	}
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteEventsResponse{
@@ -235,7 +235,7 @@ func (s *TCPServer) handleProtobufReadEvents(conn net.Conn, request *protocolv1.
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	events, err := s.services.QueryEvents(request.GetStudyId(), filter)
+	events, err := s.services.QueryEvents(s.ctx, request.GetStudyId(), filter)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}

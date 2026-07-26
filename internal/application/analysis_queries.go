@@ -142,11 +142,11 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 	if err != nil {
 		return EpochResult{}, &AnalysisValidationError{Cause: err}
 	}
-	events, err := s.events.QueryEvents(query.StudyID, query.Filter)
+	events, err := s.events.QueryEvents(ctx, query.StudyID, query.Filter)
 	if err != nil || len(events) == 0 {
 		return result, err
 	}
-	artifacts, err := s.artifacts(query.StudyID, artifactAware)
+	artifacts, err := s.artifacts(ctx, query.StudyID, artifactAware)
 	if err != nil {
 		return EpochResult{}, err
 	}
@@ -170,7 +170,7 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 		if err := enforceSampleLimit(endIndex-startIndex, len(query.Channels), query.MaxSamples); err != nil {
 			return EpochResult{}, err
 		}
-		channels, err := s.signals.QueryChannelsByIndexContext(
+		channels, err := s.signals.QueryChannelsByIndex(
 			ctx, query.StudyID, query.Channels, startIndex, endIndex, query.Physical, query.References,
 		)
 		if err != nil {
@@ -203,11 +203,11 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 	if err := enforceSampleLimit(uint64(expectedSamples), len(query.Channels), query.MaxSamples); err != nil {
 		return ERPResult{}, err
 	}
-	events, err := s.events.QueryEvents(query.StudyID, query.Filter)
+	events, err := s.events.QueryEvents(ctx, query.StudyID, query.Filter)
 	if err != nil {
 		return ERPResult{}, err
 	}
-	artifacts, err := s.artifacts(query.StudyID, query.RejectArtifacts)
+	artifacts, err := s.artifacts(ctx, query.StudyID, query.RejectArtifacts)
 	if err != nil {
 		return ERPResult{}, err
 	}
@@ -236,7 +236,7 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 		if int(endIndex-startIndex) != expectedSamples {
 			continue
 		}
-		channels, err := s.signals.QueryChannelsByIndexContext(
+		channels, err := s.signals.QueryChannelsByIndex(
 			ctx, query.StudyID, query.Channels, startIndex, endIndex, query.Physical, query.References,
 		)
 		if err != nil {
@@ -298,11 +298,11 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 	}, nil
 }
 
-func (s *analysisService) artifacts(studyID string, enabled bool) ([]domain.Event, error) {
+func (s *analysisService) artifacts(ctx context.Context, studyID string, enabled bool) ([]domain.Event, error) {
 	if !enabled {
 		return nil, nil
 	}
-	return s.events.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
+	return s.events.QueryEvents(ctx, studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
 }
 
 func enforceSampleLimit(width uint64, channels, maxSamples int) error {

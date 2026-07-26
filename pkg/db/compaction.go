@@ -12,11 +12,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-func (db *DB) CompactStudy(studyID string) error {
-	return db.CompactStudyContext(context.Background(), studyID)
-}
-
-func (db *DB) CompactStudyContext(ctx context.Context, studyID string) error {
+func (db *DB) CompactStudy(ctx context.Context, studyID string) error {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 

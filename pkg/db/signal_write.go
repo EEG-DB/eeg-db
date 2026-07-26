@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -32,7 +33,10 @@ func isContiguousIndices(indices []uint64) bool {
 }
 
 // WriteSample writes one int16 sample.
-func (db *DB) WriteSample(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+func (db *DB) WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if err := db.validateWriteTarget(studyID, channelID, domain.DataTypeADC_RAW_INT16); err != nil {
@@ -51,7 +55,10 @@ func (db *DB) WriteSample(studyID string, channelID uint16, sampleIndex uint64, 
 }
 
 // WriteSampleBatch writes int16 samples with explicit indices.
-func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error) {
+func (db *DB) WriteSampleBatch(ctx context.Context, studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if len(sampleIndices) != len(values) {
@@ -73,7 +80,7 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 		return 0, err
 	}
 	if mt.IsFull() {
-		if err := db.FlushMemTable(studyID); err != nil {
+		if err := db.FlushMemTable(ctx, studyID); err != nil {
 			db.logger.Warn("auto-flush after batch write failed", "study_id", studyID, "err", err)
 		}
 	}
@@ -81,7 +88,10 @@ func (db *DB) WriteSampleBatch(studyID string, channelID uint16, sampleIndices [
 }
 
 // WriteContinuousBatch writes a contiguous typed sample block.
-func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
+func (db *DB) WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if err := db.validateWriteTarget(studyID, channelID, dataType); err != nil {
@@ -106,7 +116,7 @@ func (db *DB) WriteContinuousBatch(studyID string, channelID uint16, startIndex 
 				return 0, err
 			}
 			if mt.IsFull() {
-				if err := db.FlushMemTable(studyID); err != nil {
+				if err := db.FlushMemTable(ctx, studyID); err != nil {
 					db.logger.Warn("auto-flush after continuous int16 write failed", "study_id", studyID, "err", err)
 				}
 			}

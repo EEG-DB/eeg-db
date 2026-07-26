@@ -113,7 +113,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 			method = "mean"
 		}
 		if !useIndex {
-			study, stErr := s.services.GetStudy(studyID)
+			study, stErr := s.services.GetStudy(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -124,7 +124,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 				endIndex = ^uint64(0)
 			}
 		}
-		samples, effectiveRate, err := s.services.QueryChannelDownsample(studyID, channelID, startIndex, endIndex, factor, method)
+		samples, effectiveRate, err := s.services.QueryChannelDownsample(r.Context(), studyID, channelID, startIndex, endIndex, factor, method)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -154,7 +154,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// Detect the channel's native data type and route accordingly.
-	dataType, dtErr := s.services.GetChannelDataType(studyID, channelID)
+	dataType, dtErr := s.services.GetChannelDataType(r.Context(), studyID, channelID)
 	if dtErr != nil {
 		writeError(w, http.StatusNotFound, dtErr.Error())
 		return
@@ -168,11 +168,11 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		var samples []int32
 		var err error
 		if useIndex {
-			samples, err = s.services.QueryChannelInt24ByIndex(studyID, channelID, startIndex, endIndex)
+			samples, err = s.services.QueryChannelInt24ByIndex(r.Context(), studyID, channelID, startIndex, endIndex)
 		} else if startTime != 0 || endTime != 0 {
-			samples, err = s.services.QueryChannelInt24Range(studyID, channelID, startTime, endTime)
+			samples, err = s.services.QueryChannelInt24Range(r.Context(), studyID, channelID, startTime, endTime)
 		} else {
-			samples, err = s.services.QueryChannelInt24(studyID, channelID)
+			samples, err = s.services.QueryChannelInt24(r.Context(), studyID, channelID)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -206,11 +206,11 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		var samples []float32
 		var err error
 		if useIndex {
-			samples, err = s.services.QueryChannelFloat32ByIndex(studyID, channelID, startIndex, endIndex)
+			samples, err = s.services.QueryChannelFloat32ByIndex(r.Context(), studyID, channelID, startIndex, endIndex)
 		} else if startTime != 0 || endTime != 0 {
-			samples, err = s.services.QueryChannelFloat32Range(studyID, channelID, startTime, endTime)
+			samples, err = s.services.QueryChannelFloat32Range(r.Context(), studyID, channelID, startTime, endTime)
 		} else {
-			study, stErr := s.services.GetStudy(studyID)
+			study, stErr := s.services.GetStudy(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -219,7 +219,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 			if end == 0 {
 				end = ^uint64(0)
 			}
-			samples, err = s.services.QueryChannelFloat32ByIndex(studyID, channelID, study.StartIndex, end)
+			samples, err = s.services.QueryChannelFloat32ByIndex(r.Context(), studyID, channelID, study.StartIndex, end)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -253,11 +253,11 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		var samples []float64
 		var err error
 		if useIndex {
-			samples, err = s.services.QueryChannelFloat64ByIndex(studyID, channelID, startIndex, endIndex)
+			samples, err = s.services.QueryChannelFloat64ByIndex(r.Context(), studyID, channelID, startIndex, endIndex)
 		} else if startTime != 0 || endTime != 0 {
-			samples, err = s.services.QueryChannelFloat64Range(studyID, channelID, startTime, endTime)
+			samples, err = s.services.QueryChannelFloat64Range(r.Context(), studyID, channelID, startTime, endTime)
 		} else {
-			study, stErr := s.services.GetStudy(studyID)
+			study, stErr := s.services.GetStudy(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -266,7 +266,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 			if end == 0 {
 				end = ^uint64(0)
 			}
-			samples, err = s.services.QueryChannelFloat64ByIndex(studyID, channelID, study.StartIndex, end)
+			samples, err = s.services.QueryChannelFloat64ByIndex(r.Context(), studyID, channelID, study.StartIndex, end)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -300,11 +300,11 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		var samples []int64
 		var err error
 		if useIndex {
-			samples, err = s.services.QueryChannelInt64ByIndex(studyID, channelID, startIndex, endIndex)
+			samples, err = s.services.QueryChannelInt64ByIndex(r.Context(), studyID, channelID, startIndex, endIndex)
 		} else if startTime != 0 || endTime != 0 {
-			samples, err = s.services.QueryChannelInt64Range(studyID, channelID, startTime, endTime)
+			samples, err = s.services.QueryChannelInt64Range(r.Context(), studyID, channelID, startTime, endTime)
 		} else {
-			study, stErr := s.services.GetStudy(studyID)
+			study, stErr := s.services.GetStudy(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -313,7 +313,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 			if end == 0 {
 				end = ^uint64(0)
 			}
-			samples, err = s.services.QueryChannelInt64ByIndex(studyID, channelID, study.StartIndex, end)
+			samples, err = s.services.QueryChannelInt64ByIndex(r.Context(), studyID, channelID, study.StartIndex, end)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -344,11 +344,11 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		var unit string
 		var err error
 		if useIndex {
-			samples, unit, err = s.services.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, startIndex, endIndex)
+			samples, unit, err = s.services.QueryChannelRereferenceByIndex(r.Context(), studyID, channelID, referenceIDs, startIndex, endIndex)
 		} else if startTime != 0 || endTime != 0 {
-			samples, unit, err = s.services.QueryChannelRereferenceRange(studyID, channelID, referenceIDs, startTime, endTime)
+			samples, unit, err = s.services.QueryChannelRereferenceRange(r.Context(), studyID, channelID, referenceIDs, startTime, endTime)
 		} else {
-			study, stErr := s.services.GetStudy(studyID)
+			study, stErr := s.services.GetStudy(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -357,7 +357,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 			if end == 0 {
 				end = ^uint64(0)
 			}
-			samples, unit, err = s.services.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, study.StartIndex, end)
+			samples, unit, err = s.services.QueryChannelRereferenceByIndex(r.Context(), studyID, channelID, referenceIDs, study.StartIndex, end)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -389,11 +389,11 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 	var samples []int16
 	var err error
 	if useIndex {
-		samples, err = s.services.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+		samples, err = s.services.QueryChannelByIndex(r.Context(), studyID, channelID, startIndex, endIndex)
 	} else if startTime != 0 || endTime != 0 {
-		samples, err = s.services.QueryChannelRange(studyID, channelID, startTime, endTime)
+		samples, err = s.services.QueryChannelRange(r.Context(), studyID, channelID, startTime, endTime)
 	} else {
-		samples, err = s.services.QueryChannel(studyID, channelID)
+		samples, err = s.services.QueryChannel(r.Context(), studyID, channelID)
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -410,7 +410,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 
 	physical := query.Get("physical") == "1" || strings.EqualFold(query.Get("physical"), "true")
 	if physical {
-		study, stErr := s.services.GetStudy(studyID)
+		study, stErr := s.services.GetStudy(r.Context(), studyID)
 		if stErr != nil {
 			writeError(w, http.StatusNotFound, stErr.Error())
 			return

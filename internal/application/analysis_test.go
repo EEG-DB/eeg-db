@@ -18,14 +18,14 @@ type analysisOperationsStub struct {
 	readIdx int
 }
 
-func (s *analysisOperationsStub) QueryEvents(_ string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
+func (s *analysisOperationsStub) QueryEvents(_ context.Context, _ string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
 	if filter.Type == domain.EventTypeArtifact {
 		return nil, nil
 	}
 	return s.events, nil
 }
 
-func (s *analysisOperationsStub) QueryChannelsByIndexContext(
+func (s *analysisOperationsStub) QueryChannelsByIndex(
 	_ context.Context,
 	_ string,
 	_ []uint16,

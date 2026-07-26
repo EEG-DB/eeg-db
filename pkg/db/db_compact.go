@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"time"
 )
 
@@ -34,7 +35,7 @@ func (db *DB) stopBackgroundCompaction() {
 // RunCompactionAll compacts SSTables (L0→L1, then L1→L2) for every study.
 func (db *DB) RunCompactionAll() error {
 	for _, studyID := range db.store.List() {
-		if err := db.CompactStudy(studyID); err != nil {
+		if err := db.CompactStudy(context.Background(), studyID); err != nil {
 			db.logger.Warn("compact study failed", "study_id", studyID, "err", err)
 		}
 	}

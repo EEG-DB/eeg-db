@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -29,7 +30,7 @@ func openTestDBExtra(t *testing.T) (*DB, string) {
 func TestDBUpdateStudyNotFound(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	err := db.UpdateStudy(&domain.Study{
+	err := db.UpdateStudy(context.Background(), &domain.Study{
 		StudyID: "nonexistent",
 		Name:    "test",
 	})
@@ -41,7 +42,7 @@ func TestDBDeleteStudyNotFound(t *testing.T) {
 
 	// DeleteStudy on non-existent study may succeed silently
 	// (Store.Delete ignores os.IsNotExist errors)
-	err := db.DeleteStudy("nonexistent")
+	err := db.DeleteStudy(context.Background(), "nonexistent")
 	// The behavior is that it doesn't error for non-existent studies
 	assert.NoError(t, err)
 }
@@ -49,7 +50,7 @@ func TestDBDeleteStudyNotFound(t *testing.T) {
 func TestDBGetStudyNotFound(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	_, err := db.GetStudy("nonexistent")
+	_, err := db.GetStudy(context.Background(), "nonexistent")
 	assert.Error(t, err)
 }
 
@@ -57,7 +58,7 @@ func TestDBCreateStudyEmptyIDExtra(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
 	study := &domain.Study{}
-	err := db.CreateStudy(study)
+	err := db.CreateStudy(context.Background(), study)
 	require.NoError(t, err)
 	assert.NotEmpty(t, study.StudyID)
 }
@@ -65,21 +66,21 @@ func TestDBCreateStudyEmptyIDExtra(t *testing.T) {
 func TestDBQueryChannelFromNonexistentStudy(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	_, err := db.QueryChannel("nonexistent", 0)
+	_, err := db.QueryChannel(context.Background(), "nonexistent", 0)
 	assert.Error(t, err)
 }
 
 func TestDBQueryChannelRangeFromNonexistentStudy(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	_, err := db.QueryChannelRange("nonexistent", 0, 0, 1000000)
+	_, err := db.QueryChannelRange(context.Background(), "nonexistent", 0, 0, 1000000)
 	assert.Error(t, err)
 }
 
 func TestDBFlushMemTableNonexistentStudy(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	err := db.FlushMemTable("nonexistent")
+	err := db.FlushMemTable(context.Background(), "nonexistent")
 	assert.Error(t, err)
 }
 
@@ -132,7 +133,7 @@ func TestDBCheckValidReferencedSSTable(t *testing.T) {
 	}
 	mustCreateStudy(t, db, study)
 
-	result, err := db.Check()
+	result, err := db.Check(context.Background())
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.Equal(t, 1, result.ReferencedSSTables)
@@ -156,7 +157,7 @@ func TestDBCheckDetectsMissingAndOrphanSSTables(t *testing.T) {
 	}
 	mustCreateStudy(t, db, study)
 
-	result, err := db.Check()
+	result, err := db.Check(context.Background())
 	require.NoError(t, err)
 	assert.False(t, result.OK)
 	assert.Equal(t, 1, result.MissingSSTables)
@@ -181,7 +182,7 @@ func TestDBBackupRestoreRoundTrip(t *testing.T) {
 			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	_, err = database.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{7, 8, 9})
+	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{7, 8, 9})
 	require.NoError(t, err)
 	manifest, err := database.Backup(backupDir)
 	require.NoError(t, err)
@@ -198,7 +199,7 @@ func TestDBBackupRestoreRoundTrip(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { restored.Close() })
-	got, err := restored.QueryChannelByIndex(study.StudyID, 0, 0, 3)
+	got, err := restored.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 3)
 	require.NoError(t, err)
 	assert.Equal(t, []int16{7, 8, 9}, got)
 }
@@ -219,7 +220,7 @@ func TestRestoreBackupRejectsChecksumMismatch(t *testing.T) {
 			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	_, err = database.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{1})
+	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{1})
 	require.NoError(t, err)
 	manifest, err := database.Backup(backupDir)
 	require.NoError(t, err)
@@ -238,7 +239,7 @@ func TestDBFindStudiesEmpty(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
 	// No studies indexed
-	results, err := db.FindStudies(map[string]string{"lab": "lab1"})
+	results, err := db.FindStudies(context.Background(), map[string]string{"lab": "lab1"})
 	require.NoError(t, err)
 	assert.Empty(t, results)
 }
@@ -272,7 +273,7 @@ func TestDBFindStudiesNonExistentAttribute(t *testing.T) {
 	})
 
 	// Search for attribute that doesn't match
-	results, err := db.FindStudies(map[string]string{"lab": "lab2"})
+	results, err := db.FindStudies(context.Background(), map[string]string{"lab": "lab2"})
 	require.NoError(t, err)
 	assert.Empty(t, results)
 }
@@ -288,7 +289,7 @@ func TestDBWriteSampleAndQueryNonexistentChannel(t *testing.T) {
 	})
 
 	// Query channel that doesn't exist in SSTable
-	samples, err := db.QueryChannel(s.StudyID, 99)
+	samples, err := db.QueryChannel(context.Background(), s.StudyID, 99)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
 }
@@ -308,7 +309,7 @@ func TestDBQueryChannelWithCorruptedSSTable(t *testing.T) {
 		},
 	})
 
-	samples, err := db.QueryChannel(s.StudyID, 0)
+	samples, err := db.QueryChannel(context.Background(), s.StudyID, 0)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
 }
@@ -328,7 +329,7 @@ func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 		},
 	})
 
-	samples, err := db.QueryChannelRange(s.StudyID, 0, 0, 1000000)
+	samples, err := db.QueryChannelRange(context.Background(), s.StudyID, 0, 0, 1000000)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
 }
@@ -343,7 +344,7 @@ func TestDBWriteSampleAndFlushEmptyMemtable(t *testing.T) {
 		},
 	})
 
-	err := db.FlushMemTable(s.StudyID)
+	err := db.FlushMemTable(context.Background(), s.StudyID)
 	require.NoError(t, err)
 }
 
@@ -364,7 +365,7 @@ func TestDBMultipleSSTableFiles(t *testing.T) {
 		},
 	})
 
-	samples, err := db.QueryChannel(s.StudyID, 0)
+	samples, err := db.QueryChannel(context.Background(), s.StudyID, 0)
 	require.NoError(t, err)
 	assert.Empty(t, samples)
 }
@@ -376,7 +377,7 @@ func TestDBCreateStudyWithAutoTimestamp(t *testing.T) {
 	study := mustCreateStudy(t, db, &domain.Study{Name: "Study 1"})
 	after := time.Now().UTC()
 
-	got, err := db.GetStudy(study.StudyID)
+	got, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	assert.True(t, !got.CreatedAt.IsZero())
 	assert.True(t, got.CreatedAt.After(before) || got.CreatedAt.Equal(before))
@@ -393,12 +394,12 @@ func TestDBDeleteStudyRemovesFromIndex(t *testing.T) {
 		},
 	})
 
-	results, _ := db.FindStudies(map[string]string{"lab": "lab1"})
+	results, _ := db.FindStudies(context.Background(), map[string]string{"lab": "lab1"})
 	assert.Len(t, results, 1)
 
-	db.DeleteStudy(s.StudyID)
+	db.DeleteStudy(context.Background(), s.StudyID)
 
-	results, _ = db.FindStudies(map[string]string{"lab": "lab1"})
+	results, _ = db.FindStudies(context.Background(), map[string]string{"lab": "lab1"})
 	assert.Empty(t, results)
 }
 
@@ -412,13 +413,13 @@ func TestDBUpdateStudyUpdatesIndex(t *testing.T) {
 		},
 	})
 
-	study, _ := db.GetStudy(s.StudyID)
+	study, _ := db.GetStudy(context.Background(), s.StudyID)
 	study.Attributes.Lab = "lab2"
-	db.UpdateStudy(study)
+	db.UpdateStudy(context.Background(), study)
 
-	results, _ := db.FindStudies(map[string]string{"lab": "lab1"})
+	results, _ := db.FindStudies(context.Background(), map[string]string{"lab": "lab1"})
 	assert.Empty(t, results)
 
-	results, _ = db.FindStudies(map[string]string{"lab": "lab2"})
+	results, _ = db.FindStudies(context.Background(), map[string]string{"lab": "lab2"})
 	assert.Len(t, results, 1)
 }

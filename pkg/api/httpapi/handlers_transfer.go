@@ -86,7 +86,7 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 		jobID = strings.TrimSpace(r.FormValue("resume_job_id"))
 	}
 	if jobID != "" {
-		study, err := s.services.ImportEDFResumeContext(r.Context(), jobID)
+		study, err := s.services.ImportEDFResume(r.Context(), jobID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "resume failed: "+err.Error())
 			return
@@ -129,7 +129,7 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	source := sourceFileFromRequest(r, header.Filename, tmpPath)
-	study, err := s.services.ImportEDFWithSourceContext(r.Context(), tmpPath, attrs, source)
+	study, err := s.services.ImportEDFWithSource(r.Context(), tmpPath, attrs, source)
 	if err != nil {
 		var inc *domain.ImportIncompleteError
 		if errors.As(err, &inc) {
@@ -163,7 +163,7 @@ func (s *HTTPServer) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	study, err := s.services.GetStudy(studyID)
+	study, err := s.services.GetStudy(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"time"
 )
@@ -45,7 +46,7 @@ func (db *DB) RunRetentionPolicy() error {
 		}
 	}
 	for _, studyID := range expired {
-		if err := db.DeleteStudy(studyID); err != nil {
+		if err := db.DeleteStudy(context.Background(), studyID); err != nil {
 			db.logger.Warn("retention delete failed", "study_id", studyID, "err", err)
 			continue
 		}

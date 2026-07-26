@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,7 +32,7 @@ func TestDBDeleteStudyTombstoneAndGC(t *testing.T) {
 	db := openTestDBWithGC(t)
 
 	edfPath := createEDFFile(t, 1, 2, 5)
-	study, err := db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "gc_lab"})
+	study, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "gc_lab"})
 	require.NoError(t, err)
 	require.Len(t, study.SSTableFiles, 1)
 
@@ -39,9 +40,9 @@ func TestDBDeleteStudyTombstoneAndGC(t *testing.T) {
 	_, err = os.Stat(sstablePath)
 	require.NoError(t, err)
 
-	require.NoError(t, db.DeleteStudy(study.StudyID))
+	require.NoError(t, db.DeleteStudy(context.Background(), study.StudyID))
 
-	_, err = db.GetStudy(study.StudyID)
+	_, err = db.GetStudy(context.Background(), study.StudyID)
 	assert.Error(t, err)
 
 	ok, err := sstable.IsTombstone(sstablePath)
@@ -77,13 +78,13 @@ func TestDBDeleteStudyRemovesWAL(t *testing.T) {
 		},
 	})
 
-	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 100))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 1, 100))
 
 	walDir := filepath.Join(db.dataDir, "wal", study.StudyID)
 	_, err := os.Stat(walDir)
 	require.NoError(t, err)
 
-	require.NoError(t, db.DeleteStudy(study.StudyID))
+	require.NoError(t, db.DeleteStudy(context.Background(), study.StudyID))
 
 	_, err = os.Stat(walDir)
 	assert.True(t, os.IsNotExist(err))
@@ -97,9 +98,9 @@ func TestDBDeleteStudyTombstonesFlushedMemTableFile(t *testing.T) {
 			{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 100))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 1, 100))
 
-	require.NoError(t, db.DeleteStudy(study.StudyID))
+	require.NoError(t, db.DeleteStudy(context.Background(), study.StudyID))
 
 	entries, err := os.ReadDir(filepath.Join(db.dataDir, "sstables"))
 	require.NoError(t, err)
@@ -125,9 +126,9 @@ func TestDBWriteDeletedStudyFails(t *testing.T) {
 			{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	require.NoError(t, db.DeleteStudy(study.StudyID))
+	require.NoError(t, db.DeleteStudy(context.Background(), study.StudyID))
 
-	err := db.WriteSample(study.StudyID, 0, 1, 100)
+	err := db.WriteSample(context.Background(), study.StudyID, 0, 1, 100)
 	assert.Error(t, err)
 
 	walDir := filepath.Join(db.dataDir, "wal", study.StudyID)
@@ -143,9 +144,9 @@ func TestRunStorageGCSkipsNonTombstonedFile(t *testing.T) {
 			{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 100))
-	require.NoError(t, db.FlushMemTable(study.StudyID))
-	study, err := db.GetStudy(study.StudyID)
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 1, 100))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	require.Len(t, study.SSTableFiles, 1)
 	path := study.SSTableFiles[0].FilePath

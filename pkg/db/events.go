@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -8,7 +9,10 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func (db *DB) AppendEvents(studyID string, events []domain.Event) error {
+func (db *DB) AppendEvents(ctx context.Context, studyID string, events []domain.Event) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return err
@@ -88,7 +92,10 @@ func (db *DB) ReplaceEventsBySourceAlgorithm(studyID, source, algorithm, version
 }
 
 // QueryEvents returns study events matching filter.
-func (db *DB) QueryEvents(studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
+func (db *DB) QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if _, err := db.store.Get(studyID); err != nil {
 		return nil, err
 	}

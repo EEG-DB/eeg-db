@@ -12,17 +12,12 @@ import (
 )
 
 // Check validates metadata references and local SSTable readability.
-func (db *DB) Check() (*domain.CheckResult, error) {
-	return db.CheckWithOptions(domain.CheckOptions{})
+func (db *DB) Check(ctx context.Context) (*domain.CheckResult, error) {
+	return db.CheckWithOptions(ctx, domain.CheckOptions{})
 }
 
 // CheckWithOptions validates metadata references and optionally local SSTable readability.
-func (db *DB) CheckWithOptions(opts domain.CheckOptions) (*domain.CheckResult, error) {
-	return db.CheckWithOptionsContext(context.Background(), opts)
-}
-
-// CheckWithOptionsContext validates metadata and honors cancellation between files.
-func (db *DB) CheckWithOptionsContext(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error) {
+func (db *DB) CheckWithOptions(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

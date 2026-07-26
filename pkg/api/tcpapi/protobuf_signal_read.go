@@ -91,7 +91,7 @@ func (s *TCPServer) handleProtobufQueryChannel(conn net.Conn, request *protocolv
 			return nil, invalidProtobufRequest("downsample_factor out of range: %d", factor)
 		}
 		if !useIndex {
-			study, getErr := s.services.GetStudy(request.GetStudyId())
+			study, getErr := s.services.GetStudy(s.ctx, request.GetStudyId())
 			if getErr != nil {
 				return nil, protobufServiceError(getErr)
 			}
@@ -104,7 +104,7 @@ func (s *TCPServer) handleProtobufQueryChannel(conn net.Conn, request *protocolv
 		if method == "" {
 			method = "mean"
 		}
-		samples, effectiveRate, queryErr := s.services.QueryChannelDownsample(request.GetStudyId(), channelID, startIndex, endIndex, int(factor), method)
+		samples, effectiveRate, queryErr := s.services.QueryChannelDownsample(s.ctx, request.GetStudyId(), channelID, startIndex, endIndex, int(factor), method)
 		if queryErr != nil {
 			return nil, protobufServiceError(queryErr)
 		}
@@ -115,7 +115,7 @@ func (s *TCPServer) handleProtobufQueryChannel(conn net.Conn, request *protocolv
 		return queryChannelEnvelope(request, startIndex, raw, count, dataType, false, "", nil, factor, effectiveRate), nil
 	}
 
-	dataType, err := s.services.GetChannelDataType(request.GetStudyId(), channelID)
+	dataType, err := s.services.GetChannelDataType(s.ctx, request.GetStudyId(), channelID)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -154,15 +154,15 @@ func validateProtobufRead(studyID string, rawChannelID uint32, startIndex uint64
 func (s *TCPServer) queryTypedByIndex(studyID string, channelID uint16, dataType protocolv1.DataType, startIndex, endIndex uint64) (any, error) {
 	switch dataType {
 	case protocolv1.DataType_DATA_TYPE_INT16:
-		return s.services.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+		return s.services.QueryChannelByIndex(s.ctx, studyID, channelID, startIndex, endIndex)
 	case protocolv1.DataType_DATA_TYPE_INT24:
-		return s.services.QueryChannelInt24ByIndex(studyID, channelID, startIndex, endIndex)
+		return s.services.QueryChannelInt24ByIndex(s.ctx, studyID, channelID, startIndex, endIndex)
 	case protocolv1.DataType_DATA_TYPE_FLOAT32:
-		return s.services.QueryChannelFloat32ByIndex(studyID, channelID, startIndex, endIndex)
+		return s.services.QueryChannelFloat32ByIndex(s.ctx, studyID, channelID, startIndex, endIndex)
 	case protocolv1.DataType_DATA_TYPE_FLOAT64:
-		return s.services.QueryChannelFloat64ByIndex(studyID, channelID, startIndex, endIndex)
+		return s.services.QueryChannelFloat64ByIndex(s.ctx, studyID, channelID, startIndex, endIndex)
 	case protocolv1.DataType_DATA_TYPE_INT64:
-		return s.services.QueryChannelInt64ByIndex(studyID, channelID, startIndex, endIndex)
+		return s.services.QueryChannelInt64ByIndex(s.ctx, studyID, channelID, startIndex, endIndex)
 	default:
 		return nil, fmt.Errorf("unsupported data type %s", dataType)
 	}
@@ -201,11 +201,11 @@ func (s *TCPServer) queryProtobufChannel(request *protocolv1.QueryChannelRequest
 		var unit string
 		var err error
 		if useIndex {
-			samples, unit, err = s.services.QueryChannelRereferenceByIndex(request.GetStudyId(), channelID, refs, startIndex, endIndex)
+			samples, unit, err = s.services.QueryChannelRereferenceByIndex(s.ctx, request.GetStudyId(), channelID, refs, startIndex, endIndex)
 		} else if useTime {
-			samples, unit, err = s.services.QueryChannelRereferenceRange(request.GetStudyId(), channelID, refs, startTime, endTime)
+			samples, unit, err = s.services.QueryChannelRereferenceRange(s.ctx, request.GetStudyId(), channelID, refs, startTime, endTime)
 		} else {
-			study, getErr := s.services.GetStudy(request.GetStudyId())
+			study, getErr := s.services.GetStudy(s.ctx, request.GetStudyId())
 			if getErr != nil {
 				return nil, false, "", protobufServiceError(getErr)
 			}
@@ -213,7 +213,7 @@ func (s *TCPServer) queryProtobufChannel(request *protocolv1.QueryChannelRequest
 			if end == 0 {
 				end = math.MaxUint64
 			}
-			samples, unit, err = s.services.QueryChannelRereferenceByIndex(request.GetStudyId(), channelID, refs, study.StartIndex, end)
+			samples, unit, err = s.services.QueryChannelRereferenceByIndex(s.ctx, request.GetStudyId(), channelID, refs, study.StartIndex, end)
 		}
 		return samples, true, unit, protobufServiceError(err)
 	}
@@ -236,7 +236,7 @@ func (s *TCPServer) queryProtobufChannel(request *protocolv1.QueryChannelRequest
 		if !ok {
 			return nil, false, "", invalidProtobufRequest("physical conversion is only supported for int16 channels")
 		}
-		study, getErr := s.services.GetStudy(request.GetStudyId())
+		study, getErr := s.services.GetStudy(s.ctx, request.GetStudyId())
 		if getErr != nil {
 			return nil, false, "", protobufServiceError(getErr)
 		}
@@ -249,15 +249,15 @@ func (s *TCPServer) queryProtobufChannel(request *protocolv1.QueryChannelRequest
 func (s *TCPServer) queryTypedByTime(studyID string, channelID uint16, dataType protocolv1.DataType, startTime, endTime int64) (any, error) {
 	switch dataType {
 	case protocolv1.DataType_DATA_TYPE_INT16:
-		return s.services.QueryChannelRange(studyID, channelID, startTime, endTime)
+		return s.services.QueryChannelRange(s.ctx, studyID, channelID, startTime, endTime)
 	case protocolv1.DataType_DATA_TYPE_INT24:
-		return s.services.QueryChannelInt24Range(studyID, channelID, startTime, endTime)
+		return s.services.QueryChannelInt24Range(s.ctx, studyID, channelID, startTime, endTime)
 	case protocolv1.DataType_DATA_TYPE_FLOAT32:
-		return s.services.QueryChannelFloat32Range(studyID, channelID, startTime, endTime)
+		return s.services.QueryChannelFloat32Range(s.ctx, studyID, channelID, startTime, endTime)
 	case protocolv1.DataType_DATA_TYPE_FLOAT64:
-		return s.services.QueryChannelFloat64Range(studyID, channelID, startTime, endTime)
+		return s.services.QueryChannelFloat64Range(s.ctx, studyID, channelID, startTime, endTime)
 	case protocolv1.DataType_DATA_TYPE_INT64:
-		return s.services.QueryChannelInt64Range(studyID, channelID, startTime, endTime)
+		return s.services.QueryChannelInt64Range(s.ctx, studyID, channelID, startTime, endTime)
 	default:
 		return nil, fmt.Errorf("unsupported data type %s", dataType)
 	}
@@ -266,11 +266,11 @@ func (s *TCPServer) queryTypedByTime(studyID string, channelID uint16, dataType 
 func (s *TCPServer) queryTypedAll(studyID string, channelID uint16, dataType protocolv1.DataType) (any, error) {
 	switch dataType {
 	case protocolv1.DataType_DATA_TYPE_INT16:
-		return s.services.QueryChannel(studyID, channelID)
+		return s.services.QueryChannel(s.ctx, studyID, channelID)
 	case protocolv1.DataType_DATA_TYPE_INT24:
-		return s.services.QueryChannelInt24(studyID, channelID)
+		return s.services.QueryChannelInt24(s.ctx, studyID, channelID)
 	default:
-		study, err := s.services.GetStudy(studyID)
+		study, err := s.services.GetStudy(s.ctx, studyID)
 		if err != nil {
 			return nil, err
 		}
@@ -325,7 +325,7 @@ func (s *TCPServer) auditProtobufRead(conn net.Conn, studyID string, channelID u
 }
 
 func (s *TCPServer) channelSampleRate(studyID string, channelID uint16) float64 {
-	study, err := s.services.GetStudy(studyID)
+	study, err := s.services.GetStudy(s.ctx, studyID)
 	if err != nil {
 		return 0
 	}

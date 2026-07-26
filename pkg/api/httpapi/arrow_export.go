@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 
 	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/apache/arrow-go/v18/arrow/array"
@@ -11,8 +12,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func exportChannelArrow(database application.SignalReadService, study *domain.Study, channelID uint16, startIndex, endIndex uint64) ([]byte, error) {
-	dataType, err := database.GetChannelDataType(study.StudyID, channelID)
+func exportChannelArrow(ctx context.Context, database application.SignalReadService, study *domain.Study, channelID uint16, startIndex, endIndex uint64) ([]byte, error) {
+	dataType, err := database.GetChannelDataType(ctx, study.StudyID, channelID)
 	if err != nil {
 		return nil, err
 	}
@@ -23,7 +24,7 @@ func exportChannelArrow(database application.SignalReadService, study *domain.St
 
 	switch dataType {
 	case domain.DataTypeFLOAT32:
-		samples, err := database.QueryChannelFloat32ByIndex(study.StudyID, channelID, startIndex, endIndex)
+		samples, err := database.QueryChannelFloat32ByIndex(ctx, study.StudyID, channelID, startIndex, endIndex)
 		if err != nil {
 			return nil, err
 		}
@@ -41,7 +42,7 @@ func exportChannelArrow(database application.SignalReadService, study *domain.St
 		}
 		record = array.NewRecord(schema, []arrow.Array{idxB.NewArray(), valB.NewArray()}, int64(len(samples)))
 	default:
-		samples, err := database.QueryChannelByIndex(study.StudyID, channelID, startIndex, endIndex)
+		samples, err := database.QueryChannelByIndex(ctx, study.StudyID, channelID, startIndex, endIndex)
 		if err != nil {
 			return nil, err
 		}

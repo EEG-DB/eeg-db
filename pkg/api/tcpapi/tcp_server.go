@@ -1,6 +1,7 @@
 package tcpapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -41,6 +42,8 @@ type TCPServer struct {
 	accessLog     bool
 	readTimeout   time.Duration
 	writeTimeout  time.Duration
+	ctx           context.Context
+	cancel        context.CancelFunc
 	invalidFrames atomic.Uint64
 	readTimeouts  atomic.Uint64
 	writeTimeouts atomic.Uint64
@@ -58,6 +61,7 @@ func NewTCPServerWithService(services application.TCPServices, cfg TCPServerConf
 	if accessLogger == nil {
 		accessLogger = logging.L("tcp.access")
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	return &TCPServer{
 		services:     services,
 		allowed:      cfg.AllowedIPs,
@@ -66,6 +70,8 @@ func NewTCPServerWithService(services application.TCPServices, cfg TCPServerConf
 		accessLog:    cfg.AccessLogEnabled,
 		readTimeout:  cfg.ReadTimeout,
 		writeTimeout: cfg.WriteTimeout,
+		ctx:          ctx,
+		cancel:       cancel,
 		stopCh:       make(chan struct{}),
 		connections:  make(map[net.Conn]struct{}),
 	}
@@ -150,6 +156,7 @@ func (s *TCPServer) Stop() error {
 	if !s.stopped {
 		s.stopped = true
 		close(s.stopCh)
+		s.cancel()
 	}
 	if s.listener != nil {
 		s.listener.Close()

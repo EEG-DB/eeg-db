@@ -13,65 +13,65 @@ import (
 
 // StudyService manages study metadata and file imports.
 type StudyService interface {
-	CreateStudy(study *domain.Study) error
-	GetStudy(studyID string) (*domain.Study, error)
+	CreateStudy(ctx context.Context, study *domain.Study) error
+	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
 	ListStudies() []string
-	FindStudies(attrs map[string]string) ([]*domain.Study, error)
-	UpdateStudy(study *domain.Study) error
-	DeleteStudyWithAuditDetail(studyID string, detail map[string]interface{}) error
-	ImportEDFResumeContext(ctx context.Context, jobID string) (*domain.Study, error)
-	ImportEDFWithSourceContext(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
+	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
+	UpdateStudy(ctx context.Context, study *domain.Study) error
+	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
+	ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error)
+	ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
 }
 
 // SignalReadService provides typed and multi-channel signal queries.
 type SignalReadService interface {
-	GetChannelDataType(studyID string, channelID uint16) (uint8, error)
-	QueryChannel(studyID string, channelID uint16) ([]int16, error)
-	QueryChannelByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error)
-	QueryChannelRange(studyID string, channelID uint16, startTime, endTime int64) ([]int16, error)
-	QueryChannelInt24(studyID string, channelID uint16) ([]int32, error)
-	QueryChannelInt24ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int32, error)
-	QueryChannelInt24Range(studyID string, channelID uint16, startTime, endTime int64) ([]int32, error)
-	QueryChannelFloat32ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]float32, error)
-	QueryChannelFloat32Range(studyID string, channelID uint16, startTime, endTime int64) ([]float32, error)
-	QueryChannelFloat64ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]float64, error)
-	QueryChannelFloat64Range(studyID string, channelID uint16, startTime, endTime int64) ([]float64, error)
-	QueryChannelInt64ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int64, error)
-	QueryChannelInt64Range(studyID string, channelID uint16, startTime, endTime int64) ([]int64, error)
-	QueryChannelDownsample(studyID string, channelID uint16, startIndex, endIndex uint64, factor int, method string) ([]int16, float64, error)
-	QueryChannelRereferenceByIndex(studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error)
-	QueryChannelRereferenceRange(studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error)
-	QueryChannelsByIndexContext(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error)
+	GetChannelDataType(ctx context.Context, studyID string, channelID uint16) (uint8, error)
+	QueryChannel(ctx context.Context, studyID string, channelID uint16) ([]int16, error)
+	QueryChannelByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error)
+	QueryChannelRange(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int16, error)
+	QueryChannelInt24(ctx context.Context, studyID string, channelID uint16) ([]int32, error)
+	QueryChannelInt24ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int32, error)
+	QueryChannelInt24Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int32, error)
+	QueryChannelFloat32ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]float32, error)
+	QueryChannelFloat32Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float32, error)
+	QueryChannelFloat64ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]float64, error)
+	QueryChannelFloat64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float64, error)
+	QueryChannelInt64ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int64, error)
+	QueryChannelInt64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int64, error)
+	QueryChannelDownsample(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64, factor int, method string) ([]int16, float64, error)
+	QueryChannelRereferenceByIndex(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error)
+	QueryChannelRereferenceRange(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error)
+	QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error)
 }
 
 // SignalWriteService accepts streaming and batch signal writes.
 type SignalWriteService interface {
-	WriteSample(studyID string, channelID uint16, sampleIndex uint64, value int16) error
-	WriteSampleBatch(studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error)
-	WriteContinuousBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error)
-	FlushMemTable(studyID string) error
+	WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error
+	WriteSampleBatch(ctx context.Context, studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error)
+	WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error)
+	FlushMemTable(ctx context.Context, studyID string) error
 }
 
 // EventService manages study events and derived trials.
 type EventService interface {
-	AppendEvents(studyID string, events []domain.Event) error
-	QueryEvents(studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
-	QueryTrials(studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error)
+	AppendEvents(ctx context.Context, studyID string, events []domain.Event) error
+	QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
+	QueryTrials(ctx context.Context, studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error)
 }
 
 // QualityService provides quality annotations, summaries, scoring, and scans.
 type QualityService interface {
-	AddQualityAnnotation(annotation domain.QualityAnnotation) (domain.QualityAnnotation, error)
-	QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
-	QualityScore(filter domain.QueryQualityFilter) (domain.QualityScore, error)
-	QualitySummaries(studyID string) ([]domain.QualitySummary, error)
-	ScanQualityContext(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
+	AddQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error)
+	QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
+	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
+	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
+	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
 // MaintenanceService provides administrative consistency and compaction tasks.
 type MaintenanceService interface {
-	CheckWithOptionsContext(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error)
-	CompactStudyContext(ctx context.Context, studyID string) error
+	CheckWithOptions(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error)
+	CompactStudy(ctx context.Context, studyID string) error
 }
 
 // HTTPAuthService groups the authentication and token administration
@@ -109,25 +109,25 @@ type HTTPServices struct {
 
 // TCPStudyService is the metadata subset used by the TCP protocol.
 type TCPStudyService interface {
-	CreateStudy(study *domain.Study) error
-	GetStudy(studyID string) (*domain.Study, error)
+	CreateStudy(ctx context.Context, study *domain.Study) error
+	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
 	ListStudies() []string
-	FindStudies(attrs map[string]string) ([]*domain.Study, error)
-	UpdateStudy(study *domain.Study) error
-	DeleteStudyWithAuditDetail(studyID string, detail map[string]interface{}) error
+	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
+	UpdateStudy(ctx context.Context, study *domain.Study) error
+	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
 }
 
 // TCPEventService is the event subset used by the TCP protocol.
 type TCPEventService interface {
-	AppendEvents(studyID string, events []domain.Event) error
-	QueryEvents(studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
+	AppendEvents(ctx context.Context, studyID string, events []domain.Event) error
+	QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
 }
 
 // TCPSignalWriteService is the write subset used by the TCP protocol.
 type TCPSignalWriteService interface {
-	WriteSample(studyID string, channelID uint16, sampleIndex uint64, value int16) error
-	WriteContinuousBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error)
-	FlushMemTable(studyID string) error
+	WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error
+	WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error)
+	FlushMemTable(ctx context.Context, studyID string) error
 }
 
 // TCPAuthService is the proof-authentication capability used during a TCP

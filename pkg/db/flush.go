@@ -1,13 +1,17 @@
 package db
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 // FlushMemTable flushes a study's memtable to SSTable.
-func (db *DB) FlushMemTable(studyID string) error {
+func (db *DB) FlushMemTable(ctx context.Context, studyID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	defer logging.StartTimer(db.logger, "flush_memtable", "study_id", studyID)()
 
 	if db.ringbuf != nil {

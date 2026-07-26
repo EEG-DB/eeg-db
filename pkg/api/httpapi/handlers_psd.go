@@ -46,7 +46,7 @@ func (s *HTTPServer) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudy(studyID)
+	study, err := s.services.GetStudy(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/db"
@@ -18,7 +19,7 @@ func runImport(dbOpts db.Options, edfPath string) error {
 	}
 	defer d.Close()
 
-	study, err := d.ImportEDF(edfPath, domain.StudyAttrs{
+	study, err := d.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{
 		Lab:        "default",
 		DeviceType: "EDF",
 	})

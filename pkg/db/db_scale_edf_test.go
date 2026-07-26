@@ -3,6 +3,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -58,7 +59,7 @@ func assertImportMatchesEDFDigital(t *testing.T, db *DB, study *domain.Study, ed
 	for ch := 0; ch < numChannels; ch++ {
 		require.Len(t, expected[ch], samplesPerChannel, "channel %d edf length", ch)
 
-		got, err := db.QueryChannelByIndex(study.StudyID, uint16(ch), 0, uint64(samplesPerChannel))
+		got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, uint16(ch), 0, uint64(samplesPerChannel))
 		require.NoError(t, err, "channel %d", ch)
 		require.Len(t, got, samplesPerChannel, "channel %d db length", ch)
 
@@ -103,13 +104,13 @@ func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64
 	require.Positive(t, edfInfo.Size())
 
 	db := openScaleImportTestDB(t, durationSec)
-	study, err := db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "scale_test"})
+	study, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "scale_test"})
 	require.NoError(t, err)
 
 	assert.Len(t, study.Channels, scaleNumChannels)
 	assert.EqualValues(t, durationSec*scaleSampleRate, study.NumSamples)
 
-	got, err := db.GetStudy(study.StudyID)
+	got, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	require.NotEmpty(t, got.SSTableFiles)
 
@@ -175,7 +176,7 @@ func BenchmarkImport32Channels512Hz60Sec(b *testing.B) {
 		}
 		b.StartTimer()
 
-		if _, err := db.ImportEDF(edfPath, domain.StudyAttrs{}); err != nil {
+		if _, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{}); err != nil {
 			db.Close()
 			b.Fatal(err)
 		}
@@ -206,7 +207,7 @@ func BenchmarkImport32Channels512Hz24h(b *testing.B) {
 		}
 		b.StartTimer()
 
-		if _, err := db.ImportEDF(edfPath, domain.StudyAttrs{}); err != nil {
+		if _, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{}); err != nil {
 			db.Close()
 			b.Fatal(err)
 		}

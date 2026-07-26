@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -21,9 +22,9 @@ func TestAPIQueryERP(t *testing.T) {
 	for i := range values {
 		values[i] = int16(i)
 	}
-	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(values)), values)
+	_, err := server.Database.WriteSampleBatch(context.Background(), study.StudyID, 0, makeIndices(len(values)), values)
 	require.NoError(t, err)
-	require.NoError(t, server.Database.AppendEvents(study.StudyID, []domain.Event{
+	require.NoError(t, server.Database.AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
 		{Type: domain.EventTypeStimulus, Onset: 2000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t2"},
 		{Type: domain.EventTypeStimulus, Onset: 2500000, ChannelID: 0xFFFF, Code: "standard", TrialID: "t3"},

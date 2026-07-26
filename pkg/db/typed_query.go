@@ -1,11 +1,13 @@
 package db
 
 import (
+	"context"
+
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/query"
 )
 
-func (db *DB) QueryChannelFloat32Range(studyID string, channelID uint16, startTime, endTime int64) ([]float32, error) {
+func (db *DB) QueryChannelFloat32Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float32, error) {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -22,11 +24,14 @@ func (db *DB) QueryChannelFloat32Range(studyID string, channelID uint16, startTi
 	}
 	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
 	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
-	return db.QueryChannelFloat32ByIndex(studyID, channelID, startIndex, endIndex)
+	return db.QueryChannelFloat32ByIndex(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelFloat32ByIndex reads float32 samples in [startIndex, endIndex).
-func (db *DB) QueryChannelFloat32ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]float32, error) {
+func (db *DB) QueryChannelFloat32ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]float32, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -39,6 +44,9 @@ func (db *DB) QueryChannelFloat32ByIndex(studyID string, channelID uint16, start
 
 	highWater := startIndex
 	for _, ref := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if ref.Tombstone {
 			continue
 		}
@@ -78,7 +86,7 @@ func (db *DB) QueryChannelFloat32ByIndex(studyID string, channelID uint16, start
 }
 
 // QueryChannelFloat64Range reads float64 samples in a time range (microseconds).
-func (db *DB) QueryChannelFloat64Range(studyID string, channelID uint16, startTime, endTime int64) ([]float64, error) {
+func (db *DB) QueryChannelFloat64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float64, error) {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -95,11 +103,14 @@ func (db *DB) QueryChannelFloat64Range(studyID string, channelID uint16, startTi
 	}
 	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
 	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
-	return db.QueryChannelFloat64ByIndex(studyID, channelID, startIndex, endIndex)
+	return db.QueryChannelFloat64ByIndex(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelFloat64ByIndex reads float64 samples in [startIndex, endIndex).
-func (db *DB) QueryChannelFloat64ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]float64, error) {
+func (db *DB) QueryChannelFloat64ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]float64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -112,6 +123,9 @@ func (db *DB) QueryChannelFloat64ByIndex(studyID string, channelID uint16, start
 
 	highWater := startIndex
 	for _, ref := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if ref.Tombstone {
 			continue
 		}
@@ -151,7 +165,7 @@ func (db *DB) QueryChannelFloat64ByIndex(studyID string, channelID uint16, start
 }
 
 // QueryChannelInt64Range reads int64 samples in a time range (microseconds).
-func (db *DB) QueryChannelInt64Range(studyID string, channelID uint16, startTime, endTime int64) ([]int64, error) {
+func (db *DB) QueryChannelInt64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int64, error) {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -168,11 +182,14 @@ func (db *DB) QueryChannelInt64Range(studyID string, channelID uint16, startTime
 	}
 	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
 	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
-	return db.QueryChannelInt64ByIndex(studyID, channelID, startIndex, endIndex)
+	return db.QueryChannelInt64ByIndex(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelInt64ByIndex reads int64 samples in [startIndex, endIndex).
-func (db *DB) QueryChannelInt64ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int64, error) {
+func (db *DB) QueryChannelInt64ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -185,6 +202,9 @@ func (db *DB) QueryChannelInt64ByIndex(studyID string, channelID uint16, startIn
 
 	highWater := startIndex
 	for _, ref := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if ref.Tombstone {
 			continue
 		}
@@ -224,8 +244,8 @@ func (db *DB) QueryChannelInt64ByIndex(studyID string, channelID uint16, startIn
 }
 
 // QueryChannelDownsample returns downsampled int16 channel data.
-func (db *DB) QueryChannelDownsample(studyID string, channelID uint16, startIndex, endIndex uint64, factor int, method string) ([]int16, float64, error) {
-	samples, err := db.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+func (db *DB) QueryChannelDownsample(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64, factor int, method string) ([]int16, float64, error) {
+	samples, err := db.QueryChannelByIndex(ctx, studyID, channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, 0, err
 	}

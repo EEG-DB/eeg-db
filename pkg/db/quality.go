@@ -12,7 +12,10 @@ import (
 )
 
 // AddQualityAnnotation stores a manual/imported quality annotation.
-func (db *DB) AddQualityAnnotation(annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
+func (db *DB) AddQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.QualityAnnotation{}, err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if _, err := db.store.Get(annotation.StudyID); err != nil {
@@ -32,7 +35,10 @@ func (db *DB) AddQualityAnnotation(annotation domain.QualityAnnotation) (domain.
 }
 
 // QueryQualityAnnotations returns quality annotations for a study/range.
-func (db *DB) QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
+func (db *DB) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if _, err := db.store.Get(filter.StudyID); err != nil {
 		return nil, err
 	}
@@ -40,7 +46,10 @@ func (db *DB) QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]domai
 }
 
 // QualitySummaries returns study-level and channel-level quality rollups.
-func (db *DB) QualitySummaries(studyID string) ([]domain.QualitySummary, error) {
+func (db *DB) QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if _, err := db.store.Get(studyID); err != nil {
 		return nil, err
 	}
@@ -48,7 +57,10 @@ func (db *DB) QualitySummaries(studyID string) ([]domain.QualitySummary, error) 
 }
 
 // QualityScore computes a quality score for a study, channel, or index range.
-func (db *DB) QualityScore(filter domain.QueryQualityFilter) (domain.QualityScore, error) {
+func (db *DB) QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error) {
+	if err := ctx.Err(); err != nil {
+		return domain.QualityScore{}, err
+	}
 	study, err := db.store.Get(filter.StudyID)
 	if err != nil {
 		return domain.QualityScore{}, err
@@ -118,11 +130,7 @@ func (db *DB) QualityScore(filter domain.QueryQualityFilter) (domain.QualityScor
 //
 // The raw EEG samples are never modified. Quality state is stored as metadata
 // and mirrored artifacts, so analysis code can decide whether to reject or mark.
-func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
-	return db.ScanQualityContext(context.Background(), studyID, opts)
-}
-
-func (db *DB) ScanQualityContext(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+func (db *DB) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.QualityScanReport{}, err
 	}
@@ -151,7 +159,7 @@ func (db *DB) ScanQualityContext(ctx context.Context, studyID string, opts quali
 		if endIndex == 0 {
 			endIndex = ^uint64(0)
 		}
-		samples, err := db.QueryChannelByIndex(studyID, channel.ChannelID, study.StartIndex, endIndex)
+		samples, err := db.QueryChannelByIndex(ctx, studyID, channel.ChannelID, study.StartIndex, endIndex)
 		if err != nil {
 			return domain.QualityScanReport{}, fmt.Errorf("scan channel %d: %w", channel.ChannelID, err)
 		}

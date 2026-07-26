@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -13,7 +14,10 @@ import (
 )
 
 // CreateStudy creates a study, assigning an ID when one is not supplied.
-func (db *DB) CreateStudy(study *domain.Study) error {
+func (db *DB) CreateStudy(ctx context.Context, study *domain.Study) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	return db.createStudy(study)
@@ -66,7 +70,10 @@ func (db *DB) createStudy(study *domain.Study) error {
 }
 
 // GetStudy retrieves a study by ID.
-func (db *DB) GetStudy(studyID string) (*domain.Study, error) {
+func (db *DB) GetStudy(ctx context.Context, studyID string) (*domain.Study, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		db.logger.Warn("get study failed", "study_id", studyID, "err", err)
@@ -77,7 +84,10 @@ func (db *DB) GetStudy(studyID string) (*domain.Study, error) {
 }
 
 // UpdateStudy updates a study.
-func (db *DB) UpdateStudy(study *domain.Study) error {
+func (db *DB) UpdateStudy(ctx context.Context, study *domain.Study) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if err := db.store.UpdateWithIndex(study, db.index); err != nil {
@@ -92,12 +102,15 @@ func (db *DB) UpdateStudy(study *domain.Study) error {
 }
 
 // DeleteStudy logically deletes a study and schedules physical cleanup.
-func (db *DB) DeleteStudy(studyID string) error {
-	return db.DeleteStudyWithAuditDetail(studyID, nil)
+func (db *DB) DeleteStudy(ctx context.Context, studyID string) error {
+	return db.DeleteStudyWithAuditDetail(ctx, studyID, nil)
 }
 
 // DeleteStudyWithAuditDetail deletes a study with extra audit context.
-func (db *DB) DeleteStudyWithAuditDetail(studyID string, detail map[string]interface{}) error {
+func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	study, err := db.store.Get(studyID)
@@ -108,7 +121,7 @@ func (db *DB) DeleteStudyWithAuditDetail(studyID string, detail map[string]inter
 		if study.SourceFile != nil {
 			sourceHash = study.SourceFile.SHA256
 		}
-		if err := db.FlushMemTable(studyID); err != nil {
+		if err := db.FlushMemTable(ctx, studyID); err != nil {
 			db.logger.Error("flush before delete failed", "study_id", studyID, "err", err)
 			return fmt.Errorf("flush before delete: %w", err)
 		}
@@ -162,11 +175,14 @@ func (db *DB) DeleteStudyWithAuditDetail(studyID string, detail map[string]inter
 }
 
 // FindStudies finds studies by attributes.
-func (db *DB) FindStudies(attrs map[string]string) ([]*domain.Study, error) {
+func (db *DB) FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error) {
 	defer logging.StartTimer(db.logger, "find_studies", "attrs", attrs)()
 	ids := db.index.FindStudies(attrs)
 	studies := make([]*domain.Study, 0, len(ids))
 	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if study, err := db.store.Get(id); err == nil {
 			studies = append(studies, study)
 		}

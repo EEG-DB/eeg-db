@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/db"
@@ -17,7 +18,7 @@ func runQuery(dbOpts db.Options, studyID, channelName string) error {
 	}
 	defer d.Close()
 
-	study, err := d.GetStudy(studyID)
+	study, err := d.GetStudy(context.Background(), studyID)
 	if err != nil {
 		log.Error("get study failed", "study_id", studyID, "err", err)
 		return fmt.Errorf("get study: %w", err)
@@ -40,7 +41,7 @@ func runQuery(dbOpts db.Options, studyID, channelName string) error {
 		return fmt.Errorf("channel %s not found", channelName)
 	}
 
-	samples, err := d.QueryChannel(studyID, targetChID)
+	samples, err := d.QueryChannel(context.Background(), studyID, targetChID)
 	if err != nil {
 		log.Error("read channel failed", "channel_id", targetChID, "err", err)
 		return fmt.Errorf("read channel: %w", err)

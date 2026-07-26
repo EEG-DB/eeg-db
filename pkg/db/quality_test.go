@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -22,24 +23,24 @@ func TestDBScanQualityStoresAnnotations(t *testing.T) {
 			DigitalMax: 32767,
 		}},
 	})
-	_, err := database.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, make([]int16, 256))
+	_, err := database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, make([]int16, 256))
 	require.NoError(t, err)
-	require.NoError(t, database.FlushMemTable(study.StudyID))
+	require.NoError(t, database.FlushMemTable(context.Background(), study.StudyID))
 
 	opts := quality.DefaultDetectorOptions()
 	opts.WindowSamples = 128
 	opts.FlatlineMinSamples = 64
-	report, err := database.ScanQuality(study.StudyID, opts)
+	report, err := database.ScanQuality(context.Background(), study.StudyID, opts)
 	require.NoError(t, err)
 	assert.Equal(t, 1, report.ScannedChannels)
 	assert.NotEmpty(t, report.Annotations)
 
-	annotations, err := database.QueryQualityAnnotations(domain.QueryQualityFilter{StudyID: study.StudyID})
+	annotations, err := database.QueryQualityAnnotations(context.Background(), domain.QueryQualityFilter{StudyID: study.StudyID})
 	require.NoError(t, err)
 	assert.NotEmpty(t, annotations)
 	assert.Equal(t, domain.QualitySourceAuto, annotations[0].Source)
 
-	events, err := database.QueryEvents(study.StudyID, domain.QueryEventsFilter{
+	events, err := database.QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
 		Type:   domain.EventTypeArtifact,
 		Source: domain.EventSourceFromQuality,
 	})
@@ -55,9 +56,9 @@ func TestDBScanQualityStoresAnnotations(t *testing.T) {
 	assert.True(t, hasFlatline)
 	eventCount := len(events)
 
-	_, err = database.ScanQuality(study.StudyID, opts)
+	_, err = database.ScanQuality(context.Background(), study.StudyID, opts)
 	require.NoError(t, err)
-	events, err = database.QueryEvents(study.StudyID, domain.QueryEventsFilter{
+	events, err = database.QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
 		Type:   domain.EventTypeArtifact,
 		Source: domain.EventSourceFromQuality,
 	})

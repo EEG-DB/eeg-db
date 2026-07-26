@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -182,7 +183,7 @@ func (db *DB) Close() error {
 		db.logger.Info("flushing all memtables before close")
 		studyIDs := db.memtables.GetAllStudyIDs()
 		for _, studyID := range studyIDs {
-			if err := db.FlushMemTable(studyID); err != nil {
+			if err := db.FlushMemTable(context.Background(), studyID); err != nil {
 				db.logger.Warn("flush on close failed", "study_id", studyID, "err", err)
 			}
 		}
@@ -203,7 +204,7 @@ func (db *DB) Close() error {
 }
 
 // QueryChannel reads all samples for a channel from a study's SSTables and memtable
-func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
+func (db *DB) QueryChannel(ctx context.Context, studyID string, channelID uint16) ([]int16, error) {
 	db.logger.Debug("query channel", "study_id", studyID, "channel_id", channelID)
 	study, err := db.store.Get(studyID)
 	if err != nil {
@@ -214,11 +215,14 @@ func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 	if endIndex == 0 {
 		endIndex = ^uint64(0)
 	}
-	return db.QueryChannelByIndex(studyID, channelID, study.StartIndex, endIndex)
+	return db.QueryChannelByIndex(ctx, studyID, channelID, study.StartIndex, endIndex)
 }
 
 // QueryChannelByIndex reads samples for a channel within a sample index range [startIndex, endIndex).
-func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error) {
+func (db *DB) QueryChannelByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	defer logging.StartTimer(db.logger, "query_channel_by_index",
 		"study_id", studyID,
 		"channel_id", channelID,
@@ -245,6 +249,9 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 
 	highWater := startIndex
 	for _, ref := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if ref.Tombstone {
 			continue
 		}
@@ -305,7 +312,7 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 
 // QueryChannelRange reads samples for a channel within a time range (in microseconds).
 // Converts time to sample index using the channel's sample rate, then delegates to QueryChannelByIndex.
-func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
+func (db *DB) QueryChannelRange(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
 	db.logger.Debug("query channel range",
 		"study_id", studyID,
 		"channel_id", channelID,
@@ -330,11 +337,11 @@ func (db *DB) QueryChannelRange(studyID string, channelID uint16, startTime, end
 	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
 	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
 
-	return db.QueryChannelByIndex(studyID, channelID, startIndex, endIndex)
+	return db.QueryChannelByIndex(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelInt24 reads all int24 samples for a channel.
-func (db *DB) QueryChannelInt24(studyID string, channelID uint16) ([]int32, error) {
+func (db *DB) QueryChannelInt24(ctx context.Context, studyID string, channelID uint16) ([]int32, error) {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -343,11 +350,14 @@ func (db *DB) QueryChannelInt24(studyID string, channelID uint16) ([]int32, erro
 	if endIndex == 0 {
 		endIndex = ^uint64(0)
 	}
-	return db.QueryChannelInt24ByIndex(studyID, channelID, study.StartIndex, endIndex)
+	return db.QueryChannelInt24ByIndex(ctx, studyID, channelID, study.StartIndex, endIndex)
 }
 
 // QueryChannelInt24ByIndex reads int24 samples in sample index range [startIndex, endIndex).
-func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int32, error) {
+func (db *DB) QueryChannelInt24ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int32, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -360,6 +370,9 @@ func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIn
 
 	highWater := startIndex
 	for _, ref := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if ref.Tombstone {
 			continue
 		}
@@ -412,7 +425,7 @@ func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIn
 }
 
 // QueryChannelInt24Range reads int24 samples in a time range (microseconds).
-func (db *DB) QueryChannelInt24Range(studyID string, channelID uint16, startTime, endTime int64) ([]int32, error) {
+func (db *DB) QueryChannelInt24Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int32, error) {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return nil, err
@@ -429,5 +442,5 @@ func (db *DB) QueryChannelInt24Range(studyID string, channelID uint16, startTime
 	}
 	startIndex := uint64(float64(startTime) * sampleRate / 1e6)
 	endIndex := uint64(float64(endTime) * sampleRate / 1e6)
-	return db.QueryChannelInt24ByIndex(studyID, channelID, startIndex, endIndex)
+	return db.QueryChannelInt24ByIndex(ctx, studyID, channelID, startIndex, endIndex)
 }

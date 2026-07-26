@@ -2,6 +2,7 @@ package tcpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"hash/crc32"
 	"math"
@@ -96,7 +97,7 @@ func TestProtobufTCPWriteReadAndEvents(t *testing.T) {
 	assert.Equal(t, int64(len(samples)), stats.GetMemtables()[0].GetRecordCount())
 	assert.Positive(t, stats.GetMemtables()[0].GetSizeBytes())
 
-	got, err := database.QueryChannelFloat32ByIndex(studyID, 0, 0, 3)
+	got, err := database.QueryChannelFloat32ByIndex(context.Background(), studyID, 0, 0, 3)
 	require.NoError(t, err)
 	assert.Equal(t, samples, got)
 }

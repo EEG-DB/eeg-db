@@ -17,12 +17,12 @@ import (
 
 type blockingAdminJobOperations struct{}
 
-func (blockingAdminJobOperations) CheckWithOptionsContext(ctx context.Context, _ domain.CheckOptions) (*domain.CheckResult, error) {
+func (blockingAdminJobOperations) CheckWithOptions(ctx context.Context, _ domain.CheckOptions) (*domain.CheckResult, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
 
-func (blockingAdminJobOperations) ScanQualityContext(ctx context.Context, _ string, _ quality.DetectorOptions) (domain.QualityScanReport, error) {
+func (blockingAdminJobOperations) ScanQuality(ctx context.Context, _ string, _ quality.DetectorOptions) (domain.QualityScanReport, error) {
 	<-ctx.Done()
 	return domain.QualityScanReport{}, ctx.Err()
 }

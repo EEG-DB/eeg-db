@@ -13,16 +13,12 @@ import (
 )
 
 // ImportEDF imports an EDF file as a new study.
-func (db *DB) ImportEDF(filePath string, attrs domain.StudyAttrs) (*domain.Study, error) {
-	return db.ImportEDFWithSource(filePath, attrs, nil)
+func (db *DB) ImportEDF(ctx context.Context, filePath string, attrs domain.StudyAttrs) (*domain.Study, error) {
+	return db.ImportEDFWithSource(ctx, filePath, attrs, nil)
 }
 
 // ImportEDFWithSource imports an EDF/BDF file and records source provenance.
-func (db *DB) ImportEDFWithSource(filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
-	return db.ImportEDFWithSourceContext(context.Background(), filePath, attrs, source)
-}
-
-func (db *DB) ImportEDFWithSourceContext(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
+func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -40,7 +36,7 @@ func (db *DB) ImportEDFWithSourceContext(ctx context.Context, filePath string, a
 	}
 	if err != nil {
 		if result != nil && !result.Completed && result.LastRecord > 0 && result.SSTablePath != "" {
-			study, jobID, saveErr := db.savePartialImportJob(filePath, studyID, attrs, result)
+			study, jobID, saveErr := db.savePartialImportJob(ctx, filePath, studyID, attrs, result)
 			if saveErr == nil {
 				return study, &domain.ImportIncompleteError{Study: study, JobID: jobID, Cause: err}
 			}

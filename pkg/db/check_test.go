@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -17,11 +18,11 @@ func TestDBCheckReportsHealthyFlushedStudy(t *testing.T) {
 		},
 	})
 	for i := 0; i < 8; i++ {
-		require.NoError(t, db.WriteSample(study.StudyID, 0, uint64(i), int16(i)))
+		require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, uint64(i), int16(i)))
 	}
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	result, err := db.CheckWithOptions(domain.CheckOptions{})
+	result, err := db.CheckWithOptions(context.Background(), domain.CheckOptions{})
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.Equal(t, 1, result.Studies)
@@ -39,7 +40,7 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 			{ChannelID: 0, Label: "Cz", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
 		},
 	})
-	stored, err := db.GetStudy(study.StudyID)
+	stored, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	stored.StartIndex = 10
 	stored.EndIndex = 2
@@ -50,7 +51,7 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 	}
 	require.NoError(t, db.store.Update(stored))
 
-	result, err := db.CheckWithOptions(domain.CheckOptions{Quick: true})
+	result, err := db.CheckWithOptions(context.Background(), domain.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.False(t, result.OK)
 	assert.GreaterOrEqual(t, result.InvalidStudies, 1)
@@ -68,17 +69,17 @@ func TestDBCheckReportsStudyCoverageMismatch(t *testing.T) {
 		},
 	})
 	for i := 0; i < 8; i++ {
-		require.NoError(t, db.WriteSample(study.StudyID, 0, uint64(i), int16(i)))
+		require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, uint64(i), int16(i)))
 	}
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	stored, err := db.GetStudy(study.StudyID)
+	stored, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	stored.EndIndex = 99
 	stored.NumSamples = 99
 	require.NoError(t, db.store.Update(stored))
 
-	result, err := db.CheckWithOptions(domain.CheckOptions{Quick: true})
+	result, err := db.CheckWithOptions(context.Background(), domain.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.GreaterOrEqual(t, result.IndexRangeMismatches, 1)

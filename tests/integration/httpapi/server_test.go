@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
@@ -313,7 +314,7 @@ func TestAPIQueryChannel(t *testing.T) {
 	})
 
 	for i := 0; i < 5; i++ {
-		err := server.Database.WriteSample(created.StudyID, 0, uint64(i)*1000, int16(i*10))
+		err := server.Database.WriteSample(context.Background(), created.StudyID, 0, uint64(i)*1000, int16(i*10))
 		require.NoError(t, err)
 	}
 
@@ -342,7 +343,7 @@ func TestAPIQueryChannelWithRange(t *testing.T) {
 	})
 
 	for i := 0; i < 10; i++ {
-		err := server.Database.WriteSample(created.StudyID, 0, uint64(i)*1000, int16(i))
+		err := server.Database.WriteSample(context.Background(), created.StudyID, 0, uint64(i)*1000, int16(i))
 		require.NoError(t, err)
 	}
 	makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+created.StudyID+"/flush", nil)
@@ -365,7 +366,7 @@ func TestAPIWriteSample(t *testing.T) {
 		},
 	})
 
-	err := server.Database.WriteSample(created.StudyID, 0, 0, 42)
+	err := server.Database.WriteSample(context.Background(), created.StudyID, 0, 0, 42)
 	require.NoError(t, err)
 }
 
@@ -414,7 +415,7 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 	flushRR := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+created.StudyID+"/flush", nil)
 	require.Equal(t, http.StatusOK, flushRR.Code)
 
-	samples, err := server.Database.QueryChannel(created.StudyID, 0)
+	samples, err := server.Database.QueryChannel(context.Background(), created.StudyID, 0)
 	require.NoError(t, err)
 	require.Len(t, samples, 4)
 	assert.Equal(t, int16(5), samples[0])
@@ -459,7 +460,7 @@ func TestAPIWriteProtobufUsesGeneratedV1Messages(t *testing.T) {
 	require.NoError(t, proto.Unmarshal(recorder.Body.Bytes(), sampleResponse))
 	assert.Equal(t, uint64(1), sampleResponse.GetWritten())
 
-	samples, err := server.Database.QueryChannel(created.StudyID, 0)
+	samples, err := server.Database.QueryChannel(context.Background(), created.StudyID, 0)
 	require.NoError(t, err)
 	assert.Equal(t, []int16{5, 6, 7, 8, 9}, samples)
 }
@@ -539,7 +540,7 @@ func TestAPIImportEDF(t *testing.T) {
 	assert.Equal(t, "test.edf", study.SourceFile.OriginalName)
 	assert.Equal(t, domain.EEGDBVersion, study.SourceFile.SoftwareVersion)
 
-	got, err := server.Database.GetStudy(study.StudyID)
+	got, err := server.Database.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	assert.Equal(t, study.StudyID, got.StudyID)
 	require.NotNil(t, got.SourceFile)

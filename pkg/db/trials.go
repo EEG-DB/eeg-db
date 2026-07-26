@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"sort"
 	"strconv"
 	"strings"
@@ -9,11 +10,14 @@ import (
 )
 
 // QueryTrials returns computed trials grouped by event trial_id.
-func (db *DB) QueryTrials(studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error) {
+func (db *DB) QueryTrials(ctx context.Context, studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if _, err := db.store.Get(studyID); err != nil {
 		return nil, err
 	}
-	events, err := db.QueryEvents(studyID, domain.QueryEventsFilter{
+	events, err := db.QueryEvents(ctx, studyID, domain.QueryEventsFilter{
 		StartUS: filter.StartUS,
 		EndUS:   filter.EndUS,
 		TrialID: strings.TrimSpace(filter.TrialID),

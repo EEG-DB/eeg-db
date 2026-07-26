@@ -51,7 +51,7 @@ func (db *DB) writeInt16Direct(studyID string, channelID uint16, startIndex uint
 		return fmt.Errorf("ringbuf write: %w", err)
 	}
 	if mt.IsFull() {
-		if err := db.FlushMemTable(studyID); err != nil {
+		if err := db.FlushMemTable(context.Background(), studyID); err != nil {
 			return err
 		}
 	}

@@ -77,7 +77,7 @@ func (s *HTTPServer) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 		value = req.Value
 	}
 
-	if err := s.services.WriteSample(studyID, channelID, sampleIndex, value); err != nil {
+	if err := s.services.WriteSample(r.Context(), studyID, channelID, sampleIndex, value); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -166,7 +166,7 @@ func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		written, err = s.services.WriteContinuousBatch(studyID, channelID, req.GetStartIndex(), dataType, samples)
+		written, err = s.services.WriteContinuousBatch(r.Context(), studyID, channelID, req.GetStartIndex(), dataType, samples)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -186,7 +186,7 @@ func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 		for i := range req.Values {
 			sampleIndices[i] = startIdx + uint64(i)
 		}
-		written, err = s.services.WriteSampleBatch(studyID, channelID, sampleIndices, req.Values)
+		written, err = s.services.WriteSampleBatch(r.Context(), studyID, channelID, sampleIndices, req.Values)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -229,7 +229,7 @@ func (s *HTTPServer) handleFlushMemTable(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := s.services.FlushMemTable(studyID); err != nil {
+	if err := s.services.FlushMemTable(r.Context(), studyID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

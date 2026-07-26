@@ -40,7 +40,7 @@ func ComputePSDChannels(ctx context.Context, signals SignalReadService, studyID 
 			return nil, fmt.Errorf("psd currently supports int16 channels")
 		}
 	}
-	results, err := signals.QueryChannelsByIndexContext(ctx, studyID, channelIDs, params.StartIndex, params.EndIndex, params.Physical, params.References)
+	results, err := signals.QueryChannelsByIndex(ctx, studyID, channelIDs, params.StartIndex, params.EndIndex, params.Physical, params.References)
 	if err != nil {
 		return nil, err
 	}
@@ -172,12 +172,15 @@ func ERPTimeAxis(preMS int64, samples int, sampleRate float64) []float64 {
 }
 
 // ComputeQualityRangeScores scores fixed windows for each selected channel.
-func ComputeQualityRangeScores(service QualityService, base domain.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64, limit int) ([]domain.QualityScore, error) {
+func ComputeQualityRangeScores(ctx context.Context, service QualityService, base domain.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64, limit int) ([]domain.QualityScore, error) {
 	if window == 0 || step == 0 {
 		return nil, fmt.Errorf("range_samples and range_step must be > 0")
 	}
 	out := []domain.QualityScore{}
 	for rangeStart := start; rangeStart < end; rangeStart += step {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		rangeEnd := min(rangeStart+window, end)
 		for _, channelID := range channelIDs {
 			if len(out) >= limit {
@@ -187,7 +190,7 @@ func ComputeQualityRangeScores(service QualityService, base domain.QueryQualityF
 			filter.ChannelID = &channelID
 			filter.StartIndex = &rangeStart
 			filter.EndIndex = &rangeEnd
-			score, err := service.QualityScore(filter)
+			score, err := service.QualityScore(ctx, filter)
 			if err != nil {
 				return nil, err
 			}

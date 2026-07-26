@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -46,14 +47,14 @@ func (db *DB) Backup(destDir string) (*BackupManifest, error) {
 	}
 
 	for _, studyID := range db.memtables.GetAllStudyIDs() {
-		if err := db.FlushMemTable(studyID); err != nil {
+		if err := db.FlushMemTable(context.Background(), studyID); err != nil {
 			return nil, fmt.Errorf("flush %s before backup: %w", studyID, err)
 		}
 	}
 	if _, err := db.store.DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		return nil, fmt.Errorf("sqlite checkpoint: %w", err)
 	}
-	check, err := db.Check()
+	check, err := db.Check(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("pre-backup check: %w", err)
 	}
@@ -261,7 +262,7 @@ func verifyRestoredDataDir(dataDir string) error {
 		return fmt.Errorf("open restored database: %w", err)
 	}
 	defer d.Close()
-	result, err := d.Check()
+	result, err := d.Check(context.Background())
 	if err != nil {
 		return fmt.Errorf("check restored database: %w", err)
 	}

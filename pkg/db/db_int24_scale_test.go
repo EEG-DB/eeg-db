@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"math/rand"
 	"testing"
@@ -51,7 +52,7 @@ func TestInt24FlushScale67Channels(t *testing.T) {
 		start := uint64(block * samplesPerBlock)
 		blockStart := time.Now()
 		for ch := 0; ch < numChannels; ch++ {
-			_, err := db.WriteContinuousBatch(study.StudyID, uint16(ch), start, domain.DataTypeADC_RAW_INT24, makeBlock())
+			_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, uint16(ch), start, domain.DataTypeADC_RAW_INT24, makeBlock())
 			require.NoError(t, err)
 		}
 		t.Logf("upload block %d: %v", block, time.Since(blockStart))
@@ -59,7 +60,7 @@ func TestInt24FlushScale67Channels(t *testing.T) {
 	uploadElapsed := time.Since(t0)
 
 	flushStart := time.Now()
-	require.NoError(t, db.FlushMemTable(study.StudyID))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 	flushElapsed := time.Since(flushStart)
 	t.Logf("upload %d blocks: %v; flush: %v", numBlocks, uploadElapsed, flushElapsed)
 

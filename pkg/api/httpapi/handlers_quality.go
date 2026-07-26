@@ -49,12 +49,12 @@ func (s *HTTPServer) handleQueryQuality(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	annotations, err := s.services.QueryQualityAnnotations(filter)
+	annotations, err := s.services.QueryQualityAnnotations(r.Context(), filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	summaries, err := s.services.QualitySummaries(studyID)
+	summaries, err := s.services.QualitySummaries(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -99,7 +99,7 @@ func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.R
 	if annotation.ReviewedBy == "" {
 		annotation.ReviewedBy = requestOperator(r)
 	}
-	stored, err := s.services.AddQualityAnnotation(annotation)
+	stored, err := s.services.AddQualityAnnotation(r.Context(), annotation)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -146,7 +146,7 @@ func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitQualityScan(studyID, opts))
 		return
 	}
-	report, err := s.services.ScanQualityContext(r.Context(), studyID, opts)
+	report, err := s.services.ScanQuality(r.Context(), studyID, opts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -177,7 +177,7 @@ func (s *HTTPServer) handleQualityScore(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	score, err := s.services.QualityScore(filter)
+	score, err := s.services.QualityScore(r.Context(), filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -227,7 +227,7 @@ func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudy(studyID)
+	study, err := s.services.GetStudy(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -244,7 +244,7 @@ func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	studyScore, err := s.services.QualityScore(baseFilter)
+	studyScore, err := s.services.QualityScore(r.Context(), baseFilter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -254,7 +254,7 @@ func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request)
 		filter := baseFilter
 		ch := channelID
 		filter.ChannelID = &ch
-		score, err := s.services.QualityScore(filter)
+		score, err := s.services.QualityScore(r.Context(), filter)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -274,7 +274,7 @@ func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, "quality score range is empty")
 			return
 		}
-		rangeScores, err = application.ComputeQualityRangeScores(s.services.QualityService, baseFilter, channelIDs, start, end, rangeSamples, rangeStep, maxQualityScoreRanges)
+		rangeScores, err = application.ComputeQualityRangeScores(r.Context(), s.services.QualityService, baseFilter, channelIDs, start, end, rangeSamples, rangeStep, maxQualityScoreRanges)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -437,7 +437,7 @@ func (s *HTTPServer) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.
 			filter.EndTimeUS = &endTime
 		}
 	}
-	annotations, err := s.services.QueryQualityAnnotations(filter)
+	annotations, err := s.services.QueryQualityAnnotations(r.Context(), filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return nil, false, false

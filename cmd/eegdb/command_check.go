@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/db"
@@ -13,7 +14,7 @@ func runCheck(dbOpts db.Options) (bool, error) {
 	}
 	defer d.Close()
 
-	result, err := d.Check()
+	result, err := d.Check(context.Background())
 	if err != nil {
 		return false, err
 	}
