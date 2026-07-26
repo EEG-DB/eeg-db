@@ -19,7 +19,7 @@ eegdb serve --config eegdb.yaml
 ## 通用规范
 
 - 请求/响应格式：JSON（默认），部分接口支持 Protobuf 二进制格式
-- Content-Type: `application/json` 或 `application/x-protobuf`
+- Content-Type: `application/json` 或 `application/protobuf`
 - 时间单位：微秒（us），除非另有说明
 - 采样点索引：从 0 开始的 uint64
 
@@ -495,11 +495,12 @@ Content-Type: application/json
 
 **请求体（Protobuf）：**
 
-12 字节小端序：`[sample_index:8][value:4]`
+使用 `proto/eegdb/v1/protocol.proto` 生成的 `WriteSampleRequest`。
+URL 中的 study/channel 是 HTTP 路由的权威值。
 
-Content-Type: `application/x-protobuf`
+Content-Type: `application/protobuf`
 
-**响应：**
+Protobuf 请求对应 `WriteSampleResponse`；JSON 请求对应：
 ```json
 {"status": "ok"}
 ```
@@ -523,22 +524,21 @@ Content-Type: application/json
 
 **Protobuf 格式：**
 
-Content-Type: `application/x-protobuf`
+Content-Type: `application/protobuf`
 
-使用 `WriteBatchRequest` 消息：
+使用 `proto/eegdb/v1/protocol.proto` 生成的 `WriteBatchRequest`：
 ```protobuf
 message WriteBatchRequest {
-  uint64 start_index = 1;
-  uint8  data_type   = 2;
-  repeated int16  int16_data = 3;
-  repeated int32  int24_data = 4;
-  repeated float float_data = 5;
-  repeated double double_data = 6;
-  repeated int64  int64_data = 7;
+  string study_id = 1;       // HTTP 模式忽略，使用 URL study id
+  uint32 channel_id = 2;     // HTTP 模式忽略，使用 query channel
+  DataType data_type = 3;
+  uint64 start_index = 4;
+  uint32 sample_count = 5;
+  bytes samples_le = 6;      // 对应数据类型的小端序连续采样值
 }
 ```
 
-**响应：**
+Protobuf 请求对应 `WriteBatchResponse`；JSON 请求对应：
 ```json
 {
   "status": "ok",

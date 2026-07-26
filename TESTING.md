@@ -104,7 +104,7 @@ testdata/                 # 可选
 | `github.com/eegdb/eegdb-codec/pkg/codec` | codec tests in `eegdb-codec` repo | 编解码往返与边界（EEGDB 通过 `eegcodec` 别名调用） |
 | `pkg/ingest` | `edf_test.go`, `edf_export_test.go` | EDF 导入/导出、动态 EDF fixture |
 | `pkg/api` | `server_test.go`, `admin_logging_test.go` | HTTP Study CRUD、查询、**batch**、EDF、admin logging |
-| `pkg/api/pb`, `pkg/api/tcp` | `codec_test.go`, `protocol_test.go` | Protobuf / TCP 帧编解码 |
+| `pkg/api/httpapi`, `pkg/api/tcpapi` | `protobuf_*_test.go` | 生成的 Protobuf v1 消息、HTTP 写入与 EDB/TCP 帧 |
 | `pkg/common` | `types_test.go`, `logger_test.go`, `perf_test.go`, `logconfig_test.go` | 类型、slog、性能日志配置 |
 
 运行全部单元测试：

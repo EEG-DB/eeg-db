@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,12 +17,14 @@ import (
 	"testing"
 	"time"
 
+	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 // --- Study CRUD Tests ---
@@ -416,6 +419,49 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 	require.Len(t, samples, 4)
 	assert.Equal(t, int16(5), samples[0])
 	assert.Equal(t, int16(8), samples[3])
+}
+
+func TestAPIWriteProtobufUsesGeneratedV1Messages(t *testing.T) {
+	server, _ := setupTestServer(t)
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "protobuf_api",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "label": "CH0", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 512},
+		},
+	})
+
+	raw := make([]byte, 8)
+	for i, value := range []int16{5, 6, 7, 8} {
+		binary.LittleEndian.PutUint16(raw[i*2:], uint16(value))
+	}
+	body, err := proto.Marshal(&protocolv1.WriteBatchRequest{
+		StartIndex: 0, DataType: protocolv1.DataType_DATA_TYPE_INT16, SampleCount: 4, SamplesLe: raw,
+	})
+	require.NoError(t, err)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/studies/"+created.StudyID+"/batch?channel=0", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/protobuf")
+	recorder := httptest.NewRecorder()
+	server.Server.Handler().ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	require.Equal(t, "application/protobuf", recorder.Header().Get("Content-Type"))
+	batchResponse := new(protocolv1.WriteBatchResponse)
+	require.NoError(t, proto.Unmarshal(recorder.Body.Bytes(), batchResponse))
+	assert.Equal(t, uint32(4), batchResponse.GetWritten())
+
+	body, err = proto.Marshal(&protocolv1.WriteSampleRequest{SampleIndex: 4, Value: 9})
+	require.NoError(t, err)
+	request = httptest.NewRequest(http.MethodPost, "/api/v1/studies/"+created.StudyID+"/channels/0/data", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/protobuf")
+	recorder = httptest.NewRecorder()
+	server.Server.Handler().ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	sampleResponse := new(protocolv1.WriteSampleResponse)
+	require.NoError(t, proto.Unmarshal(recorder.Body.Bytes(), sampleResponse))
+	assert.Equal(t, uint64(1), sampleResponse.GetWritten())
+
+	samples, err := server.Database.QueryChannel(created.StudyID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{5, 6, 7, 8, 9}, samples)
 }
 
 // --- Stats Test ---

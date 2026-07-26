@@ -116,7 +116,7 @@ endif
 
 # Run the server-side TCP framing and payload compatibility tests.
 test-protocol:
-	go test ./pkg/api/pb ./pkg/api/tcpapi
+	go test ./pkg/api/httpapi ./pkg/api/tcpapi
 
 # Run tests with race detector
 test-race: test-fixtures

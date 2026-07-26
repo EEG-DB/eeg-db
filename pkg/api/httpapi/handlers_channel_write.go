@@ -2,13 +2,14 @@ package httpapi
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/api/pb"
+	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // WriteSampleRequest represents a single sample write request.
@@ -45,18 +46,22 @@ func (s *HTTPServer) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 	var value int16
 
 	if isProtobuf {
-		// Protobuf binary encoding
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "read body: "+err.Error())
 			return
 		}
-		req, err := pb.UnmarshalWriteSampleRequest(body)
+		req := new(protocolv1.WriteSampleRequest)
+		err = proto.Unmarshal(body, req)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "decode protobuf: "+err.Error())
 			return
 		}
-		sampleIndex = uint64(req.GetSampleIndex())
+		if req.GetValue() < math.MinInt16 || req.GetValue() > math.MaxInt16 {
+			writeError(w, http.StatusBadRequest, "value must fit int16")
+			return
+		}
+		sampleIndex = req.GetSampleIndex()
 		value = int16(req.GetValue())
 	} else {
 		// JSON encoding (default)
@@ -78,10 +83,14 @@ func (s *HTTPServer) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isProtobuf {
-		resp := &pb.WriteSampleResponse{Status: "ok"}
-		w.Header().Set("Content-Type", "application/x-protobuf")
+		response, err := proto.Marshal(&protocolv1.WriteSampleResponse{Written: 1})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "encode protobuf: "+err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/protobuf")
 		w.WriteHeader(http.StatusOK)
-		w.Write(pb.MarshalWriteSampleResponse(resp))
+		_, _ = w.Write(response)
 	} else {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	}
@@ -146,30 +155,18 @@ func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "read body: "+err.Error())
 			return
 		}
-		req, err := pb.UnmarshalWriteBatchRequest(body)
+		req := new(protocolv1.WriteBatchRequest)
+		err = proto.Unmarshal(body, req)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "decode protobuf: "+err.Error())
 			return
 		}
-
-		startIdx := req.GetStartIndex()
-
-		// Route to appropriate data type
-		switch req.GetDataType() {
-		case pb.DataTypeADC_RAW_INT16:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetInt16Data())
-		case pb.DataTypeADC_RAW_INT24:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetInt24Data())
-		case pb.DataTypeFLOAT32:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetFloatData())
-		case pb.DataTypeFLOAT64:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetDoubleData())
-		case pb.DataTypeINT64:
-			written, err = s.database.WriteContinuousBatch(studyID, channelID, startIdx, req.GetDataType(), req.GetInt64Data())
-		default:
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("unsupported data type: %d", req.GetDataType()))
+		dataType, samples, err := decodeHTTPProtobufSamples(req)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		written, err = s.database.WriteContinuousBatch(studyID, channelID, req.GetStartIndex(), dataType, samples)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -197,10 +194,14 @@ func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isProtobuf {
-		resp := &pb.WriteBatchResponse{Status: "ok", Written: int32(written)}
-		w.Header().Set("Content-Type", "application/x-protobuf")
+		response, err := proto.Marshal(&protocolv1.WriteBatchResponse{Written: uint32(written)})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "encode protobuf: "+err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/protobuf")
 		w.WriteHeader(http.StatusOK)
-		w.Write(pb.MarshalWriteBatchResponse(resp))
+		_, _ = w.Write(response)
 	} else {
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"status":  "ok",

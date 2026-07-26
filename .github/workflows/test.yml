@@ -43,7 +43,7 @@ jobs:
 
       - name: Protocol compatibility tests
         working-directory: eegdb
-        run: go test ./pkg/api/pb ./pkg/api/tcpapi
+        run: go test ./pkg/api/httpapi ./pkg/api/tcpapi
 
       - name: Verify Protobuf schema and generated bindings
         working-directory: eegdb

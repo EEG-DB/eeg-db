@@ -19,7 +19,7 @@ application bootstrap code rather than transport handlers.
 - `pkg/api/tcpapi`: TCP listener/session lifecycle and protocol dispatch.
   `dispatch.go` maps authenticated frames to handlers.
 - `pkg/api/services.go`: transport-facing application service interfaces.
-- `pkg/api/pb`: current TCP message representations and codecs.
+- `internal/gen/eegdb/v1`: generated Protobuf messages shared by TCP and HTTP binary write endpoints.
 
 Transport packages must not own log-file creation or storage paths. They receive
 configured loggers from process bootstrap.
