@@ -48,7 +48,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	cfg.ApplyLogging()
+	bootstrap.ApplyLogging(cfg)
 
 	logFiles, err := logging.NewManager(logging.Config{
 		Format:          cfg.Logging.Format,
@@ -69,7 +69,7 @@ func main() {
 		os.Exit(code)
 	}
 
-	if err := cfg.InitCluster(); err != nil {
+	if err := bootstrap.InitCluster(cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "cluster: %v\n", err)
 		exit(1)
 	}
