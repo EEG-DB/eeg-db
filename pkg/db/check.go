@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
@@ -58,7 +58,7 @@ func (db *DB) CheckWithOptions(opts CheckOptions) (*CheckResult, error) {
 
 	for _, study := range studies {
 		db.checkStudyMetadata(study, res)
-		var activeRefs []common.SSTableRef
+		var activeRefs []domain.SSTableRef
 		for _, ref := range study.SSTableFiles {
 			if ref.Tombstone {
 				continue
@@ -126,7 +126,7 @@ func (db *DB) CheckWithOptions(opts CheckOptions) (*CheckResult, error) {
 	return res, nil
 }
 
-func (db *DB) checkStudyMetadata(study *common.Study, res *CheckResult) {
+func (db *DB) checkStudyMetadata(study *domain.Study, res *CheckResult) {
 	if study.StudyID == "" {
 		res.InvalidStudies++
 		res.addIssue("error", "", "", "study has empty study_id")
@@ -172,7 +172,7 @@ func (db *DB) checkStudyMetadata(study *common.Study, res *CheckResult) {
 	}
 }
 
-func (db *DB) checkSSTableRefMetadata(studyID string, ref common.SSTableRef, res *CheckResult) {
+func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *CheckResult) {
 	if ref.IndexRange.End != 0 && ref.IndexRange.End <= ref.IndexRange.Start {
 		res.IndexRangeMismatches++
 		res.addIssue("error", studyID, ref.FilePath, fmt.Sprintf("sstable ref index range is invalid: [%d,%d)", ref.IndexRange.Start, ref.IndexRange.End))
@@ -185,7 +185,7 @@ func (db *DB) checkSSTableRefMetadata(studyID string, ref common.SSTableRef, res
 	}
 }
 
-func (db *DB) checkSSTableHeader(studyID, path string, ref common.SSTableRef, header sstable.FileHeader, res *CheckResult) {
+func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *CheckResult) {
 	if header.NumBlocks > 0 && header.MaxIndex <= header.MinIndex {
 		res.IndexRangeMismatches++
 		res.addIssue("error", studyID, path, fmt.Sprintf("sstable header index range is invalid: [%d,%d)", header.MinIndex, header.MaxIndex))
@@ -228,7 +228,7 @@ func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *C
 	}
 }
 
-func (db *DB) checkStudySSTableCoverage(study *common.Study, refs []common.SSTableRef, res *CheckResult) {
+func (db *DB) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *CheckResult) {
 	if len(refs) == 0 {
 		if study.EndIndex > study.StartIndex || study.NumSamples > 0 {
 			res.IndexRangeMismatches++

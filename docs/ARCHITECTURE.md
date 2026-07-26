@@ -78,10 +78,12 @@ storage-specific helpers.
 - `pkg/auth`: authentication and authorization.
 - `pkg/audit`: durable audit records.
 - `pkg/ipallow`: network allow-list parsing and matching.
-- `pkg/common`: legacy shared domain and utility primitives.
+- `pkg/domain`: EEG domain models, storage data types, and value conversions.
+- `pkg/idgen`: process-wide study identifier generation.
+- `pkg/requestctx`: request correlation values carried by `context.Context`.
 
-Avoid adding unrelated helpers to `pkg/common`. Prefer a focused package, and
-migrate existing common code gradually to prevent dependency cycles.
+Avoid adding unrelated shared helpers. Prefer a focused package and keep
+dependencies pointing from orchestration toward lower-level mechanisms.
 
 ## Tests and generated files
 

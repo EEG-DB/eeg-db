@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/query"
 )
 
@@ -186,13 +186,13 @@ func DefaultDetectorOptions() DetectorOptions {
 }
 
 // DetectInt16Channel detects basic bad-channel and dirty-segment annotations.
-func DetectInt16Channel(studyID string, channel common.ChannelDef, startIndex uint64, samples []int16, opts DetectorOptions) []common.QualityAnnotation {
+func DetectInt16Channel(studyID string, channel domain.ChannelDef, startIndex uint64, samples []int16, opts DetectorOptions) []domain.QualityAnnotation {
 	if len(samples) == 0 {
 		return nil
 	}
 	opts = opts.Normalize()
 	ch := channel.ChannelID
-	var annotations []common.QualityAnnotation
+	var annotations []domain.QualityAnnotation
 
 	for offset := 0; offset < len(samples); offset += opts.WindowSamples {
 		end := offset + opts.WindowSamples
@@ -206,13 +206,13 @@ func DetectInt16Channel(studyID string, channel common.ChannelDef, startIndex ui
 		spanStart := startIndex + uint64(offset)
 		spanEnd := startIndex + uint64(end)
 		if flatline, run := isFlatline(window, opts.FlatlineMaxDelta, opts.FlatlineMinSamples); flatline {
-			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, common.QualityTypeFlatline, common.QualitySeverityUnusable, 0.95, map[string]interface{}{
+			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, domain.QualityTypeFlatline, domain.QualitySeverityUnusable, 0.95, map[string]interface{}{
 				"longest_run_samples": run,
 				"threshold_delta":     opts.FlatlineMaxDelta,
 			}))
 		}
 		if ratio := saturationRatio(window, channel, opts.SaturationMargin); ratio >= opts.SaturationRatio {
-			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, common.QualityTypeSaturation, common.QualitySeverityBad, clamp01(ratio), map[string]interface{}{
+			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, domain.QualityTypeSaturation, domain.QualitySeverityBad, clamp01(ratio), map[string]interface{}{
 				"clipping_ratio": ratio,
 				"margin":         opts.SaturationMargin,
 				"digital_min":    channel.DigitalMin,
@@ -220,13 +220,13 @@ func DetectInt16Channel(studyID string, channel common.ChannelDef, startIndex ui
 			}))
 		}
 		if maxAbs := maxAbsInt16(window); opts.HighAmplitudeAbs > 0 && maxAbs >= int(opts.HighAmplitudeAbs) {
-			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, common.QualityTypeHighAmplitude, common.QualitySeverityWarning, 0.85, map[string]interface{}{
+			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, domain.QualityTypeHighAmplitude, domain.QualitySeverityWarning, 0.85, map[string]interface{}{
 				"max_abs":   maxAbs,
 				"threshold": opts.HighAmplitudeAbs,
 			}))
 		}
 		if maxDelta := maxDeltaAbs(window); opts.SpikeDeltaAbs > 0 && maxDelta >= opts.SpikeDeltaAbs {
-			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, common.QualityTypeSpike, common.QualitySeverityWarning, 0.8, map[string]interface{}{
+			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, domain.QualityTypeSpike, domain.QualitySeverityWarning, 0.8, map[string]interface{}{
 				"max_delta_abs": maxDelta,
 				"threshold":     opts.SpikeDeltaAbs,
 			}))
@@ -234,20 +234,20 @@ func DetectInt16Channel(studyID string, channel common.ChannelDef, startIndex ui
 		frequencyAnnotations := detectFrequencyIssues(studyID, channel, spanStart, spanEnd, window, opts)
 		annotations = append(annotations, frequencyAnnotations...)
 		if blink, metrics := detectBlinkLike(channel, window, opts); blink {
-			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, common.QualityTypeEyeBlink, common.QualitySeverityBad, 0.85, metrics))
+			annotations = append(annotations, annotation(studyID, &ch, spanStart, spanEnd, channel.SampleRate, domain.QualityTypeEyeBlink, domain.QualitySeverityBad, 0.85, metrics))
 		}
 	}
 
 	if opts.BadChannelRatio > 0 {
 		unusableOrBad := uint64(0)
 		for _, a := range annotations {
-			if a.Severity == common.QualitySeverityBad || a.Severity == common.QualitySeverityUnusable {
+			if a.Severity == domain.QualitySeverityBad || a.Severity == domain.QualitySeverityUnusable {
 				unusableOrBad += a.EndIndex - a.StartIndex
 			}
 		}
 		ratio := float64(unusableOrBad) / float64(len(samples))
 		if ratio >= opts.BadChannelRatio {
-			annotations = append(annotations, annotation(studyID, &ch, startIndex, startIndex+uint64(len(samples)), channel.SampleRate, common.QualityTypeBadChannel, common.QualitySeverityBad, clamp01(ratio), map[string]interface{}{
+			annotations = append(annotations, annotation(studyID, &ch, startIndex, startIndex+uint64(len(samples)), channel.SampleRate, domain.QualityTypeBadChannel, domain.QualitySeverityBad, clamp01(ratio), map[string]interface{}{
 				"bad_segment_ratio": ratio,
 				"threshold":         opts.BadChannelRatio,
 			}))
@@ -256,7 +256,7 @@ func DetectInt16Channel(studyID string, channel common.ChannelDef, startIndex ui
 	return annotations
 }
 
-func detectFrequencyIssues(studyID string, channel common.ChannelDef, startIndex, endIndex uint64, samples []int16, opts DetectorOptions) []common.QualityAnnotation {
+func detectFrequencyIssues(studyID string, channel domain.ChannelDef, startIndex, endIndex uint64, samples []int16, opts DetectorOptions) []domain.QualityAnnotation {
 	if channel.SampleRate <= 0 || len(samples) < 4 {
 		return nil
 	}
@@ -266,7 +266,7 @@ func detectFrequencyIssues(studyID string, channel common.ChannelDef, startIndex
 		return nil
 	}
 	ch := channel.ChannelID
-	var annotations []common.QualityAnnotation
+	var annotations []domain.QualityAnnotation
 	if opts.LineFrequency > 0 && opts.LineNoiseWarnRatio > 0 {
 		band := opts.LineNoiseBandHz
 		if band <= 0 {
@@ -281,12 +281,12 @@ func detectFrequencyIssues(studyID string, channel common.ChannelDef, startIndex
 			severity := ""
 			confidence := clamp01(ratio / math.Max(opts.LineNoiseBadRatio, opts.LineNoiseWarnRatio))
 			if ratio >= opts.LineNoiseBadRatio {
-				severity = common.QualitySeverityBad
+				severity = domain.QualitySeverityBad
 			} else if ratio >= opts.LineNoiseWarnRatio {
-				severity = common.QualitySeverityWarning
+				severity = domain.QualitySeverityWarning
 			}
 			if severity != "" {
-				annotations = append(annotations, annotation(studyID, &ch, startIndex, endIndex, channel.SampleRate, common.QualityTypeLineNoise, severity, confidence, map[string]interface{}{
+				annotations = append(annotations, annotation(studyID, &ch, startIndex, endIndex, channel.SampleRate, domain.QualityTypeLineNoise, severity, confidence, map[string]interface{}{
 					"line_freq":        opts.LineFrequency,
 					"line_power":       linePower,
 					"neighbor_power":   neighborPower,
@@ -308,12 +308,12 @@ func detectFrequencyIssues(studyID string, channel common.ChannelDef, startIndex
 			severity := ""
 			confidence := clamp01(ratio / math.Max(opts.HighFreqBadRatio, opts.HighFreqWarnRatio))
 			if ratio >= opts.HighFreqBadRatio {
-				severity = common.QualitySeverityBad
+				severity = domain.QualitySeverityBad
 			} else if ratio >= opts.HighFreqWarnRatio {
-				severity = common.QualitySeverityWarning
+				severity = domain.QualitySeverityWarning
 			}
 			if severity != "" {
-				annotations = append(annotations, annotation(studyID, &ch, startIndex, endIndex, channel.SampleRate, common.QualityTypeHighFreqNoise, severity, confidence, map[string]interface{}{
+				annotations = append(annotations, annotation(studyID, &ch, startIndex, endIndex, channel.SampleRate, domain.QualityTypeHighFreqNoise, severity, confidence, map[string]interface{}{
 					"high_freq_min_hz": opts.HighFreqMinHz,
 					"high_freq_max_hz": highMax,
 					"high_freq_power":  highPower,
@@ -326,7 +326,7 @@ func detectFrequencyIssues(studyID string, channel common.ChannelDef, startIndex
 	return annotations
 }
 
-func detectBlinkLike(channel common.ChannelDef, samples []int16, opts DetectorOptions) (bool, map[string]interface{}) {
+func detectBlinkLike(channel domain.ChannelDef, samples []int16, opts DetectorOptions) (bool, map[string]interface{}) {
 	if opts.BlinkAmplitudeUV <= 0 || opts.BlinkLowFreqRatio <= 0 || !isBlinkCandidateChannel(channel, opts.BlinkChannels) {
 		return false, nil
 	}
@@ -369,7 +369,7 @@ func detectBlinkLike(channel common.ChannelDef, samples []int16, opts DetectorOp
 	}
 }
 
-func int16ToFloat64(samples []int16, channel common.ChannelDef) []float64 {
+func int16ToFloat64(samples []int16, channel domain.ChannelDef) []float64 {
 	if channel.PhysicalMin == 0 && channel.PhysicalMax == 0 {
 		out := make([]float64, len(samples))
 		for i, sample := range samples {
@@ -377,7 +377,7 @@ func int16ToFloat64(samples []int16, channel common.ChannelDef) []float64 {
 		}
 		return out
 	}
-	return common.Int16SamplesToPhysical(samples, channel.PhysicalMin, channel.PhysicalMax)
+	return domain.Int16SamplesToPhysical(samples, channel.PhysicalMin, channel.PhysicalMax)
 }
 
 func integrateRange(freqs, power []float64, fmin, fmax float64) float64 {
@@ -402,7 +402,7 @@ func integrateRange(freqs, power []float64, fmin, fmax float64) float64 {
 	return total
 }
 
-func isBlinkCandidateChannel(channel common.ChannelDef, labels []string) bool {
+func isBlinkCandidateChannel(channel domain.ChannelDef, labels []string) bool {
 	label := strings.ToLower(strings.TrimSpace(channel.Label))
 	if label == "" {
 		return false
@@ -415,8 +415,8 @@ func isBlinkCandidateChannel(channel common.ChannelDef, labels []string) bool {
 	return false
 }
 
-func annotation(studyID string, channelID *uint16, startIndex, endIndex uint64, sampleRate float64, typ, severity string, confidence float64, metrics map[string]interface{}) common.QualityAnnotation {
-	return common.QualityAnnotation{
+func annotation(studyID string, channelID *uint16, startIndex, endIndex uint64, sampleRate float64, typ, severity string, confidence float64, metrics map[string]interface{}) domain.QualityAnnotation {
+	return domain.QualityAnnotation{
 		StudyID:          studyID,
 		ChannelID:        channelID,
 		StartIndex:       startIndex,
@@ -426,7 +426,7 @@ func annotation(studyID string, channelID *uint16, startIndex, endIndex uint64, 
 		Type:             typ,
 		Severity:         severity,
 		Confidence:       confidence,
-		Source:           common.QualitySourceAuto,
+		Source:           domain.QualitySourceAuto,
 		Algorithm:        BasicDetectorAlgorithm,
 		AlgorithmVersion: BasicDetectorVersion,
 		Metrics:          metrics,
@@ -453,7 +453,7 @@ func isFlatline(samples []int16, maxDelta int16, minRun int) (bool, int) {
 	return longest >= minRun, longest
 }
 
-func saturationRatio(samples []int16, channel common.ChannelDef, margin int16) float64 {
+func saturationRatio(samples []int16, channel domain.ChannelDef, margin int16) float64 {
 	minValue, maxValue := int(channel.DigitalMin), int(channel.DigitalMax)
 	if minValue == 0 && maxValue == 0 {
 		minValue, maxValue = math.MinInt16, math.MaxInt16

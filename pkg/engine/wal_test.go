@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -73,13 +73,13 @@ func TestWALWriteTypedBatchAndRecover(t *testing.T) {
 	defer wal.Close()
 
 	values := []float32{1.5, -2.25, 3.75}
-	require.NoError(t, wal.WriteTypedBatch("study_float", 3, 10, common.DataTypeFLOAT32, values))
+	require.NoError(t, wal.WriteTypedBatch("study_float", 3, 10, domain.DataTypeFLOAT32, values))
 	require.NoError(t, wal.Sync("study_float"))
 
 	records, err := wal.Recover("study_float")
 	require.NoError(t, err)
 	require.Len(t, records, 3)
-	assert.Equal(t, uint8(common.DataTypeFLOAT32), records[0].DataType)
+	assert.Equal(t, uint8(domain.DataTypeFLOAT32), records[0].DataType)
 	assert.Equal(t, uint64(10), records[0].SampleIndex)
 	assert.Equal(t, uint64(math.Float32bits(values[0])), records[0].RawValue)
 	assert.Equal(t, uint64(12), records[2].SampleIndex)

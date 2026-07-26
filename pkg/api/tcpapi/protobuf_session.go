@@ -8,7 +8,7 @@ import (
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"google.golang.org/protobuf/proto"
 )
@@ -53,7 +53,7 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 	}
 	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_HandshakeResponse{HandshakeResponse: &protocolv1.HandshakeResponse{
-			ServerVersion: common.EEGDBVersion,
+			ServerVersion: domain.EEGDBVersion,
 			AuthRequired:  authRequired,
 			Nonce:         nonce,
 		}},

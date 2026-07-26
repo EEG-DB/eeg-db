@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/stretchr/testify/require"
 )
@@ -81,11 +81,11 @@ func (h *HTTPHarness) Request(t testing.TB, method, path string, body interface{
 }
 
 // PostStudy creates a study through the public HTTP API.
-func (h *HTTPHarness) PostStudy(t testing.TB, body map[string]interface{}) common.Study {
+func (h *HTTPHarness) PostStudy(t testing.TB, body map[string]interface{}) domain.Study {
 	t.Helper()
 	recorder := h.Request(t, http.MethodPost, "/api/v1/studies", body)
 	require.Equal(t, http.StatusCreated, recorder.Code, recorder.Body.String())
-	var study common.Study
+	var study domain.Study
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &study))
 	require.NotEmpty(t, study.StudyID)
 	return study

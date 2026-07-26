@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/require"
 )
@@ -41,14 +41,14 @@ func TestSampleBDFFixtureImportExportRoundtrip(t *testing.T) {
 	require.NoError(t, err)
 
 	imp := NewEDFImporter(t.TempDir(), 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	res, err := imp.Import(bdfPath, "bdf-roundtrip", common.StudyAttrs{})
+	res, err := imp.Import(bdfPath, "bdf-roundtrip", domain.StudyAttrs{})
 	require.NoError(t, err)
 	require.Equal(t, "bdfplus", res.SourceFileFormat)
 
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID:          res.StudyID,
 		Channels:         res.Channels,
-		SSTableFiles:     []common.SSTableRef{{FilePath: res.SSTablePath}},
+		SSTableFiles:     []domain.SSTableRef{{FilePath: res.SSTablePath}},
 		DataRecordDurSec: res.DataRecordDurSec,
 		RecordStartTime:  res.StartTime,
 		SourceFileFormat: res.SourceFileFormat,

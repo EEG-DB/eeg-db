@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,10 +23,10 @@ func TestAPIQueryERP(t *testing.T) {
 	}
 	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(values)), values)
 	require.NoError(t, err)
-	require.NoError(t, server.Database.AppendEvents(study.StudyID, []common.Event{
-		{Type: common.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
-		{Type: common.EventTypeStimulus, Onset: 2000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t2"},
-		{Type: common.EventTypeStimulus, Onset: 2500000, ChannelID: 0xFFFF, Code: "standard", TrialID: "t3"},
+	require.NoError(t, server.Database.AppendEvents(study.StudyID, []domain.Event{
+		{Type: domain.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
+		{Type: domain.EventTypeStimulus, Onset: 2000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t2"},
+		{Type: domain.EventTypeStimulus, Onset: 2500000, ChannelID: 0xFFFF, Code: "standard", TrialID: "t3"},
 	}))
 
 	rr := makeRequest(t, server, http.MethodGet,

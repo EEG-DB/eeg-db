@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,7 +15,7 @@ func TestAPIQualityManualAnnotation(t *testing.T) {
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "quality",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "Fp1", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+			{"channel_id": 0, "label": "Fp1", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
 		},
 	})
 
@@ -23,8 +23,8 @@ func TestAPIQualityManualAnnotation(t *testing.T) {
 		"channel_id":  0,
 		"start_index": 5,
 		"end_index":   10,
-		"type":        common.QualityTypeFlatline,
-		"severity":    common.QualitySeverityUnusable,
+		"type":        domain.QualityTypeFlatline,
+		"severity":    domain.QualitySeverityUnusable,
 		"metrics": map[string]interface{}{
 			"variance": 0,
 		},
@@ -35,13 +35,13 @@ func TestAPIQualityManualAnnotation(t *testing.T) {
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 	var resp struct {
 		Count       int                        `json:"count"`
-		Annotations []common.QualityAnnotation `json:"annotations"`
-		Summaries   []common.QualitySummary    `json:"summaries"`
+		Annotations []domain.QualityAnnotation `json:"annotations"`
+		Summaries   []domain.QualitySummary    `json:"summaries"`
 	}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	assert.Equal(t, 1, resp.Count)
 	require.Len(t, resp.Annotations, 1)
-	assert.Equal(t, common.QualityTypeFlatline, resp.Annotations[0].Type)
+	assert.Equal(t, domain.QualityTypeFlatline, resp.Annotations[0].Type)
 	assert.NotEmpty(t, resp.Summaries)
 }
 
@@ -50,10 +50,10 @@ func TestAPIChannelQueryQualityMarksAndFilter(t *testing.T) {
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "quality query",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "Fp1", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+			{"channel_id": 0, "label": "Fp1", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
 		},
 	})
-	_, err := server.Database.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT16, []int16{1, 2, 3, 4})
+	_, err := server.Database.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{1, 2, 3, 4})
 	require.NoError(t, err)
 	require.NoError(t, server.Database.FlushMemTable(study.StudyID))
 
@@ -61,8 +61,8 @@ func TestAPIChannelQueryQualityMarksAndFilter(t *testing.T) {
 		"channel_id":  0,
 		"start_index": 1,
 		"end_index":   3,
-		"type":        common.QualityTypeFlatline,
-		"severity":    common.QualitySeverityUnusable,
+		"type":        domain.QualityTypeFlatline,
+		"severity":    domain.QualitySeverityUnusable,
 	})
 	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
 
@@ -82,33 +82,33 @@ func TestAPIQualityScore(t *testing.T) {
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "quality score",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "Fp1", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 1000},
+			{"channel_id": 0, "label": "Fp1", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 1000},
 		},
 	})
 	ch := uint16(0)
-	_, err := server.Database.AddQualityAnnotation(common.QualityAnnotation{
+	_, err := server.Database.AddQualityAnnotation(domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch,
 		StartIndex: 100,
 		EndIndex:   500,
-		Type:       common.QualityTypeEyeBlink,
-		Severity:   common.QualitySeverityBad,
-		Source:     common.QualitySourceManual,
+		Type:       domain.QualityTypeEyeBlink,
+		Severity:   domain.QualitySeverityBad,
+		Source:     domain.QualitySourceManual,
 	})
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+study.StudyID+"/quality/score?channel=0&idx_start=0&idx_end=1000", nil)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 
-	var resp common.QualityScore
+	var resp domain.QualityScore
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	assert.Equal(t, study.StudyID, resp.StudyID)
 	require.NotNil(t, resp.ChannelID)
 	assert.Equal(t, uint16(0), *resp.ChannelID)
 	assert.Less(t, resp.Score, 100.0)
 	assert.NotEmpty(t, resp.Grade)
-	assert.Greater(t, resp.IssueBreakdown[common.QualityTypeEyeBlink], 0.0)
-	assert.Contains(t, resp.DominantIssues, common.QualityTypeEyeBlink)
+	assert.Greater(t, resp.IssueBreakdown[domain.QualityTypeEyeBlink], 0.0)
+	assert.Contains(t, resp.DominantIssues, domain.QualityTypeEyeBlink)
 }
 
 func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
@@ -116,30 +116,30 @@ func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "quality scores",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "Fp1", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 1000},
-			{"channel_id": 1, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 1000},
+			{"channel_id": 0, "label": "Fp1", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 1000},
+			{"channel_id": 1, "label": "Cz", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 1000},
 		},
 	})
 	ch0 := uint16(0)
 	ch1 := uint16(1)
-	_, err := server.Database.AddQualityAnnotation(common.QualityAnnotation{
+	_, err := server.Database.AddQualityAnnotation(domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch0,
 		StartIndex: 100,
 		EndIndex:   300,
-		Type:       common.QualityTypeEyeBlink,
-		Severity:   common.QualitySeverityBad,
-		Source:     common.QualitySourceManual,
+		Type:       domain.QualityTypeEyeBlink,
+		Severity:   domain.QualitySeverityBad,
+		Source:     domain.QualitySourceManual,
 	})
 	require.NoError(t, err)
-	_, err = server.Database.AddQualityAnnotation(common.QualityAnnotation{
+	_, err = server.Database.AddQualityAnnotation(domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch1,
 		StartIndex: 600,
 		EndIndex:   900,
-		Type:       common.QualityTypeLineNoise,
-		Severity:   common.QualitySeverityWarning,
-		Source:     common.QualitySourceManual,
+		Type:       domain.QualityTypeLineNoise,
+		Severity:   domain.QualitySeverityWarning,
+		Source:     domain.QualitySourceManual,
 	})
 	require.NoError(t, err)
 
@@ -147,9 +147,9 @@ func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 
 	var resp struct {
-		Study        common.QualityScore   `json:"study"`
-		Channels     []common.QualityScore `json:"channels"`
-		Ranges       []common.QualityScore `json:"ranges"`
+		Study        domain.QualityScore   `json:"study"`
+		Channels     []domain.QualityScore `json:"channels"`
+		Ranges       []domain.QualityScore `json:"ranges"`
 		RangeSamples uint64                `json:"range_samples"`
 		RangeStep    uint64                `json:"range_step"`
 	}
@@ -164,8 +164,8 @@ func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
 	assert.Equal(t, uint64(500), resp.Ranges[0].EndIndex)
 	require.NotNil(t, resp.Ranges[0].ChannelID)
 	assert.Equal(t, uint16(0), *resp.Ranges[0].ChannelID)
-	assert.Contains(t, resp.Channels[0].DominantIssues, common.QualityTypeEyeBlink)
-	assert.Contains(t, resp.Channels[1].DominantIssues, common.QualityTypeLineNoise)
+	assert.Contains(t, resp.Channels[0].DominantIssues, domain.QualityTypeEyeBlink)
+	assert.Contains(t, resp.Channels[1].DominantIssues, domain.QualityTypeLineNoise)
 }
 
 func TestAPIQualityScanUsesConfigurableOptions(t *testing.T) {
@@ -173,7 +173,7 @@ func TestAPIQualityScanUsesConfigurableOptions(t *testing.T) {
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "quality scan options",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+			{"channel_id": 0, "label": "Cz", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
 		},
 	})
 	samples := make([]int16, 256)
@@ -197,7 +197,7 @@ func TestAPIQualityScanUsesConfigurableOptions(t *testing.T) {
 			LineFrequency      float64 `json:"line_frequency"`
 			LineNoiseBadRatio  float64 `json:"line_noise_bad_ratio"`
 		} `json:"detector_options"`
-		Annotations []common.QualityAnnotation `json:"annotations"`
+		Annotations []domain.QualityAnnotation `json:"annotations"`
 	}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	assert.Equal(t, 64, resp.DetectorOptions.WindowSamples)
@@ -212,7 +212,7 @@ func TestAPIQualityScanAsyncJob(t *testing.T) {
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "quality scan async",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+			{"channel_id": 0, "label": "Cz", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
 		},
 	})
 	samples := make([]int16, 256)
@@ -243,7 +243,7 @@ func TestAdminJobsSubmitQualityScan(t *testing.T) {
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "admin quality scan",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+			{"channel_id": 0, "label": "Cz", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
 		},
 	})
 
@@ -272,7 +272,7 @@ func TestAPIQualityScanRejectsInvalidOptions(t *testing.T) {
 	study := postStudy(t, server, map[string]interface{}{
 		"name": "quality invalid options",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "Cz", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 256},
+			{"channel_id": 0, "label": "Cz", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
 		},
 	})
 

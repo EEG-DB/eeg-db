@@ -1,7 +1,7 @@
 package config
 
 import (
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -29,5 +29,5 @@ func (c *Config) ApplyLogging() {
 // InitCluster configures the process-wide snowflake study ID generator.
 // The application bootstrap is responsible for deciding when to call it.
 func (c *Config) InitCluster() error {
-	return common.InitIDGenerator(c.Cluster.SnowflakeNodeID)
+	return idgen.InitIDGenerator(c.Cluster.SnowflakeNodeID)
 }

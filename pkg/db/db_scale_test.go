@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,13 +14,13 @@ const (
 	scaleSampleRate  = 512
 )
 
-func scale32ChannelDefs() []common.ChannelDef {
-	channels := make([]common.ChannelDef, scaleNumChannels)
+func scale32ChannelDefs() []domain.ChannelDef {
+	channels := make([]domain.ChannelDef, scaleNumChannels)
 	for i := range channels {
-		channels[i] = common.ChannelDef{
+		channels[i] = domain.ChannelDef{
 			ChannelID:   uint16(i),
 			Label:       fmt.Sprintf("EEG_CH%02d", i),
-			DataType:    common.DataTypeADC_RAW_INT16,
+			DataType:    domain.DataTypeADC_RAW_INT16,
 			SampleRate:  scaleSampleRate,
 			PhysicalMin: -500,
 			PhysicalMax: 500,
@@ -41,7 +41,7 @@ func TestDBWrite32Channels512Hz(t *testing.T) {
 
 	const samplesPerChannel = scaleSampleRate // 1 second per channel
 
-	study := mustCreateStudy(t, db, &common.Study{
+	study := mustCreateStudy(t, db, &domain.Study{
 		Name:     "scale-32ch-512hz",
 		Channels: scale32ChannelDefs(),
 	})
@@ -89,7 +89,7 @@ func BenchmarkDBWrite32Channels512Hz1Sec(b *testing.B) {
 	}
 	defer db.Close()
 
-	study := &common.Study{Name: "bench-32ch", Channels: scale32ChannelDefs()}
+	study := &domain.Study{Name: "bench-32ch", Channels: scale32ChannelDefs()}
 	if err := db.CreateStudy(study); err != nil {
 		b.Fatal(err)
 	}

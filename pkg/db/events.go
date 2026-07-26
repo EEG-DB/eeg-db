@@ -5,15 +5,15 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func (db *DB) AppendEvents(studyID string, events []common.Event) error {
+func (db *DB) AppendEvents(studyID string, events []domain.Event) error {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return err
 	}
-	events, err = common.ValidateEvents(events)
+	events, err = domain.ValidateEvents(events)
 	if err != nil {
 		return err
 	}
@@ -28,7 +28,7 @@ func (db *DB) AppendEvents(studyID string, events []common.Event) error {
 }
 
 // ReplaceEventsBySource replaces events for a study that match an exact source.
-func (db *DB) ReplaceEventsBySource(studyID, source string, events []common.Event) error {
+func (db *DB) ReplaceEventsBySource(studyID, source string, events []domain.Event) error {
 	if source == "" {
 		return fmt.Errorf("source is required")
 	}
@@ -36,7 +36,7 @@ func (db *DB) ReplaceEventsBySource(studyID, source string, events []common.Even
 	if err != nil {
 		return err
 	}
-	events, err = common.ValidateEvents(events)
+	events, err = domain.ValidateEvents(events)
 	if err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func (db *DB) ReplaceEventsBySource(studyID, source string, events []common.Even
 
 // ReplaceEventsBySourceAlgorithm replaces automatic events matching source,
 // algorithm, and algorithm_version attributes.
-func (db *DB) ReplaceEventsBySourceAlgorithm(studyID, source, algorithm, version string, events []common.Event) error {
+func (db *DB) ReplaceEventsBySourceAlgorithm(studyID, source, algorithm, version string, events []domain.Event) error {
 	if source == "" || algorithm == "" || version == "" {
 		return fmt.Errorf("source, algorithm, and version are required")
 	}
@@ -66,7 +66,7 @@ func (db *DB) ReplaceEventsBySourceAlgorithm(studyID, source, algorithm, version
 	if err != nil {
 		return err
 	}
-	events, err = common.ValidateEvents(events)
+	events, err = domain.ValidateEvents(events)
 	if err != nil {
 		return err
 	}
@@ -88,7 +88,7 @@ func (db *DB) ReplaceEventsBySourceAlgorithm(studyID, source, algorithm, version
 }
 
 // QueryEvents returns study events matching filter.
-func (db *DB) QueryEvents(studyID string, filter common.QueryEventsFilter) ([]common.Event, error) {
+func (db *DB) QueryEvents(studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
 	if _, err := db.store.Get(studyID); err != nil {
 		return nil, err
 	}

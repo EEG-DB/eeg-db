@@ -13,8 +13,8 @@ import (
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/api/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,7 +62,7 @@ func TestProtobufTCPWriteReadAndEvents(t *testing.T) {
 	eventWrite := exchange(t, conn, reader, envelope(requestID, &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_WriteEventsRequest{WriteEventsRequest: &protocolv1.WriteEventsRequest{
 			StudyId: studyID,
-			Events:  []*protocolv1.Event{{Type: common.EventTypeStimulus, Code: "S1", OnsetUs: 100}},
+			Events:  []*protocolv1.Event{{Type: domain.EventTypeStimulus, Code: "S1", OnsetUs: 100}},
 		}},
 	}))
 	assert.Equal(t, uint32(1), eventWrite.GetWriteEventsResponse().GetWritten())

@@ -6,20 +6,20 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
 
 // AddQualityAnnotation stores a manual/imported quality annotation.
-func (db *DB) AddQualityAnnotation(annotation common.QualityAnnotation) (common.QualityAnnotation, error) {
+func (db *DB) AddQualityAnnotation(annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if _, err := db.store.Get(annotation.StudyID); err != nil {
-		return common.QualityAnnotation{}, err
+		return domain.QualityAnnotation{}, err
 	}
 	stored, err := db.store.AddQualityAnnotation(annotation)
 	if err != nil {
-		return common.QualityAnnotation{}, err
+		return domain.QualityAnnotation{}, err
 	}
 	db.auditLog.Log("quality_annotation_add", annotation.StudyID, map[string]interface{}{
 		"id":       stored.ID,
@@ -31,7 +31,7 @@ func (db *DB) AddQualityAnnotation(annotation common.QualityAnnotation) (common.
 }
 
 // QueryQualityAnnotations returns quality annotations for a study/range.
-func (db *DB) QueryQualityAnnotations(filter common.QueryQualityFilter) ([]common.QualityAnnotation, error) {
+func (db *DB) QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
 	if _, err := db.store.Get(filter.StudyID); err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (db *DB) QueryQualityAnnotations(filter common.QueryQualityFilter) ([]commo
 }
 
 // QualitySummaries returns study-level and channel-level quality rollups.
-func (db *DB) QualitySummaries(studyID string) ([]common.QualitySummary, error) {
+func (db *DB) QualitySummaries(studyID string) ([]domain.QualitySummary, error) {
 	if _, err := db.store.Get(studyID); err != nil {
 		return nil, err
 	}
@@ -47,20 +47,20 @@ func (db *DB) QualitySummaries(studyID string) ([]common.QualitySummary, error) 
 }
 
 // QualityScore computes a quality score for a study, channel, or index range.
-func (db *DB) QualityScore(filter common.QueryQualityFilter) (common.QualityScore, error) {
+func (db *DB) QualityScore(filter domain.QueryQualityFilter) (domain.QualityScore, error) {
 	study, err := db.store.Get(filter.StudyID)
 	if err != nil {
-		return common.QualityScore{}, err
+		return domain.QualityScore{}, err
 	}
 	annotations, err := db.store.QueryQualityAnnotations(filter)
 	if err != nil {
-		return common.QualityScore{}, err
+		return domain.QualityScore{}, err
 	}
 	span := scoreSpan(study, filter)
 	if span == 0 {
 		span = 1
 	}
-	score := common.QualityScore{
+	score := domain.QualityScore{
 		StudyID:         filter.StudyID,
 		ChannelID:       filter.ChannelID,
 		AnnotationCount: len(annotations),
@@ -84,13 +84,13 @@ func (db *DB) QualityScore(filter common.QueryQualityFilter) (common.QualityScor
 		}
 		issueSpan[annotation.Type] += overlap
 		switch annotation.Severity {
-		case common.QualitySeverityUnusable:
+		case domain.QualitySeverityUnusable:
 			unusableSpan += overlap
 			artifactSpan += overlap
-		case common.QualitySeverityBad:
+		case domain.QualitySeverityBad:
 			badSpan += overlap
 			artifactSpan += overlap
-		case common.QualitySeverityWarning:
+		case domain.QualitySeverityWarning:
 			artifactSpan += overlap / 2
 		}
 	}
@@ -117,23 +117,23 @@ func (db *DB) QualityScore(filter common.QueryQualityFilter) (common.QualityScor
 //
 // The raw EEG samples are never modified. Quality state is stored as metadata
 // and mirrored artifacts, so analysis code can decide whether to reject or mark.
-func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.QualityScanReport, error) {
+func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
 	study, err := db.store.Get(studyID)
 	if err != nil {
-		return common.QualityScanReport{}, err
+		return domain.QualityScanReport{}, err
 	}
 	opts = opts.Normalize()
 	if err := opts.Validate(); err != nil {
-		return common.QualityScanReport{}, err
+		return domain.QualityScanReport{}, err
 	}
 
-	var annotations []common.QualityAnnotation
+	var annotations []domain.QualityAnnotation
 	scanned := 0
 	for _, channel := range study.Channels {
-		if channel.DataType != 0 && channel.DataType != common.DataTypeADC_RAW_INT16 {
+		if channel.DataType != 0 && channel.DataType != domain.DataTypeADC_RAW_INT16 {
 			continue
 		}
 		endIndex := study.EndIndex
@@ -142,7 +142,7 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 		}
 		samples, err := db.QueryChannelByIndex(studyID, channel.ChannelID, study.StartIndex, endIndex)
 		if err != nil {
-			return common.QualityScanReport{}, fmt.Errorf("scan channel %d: %w", channel.ChannelID, err)
+			return domain.QualityScanReport{}, fmt.Errorf("scan channel %d: %w", channel.ChannelID, err)
 		}
 		if len(samples) == 0 {
 			continue
@@ -152,15 +152,15 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 	}
 
 	if err := db.store.ReplaceAutoQualityAnnotations(studyID, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, annotations); err != nil {
-		return common.QualityScanReport{}, err
+		return domain.QualityScanReport{}, err
 	}
 	artifactEvents := mergeArtifactEvents(qualityAnnotationsToArtifactEvents(annotations), int64(100*1000))
-	if err := db.ReplaceEventsBySourceAlgorithm(studyID, common.EventSourceFromQuality, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, artifactEvents); err != nil {
-		return common.QualityScanReport{}, err
+	if err := db.ReplaceEventsBySourceAlgorithm(studyID, domain.EventSourceFromQuality, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, artifactEvents); err != nil {
+		return domain.QualityScanReport{}, err
 	}
 	summaries, err := db.store.QualitySummaries(studyID)
 	if err != nil {
-		return common.QualityScanReport{}, err
+		return domain.QualityScanReport{}, err
 	}
 	db.auditLog.Log("quality_scan", studyID, map[string]interface{}{
 		"algorithm":         quality.BasicDetectorAlgorithm,
@@ -170,7 +170,7 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 		"annotations":       len(annotations),
 		"artifact_events":   len(artifactEvents),
 	})
-	return common.QualityScanReport{
+	return domain.QualityScanReport{
 		StudyID:          studyID,
 		Algorithm:        quality.BasicDetectorAlgorithm,
 		AlgorithmVersion: quality.BasicDetectorVersion,
@@ -181,7 +181,7 @@ func (db *DB) ScanQuality(studyID string, opts quality.DetectorOptions) (common.
 	}, nil
 }
 
-func scoreSpan(study *common.Study, filter common.QueryQualityFilter) uint64 {
+func scoreSpan(study *domain.Study, filter domain.QueryQualityFilter) uint64 {
 	if filter.StartIndex != nil && filter.EndIndex != nil && *filter.EndIndex > *filter.StartIndex {
 		return *filter.EndIndex - *filter.StartIndex
 	}
@@ -191,7 +191,7 @@ func scoreSpan(study *common.Study, filter common.QueryQualityFilter) uint64 {
 	return uint64(study.NumSamples)
 }
 
-func annotationOverlapSpan(annotation common.QualityAnnotation, start, end uint64) uint64 {
+func annotationOverlapSpan(annotation domain.QualityAnnotation, start, end uint64) uint64 {
 	aStart, aEnd := annotation.StartIndex, annotation.EndIndex
 	if end == 0 || end < start {
 		end = aEnd
@@ -218,11 +218,11 @@ func computeQualityScore(badRatio, unusableRatio, artifactRatio float64, issues 
 	score -= artifactRatio * 20
 	for issue, ratio := range issues {
 		switch issue {
-		case common.QualityTypeFlatline, common.QualityTypeSaturation, common.QualityTypeBadChannel:
+		case domain.QualityTypeFlatline, domain.QualityTypeSaturation, domain.QualityTypeBadChannel:
 			score -= ratio * 30
-		case common.QualityTypeLineNoise, common.QualityTypeHighFreqNoise, common.QualityTypeEyeBlink:
+		case domain.QualityTypeLineNoise, domain.QualityTypeHighFreqNoise, domain.QualityTypeEyeBlink:
 			score -= ratio * 18
-		case common.QualityTypeSpike, common.QualityTypeHighAmplitude:
+		case domain.QualityTypeSpike, domain.QualityTypeHighAmplitude:
 			score -= ratio * 10
 		}
 	}
@@ -281,8 +281,8 @@ func clampRatio(v float64) float64 {
 	return v
 }
 
-func qualityAnnotationsToArtifactEvents(annotations []common.QualityAnnotation) []common.Event {
-	events := make([]common.Event, 0, len(annotations))
+func qualityAnnotationsToArtifactEvents(annotations []domain.QualityAnnotation) []domain.Event {
+	events := make([]domain.Event, 0, len(annotations))
 	for _, annotation := range annotations {
 		if annotation.StartTimeUS == 0 && annotation.EndTimeUS == 0 {
 			continue
@@ -306,15 +306,15 @@ func qualityAnnotationsToArtifactEvents(annotations []common.QualityAnnotation) 
 		if annotation.ID > 0 {
 			attrs["quality_annotation_id"] = strconv.FormatInt(annotation.ID, 10)
 		}
-		events = append(events, common.Event{
+		events = append(events, domain.Event{
 			EventID:     fmt.Sprintf("quality:%s:%s:%d:%d:%d", annotation.Algorithm, annotation.Type, channelID, annotation.StartIndex, annotation.EndIndex),
-			Type:        common.EventTypeArtifact,
+			Type:        domain.EventTypeArtifact,
 			Onset:       annotation.StartTimeUS,
 			Duration:    duration,
 			ChannelID:   channelID,
 			Code:        annotation.Type,
 			Description: annotation.Severity,
-			Source:      common.EventSourceFromQuality,
+			Source:      domain.EventSourceFromQuality,
 			Confidence:  annotation.Confidence,
 			Attributes:  attrs,
 		})
@@ -322,7 +322,7 @@ func qualityAnnotationsToArtifactEvents(annotations []common.QualityAnnotation) 
 	return events
 }
 
-func mergeArtifactEvents(events []common.Event, maxGapUS int64) []common.Event {
+func mergeArtifactEvents(events []domain.Event, maxGapUS int64) []domain.Event {
 	if len(events) < 2 {
 		return events
 	}
@@ -335,7 +335,7 @@ func mergeArtifactEvents(events []common.Event, maxGapUS int64) []common.Event {
 		}
 		return events[i].ChannelID < events[j].ChannelID
 	})
-	out := make([]common.Event, 0, len(events))
+	out := make([]domain.Event, 0, len(events))
 	for _, event := range events {
 		if len(out) == 0 {
 			out = append(out, event)

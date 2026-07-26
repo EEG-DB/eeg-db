@@ -7,7 +7,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 func TestInt24WriteBlock67chWithGraphRice(t *testing.T) {
@@ -20,12 +20,12 @@ func TestInt24WriteBlock67chWithGraphRice(t *testing.T) {
 	)
 	dir := t.TempDir()
 	path := dir + "/bench.edb"
-	channels := make([]common.ChannelDef, numChannels)
+	channels := make([]domain.ChannelDef, numChannels)
 	for i := 0; i < numChannels; i++ {
-		channels[i] = common.ChannelDef{
+		channels[i] = domain.ChannelDef{
 			ChannelID:  uint16(i),
 			Label:      fmt.Sprintf("ch%d", i),
-			DataType:   common.DataTypeADC_RAW_INT24,
+			DataType:   domain.DataTypeADC_RAW_INT24,
 			SampleRate: 1000,
 		}
 	}
@@ -36,7 +36,7 @@ func TestInt24WriteBlock67chWithGraphRice(t *testing.T) {
 	if err := w.WriteChannelDirectory(channels); err != nil {
 		t.Fatal(err)
 	}
-	chunks := make([]common.ColumnChunk, numChannels)
+	chunks := make([]domain.ColumnChunk, numChannels)
 	x := rand.Uint32()
 	for i := 0; i < numChannels; i++ {
 		s := make([]int32, samplesPerBlock)
@@ -44,9 +44,9 @@ func TestInt24WriteBlock67chWithGraphRice(t *testing.T) {
 			x = x*1664525 + 1013904223
 			s[j] = int32((x>>8)&0xFFFFFF) - 8388608
 		}
-		chunks[i] = common.ColumnChunk{
+		chunks[i] = domain.ColumnChunk{
 			ChannelID:  uint16(i),
-			DataType:   common.DataTypeADC_RAW_INT24,
+			DataType:   domain.DataTypeADC_RAW_INT24,
 			Samples24:  s,
 			StartIndex: 0,
 		}

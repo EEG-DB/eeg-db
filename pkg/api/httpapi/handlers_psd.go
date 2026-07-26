@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/query"
 )
 
@@ -117,7 +117,7 @@ func parseFloatQuery(value string, fallback float64) (float64, error) {
 	return strconv.ParseFloat(value, 64)
 }
 
-func parsePSDParams(r *http.Request, study *common.Study) (psdParams, error) {
+func parsePSDParams(r *http.Request, study *domain.Study) (psdParams, error) {
 	q := r.URL.Query()
 	startIndex, endIndex, err := parseIndexRangeQuery(q)
 	if err != nil {
@@ -164,13 +164,13 @@ func parsePSDParams(r *http.Request, study *common.Study) (psdParams, error) {
 // computePSDChannels is the data-to-analysis bridge:
 // DB loads aligned channel ranges, channelSamplesAsFloat64 normalizes the
 // returned sample type, and query.WelchPSD computes freqs/power/bands.
-func (s *HTTPServer) computePSDChannels(studyID string, study *common.Study, channelIDs []uint16, params psdParams) ([]psdChannel, error) {
+func (s *HTTPServer) computePSDChannels(studyID string, study *domain.Study, channelIDs []uint16, params psdParams) ([]psdChannel, error) {
 	for _, channelID := range channelIDs {
 		ch, ok := findChannel(study, channelID)
 		if !ok {
 			return nil, fmt.Errorf("channel %d not found", channelID)
 		}
-		if ch.DataType != common.DataTypeADC_RAW_INT16 {
+		if ch.DataType != domain.DataTypeADC_RAW_INT16 {
 			return nil, fmt.Errorf("psd currently supports int16 channels")
 		}
 	}
@@ -203,7 +203,7 @@ func (s *HTTPServer) computePSDChannels(studyID string, study *common.Study, cha
 	return channels, nil
 }
 
-func channelUnit(ch common.ChannelDef, physical bool) string {
+func channelUnit(ch domain.ChannelDef, physical bool) string {
 	if !physical {
 		return "digital"
 	}

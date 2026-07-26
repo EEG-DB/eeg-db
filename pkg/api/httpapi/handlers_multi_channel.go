@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // handleQueryMultiChannel queries multiple channels: GET .../channels/data?ids=0,1,2
@@ -161,7 +161,7 @@ func parseReferenceQuery(q url.Values) ([]uint16, error) {
 	return ids, nil
 }
 
-func physicalResponse(study *common.Study, channelID uint16, samples []int16) map[string]interface{} {
+func physicalResponse(study *domain.Study, channelID uint16, samples []int16) map[string]interface{} {
 	physMin, physMax := -500.0, 500.0
 	unit := "uV"
 	for _, ch := range study.Channels {
@@ -173,7 +173,7 @@ func physicalResponse(study *common.Study, channelID uint16, samples []int16) ma
 			break
 		}
 	}
-	phys := common.Int16SamplesToPhysical(samples, physMin, physMax)
+	phys := domain.Int16SamplesToPhysical(samples, physMin, physMax)
 	return map[string]interface{}{
 		"sample_count": len(phys),
 		"data_type":    "physical",

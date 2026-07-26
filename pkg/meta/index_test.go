@@ -3,7 +3,7 @@ package meta
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,17 +20,17 @@ func newTestIndex(t *testing.T) *Index {
 func TestIndexSingleAttribute(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{
+	idx.IndexStudy(&domain.Study{
 		StudyID:    "s1",
-		Attributes: common.StudyAttrs{Lab: "PKU"},
+		Attributes: domain.StudyAttrs{Lab: "PKU"},
 	})
-	idx.IndexStudy(&common.Study{
+	idx.IndexStudy(&domain.Study{
 		StudyID:    "s2",
-		Attributes: common.StudyAttrs{Lab: "PKU"},
+		Attributes: domain.StudyAttrs{Lab: "PKU"},
 	})
-	idx.IndexStudy(&common.Study{
+	idx.IndexStudy(&domain.Study{
 		StudyID:    "s3",
-		Attributes: common.StudyAttrs{Lab: "THU"},
+		Attributes: domain.StudyAttrs{Lab: "THU"},
 	})
 
 	results := idx.FindStudies(map[string]string{"lab": "PKU"})
@@ -46,17 +46,17 @@ func TestIndexSingleAttribute(t *testing.T) {
 func TestIndexANDSemantics(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{
+	idx.IndexStudy(&domain.Study{
 		StudyID:    "s1",
-		Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"},
+		Attributes: domain.StudyAttrs{Lab: "PKU", Paradigm: "oddball"},
 	})
-	idx.IndexStudy(&common.Study{
+	idx.IndexStudy(&domain.Study{
 		StudyID:    "s2",
-		Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "resting"},
+		Attributes: domain.StudyAttrs{Lab: "PKU", Paradigm: "resting"},
 	})
-	idx.IndexStudy(&common.Study{
+	idx.IndexStudy(&domain.Study{
 		StudyID:    "s3",
-		Attributes: common.StudyAttrs{Lab: "THU", Paradigm: "oddball"},
+		Attributes: domain.StudyAttrs{Lab: "THU", Paradigm: "oddball"},
 	})
 
 	// lab=PKU AND paradigm=oddball => s1
@@ -77,8 +77,8 @@ func TestIndexFindStudiesEmpty(t *testing.T) {
 func TestIndexRemoveStudy(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU"}})
-	idx.IndexStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "PKU"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "PKU"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s2", Attributes: domain.StudyAttrs{Lab: "PKU"}})
 
 	results := idx.FindStudies(map[string]string{"lab": "PKU"})
 	assert.Equal(t, []string{"s1", "s2"}, results)
@@ -91,12 +91,12 @@ func TestIndexRemoveStudy(t *testing.T) {
 func TestIndexUpdateStudy(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "PKU"}})
 	results := idx.FindStudies(map[string]string{"lab": "PKU"})
 	assert.Equal(t, []string{"s1"}, results)
 
 	// Update: change lab
-	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "THU"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "THU"}})
 
 	results = idx.FindStudies(map[string]string{"lab": "PKU"})
 	assert.Nil(t, results)
@@ -108,7 +108,7 @@ func TestIndexUpdateStudy(t *testing.T) {
 func TestIndexFindStudiesByAttr(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Paradigm: "oddball"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Paradigm: "oddball"}})
 
 	results := idx.FindStudiesByAttr("paradigm", "oddball")
 	assert.Equal(t, []string{"s1"}, results)
@@ -117,9 +117,9 @@ func TestIndexFindStudiesByAttr(t *testing.T) {
 func TestIndexGetStudyAttrs(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{
+	idx.IndexStudy(&domain.Study{
 		StudyID:    "s1",
-		Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"},
+		Attributes: domain.StudyAttrs{Lab: "PKU", Paradigm: "oddball"},
 	})
 
 	attrs, ok := idx.GetStudyAttrs("s1")
@@ -134,13 +134,13 @@ func TestIndexGetStudyAttrs(t *testing.T) {
 func TestIndexRebuild(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU"}})
-	idx.IndexStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "THU"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "PKU"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s2", Attributes: domain.StudyAttrs{Lab: "THU"}})
 
 	// Rebuild with different data
-	studies := []*common.Study{
-		{StudyID: "x1", Attributes: common.StudyAttrs{Lab: "MIT"}},
-		{StudyID: "x2", Attributes: common.StudyAttrs{Lab: "MIT"}},
+	studies := []*domain.Study{
+		{StudyID: "x1", Attributes: domain.StudyAttrs{Lab: "MIT"}},
+		{StudyID: "x2", Attributes: domain.StudyAttrs{Lab: "MIT"}},
 	}
 	idx.Rebuild(studies)
 
@@ -154,8 +154,8 @@ func TestIndexRebuild(t *testing.T) {
 func TestIndexStats(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{StudyID: "s1", Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"}})
-	idx.IndexStudy(&common.Study{StudyID: "s2", Attributes: common.StudyAttrs{Lab: "PKU", Condition: "baseline"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "PKU", Paradigm: "oddball"}})
+	idx.IndexStudy(&domain.Study{StudyID: "s2", Attributes: domain.StudyAttrs{Lab: "PKU", Condition: "baseline"}})
 
 	stats := idx.Stats()
 	assert.Equal(t, 2, stats["num_studies"])
@@ -166,9 +166,9 @@ func TestIndexStats(t *testing.T) {
 func TestIndexCustomAttributes(t *testing.T) {
 	idx := newTestIndex(t)
 
-	idx.IndexStudy(&common.Study{
+	idx.IndexStudy(&domain.Study{
 		StudyID: "s1",
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Custom: map[string]string{"project": "alpha"},
 		},
 	})

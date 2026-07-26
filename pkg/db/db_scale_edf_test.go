@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
@@ -18,7 +18,7 @@ import (
 const mvpMaxRawStorageRatio = 0.08 // import best (delta/lz4/zstd/flac/wavpack) vs raw int16
 const mvpMaxEDFRatio = 0.08        // vs source EDF file size
 
-func sstableTotalSize(study *common.Study) int64 {
+func sstableTotalSize(study *domain.Study) int64 {
 	var total int64
 	for _, ref := range study.SSTableFiles {
 		fi, err := os.Stat(ref.FilePath)
@@ -32,7 +32,7 @@ func sstableTotalSize(study *common.Study) int64 {
 
 // assertImportMatchesEDFDigital reads every channel from the DB and compares digital
 // samples against the source EDF (record-by-record via edflib).
-func assertImportMatchesEDFDigital(t *testing.T, db *DB, study *common.Study, edfPath string, numChannels, samplesPerChannel int) {
+func assertImportMatchesEDFDigital(t *testing.T, db *DB, study *domain.Study, edfPath string, numChannels, samplesPerChannel int) {
 	t.Helper()
 
 	edfReader, err := edflib.OpenRead(edfPath, false)
@@ -103,7 +103,7 @@ func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64
 	require.Positive(t, edfInfo.Size())
 
 	db := openScaleImportTestDB(t, durationSec)
-	study, err := db.ImportEDF(edfPath, common.StudyAttrs{Lab: "scale_test"})
+	study, err := db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "scale_test"})
 	require.NoError(t, err)
 
 	assert.Len(t, study.Channels, scaleNumChannels)
@@ -175,7 +175,7 @@ func BenchmarkImport32Channels512Hz60Sec(b *testing.B) {
 		}
 		b.StartTimer()
 
-		if _, err := db.ImportEDF(edfPath, common.StudyAttrs{}); err != nil {
+		if _, err := db.ImportEDF(edfPath, domain.StudyAttrs{}); err != nil {
 			db.Close()
 			b.Fatal(err)
 		}
@@ -206,7 +206,7 @@ func BenchmarkImport32Channels512Hz24h(b *testing.B) {
 		}
 		b.StartTimer()
 
-		if _, err := db.ImportEDF(edfPath, common.StudyAttrs{}); err != nil {
+		if _, err := db.ImportEDF(edfPath, domain.StudyAttrs{}); err != nil {
 			db.Close()
 			b.Fatal(err)
 		}

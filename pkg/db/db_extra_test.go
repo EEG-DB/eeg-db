@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,7 +18,7 @@ func openTestDBExtra(t *testing.T) (*DB, string) {
 	opts := Options{
 		DataDir:         dir,
 		MemTableSize:    64 * 1024 * 1024,
-		BlockDurationMs: common.DefaultBlockDurationMs,
+		BlockDurationMs: domain.DefaultBlockDurationMs,
 	}
 	db, err := Open(opts)
 	require.NoError(t, err)
@@ -29,7 +29,7 @@ func openTestDBExtra(t *testing.T) (*DB, string) {
 func TestDBUpdateStudyNotFound(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	err := db.UpdateStudy(&common.Study{
+	err := db.UpdateStudy(&domain.Study{
 		StudyID: "nonexistent",
 		Name:    "test",
 	})
@@ -56,7 +56,7 @@ func TestDBGetStudyNotFound(t *testing.T) {
 func TestDBCreateStudyEmptyIDExtra(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	study := &common.Study{}
+	study := &domain.Study{}
 	err := db.CreateStudy(study)
 	require.NoError(t, err)
 	assert.NotEmpty(t, study.StudyID)
@@ -93,15 +93,15 @@ func TestDBListStudiesEmpty(t *testing.T) {
 func TestDBStatsExtra(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	mustCreateStudy(t, db, &common.Study{
+	mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Lab: "lab1",
 		},
 	})
-	mustCreateStudy(t, db, &common.Study{
+	mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 2",
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Lab: "lab2",
 		},
 	})
@@ -119,12 +119,12 @@ func TestDBCheckValidReferencedSSTable(t *testing.T) {
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 
-	study := &common.Study{
+	study := &domain.Study{
 		Name: "check valid",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
-		SSTableFiles: []common.SSTableRef{{
+		SSTableFiles: []domain.SSTableRef{{
 			FilePath:  path,
 			NumBlocks: 1,
 			DataSize:  info.Size(),
@@ -145,12 +145,12 @@ func TestDBCheckDetectsMissingAndOrphanSSTables(t *testing.T) {
 	orphanPath := writeCheckSSTable(t, dir, "orphan.edb")
 	require.FileExists(t, orphanPath)
 
-	study := &common.Study{
+	study := &domain.Study{
 		Name: "check missing",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
-		SSTableFiles: []common.SSTableRef{{
+		SSTableFiles: []domain.SSTableRef{{
 			FilePath: filepath.Join(dir, "sstables", "missing.edb"),
 		}},
 	}
@@ -175,13 +175,13 @@ func TestDBBackupRestoreRoundTrip(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	study := mustCreateStudy(t, database, &common.Study{
+	study := mustCreateStudy(t, database, &domain.Study{
 		Name: "backup",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	_, err = database.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT16, []int16{7, 8, 9})
+	_, err = database.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{7, 8, 9})
 	require.NoError(t, err)
 	manifest, err := database.Backup(backupDir)
 	require.NoError(t, err)
@@ -213,13 +213,13 @@ func TestRestoreBackupRejectsChecksumMismatch(t *testing.T) {
 		MemTableSize: 64 * 1024 * 1024,
 	})
 	require.NoError(t, err)
-	study := mustCreateStudy(t, database, &common.Study{
+	study := mustCreateStudy(t, database, &domain.Study{
 		Name: "backup bad checksum",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	_, err = database.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT16, []int16{1})
+	_, err = database.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{1})
 	require.NoError(t, err)
 	manifest, err := database.Backup(backupDir)
 	require.NoError(t, err)
@@ -246,15 +246,15 @@ func TestDBFindStudiesEmpty(t *testing.T) {
 func writeCheckSSTable(t *testing.T, dataDir, name string) string {
 	t.Helper()
 	path := filepath.Join(dataDir, "sstables", name)
-	writer, err := sstable.NewWriter(path, common.DefaultBlockDurationMs)
+	writer, err := sstable.NewWriter(path, domain.DefaultBlockDurationMs)
 	require.NoError(t, err)
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "C3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 	}
 	require.NoError(t, writer.WriteChannelDirectory(channels))
-	require.NoError(t, writer.WriteBlock(0, []common.ColumnChunk{{
+	require.NoError(t, writer.WriteBlock(0, []domain.ColumnChunk{{
 		ChannelID: 0,
-		DataType:  common.DataTypeADC_RAW_INT16,
+		DataType:  domain.DataTypeADC_RAW_INT16,
 		Samples:   []int16{1, 2, 3},
 	}}))
 	require.NoError(t, writer.Close())
@@ -264,9 +264,9 @@ func writeCheckSSTable(t *testing.T, dataDir, name string) string {
 func TestDBFindStudiesNonExistentAttribute(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	mustCreateStudy(t, db, &common.Study{
+	mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Lab: "lab1",
 		},
 	})
@@ -280,10 +280,10 @@ func TestDBFindStudiesNonExistentAttribute(t *testing.T) {
 func TestDBWriteSampleAndQueryNonexistentChannel(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	s := mustCreateStudy(t, db, &common.Study{
+	s := mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 
@@ -298,12 +298,12 @@ func TestDBQueryChannelWithCorruptedSSTable(t *testing.T) {
 
 	sstPath := "/nonexistent/path/file.edb"
 
-	s := mustCreateStudy(t, db, &common.Study{
+	s := mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
-		SSTableFiles: []common.SSTableRef{
+		SSTableFiles: []domain.SSTableRef{
 			{FilePath: sstPath},
 		},
 	})
@@ -318,12 +318,12 @@ func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 
 	sstPath := "/nonexistent/path/file2.edb"
 
-	s := mustCreateStudy(t, db, &common.Study{
+	s := mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
-		SSTableFiles: []common.SSTableRef{
+		SSTableFiles: []domain.SSTableRef{
 			{FilePath: sstPath},
 		},
 	})
@@ -336,10 +336,10 @@ func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 func TestDBWriteSampleAndFlushEmptyMemtable(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	s := mustCreateStudy(t, db, &common.Study{
+	s := mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 
@@ -353,12 +353,12 @@ func TestDBMultipleSSTableFiles(t *testing.T) {
 	sstPath1 := filepath.Join(dir, "sstables", "test1.edb")
 	sstPath2 := filepath.Join(dir, "sstables", "test2.edb")
 
-	s := mustCreateStudy(t, db, &common.Study{
+	s := mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
-		SSTableFiles: []common.SSTableRef{
+		SSTableFiles: []domain.SSTableRef{
 			{FilePath: sstPath1},
 			{FilePath: sstPath2},
 		},
@@ -373,7 +373,7 @@ func TestDBCreateStudyWithAutoTimestamp(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
 	before := time.Now().UTC()
-	study := mustCreateStudy(t, db, &common.Study{Name: "Study 1"})
+	study := mustCreateStudy(t, db, &domain.Study{Name: "Study 1"})
 	after := time.Now().UTC()
 
 	got, err := db.GetStudy(study.StudyID)
@@ -386,9 +386,9 @@ func TestDBCreateStudyWithAutoTimestamp(t *testing.T) {
 func TestDBDeleteStudyRemovesFromIndex(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	s := mustCreateStudy(t, db, &common.Study{
+	s := mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Lab: "lab1",
 		},
 	})
@@ -405,9 +405,9 @@ func TestDBDeleteStudyRemovesFromIndex(t *testing.T) {
 func TestDBUpdateStudyUpdatesIndex(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	s := mustCreateStudy(t, db, &common.Study{
+	s := mustCreateStudy(t, db, &domain.Study{
 		Name: "Study 1",
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Lab: "lab1",
 		},
 	})

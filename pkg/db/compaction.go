@@ -6,7 +6,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine/compaction"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
@@ -21,7 +21,7 @@ func (db *DB) CompactStudy(studyID string) error {
 	return db.compactStudyAtLevel(studyID, compaction.CompactStudyL1)
 }
 
-func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*common.Study, string, eegcodec.BlockCodec) (string, common.SSTableRef, []string, error)) error {
+func (db *DB) compactStudyAtLevel(studyID string, compactFn func(*domain.Study, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		return err

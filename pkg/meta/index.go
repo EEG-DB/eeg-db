@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -23,7 +23,7 @@ func NewIndex(db *sql.DB) *Index {
 }
 
 // IndexStudy adds or updates a study in the index.
-func (idx *Index) IndexStudy(study *common.Study) {
+func (idx *Index) IndexStudy(study *domain.Study) {
 	tx, err := idx.db.Begin()
 	if err != nil {
 		indexLog.Error("index study failed: begin tx", "study_id", study.StudyID, "err", err)
@@ -125,7 +125,7 @@ func (idx *Index) GetStudyAttrs(studyID string) (map[string]string, bool) {
 }
 
 // Rebuild rebuilds the index from a list of studies.
-func (idx *Index) Rebuild(studies []*common.Study) {
+func (idx *Index) Rebuild(studies []*domain.Study) {
 	tx, err := idx.db.Begin()
 	if err != nil {
 		indexLog.Error("rebuild index failed: begin tx", "err", err)
@@ -170,7 +170,7 @@ func (idx *Index) Stats() map[string]interface{} {
 	}
 }
 
-func (idx *Index) indexStudyTx(tx *sql.Tx, study *common.Study) error {
+func (idx *Index) indexStudyTx(tx *sql.Tx, study *domain.Study) error {
 	if err := deleteStudyAttrsTx(tx, study.StudyID); err != nil {
 		return err
 	}

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 type erpResponse struct {
@@ -123,7 +123,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filter := common.QueryEventsFilter{
+	filter := domain.QueryEventsFilter{
 		Type:       firstNonEmpty(q.Get("type"), q.Get("event_type")),
 		CodePrefix: q.Get("code"),
 		TrialID:    q.Get("trial_id"),
@@ -134,9 +134,9 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	artifacts := []common.Event(nil)
+	artifacts := []domain.Event(nil)
 	if rejectArtifact {
-		artifacts, err = s.database.QueryEvents(studyID, common.QueryEventsFilter{Type: common.EventTypeArtifact})
+		artifacts, err = s.database.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return

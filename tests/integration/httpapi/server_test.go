@@ -19,7 +19,7 @@ import (
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
@@ -58,12 +58,12 @@ func TestAPICreateStudyServerAssignsID(t *testing.T) {
 
 	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{"name": "A"})
 	require.Equal(t, http.StatusCreated, rr.Code)
-	var s1 common.Study
+	var s1 domain.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &s1))
 
 	rr = makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{"name": "B"})
 	require.Equal(t, http.StatusCreated, rr.Code)
-	var s2 common.Study
+	var s2 domain.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &s2))
 	assert.NotEqual(t, s1.StudyID, s2.StudyID)
 }
@@ -227,7 +227,7 @@ func TestAPIGetStudy(t *testing.T) {
 	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+created.StudyID, nil)
 	assert.Equal(t, http.StatusOK, rr.Code)
 
-	var study common.Study
+	var study domain.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
 	assert.Equal(t, created.StudyID, study.StudyID)
 }
@@ -251,7 +251,7 @@ func TestAPIUpdateStudy(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusOK, rr.Code)
 
-	var study common.Study
+	var study domain.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
 	assert.Equal(t, "New", study.Name)
 }
@@ -389,7 +389,7 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 	created := postStudy(t, server, map[string]interface{}{
 		"name": "batch_api",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "CH0", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 512},
+			{"channel_id": 0, "label": "CH0", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 512},
 		},
 	})
 
@@ -426,7 +426,7 @@ func TestAPIWriteProtobufUsesGeneratedV1Messages(t *testing.T) {
 	created := postStudy(t, server, map[string]interface{}{
 		"name": "protobuf_api",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "CH0", "data_type": common.DataTypeADC_RAW_INT16, "sample_rate": 512},
+			{"channel_id": 0, "label": "CH0", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 512},
 		},
 	})
 
@@ -503,7 +503,7 @@ func createTestEDFFile(t *testing.T, dir string, numSignals, numRecords, samples
 	return path
 }
 
-func postEDFImport(t *testing.T, server *testServer, url string) common.Study {
+func postEDFImport(t *testing.T, server *testServer, url string) domain.Study {
 	t.Helper()
 	edfPath := createTestEDFFile(t, t.TempDir(), 2, 3, 10)
 
@@ -523,7 +523,7 @@ func postEDFImport(t *testing.T, server *testServer, url string) common.Study {
 	server.Server.Handler().ServeHTTP(rr, req)
 	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
 
-	var study common.Study
+	var study domain.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
 	return study
 }
@@ -537,7 +537,7 @@ func TestAPIImportEDF(t *testing.T) {
 	require.NotNil(t, study.SourceFile)
 	assert.NotEmpty(t, study.SourceFile.SHA256)
 	assert.Equal(t, "test.edf", study.SourceFile.OriginalName)
-	assert.Equal(t, common.EEGDBVersion, study.SourceFile.SoftwareVersion)
+	assert.Equal(t, domain.EEGDBVersion, study.SourceFile.SoftwareVersion)
 
 	got, err := server.Database.GetStudy(study.StudyID)
 	require.NoError(t, err)
@@ -671,7 +671,7 @@ func TestAPIBDFImportExportRoundtrip(t *testing.T) {
 	require.NoError(t, json.Unmarshal(importRR.Body.Bytes(), &importResp))
 	require.NotEmpty(t, importResp.StudyID)
 	require.NotEmpty(t, importResp.Channels)
-	assert.EqualValues(t, common.DataTypeADC_RAW_INT24, importResp.Channels[0].DataType,
+	assert.EqualValues(t, domain.DataTypeADC_RAW_INT24, importResp.Channels[0].DataType,
 		"channel DataType in import response should be INT24 for BDF")
 
 	// POST /api/v1/studies/{id}/export

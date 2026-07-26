@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	eegdbtest "github.com/eegdb/eegdb/testing"
 )
 
@@ -27,7 +27,7 @@ func makeRequest(t *testing.T, server *testServer, method, path string, body int
 	return server.Request(t, method, path, body)
 }
 
-func postStudy(t *testing.T, server *testServer, body map[string]interface{}) common.Study {
+func postStudy(t *testing.T, server *testServer, body map[string]interface{}) domain.Study {
 	t.Helper()
 	return server.PostStudy(t, body)
 }

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,21 +21,21 @@ func TestWriterBundleInt16RoundTrip(t *testing.T) {
 			samples[ch][i] = int16(int16(ch)*100 + int16(math.Round(20*math.Sin(2*math.Pi*8*tm+float64(ch)))))
 		}
 	}
-	chunks := make([]common.ColumnChunk, 4)
+	chunks := make([]domain.ColumnChunk, 4)
 	for ch := 0; ch < 4; ch++ {
-		chunks[ch] = common.ColumnChunk{
+		chunks[ch] = domain.ColumnChunk{
 			ChannelID:  uint16(ch),
-			DataType:   common.DataTypeADC_RAW_INT16,
+			DataType:   domain.DataTypeADC_RAW_INT16,
 			StartIndex: 0,
 			Samples:    samples[ch],
 		}
 	}
-	channels := make([]common.ChannelDef, 4)
+	channels := make([]domain.ChannelDef, 4)
 	for ch := 0; ch < 4; ch++ {
-		channels[ch] = common.ChannelDef{
+		channels[ch] = domain.ChannelDef{
 			ChannelID:  uint16(ch),
 			Label:      "EEG",
-			DataType:   common.DataTypeADC_RAW_INT16,
+			DataType:   domain.DataTypeADC_RAW_INT16,
 			SampleRate: 250,
 		}
 	}
@@ -75,24 +75,24 @@ func TestWriterMultiChannelRiceBundleManyChannelsRoundTrip(t *testing.T) {
 		ch = 12
 	)
 	samples := make([][]int16, ch)
-	chunks := make([]common.ColumnChunk, ch)
-	channels := make([]common.ChannelDef, ch)
+	chunks := make([]domain.ColumnChunk, ch)
+	channels := make([]domain.ChannelDef, ch)
 	for c := 0; c < ch; c++ {
 		samples[c] = make([]int16, n)
 		for i := range samples[c] {
 			base := int16(500 + i/8 + (i%11 - 5))
 			samples[c][i] = base + int16(c*2+(i+c)%4)
 		}
-		chunks[c] = common.ColumnChunk{
+		chunks[c] = domain.ColumnChunk{
 			ChannelID:  uint16(c),
-			DataType:   common.DataTypeADC_RAW_INT16,
+			DataType:   domain.DataTypeADC_RAW_INT16,
 			StartIndex: 0,
 			Samples:    samples[c],
 		}
-		channels[c] = common.ChannelDef{
+		channels[c] = domain.ChannelDef{
 			ChannelID:  uint16(c),
 			Label:      "EEG",
-			DataType:   common.DataTypeADC_RAW_INT16,
+			DataType:   domain.DataTypeADC_RAW_INT16,
 			SampleRate: 500,
 		}
 	}
@@ -125,8 +125,8 @@ func TestWriterGraphRiceBundleRoundTrip(t *testing.T) {
 		ch = 5
 	)
 	samples := make([][]int16, ch)
-	chunks := make([]common.ColumnChunk, ch)
-	channels := make([]common.ChannelDef, ch)
+	chunks := make([]domain.ColumnChunk, ch)
+	channels := make([]domain.ChannelDef, ch)
 	for c := 0; c < ch; c++ {
 		samples[c] = make([]int16, n)
 	}
@@ -137,16 +137,16 @@ func TestWriterGraphRiceBundleRoundTrip(t *testing.T) {
 		}
 	}
 	for c := 0; c < ch; c++ {
-		chunks[c] = common.ColumnChunk{
+		chunks[c] = domain.ColumnChunk{
 			ChannelID:  uint16(c),
-			DataType:   common.DataTypeADC_RAW_INT16,
+			DataType:   domain.DataTypeADC_RAW_INT16,
 			StartIndex: 100,
 			Samples:    samples[c],
 		}
-		channels[c] = common.ChannelDef{
+		channels[c] = domain.ChannelDef{
 			ChannelID:  uint16(c),
 			Label:      "EEG",
-			DataType:   common.DataTypeADC_RAW_INT16,
+			DataType:   domain.DataTypeADC_RAW_INT16,
 			SampleRate: 300,
 		}
 	}

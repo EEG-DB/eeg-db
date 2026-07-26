@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,16 +15,16 @@ func TestLossyWriterReaderRoundTrip(t *testing.T) {
 	w, err := NewWriterWithCodecAndLossy(path, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecDWT)
 	require.NoError(t, err)
 
-	channels := []common.ChannelDef{{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 250}}
+	channels := []domain.ChannelDef{{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 250}}
 	require.NoError(t, w.WriteChannelDirectory(channels))
 
 	samples := make([]int16, 2500)
 	for i := range samples {
 		samples[i] = int16(i % 500)
 	}
-	require.NoError(t, w.WriteBlock(0, []common.ColumnChunk{{
+	require.NoError(t, w.WriteBlock(0, []domain.ColumnChunk{{
 		ChannelID: 0,
-		DataType:  common.DataTypeADC_RAW_INT16,
+		DataType:  domain.DataTypeADC_RAW_INT16,
 		Samples:   samples,
 	}}))
 	require.NoError(t, w.Close())

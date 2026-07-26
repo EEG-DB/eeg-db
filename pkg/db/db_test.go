@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
@@ -25,7 +25,7 @@ func openTestDB(t *testing.T) *DB {
 	return db
 }
 
-func mustCreateStudy(t *testing.T, db *DB, study *common.Study) *common.Study {
+func mustCreateStudy(t *testing.T, db *DB, study *domain.Study) *domain.Study {
 	t.Helper()
 	require.NoError(t, db.CreateStudy(study))
 	return study
@@ -36,15 +36,15 @@ func mustCreateStudy(t *testing.T, db *DB, study *common.Study) *common.Study {
 func TestDBCreateAndGetStudy(t *testing.T) {
 	db := openTestDB(t)
 
-	study := &common.Study{
+	study := &domain.Study{
 		Name: "Subject 1 Baseline",
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Lab:      "PKU",
 			Paradigm: "oddball",
 		},
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
-			{ChannelID: 1, Label: "EEG_F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+			{ChannelID: 1, Label: "EEG_F4", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	}
 
@@ -60,7 +60,7 @@ func TestDBCreateAndGetStudy(t *testing.T) {
 
 func TestDBCreateStudyEmptyID(t *testing.T) {
 	db := openTestDB(t)
-	study := &common.Study{}
+	study := &domain.Study{}
 	err := db.CreateStudy(study)
 	require.NoError(t, err)
 	assert.NotEmpty(t, study.StudyID)
@@ -72,8 +72,8 @@ func TestDBCreateStudyEmptyID(t *testing.T) {
 
 func TestDBCreateStudyAssignsDistinctIDs(t *testing.T) {
 	db := openTestDB(t)
-	s1 := &common.Study{Name: "a", Attributes: common.StudyAttrs{Lab: "L1"}}
-	s2 := &common.Study{Name: "b", Attributes: common.StudyAttrs{Lab: "L2"}}
+	s1 := &domain.Study{Name: "a", Attributes: domain.StudyAttrs{Lab: "L1"}}
+	s2 := &domain.Study{Name: "b", Attributes: domain.StudyAttrs{Lab: "L2"}}
 	require.NoError(t, db.CreateStudy(s1))
 	require.NoError(t, db.CreateStudy(s2))
 	assert.NotEqual(t, s1.StudyID, s2.StudyID)
@@ -82,7 +82,7 @@ func TestDBCreateStudyAssignsDistinctIDs(t *testing.T) {
 func TestDBUpdateStudy(t *testing.T) {
 	db := openTestDB(t)
 
-	s := mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "old"}})
+	s := mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "old"}})
 
 	s.Attributes.Lab = "new"
 	err := db.UpdateStudy(s)
@@ -95,7 +95,7 @@ func TestDBUpdateStudy(t *testing.T) {
 func TestDBDeleteStudy(t *testing.T) {
 	db := openTestDB(t)
 
-	s := mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "L"}})
+	s := mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "L"}})
 
 	err := db.DeleteStudy(s.StudyID)
 	require.NoError(t, err)
@@ -107,9 +107,9 @@ func TestDBDeleteStudy(t *testing.T) {
 func TestDBListStudies(t *testing.T) {
 	db := openTestDB(t)
 
-	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "A"}})
-	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "B"}})
-	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "C"}})
+	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "A"}})
+	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "B"}})
+	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "C"}})
 
 	ids := db.ListStudies()
 	assert.Len(t, ids, 3)
@@ -120,9 +120,9 @@ func TestDBListStudies(t *testing.T) {
 func TestDBFindStudies(t *testing.T) {
 	db := openTestDB(t)
 
-	pkuOddball := mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "oddball"}})
-	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "PKU", Paradigm: "resting"}})
-	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "THU", Paradigm: "oddball"}})
+	pkuOddball := mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "PKU", Paradigm: "oddball"}})
+	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "PKU", Paradigm: "resting"}})
+	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "THU", Paradigm: "oddball"}})
 
 	// lab=PKU AND paradigm=oddball => one study
 	results, err := db.FindStudies(map[string]string{"lab": "PKU", "paradigm": "oddball"})
@@ -139,7 +139,7 @@ func TestDBFindStudies(t *testing.T) {
 func TestDBFindStudiesNoMatch(t *testing.T) {
 	db := openTestDB(t)
 
-	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "PKU"}})
+	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "PKU"}})
 
 	results, err := db.FindStudies(map[string]string{"lab": "MIT"})
 	require.NoError(t, err)
@@ -151,15 +151,15 @@ func TestDBFindStudiesNoMatch(t *testing.T) {
 func TestDBWriteSampleAndFlush(t *testing.T) {
 	db := openTestDB(t)
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
-		{ChannelID: 1, Label: "EEG_F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+		{ChannelID: 1, Label: "EEG_F4", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
-	study := mustCreateStudy(t, db, &common.Study{
+	study := mustCreateStudy(t, db, &domain.Study{
 		Name:       "Streaming Test",
 		Channels:   channels,
-		Attributes: common.StudyAttrs{Lab: "stream"},
+		Attributes: domain.StudyAttrs{Lab: "stream"},
 	})
 
 	// Write samples via real-time path
@@ -211,7 +211,7 @@ func TestDBImportEDF(t *testing.T) {
 
 	edfPath := createEDFFile(t, 2, 5, 10)
 
-	study, err := db.ImportEDF(edfPath, common.StudyAttrs{
+	study, err := db.ImportEDF(edfPath, domain.StudyAttrs{
 		Lab:        "import_lab",
 		DeviceType: "EDF",
 	})
@@ -232,7 +232,7 @@ func TestDBImportEDFThenQuery(t *testing.T) {
 
 	edfPath := createEDFFile(t, 2, 3, 10)
 
-	study, err := db.ImportEDF(edfPath, common.StudyAttrs{Lab: "query_lab"})
+	study, err := db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "query_lab"})
 	require.NoError(t, err)
 
 	// Query channel 0
@@ -251,7 +251,7 @@ func TestDBImportEDFFindByAttribute(t *testing.T) {
 
 	edfPath := createEDFFile(t, 1, 2, 5)
 
-	study, err := db.ImportEDF(edfPath, common.StudyAttrs{
+	study, err := db.ImportEDF(edfPath, domain.StudyAttrs{
 		Lab:      "special_lab",
 		Paradigm: "oddball",
 	})
@@ -269,13 +269,13 @@ func TestDBImportEDFFindByAttribute(t *testing.T) {
 func TestDBQueryChannelRange(t *testing.T) {
 	db := openTestDB(t)
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
-	study := mustCreateStudy(t, db, &common.Study{
+	study := mustCreateStudy(t, db, &domain.Study{
 		Channels:   channels,
-		Attributes: common.StudyAttrs{Lab: "range"},
+		Attributes: domain.StudyAttrs{Lab: "range"},
 	})
 
 	// Write samples: each at t=0, t=1ms, t=2ms, ...
@@ -299,8 +299,8 @@ func TestDBQueryChannelRange(t *testing.T) {
 func TestDBStats(t *testing.T) {
 	db := openTestDB(t)
 
-	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "A"}})
-	mustCreateStudy(t, db, &common.Study{Attributes: common.StudyAttrs{Lab: "B"}})
+	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "A"}})
+	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "B"}})
 
 	stats := db.Stats()
 	assert.Equal(t, 2, stats["studies"])
@@ -316,8 +316,8 @@ func TestDBPersistenceAcrossReopen(t *testing.T) {
 	// Open, create studies, close
 	db1, err := Open(opts)
 	require.NoError(t, err)
-	persist1 := &common.Study{Attributes: common.StudyAttrs{Lab: "L1"}}
-	persist2 := &common.Study{Attributes: common.StudyAttrs{Lab: "L2"}}
+	persist1 := &domain.Study{Attributes: domain.StudyAttrs{Lab: "L1"}}
+	persist2 := &domain.Study{Attributes: domain.StudyAttrs{Lab: "L2"}}
 	require.NoError(t, db1.CreateStudy(persist1))
 	require.NoError(t, db1.CreateStudy(persist2))
 	db1.Close()
@@ -349,7 +349,7 @@ func TestDBEndToEndEDFWorkflow(t *testing.T) {
 	edfPath := createEDFFile(t, 3, 5, 20)
 
 	// Step 1: Import
-	study, err := db.ImportEDF(edfPath, common.StudyAttrs{
+	study, err := db.ImportEDF(edfPath, domain.StudyAttrs{
 		Lab:      "e2e_lab",
 		Paradigm: "e2e_paradigm",
 	})
@@ -374,10 +374,10 @@ func TestDBImportBDFThenQueryInt24(t *testing.T) {
 	bdfPath, err := ingest.CreateSampleBDF(dir)
 	require.NoError(t, err)
 
-	study, err := db.ImportEDF(bdfPath, common.StudyAttrs{Lab: "bdf_lab"})
+	study, err := db.ImportEDF(bdfPath, domain.StudyAttrs{Lab: "bdf_lab"})
 	require.NoError(t, err)
 	require.NotEmpty(t, study.Channels)
-	assert.EqualValues(t, common.DataTypeADC_RAW_INT24, study.Channels[0].DataType)
+	assert.EqualValues(t, domain.DataTypeADC_RAW_INT24, study.Channels[0].DataType)
 
 	all, err := db.QueryChannelInt24(study.StudyID, study.Channels[0].ChannelID)
 	require.NoError(t, err)
@@ -397,7 +397,7 @@ func TestDBBDFTestdataImportGetExportRoundtrip(t *testing.T) {
 	bdfPath := "../../testdata/sample.bdf"
 
 	// 1. Import (same as POST /api/v1/import/edf)
-	study, err := db.ImportEDF(bdfPath, common.StudyAttrs{Lab: "bdf_api_test"})
+	study, err := db.ImportEDF(bdfPath, domain.StudyAttrs{Lab: "bdf_api_test"})
 	require.NoError(t, err)
 	require.NotEmpty(t, study.Channels)
 
@@ -406,7 +406,7 @@ func TestDBBDFTestdataImportGetExportRoundtrip(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify DataType survived JSON encode→decode round-trip
-	require.EqualValues(t, common.DataTypeADC_RAW_INT24, got.Channels[0].DataType,
+	require.EqualValues(t, domain.DataTypeADC_RAW_INT24, got.Channels[0].DataType,
 		"DataType must be INT24 after store round-trip")
 	require.Equal(t, study.SourceFileFormat, got.SourceFileFormat)
 

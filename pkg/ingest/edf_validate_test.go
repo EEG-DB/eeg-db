@@ -3,7 +3,7 @@ package ingest
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,7 +23,7 @@ func TestValidateDigitalRange_RejectsBDFRangeForEDFExport(t *testing.T) {
 }
 
 func TestValidateChannelDefForEDFExport_RejectsBDFDigitalMetadata(t *testing.T) {
-	ch := common.ChannelDef{
+	ch := domain.ChannelDef{
 		ChannelID:        1,
 		Label:            "CH1",
 		SampleRate:       10,
@@ -39,7 +39,7 @@ func TestValidateChannelDefForEDFExport_RejectsBDFDigitalMetadata(t *testing.T) 
 }
 
 func TestValidateChannelDefForEDFExport_OK(t *testing.T) {
-	ch := common.ChannelDef{
+	ch := domain.ChannelDef{
 		ChannelID:        0,
 		Label:            "EEG",
 		SampleRate:       256,
@@ -53,13 +53,13 @@ func TestValidateChannelDefForEDFExport_OK(t *testing.T) {
 }
 
 func TestValidateStudyForExport_MissingSourceFileFormat(t *testing.T) {
-	err := validateStudyForExport(&common.Study{})
+	err := validateStudyForExport(&domain.Study{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "source_file_format")
 }
 
 func TestValidateStudyForExport_MissingRecordStartTime(t *testing.T) {
-	study := &common.Study{
+	study := &domain.Study{
 		SourceFileFormat: FormatEDFPlus,
 		DataRecordDurSec: 1.0,
 	}
@@ -83,7 +83,7 @@ func TestValidateEDFSignal_RejectsInvalidPhysical(t *testing.T) {
 }
 
 func TestSamplesPerRecordForExport_PrefersStoredSPR(t *testing.T) {
-	ch := common.ChannelDef{
+	ch := domain.ChannelDef{
 		SampleRate:       9999,
 		SamplesPerRecord: 256,
 	}

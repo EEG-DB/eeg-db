@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,7 +38,7 @@ func TestAPIDownsampleQuery(t *testing.T) {
 func TestAPIQueryEvents(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{})
-	require.NoError(t, server.Database.AppendEvents(study.StudyID, []common.Event{
+	require.NoError(t, server.Database.AppendEvents(study.StudyID, []domain.Event{
 		{Onset: 100, Code: "A"},
 		{Onset: 200, Code: "B"},
 	}))
@@ -72,12 +72,12 @@ func TestAPIWriteEventsWithSchema(t *testing.T) {
 
 	var resp struct {
 		Count  int            `json:"count"`
-		Events []common.Event `json:"events"`
+		Events []domain.Event `json:"events"`
 	}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	require.Equal(t, 1, resp.Count)
 	require.Len(t, resp.Events, 1)
-	assert.Equal(t, common.EventTypeStimulus, resp.Events[0].Type)
+	assert.Equal(t, domain.EventTypeStimulus, resp.Events[0].Type)
 	assert.Equal(t, "rare", resp.Events[0].Attributes["condition"])
 }
 

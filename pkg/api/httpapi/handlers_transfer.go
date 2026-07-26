@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
@@ -21,19 +21,19 @@ const maxImportEDFUploadBytes int64 = 2 << 30 // 2 GiB
 type ImportEDFResponse struct {
 	StudyID             string                     `json:"study_id" example:"1792181234567892992"`
 	Name                string                     `json:"name" example:"1792181234567892992"`
-	Channels            []common.ChannelDef        `json:"channels"`
+	Channels            []domain.ChannelDef        `json:"channels"`
 	NumSamples          int64                      `json:"num_samples" example:"153600"`
 	StartIndex          uint64                     `json:"start_index"`
 	EndIndex            uint64                     `json:"end_index"`
 	SSTablePath         string                     `json:"sstable_path,omitempty"`
-	Attributes          common.StudyAttrs          `json:"attributes"`
+	Attributes          domain.StudyAttrs          `json:"attributes"`
 	SourceFileFormat    string                     `json:"source_file_format" example:"bdfplus"` // from EDFlib content, not filename
 	SourceFormatWarning string                     `json:"source_format_warning,omitempty"`
-	SourceFile          *common.SourceFileMetadata `json:"source_file,omitempty"`
+	SourceFile          *domain.SourceFileMetadata `json:"source_file,omitempty"`
 	ResumeJobID         string                     `json:"resume_job_id,omitempty"`
 }
 
-func toImportEDFResponse(study *common.Study) ImportEDFResponse {
+func toImportEDFResponse(study *domain.Study) ImportEDFResponse {
 	resp := ImportEDFResponse{
 		StudyID:             study.StudyID,
 		Name:                study.Name,
@@ -122,7 +122,7 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Close()
 
-	attrs := common.StudyAttrs{
+	attrs := domain.StudyAttrs{
 		Lab:        r.FormValue("lab"),
 		DeviceType: r.FormValue("device_type"),
 		Paradigm:   r.FormValue("paradigm"),

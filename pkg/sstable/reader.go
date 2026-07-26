@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -20,7 +20,7 @@ type Reader struct {
 	file           *os.File
 	data           []byte // mmap or read into memory
 	header         FileHeader
-	channels       []common.ChannelDef
+	channels       []domain.ChannelDef
 	blockEntries   []BlockIndexEntry
 	channelEntries []ChannelIndexEntry
 	channelBlooms  channelBloomTable
@@ -100,7 +100,7 @@ func NewReader(path string) (*Reader, error) {
 	}
 	r.header.HeaderCRC32 = expectedCRC // restore
 
-	if r.header.Flags&common.FileFlagTombstone != 0 {
+	if r.header.Flags&domain.FileFlagTombstone != 0 {
 		parseErr = fmt.Errorf("sstable is tombstoned: %s", path)
 		readerLogger.Debug("reject tombstoned sstable", "path", path)
 		return nil, parseErr
@@ -211,7 +211,7 @@ func (r *Reader) MaybeHasChannelData(channelID uint16, startIndex, endIndex uint
 }
 
 // Channels returns channel definitions
-func (r *Reader) Channels() []common.ChannelDef {
+func (r *Reader) Channels() []domain.ChannelDef {
 	return r.channels
 }
 
@@ -337,7 +337,7 @@ func (r *Reader) findBlockIndexByIndex(targetIndex uint64) int {
 	return left
 }
 
-func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, channelID uint16, queryStart, queryEnd uint64) (*common.ColumnChunk, error) {
+func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, channelID uint16, queryStart, queryEnd uint64) (*domain.ColumnChunk, error) {
 	if blockOffset+uint64(blockSize) > uint64(len(r.data)) {
 		return nil, fmt.Errorf("block out of bounds: offset=%d size=%d", blockOffset, blockSize)
 	}
@@ -409,8 +409,8 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 				sampleEnd = int(queryEnd - chunkAbsStart)
 			}
 
-			var chunk common.ColumnChunk
-			if ch.CompressAlgo == common.CompressMultiChannelFLAC || ch.CompressAlgo == common.CompressMultiChannelRice || ch.CompressAlgo == common.CompressGraphRice {
+			var chunk domain.ColumnChunk
+			if ch.CompressAlgo == domain.CompressMultiChannelFLAC || ch.CompressAlgo == domain.CompressMultiChannelRice || ch.CompressAlgo == domain.CompressGraphRice {
 				if len(bundleData) == 0 {
 					return nil, fmt.Errorf("bundle chunk without bundle payload")
 				}

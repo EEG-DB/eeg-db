@@ -6,7 +6,8 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/requestctx"
 )
 
 func requestOperator(r *http.Request) string {
@@ -23,7 +24,7 @@ func requestAuditDetail(r *http.Request) map[string]interface{} {
 	detail := map[string]interface{}{
 		"operator":    requestOperator(r),
 		"remote_addr": clientAddress(r),
-		"request_id":  common.RequestID(r.Context()),
+		"request_id":  requestctx.RequestID(r.Context()),
 	}
 	if p, ok := auth.PrincipalFromContext(r.Context()); ok {
 		detail["token_id"] = p.TokenID
@@ -44,7 +45,7 @@ func (s *HTTPServer) auditRequest(r *http.Request, action, studyID string, detai
 	s.database.Audit(action, studyID, auditDetail)
 }
 
-func sourceFileFromRequest(r *http.Request, originalName, storedPath string) *common.SourceFileMetadata {
+func sourceFileFromRequest(r *http.Request, originalName, storedPath string) *domain.SourceFileMetadata {
 	sourceURI := strings.TrimSpace(r.FormValue("source_uri"))
 	if sourceURI == "" {
 		sourceURI = strings.TrimSpace(r.Header.Get("X-EEGDB-Source"))
@@ -52,12 +53,12 @@ func sourceFileFromRequest(r *http.Request, originalName, storedPath string) *co
 	if sourceURI == "" {
 		sourceURI = originalName
 	}
-	return &common.SourceFileMetadata{
+	return &domain.SourceFileMetadata{
 		OriginalName:    originalName,
 		SourceURI:       sourceURI,
 		StoredPath:      storedPath,
 		ImportedBy:      requestOperator(r),
-		SoftwareVersion: common.EEGDBVersion,
+		SoftwareVersion: domain.EEGDBVersion,
 	}
 }
 

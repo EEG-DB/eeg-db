@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"gopkg.in/yaml.v3"
 )
@@ -203,7 +203,7 @@ func (c *Config) validate() error {
 		return fmt.Errorf("query.max_concurrent must be non-negative")
 	}
 	if c.Storage.BlockDurationMs == 0 {
-		c.Storage.BlockDurationMs = common.DefaultBlockDurationMs
+		c.Storage.BlockDurationMs = domain.DefaultBlockDurationMs
 	}
 	if c.Cluster.SnowflakeNodeID < 0 || c.Cluster.SnowflakeNodeID > 1023 {
 		return fmt.Errorf("cluster.snowflake_node_id must be 0–1023")

@@ -3,7 +3,7 @@ package sstable
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,15 +31,15 @@ func TestBloomFilterSerializeRoundTrip(t *testing.T) {
 func TestReaderBloomSkipAbsentChannel(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/bloom.edb"
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
-		{ChannelID: 1, Label: "F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+		{ChannelID: 1, Label: "F4", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 	w, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory(channels))
-	require.NoError(t, w.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 0, Samples: []int16{1, 2, 3}},
+	require.NoError(t, w.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 0, Samples: []int16{1, 2, 3}},
 	}))
 	require.NoError(t, w.Close())
 

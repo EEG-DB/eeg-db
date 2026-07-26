@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,9 +15,9 @@ func TestSSTableWriteReadRoundTrip(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", Type: "EEG", Unit: "uV", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
-		{ChannelID: 1, Label: "EEG_F4", Type: "EEG", Unit: "uV", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", Type: "EEG", Unit: "uV", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+		{ChannelID: 1, Label: "EEG_F4", Type: "EEG", Unit: "uV", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	samples0 := []int16{100, 102, 101, 103, 105, 104, 106, 108}
@@ -30,9 +30,9 @@ func TestSSTableWriteReadRoundTrip(t *testing.T) {
 	err = writer.WriteChannelDirectory(channels)
 	require.NoError(t, err)
 
-	err = writer.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: samples0},
-		{ChannelID: 1, DataType: common.DataTypeADC_RAW_INT16, Samples: samples1},
+	err = writer.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, Samples: samples0},
+		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, Samples: samples1},
 	})
 	require.NoError(t, err)
 
@@ -46,7 +46,7 @@ func TestSSTableWriteReadRoundTrip(t *testing.T) {
 
 	// Verify header
 	header := reader.Header()
-	assert.Equal(t, uint8(common.SSTableVersion), header.Version)
+	assert.Equal(t, uint8(domain.SSTableVersion), header.Version)
 	assert.Equal(t, uint16(2), header.NumChannels)
 	assert.Equal(t, uint32(1), header.NumBlocks)
 	assert.Equal(t, uint64(0), header.MinIndex)
@@ -66,8 +66,8 @@ func TestSSTableMultipleBlocks(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "multi_block.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
@@ -78,8 +78,8 @@ func TestSSTableMultipleBlocks(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		startIdx := int64(i) * 3
 		samples := []int16{int16(i * 10), int16(i*10 + 1), int16(i*10 + 2)}
-		err := writer.WriteBlock(startIdx, []common.ColumnChunk{
-			{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: uint64(startIdx), Samples: samples},
+		err := writer.WriteBlock(startIdx, []domain.ColumnChunk{
+			{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: uint64(startIdx), Samples: samples},
 		})
 		require.NoError(t, err)
 	}
@@ -103,14 +103,14 @@ func TestSSTableCorruptionDetection(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "corrupt.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, _ := NewWriter(path, 1000)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
 	})
 	writer.Close()
 

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,16 +22,16 @@ func TestInt24FlushScale67Channels(t *testing.T) {
 	)
 	db := openTestDB(t)
 
-	channels := make([]common.ChannelDef, numChannels)
+	channels := make([]domain.ChannelDef, numChannels)
 	for i := 0; i < numChannels; i++ {
-		channels[i] = common.ChannelDef{
+		channels[i] = domain.ChannelDef{
 			ChannelID:  uint16(i),
 			Label:      fmt.Sprintf("ch%d", i),
-			DataType:   common.DataTypeADC_RAW_INT24,
+			DataType:   domain.DataTypeADC_RAW_INT24,
 			SampleRate: sampleRate,
 		}
 	}
-	study := mustCreateStudy(t, db, &common.Study{
+	study := mustCreateStudy(t, db, &domain.Study{
 		Name:     "int24-scale",
 		Channels: channels,
 	})
@@ -51,7 +51,7 @@ func TestInt24FlushScale67Channels(t *testing.T) {
 		start := uint64(block * samplesPerBlock)
 		blockStart := time.Now()
 		for ch := 0; ch < numChannels; ch++ {
-			_, err := db.WriteContinuousBatch(study.StudyID, uint16(ch), start, common.DataTypeADC_RAW_INT24, makeBlock())
+			_, err := db.WriteContinuousBatch(study.StudyID, uint16(ch), start, domain.DataTypeADC_RAW_INT24, makeBlock())
 			require.NoError(t, err)
 		}
 		t.Logf("upload block %d: %v", block, time.Since(blockStart))

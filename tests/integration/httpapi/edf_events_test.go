@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,7 +18,7 @@ func TestAPIImportEDFPlusEventsQuery(t *testing.T) {
 	edfPath, _, err := ingest.CreateAnnotatedEDFForTest(tmpDir)
 	require.NoError(t, err)
 
-	study, err := server.Database.ImportEDF(edfPath, common.StudyAttrs{Lab: "annot_api"})
+	study, err := server.Database.ImportEDF(edfPath, domain.StudyAttrs{Lab: "annot_api"})
 	require.NoError(t, err)
 	require.NotEmpty(t, study.Events)
 
@@ -28,7 +28,7 @@ func TestAPIImportEDFPlusEventsQuery(t *testing.T) {
 
 	var resp struct {
 		Count  int            `json:"count"`
-		Events []common.Event `json:"events"`
+		Events []domain.Event `json:"events"`
 	}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	assert.Equal(t, 1, resp.Count)

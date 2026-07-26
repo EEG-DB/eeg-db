@@ -5,7 +5,7 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // Options configures the database.
@@ -38,8 +38,8 @@ func DefaultOptions() Options {
 	return Options{
 		DataDir:               "./data",
 		MemTableSize:          64 * 1024 * 1024,
-		BlockDurationMs:       common.DefaultBlockDurationMs,
-		ImportBlockDurationMs: common.DefaultImportBlockDurationMs,
+		BlockDurationMs:       domain.DefaultBlockDurationMs,
+		ImportBlockDurationMs: domain.DefaultImportBlockDurationMs,
 		FlushInterval:         5 * time.Minute,
 		GCInterval:            time.Hour,
 		GCGracePeriod:         24 * time.Hour,
@@ -48,7 +48,7 @@ func DefaultOptions() Options {
 		ImportLossyCodec:      eegcodec.LossyCodecNone,
 		ImportLossyParams:     eegcodec.DefaultLossyParams(),
 		CompactBlockCodec:     eegcodec.BlockCodecZstd,
-		SegmentDurationSec:    common.DefaultSegmentDurationSec,
+		SegmentDurationSec:    domain.DefaultSegmentDurationSec,
 	}
 }
 

@@ -7,7 +7,7 @@ import (
 	"math"
 	"unsafe"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // FileHeader is the 64-byte SSTable file header
@@ -29,7 +29,6 @@ type FileHeader struct {
 	Reserved3        uint32
 }
 
-
 // Size returns the size of FileHeader in bytes
 func (h *FileHeader) Size() int {
 	return int(unsafe.Sizeof(*h))
@@ -37,10 +36,10 @@ func (h *FileHeader) Size() int {
 
 // Validate checks magic and version
 func (h *FileHeader) Validate() error {
-	if string(h.Magic[:]) != common.SSTableMagic {
+	if string(h.Magic[:]) != domain.SSTableMagic {
 		return fmt.Errorf("invalid magic: %s", string(h.Magic[:]))
 	}
-	if h.Version != common.SSTableVersion {
+	if h.Version != domain.SSTableVersion {
 		return fmt.Errorf("unsupported version: %d", h.Version)
 	}
 	return nil
@@ -103,7 +102,7 @@ func (h *FileHeader) Deserialize(data []byte) error {
 const ChannelDirectoryEntrySize = 256
 
 // SerializeChannelDef serializes a ChannelDef to 256 bytes
-func SerializeChannelDef(ch common.ChannelDef) []byte {
+func SerializeChannelDef(ch domain.ChannelDef) []byte {
 	buf := make([]byte, ChannelDirectoryEntrySize)
 	copy(buf[0:16], padRight(ch.Label, 16))
 	copy(buf[16:32], padRight(ch.Type, 16))
@@ -126,11 +125,11 @@ func SerializeChannelDef(ch common.ChannelDef) []byte {
 }
 
 // DeserializeChannelDef reads a ChannelDef from 256 bytes
-func DeserializeChannelDef(data []byte) (common.ChannelDef, error) {
+func DeserializeChannelDef(data []byte) (domain.ChannelDef, error) {
 	if len(data) < ChannelDirectoryEntrySize {
-		return common.ChannelDef{}, fmt.Errorf("channel def too short: %d bytes", len(data))
+		return domain.ChannelDef{}, fmt.Errorf("channel def too short: %d bytes", len(data))
 	}
-	return common.ChannelDef{
+	return domain.ChannelDef{
 		Label:       trimNull(data[0:16]),
 		Type:        trimNull(data[16:32]),
 		Unit:        trimNull(data[32:40]),
@@ -161,7 +160,6 @@ type BlockHeader struct {
 	BlockCRC32       uint32
 	Reserved2        uint32
 }
-
 
 const BlockHeaderSize = 32
 
@@ -195,15 +193,15 @@ func (bh *BlockHeader) Deserialize(data []byte) error {
 
 // ChunkHeader is 24 bytes
 type ChunkHeader struct {
-	ChannelID        uint16
-	DataType         uint8
-	CompressAlgo     uint8
-	NumSamples       uint32
-	CompressedSize   uint32
-	UncompressedSize uint32
+	ChannelID         uint16
+	DataType          uint8
+	CompressAlgo      uint8
+	NumSamples        uint32
+	CompressedSize    uint32
+	UncompressedSize  uint32
 	SampleStartOffset uint32
 	TimestampEncoding uint16
-	ChunkCRC16       uint16
+	ChunkCRC16        uint16
 }
 
 const ChunkHeaderSize = 24
@@ -247,7 +245,6 @@ type BlockIndexEntry struct {
 	Reserved uint32
 }
 
-
 const BlockIndexEntrySize = 32
 
 func (bie *BlockIndexEntry) Serialize() []byte {
@@ -285,7 +282,6 @@ type ChannelIndexEntry struct {
 	MaxIndex      uint64 // Max sample index for this channel
 }
 
-
 const ChannelIndexEntrySize = 48
 
 func (cie *ChannelIndexEntry) Serialize() []byte {
@@ -320,10 +316,10 @@ func (cie *ChannelIndexEntry) Deserialize(data []byte) error {
 
 // FileFooter is 32 bytes
 type FileFooter struct {
-	BlockIndexOffset     uint64
-	ChannelIndexOffset   uint64
-	EventIndexOffset     uint64
-	BloomFilterOffset    uint64
+	BlockIndexOffset   uint64
+	ChannelIndexOffset uint64
+	EventIndexOffset   uint64
+	BloomFilterOffset  uint64
 }
 
 const FileFooterSize = 32

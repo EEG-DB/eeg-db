@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -60,7 +60,7 @@ func (s *Store) Close() error {
 }
 
 // Create creates a new study.
-func (s *Store) Create(study *common.Study) error {
+func (s *Store) Create(study *domain.Study) error {
 	if study.StudyID == "" {
 		return fmt.Errorf("study ID is required")
 	}
@@ -96,7 +96,7 @@ func (s *Store) Create(study *common.Study) error {
 }
 
 // CreateWithIndex creates a study and indexes its attributes atomically.
-func (s *Store) CreateWithIndex(study *common.Study, idx *Index) error {
+func (s *Store) CreateWithIndex(study *domain.Study, idx *Index) error {
 	if study.StudyID == "" {
 		return fmt.Errorf("study ID is required")
 	}
@@ -134,7 +134,7 @@ func (s *Store) CreateWithIndex(study *common.Study, idx *Index) error {
 }
 
 // Get retrieves a study by ID.
-func (s *Store) Get(studyID string) (*common.Study, error) {
+func (s *Store) Get(studyID string) (*domain.Study, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -150,7 +150,7 @@ func (s *Store) Get(studyID string) (*common.Study, error) {
 }
 
 // Update updates an existing study (payload only; does not update attribute index).
-func (s *Store) Update(study *common.Study) error {
+func (s *Store) Update(study *domain.Study) error {
 	if study.StudyID == "" {
 		return fmt.Errorf("study ID is required")
 	}
@@ -182,7 +182,7 @@ func (s *Store) Update(study *common.Study) error {
 }
 
 // UpdateWithIndex updates a study and its attribute index atomically.
-func (s *Store) UpdateWithIndex(study *common.Study, idx *Index) error {
+func (s *Store) UpdateWithIndex(study *domain.Study, idx *Index) error {
 	if study.StudyID == "" {
 		return fmt.Errorf("study ID is required")
 	}
@@ -290,7 +290,7 @@ func (s *Store) List() []string {
 }
 
 // AddSSTableRef adds an SSTable reference to a study.
-func (s *Store) AddSSTableRef(studyID string, ref common.SSTableRef) error {
+func (s *Store) AddSSTableRef(studyID string, ref domain.SSTableRef) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -307,7 +307,7 @@ func (s *Store) AddSSTableRef(studyID string, ref common.SSTableRef) error {
 }
 
 // GetAll returns a copy of all studies.
-func (s *Store) GetAll() []*common.Study {
+func (s *Store) GetAll() []*domain.Study {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -317,7 +317,7 @@ func (s *Store) GetAll() []*common.Study {
 	}
 	defer rows.Close()
 
-	var result []*common.Study
+	var result []*domain.Study
 	for rows.Next() {
 		var payload []byte
 		if err := rows.Scan(&payload); err != nil {
@@ -346,7 +346,7 @@ func (s *Store) Count() int {
 
 var errStudyNotFound = fmt.Errorf("study not found")
 
-func insertStudyTx(tx *sql.Tx, study *common.Study) error {
+func insertStudyTx(tx *sql.Tx, study *domain.Study) error {
 	payload, err := encodeStudy(study)
 	if err != nil {
 		return err
@@ -365,7 +365,7 @@ func insertStudyTx(tx *sql.Tx, study *common.Study) error {
 	return nil
 }
 
-func updateStudyTx(tx *sql.Tx, study *common.Study) error {
+func updateStudyTx(tx *sql.Tx, study *domain.Study) error {
 	payload, err := encodeStudy(study)
 	if err != nil {
 		return err
@@ -398,7 +398,7 @@ func deleteStudyTx(tx *sql.Tx, studyID string) error {
 	return nil
 }
 
-func updateStudyPayload(db sqlExecutor, study *common.Study) error {
+func updateStudyPayload(db sqlExecutor, study *domain.Study) error {
 	payload, err := encodeStudy(study)
 	if err != nil {
 		return err
@@ -420,7 +420,7 @@ func updateStudyPayload(db sqlExecutor, study *common.Study) error {
 	return nil
 }
 
-func loadStudy(db sqlExecutor, studyID string) (*common.Study, error) {
+func loadStudy(db sqlExecutor, studyID string) (*domain.Study, error) {
 	var payload []byte
 	err := db.QueryRow(`SELECT payload FROM studies WHERE study_id = ?`, studyID).Scan(&payload)
 	if err != nil {
@@ -429,7 +429,7 @@ func loadStudy(db sqlExecutor, studyID string) (*common.Study, error) {
 	return decodeStudy(payload)
 }
 
-func encodeStudy(study *common.Study) ([]byte, error) {
+func encodeStudy(study *domain.Study) ([]byte, error) {
 	data, err := json.Marshal(study)
 	if err != nil {
 		return nil, fmt.Errorf("marshal study: %w", err)
@@ -437,8 +437,8 @@ func encodeStudy(study *common.Study) ([]byte, error) {
 	return data, nil
 }
 
-func decodeStudy(payload []byte) (*common.Study, error) {
-	var study common.Study
+func decodeStudy(payload []byte) (*domain.Study, error) {
+	var study domain.Study
 	if err := json.Unmarshal(payload, &study); err != nil {
 		return nil, fmt.Errorf("unmarshal study: %w", err)
 	}

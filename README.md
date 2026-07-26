@@ -325,7 +325,7 @@ package main
 import (
 	"log"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/db"
 )
 
@@ -336,7 +336,7 @@ func main() {
 	}
 	defer d.Close()
 
-	study, err := d.ImportEDF("/path/to/recording.edf", common.StudyAttrs{
+	study, err := d.ImportEDF("/path/to/recording.edf", domain.StudyAttrs{
 		Lab:      "NeuroLab",
 		Paradigm: "RestingState",
 	})
@@ -382,7 +382,9 @@ pkg/api/                   HTTP API, middleware, metrics, auth handlers
 pkg/api/tcpapi/            TCP binary protocol server
 pkg/auth/                  token service and proof calculation
 pkg/coldstorage/           local/S3 cold-tier backends
-pkg/common/                shared domain types, IDs, and conversion helpers
+pkg/domain/                shared EEG domain types and conversions
+pkg/idgen/                 process-wide study ID generation
+pkg/requestctx/            request correlation context helpers
 pkg/logging/               logging runtime, performance metrics, and file outputs
 github.com/eegdb/eegdb-codec
                            signal, event, block, lossy, FLAC/WavPack codecs

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,8 +23,8 @@ func createTestEDFFile(t *testing.T, numSignals, numRecords, samplesPerRecord in
 
 	// Build main header (256 bytes)
 	buf := make([]byte, 256)
-	copy(buf[0:8], padEDF("0", 8))           // version
-	copy(buf[8:88], padEDF("test_patient", 80)) // patient id
+	copy(buf[0:8], padEDF("0", 8))                  // version
+	copy(buf[8:88], padEDF("test_patient", 80))     // patient id
 	copy(buf[88:168], padEDF("test_recording", 80)) // recording id
 
 	startTime := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
@@ -44,14 +44,14 @@ func createTestEDFFile(t *testing.T, numSignals, numRecords, samplesPerRecord in
 	sigBuf := make([]byte, numSignals*256)
 	for i := 0; i < numSignals; i++ {
 		base := i * 256
-		copy(sigBuf[base:base+16], padEDF(fmt.Sprintf("CH%d", i), 16))        // label
-		copy(sigBuf[base+16:base+96], padEDF("EEG", 80))                       // transducer
-		copy(sigBuf[base+96:base+104], padEDF("uV", 8))                        // physical dimension
-		copy(sigBuf[base+104:base+112], padEDF("-500", 8))                     // physical min
-		copy(sigBuf[base+112:base+120], padEDF("500", 8))                      // physical max
-		copy(sigBuf[base+120:base+128], padEDF("-32768", 8))                   // digital min
-		copy(sigBuf[base+128:base+136], padEDF("32767", 8))                    // digital max
-		copy(sigBuf[base+136:base+216], padEDF("", 80))                        // prefilter
+		copy(sigBuf[base:base+16], padEDF(fmt.Sprintf("CH%d", i), 16))                  // label
+		copy(sigBuf[base+16:base+96], padEDF("EEG", 80))                                // transducer
+		copy(sigBuf[base+96:base+104], padEDF("uV", 8))                                 // physical dimension
+		copy(sigBuf[base+104:base+112], padEDF("-500", 8))                              // physical min
+		copy(sigBuf[base+112:base+120], padEDF("500", 8))                               // physical max
+		copy(sigBuf[base+120:base+128], padEDF("-32768", 8))                            // digital min
+		copy(sigBuf[base+128:base+136], padEDF("32767", 8))                             // digital max
+		copy(sigBuf[base+136:base+216], padEDF("", 80))                                 // prefilter
 		copy(sigBuf[base+216:base+224], padEDF(fmt.Sprintf("%d", samplesPerRecord), 8)) // samples per record
 		// reserved (224-256): zeros
 	}
@@ -189,7 +189,7 @@ func TestEDFImportBasic(t *testing.T) {
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
 	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "test_study", common.StudyAttrs{Lab: "test"})
+	result, err := importer.Import(edfPath, "test_study", domain.StudyAttrs{Lab: "test"})
 	require.NoError(t, err)
 
 	assert.Equal(t, "test_study", result.StudyID)
@@ -209,7 +209,7 @@ func TestEDFImportSSTableReadable(t *testing.T) {
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
 	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "readable_study", common.StudyAttrs{})
+	result, err := importer.Import(edfPath, "readable_study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
 	// Read back from SSTable
@@ -234,7 +234,7 @@ func TestEDFImportDataIntegrity(t *testing.T) {
 	edfPath := mustCreateTestEDF(t, numSignals, numRecords, samplesPerRecord)
 
 	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "integrity_study", common.StudyAttrs{})
+	result, err := importer.Import(edfPath, "integrity_study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
 	reader, err := sstable.NewReader(result.SSTablePath)
@@ -258,7 +258,7 @@ func TestEDFImportScaleFactor(t *testing.T) {
 	edfPath := mustCreateTestEDF(t, 1, 1, 10)
 
 	importer := NewEDFImporter(outputDir, 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "scale_study", common.StudyAttrs{})
+	result, err := importer.Import(edfPath, "scale_study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
 	ch := result.Channels[0]
@@ -273,7 +273,7 @@ func TestEDFImportScaleFactor(t *testing.T) {
 func TestEDFImportNonexistentFile(t *testing.T) {
 	outputDir := t.TempDir()
 	importer := NewEDFImporter(outputDir, 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	_, err := importer.Import("/nonexistent/file.edf", "fail", common.StudyAttrs{})
+	_, err := importer.Import("/nonexistent/file.edf", "fail", domain.StudyAttrs{})
 	assert.Error(t, err)
 }
 
@@ -354,7 +354,7 @@ func TestEDFImportShortRecordDuration(t *testing.T) {
 	edfPath := mustCreateTestEDF(t, 1, 10, 10)
 
 	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "dur_study", common.StudyAttrs{})
+	result, err := importer.Import(edfPath, "dur_study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
 	assert.Equal(t, 10, result.NumBlocks) // 1s blocks × 1s EDF records

@@ -8,10 +8,10 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func channelToProto(channel common.ChannelDef) *protocolv1.ChannelDefinition {
+func channelToProto(channel domain.ChannelDef) *protocolv1.ChannelDefinition {
 	return &protocolv1.ChannelDefinition{
 		ChannelId:   uint32(channel.ChannelID),
 		Label:       channel.Label,
@@ -28,24 +28,24 @@ func channelToProto(channel common.ChannelDef) *protocolv1.ChannelDefinition {
 	}
 }
 
-func channelFromProto(channel *protocolv1.ChannelDefinition) (common.ChannelDef, error) {
+func channelFromProto(channel *protocolv1.ChannelDefinition) (domain.ChannelDef, error) {
 	if channel == nil {
-		return common.ChannelDef{}, fmt.Errorf("channel is required")
+		return domain.ChannelDef{}, fmt.Errorf("channel is required")
 	}
 	if channel.GetChannelId() > math.MaxUint16 {
-		return common.ChannelDef{}, fmt.Errorf("channel_id out of range: %d", channel.GetChannelId())
+		return domain.ChannelDef{}, fmt.Errorf("channel_id out of range: %d", channel.GetChannelId())
 	}
 	if channel.GetDigitalMin() < math.MinInt32 || channel.GetDigitalMin() > math.MaxInt32 {
-		return common.ChannelDef{}, fmt.Errorf("digital_min out of range: %d", channel.GetDigitalMin())
+		return domain.ChannelDef{}, fmt.Errorf("digital_min out of range: %d", channel.GetDigitalMin())
 	}
 	if channel.GetDigitalMax() < math.MinInt32 || channel.GetDigitalMax() > math.MaxInt32 {
-		return common.ChannelDef{}, fmt.Errorf("digital_max out of range: %d", channel.GetDigitalMax())
+		return domain.ChannelDef{}, fmt.Errorf("digital_max out of range: %d", channel.GetDigitalMax())
 	}
 	dataType, err := dataTypeFromProto(channel.GetDataType())
 	if err != nil {
-		return common.ChannelDef{}, err
+		return domain.ChannelDef{}, err
 	}
-	return common.ChannelDef{
+	return domain.ChannelDef{
 		ChannelID:   uint16(channel.GetChannelId()),
 		Label:       channel.GetLabel(),
 		Type:        channel.GetType(),
@@ -61,8 +61,8 @@ func channelFromProto(channel *protocolv1.ChannelDefinition) (common.ChannelDef,
 	}, nil
 }
 
-func channelsFromProto(channels []*protocolv1.ChannelDefinition) ([]common.ChannelDef, error) {
-	out := make([]common.ChannelDef, 0, len(channels))
+func channelsFromProto(channels []*protocolv1.ChannelDefinition) ([]domain.ChannelDef, error) {
+	out := make([]domain.ChannelDef, 0, len(channels))
 	for i, channel := range channels {
 		converted, err := channelFromProto(channel)
 		if err != nil {
@@ -73,7 +73,7 @@ func channelsFromProto(channels []*protocolv1.ChannelDefinition) ([]common.Chann
 	return out, nil
 }
 
-func attrsToProto(attrs common.StudyAttrs) *protocolv1.StudyAttributes {
+func attrsToProto(attrs domain.StudyAttrs) *protocolv1.StudyAttributes {
 	return &protocolv1.StudyAttributes{
 		Lab:                   attrs.Lab,
 		Paradigm:              attrs.Paradigm,
@@ -89,11 +89,11 @@ func attrsToProto(attrs common.StudyAttrs) *protocolv1.StudyAttributes {
 	}
 }
 
-func attrsFromProto(attrs *protocolv1.StudyAttributes) common.StudyAttrs {
+func attrsFromProto(attrs *protocolv1.StudyAttributes) domain.StudyAttrs {
 	if attrs == nil {
-		return common.StudyAttrs{}
+		return domain.StudyAttrs{}
 	}
-	return common.StudyAttrs{
+	return domain.StudyAttrs{
 		Lab:                   attrs.GetLab(),
 		Paradigm:              attrs.GetParadigm(),
 		DeviceType:            attrs.GetDeviceType(),
@@ -108,7 +108,7 @@ func attrsFromProto(attrs *protocolv1.StudyAttributes) common.StudyAttrs {
 	}
 }
 
-func sourceFileToProto(source *common.SourceFileMetadata) *protocolv1.SourceFileMetadata {
+func sourceFileToProto(source *domain.SourceFileMetadata) *protocolv1.SourceFileMetadata {
 	if source == nil {
 		return nil
 	}
@@ -126,11 +126,11 @@ func sourceFileToProto(source *common.SourceFileMetadata) *protocolv1.SourceFile
 	}
 }
 
-func sourceFileFromProto(source *protocolv1.SourceFileMetadata) *common.SourceFileMetadata {
+func sourceFileFromProto(source *protocolv1.SourceFileMetadata) *domain.SourceFileMetadata {
 	if source == nil {
 		return nil
 	}
-	return &common.SourceFileMetadata{
+	return &domain.SourceFileMetadata{
 		OriginalName:    source.GetOriginalName(),
 		SourceURI:       source.GetSourceUri(),
 		StoredPath:      source.GetStoredPath(),
@@ -144,7 +144,7 @@ func sourceFileFromProto(source *protocolv1.SourceFileMetadata) *common.SourceFi
 	}
 }
 
-func studyToProto(study *common.Study) *protocolv1.Study {
+func studyToProto(study *domain.Study) *protocolv1.Study {
 	if study == nil {
 		return nil
 	}
@@ -165,7 +165,7 @@ func studyToProto(study *common.Study) *protocolv1.Study {
 	}
 }
 
-func eventToProto(event common.Event) *protocolv1.Event {
+func eventToProto(event domain.Event) *protocolv1.Event {
 	return &protocolv1.Event{
 		EventId:     event.EventID,
 		Type:        event.Type,
@@ -181,14 +181,14 @@ func eventToProto(event common.Event) *protocolv1.Event {
 	}
 }
 
-func eventFromProto(event *protocolv1.Event) (common.Event, error) {
+func eventFromProto(event *protocolv1.Event) (domain.Event, error) {
 	if event == nil {
-		return common.Event{}, fmt.Errorf("event is required")
+		return domain.Event{}, fmt.Errorf("event is required")
 	}
 	if event.GetChannelId() > math.MaxUint16 {
-		return common.Event{}, fmt.Errorf("channel_id out of range: %d", event.GetChannelId())
+		return domain.Event{}, fmt.Errorf("channel_id out of range: %d", event.GetChannelId())
 	}
-	return common.Event{
+	return domain.Event{
 		EventID:     event.GetEventId(),
 		Type:        event.GetType(),
 		Onset:       event.GetOnsetUs(),
@@ -203,8 +203,8 @@ func eventFromProto(event *protocolv1.Event) (common.Event, error) {
 	}, nil
 }
 
-func eventsFromProto(events []*protocolv1.Event) ([]common.Event, error) {
-	out := make([]common.Event, 0, len(events))
+func eventsFromProto(events []*protocolv1.Event) ([]domain.Event, error) {
+	out := make([]domain.Event, 0, len(events))
 	for i, event := range events {
 		converted, err := eventFromProto(event)
 		if err != nil {
@@ -217,15 +217,15 @@ func eventsFromProto(events []*protocolv1.Event) ([]common.Event, error) {
 
 func dataTypeToProto(dataType uint8) protocolv1.DataType {
 	switch dataType {
-	case common.DataTypeADC_RAW_INT16:
+	case domain.DataTypeADC_RAW_INT16:
 		return protocolv1.DataType_DATA_TYPE_INT16
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		return protocolv1.DataType_DATA_TYPE_INT24
-	case common.DataTypeFLOAT32:
+	case domain.DataTypeFLOAT32:
 		return protocolv1.DataType_DATA_TYPE_FLOAT32
-	case common.DataTypeFLOAT64:
+	case domain.DataTypeFLOAT64:
 		return protocolv1.DataType_DATA_TYPE_FLOAT64
-	case common.DataTypeINT64:
+	case domain.DataTypeINT64:
 		return protocolv1.DataType_DATA_TYPE_INT64
 	default:
 		return protocolv1.DataType_DATA_TYPE_UNSPECIFIED
@@ -235,15 +235,15 @@ func dataTypeToProto(dataType uint8) protocolv1.DataType {
 func dataTypeFromProto(dataType protocolv1.DataType) (uint8, error) {
 	switch dataType {
 	case protocolv1.DataType_DATA_TYPE_INT16:
-		return common.DataTypeADC_RAW_INT16, nil
+		return domain.DataTypeADC_RAW_INT16, nil
 	case protocolv1.DataType_DATA_TYPE_INT24:
-		return common.DataTypeADC_RAW_INT24, nil
+		return domain.DataTypeADC_RAW_INT24, nil
 	case protocolv1.DataType_DATA_TYPE_FLOAT32:
-		return common.DataTypeFLOAT32, nil
+		return domain.DataTypeFLOAT32, nil
 	case protocolv1.DataType_DATA_TYPE_FLOAT64:
-		return common.DataTypeFLOAT64, nil
+		return domain.DataTypeFLOAT64, nil
 	case protocolv1.DataType_DATA_TYPE_INT64:
-		return common.DataTypeINT64, nil
+		return domain.DataTypeINT64, nil
 	default:
 		return 0, fmt.Errorf("unsupported data type %s", dataType)
 	}

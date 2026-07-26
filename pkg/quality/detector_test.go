@@ -4,15 +4,15 @@ import (
 	"math"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestDetectInt16ChannelFlatlineSaturationAndBadChannel(t *testing.T) {
-	ch := common.ChannelDef{
+	ch := domain.ChannelDef{
 		ChannelID:  3,
-		DataType:   common.DataTypeADC_RAW_INT16,
+		DataType:   domain.DataTypeADC_RAW_INT16,
 		SampleRate: 256,
 		DigitalMin: -32768,
 		DigitalMax: 32767,
@@ -38,13 +38,13 @@ func TestDetectInt16ChannelFlatlineSaturationAndBadChannel(t *testing.T) {
 		assert.Equal(t, "s1", annotation.StudyID)
 		assert.Greater(t, annotation.EndIndex, annotation.StartIndex)
 	}
-	assert.True(t, types[common.QualityTypeFlatline])
-	assert.True(t, types[common.QualityTypeSaturation])
-	assert.True(t, types[common.QualityTypeBadChannel])
+	assert.True(t, types[domain.QualityTypeFlatline])
+	assert.True(t, types[domain.QualityTypeSaturation])
+	assert.True(t, types[domain.QualityTypeBadChannel])
 }
 
 func TestDetectInt16ChannelLineNoise(t *testing.T) {
-	ch := common.ChannelDef{ChannelID: 1, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256}
+	ch := domain.ChannelDef{ChannelID: 1, Label: "Cz", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256}
 	samples := sineSamples(256, 256, 50, 12000)
 	opts := DefaultDetectorOptions()
 	opts.WindowSamples = 256
@@ -56,11 +56,11 @@ func TestDetectInt16ChannelLineNoise(t *testing.T) {
 	opts.HighFreqWarnRatio = 10
 
 	annotations := DetectInt16Channel("s1", ch, 0, samples, opts)
-	assertHasQualityType(t, annotations, common.QualityTypeLineNoise)
+	assertHasQualityType(t, annotations, domain.QualityTypeLineNoise)
 }
 
 func TestDetectInt16ChannelHighFrequencyNoise(t *testing.T) {
-	ch := common.ChannelDef{ChannelID: 1, Label: "T8", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256}
+	ch := domain.ChannelDef{ChannelID: 1, Label: "T8", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256}
 	samples := sineSamples(256, 256, 80, 10000)
 	opts := DefaultDetectorOptions()
 	opts.WindowSamples = 256
@@ -72,14 +72,14 @@ func TestDetectInt16ChannelHighFrequencyNoise(t *testing.T) {
 	opts.HighFreqBadRatio = 0.5
 
 	annotations := DetectInt16Channel("s1", ch, 0, samples, opts)
-	assertHasQualityType(t, annotations, common.QualityTypeHighFreqNoise)
+	assertHasQualityType(t, annotations, domain.QualityTypeHighFreqNoise)
 }
 
 func TestDetectInt16ChannelEyeBlink(t *testing.T) {
-	ch := common.ChannelDef{
+	ch := domain.ChannelDef{
 		ChannelID:   1,
 		Label:       "Fp1",
-		DataType:    common.DataTypeADC_RAW_INT16,
+		DataType:    domain.DataTypeADC_RAW_INT16,
 		SampleRate:  256,
 		PhysicalMin: -500,
 		PhysicalMax: 500,
@@ -96,7 +96,7 @@ func TestDetectInt16ChannelEyeBlink(t *testing.T) {
 	opts.BlinkLowFreqRatio = 1.5
 
 	annotations := DetectInt16Channel("s1", ch, 0, samples, opts)
-	assertHasQualityType(t, annotations, common.QualityTypeEyeBlink)
+	assertHasQualityType(t, annotations, domain.QualityTypeEyeBlink)
 }
 
 func sineSamples(n int, sampleRate, freq, amplitude float64) []int16 {
@@ -107,7 +107,7 @@ func sineSamples(n int, sampleRate, freq, amplitude float64) []int16 {
 	return out
 }
 
-func assertHasQualityType(t *testing.T, annotations []common.QualityAnnotation, typ string) {
+func assertHasQualityType(t *testing.T, annotations []domain.QualityAnnotation, typ string) {
 	t.Helper()
 	for _, annotation := range annotations {
 		if annotation.Type == typ {
@@ -118,7 +118,7 @@ func assertHasQualityType(t *testing.T, annotations []common.QualityAnnotation, 
 }
 
 func TestDetectInt16ChannelSpike(t *testing.T) {
-	ch := common.ChannelDef{ChannelID: 1, DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512}
+	ch := domain.ChannelDef{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}
 	samples := []int16{0, 10, -20, 25000, -25000, 15, 20}
 	opts := DefaultDetectorOptions()
 	opts.WindowSamples = len(samples)
@@ -128,7 +128,7 @@ func TestDetectInt16ChannelSpike(t *testing.T) {
 
 	annotations := DetectInt16Channel("s1", ch, 0, samples, opts)
 	require.Len(t, annotations, 1)
-	assert.Equal(t, common.QualityTypeSpike, annotations[0].Type)
+	assert.Equal(t, domain.QualityTypeSpike, annotations[0].Type)
 }
 
 func TestDetectorOptionsNormalizeAndValidate(t *testing.T) {

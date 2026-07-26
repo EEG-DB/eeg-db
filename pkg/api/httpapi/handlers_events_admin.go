@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 type eventsWriteRequest struct {
-	Events []common.Event `json:"events"`
+	Events []domain.Event `json:"events"`
 }
 
 // handleReadEventsHTTP godoc
@@ -41,7 +41,7 @@ func (s *HTTPServer) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request
 		return
 	}
 	q := r.URL.Query()
-	filter := common.QueryEventsFilter{}
+	filter := domain.QueryEventsFilter{}
 	if v := q.Get("start"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil {

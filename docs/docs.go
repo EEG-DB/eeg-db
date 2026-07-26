@@ -658,7 +658,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/common.Study"
+                            "$ref": "#/definitions/domain.Study"
                         }
                     },
                     "400": {
@@ -779,7 +779,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.Study"
+                            "$ref": "#/definitions/domain.Study"
                         }
                     },
                     "400": {
@@ -836,7 +836,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.Study"
+                            "$ref": "#/definitions/domain.Study"
                         }
                     },
                     "400": {
@@ -1922,7 +1922,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/common.QualityAnnotation"
+                            "$ref": "#/definitions/domain.QualityAnnotation"
                         }
                     }
                 ],
@@ -1930,7 +1930,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/common.QualityAnnotation"
+                            "$ref": "#/definitions/domain.QualityAnnotation"
                         }
                     },
                     "400": {
@@ -1985,7 +1985,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.QualityScanReport"
+                            "$ref": "#/definitions/domain.QualityScanReport"
                         }
                     },
                     "202": {
@@ -2047,7 +2047,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/common.QualityScore"
+                            "$ref": "#/definitions/domain.QualityScore"
                         }
                     },
                     "400": {
@@ -2271,484 +2271,6 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "common.ChannelDef": {
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "description": "2 bytes",
-                    "type": "integer"
-                },
-                "data_type": {
-                    "description": "1 byte",
-                    "type": "integer"
-                },
-                "digital_max": {
-                    "description": "4 bytes",
-                    "type": "integer"
-                },
-                "digital_min": {
-                    "description": "4 bytes",
-                    "type": "integer"
-                },
-                "label": {
-                    "description": "16 bytes",
-                    "type": "string"
-                },
-                "offset": {
-                    "description": "8 bytes",
-                    "type": "number"
-                },
-                "physical_max": {
-                    "description": "8 bytes",
-                    "type": "number"
-                },
-                "physical_min": {
-                    "description": "8 bytes",
-                    "type": "number"
-                },
-                "prefilter": {
-                    "description": "80 bytes",
-                    "type": "string"
-                },
-                "sample_rate": {
-                    "description": "Hz",
-                    "type": "number"
-                },
-                "samples_per_record": {
-                    "description": "EDF samples per data record",
-                    "type": "integer"
-                },
-                "scale_factor": {
-                    "description": "8 bytes",
-                    "type": "number"
-                },
-                "transducer": {
-                    "description": "80 bytes",
-                    "type": "string"
-                },
-                "type": {
-                    "description": "16 bytes",
-                    "type": "string"
-                },
-                "unit": {
-                    "description": "8 bytes",
-                    "type": "string"
-                }
-            }
-        },
-        "common.Event": {
-            "type": "object",
-            "properties": {
-                "attributes": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
-                },
-                "channel_id": {
-                    "description": "0xFFFF = global",
-                    "type": "integer"
-                },
-                "code": {
-                    "type": "string"
-                },
-                "confidence": {
-                    "type": "number"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "duration_us": {
-                    "description": "us, 0 = instantaneous",
-                    "type": "integer"
-                },
-                "event_id": {
-                    "type": "string"
-                },
-                "onset_us": {
-                    "description": "us since epoch",
-                    "type": "integer"
-                },
-                "source": {
-                    "type": "string"
-                },
-                "trial_id": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                }
-            }
-        },
-        "common.IndexRange": {
-            "type": "object",
-            "properties": {
-                "end": {
-                    "type": "integer"
-                },
-                "start": {
-                    "type": "integer"
-                }
-            }
-        },
-        "common.QualityAnnotation": {
-            "type": "object",
-            "properties": {
-                "algorithm": {
-                    "type": "string"
-                },
-                "algorithm_version": {
-                    "type": "string"
-                },
-                "channel_id": {
-                    "type": "integer"
-                },
-                "confidence": {
-                    "type": "number"
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "end_index": {
-                    "type": "integer"
-                },
-                "end_time_us": {
-                    "type": "integer"
-                },
-                "id": {
-                    "type": "integer"
-                },
-                "metrics": {
-                    "type": "object",
-                    "additionalProperties": true
-                },
-                "review_note": {
-                    "type": "string"
-                },
-                "reviewed_by": {
-                    "type": "string"
-                },
-                "severity": {
-                    "type": "string"
-                },
-                "source": {
-                    "type": "string"
-                },
-                "start_index": {
-                    "type": "integer"
-                },
-                "start_time_us": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                },
-                "updated_at": {
-                    "type": "string"
-                }
-            }
-        },
-        "common.QualityScanReport": {
-            "type": "object",
-            "properties": {
-                "algorithm": {
-                    "type": "string"
-                },
-                "algorithm_version": {
-                    "type": "string"
-                },
-                "annotations": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/common.QualityAnnotation"
-                    }
-                },
-                "detector_options": {},
-                "scanned_channels": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "summaries": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/common.QualitySummary"
-                    }
-                }
-            }
-        },
-        "common.QualityScore": {
-            "type": "object",
-            "properties": {
-                "annotation_count": {
-                    "type": "integer"
-                },
-                "artifact_overlap_ratio": {
-                    "type": "number"
-                },
-                "bad_sample_ratio": {
-                    "type": "number"
-                },
-                "channel_id": {
-                    "type": "integer"
-                },
-                "dominant_issues": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "end_index": {
-                    "type": "integer"
-                },
-                "grade": {
-                    "type": "string"
-                },
-                "issue_breakdown": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "number",
-                        "format": "float64"
-                    }
-                },
-                "score": {
-                    "type": "number"
-                },
-                "start_index": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "unusable_sample_ratio": {
-                    "type": "number"
-                }
-            }
-        },
-        "common.QualitySummary": {
-            "type": "object",
-            "properties": {
-                "algorithm": {
-                    "type": "string"
-                },
-                "algorithm_version": {
-                    "type": "string"
-                },
-                "annotation_count": {
-                    "type": "integer"
-                },
-                "bad_count": {
-                    "type": "integer"
-                },
-                "bad_sample_count": {
-                    "type": "integer"
-                },
-                "channel_id": {
-                    "type": "integer"
-                },
-                "last_quality_scan_at": {
-                    "type": "string"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "unusable_count": {
-                    "type": "integer"
-                },
-                "unusable_sample_count": {
-                    "type": "integer"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "worst_severity": {
-                    "type": "string"
-                }
-            }
-        },
-        "common.SSTableRef": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "data_size": {
-                    "type": "integer"
-                },
-                "file_path": {
-                    "type": "string"
-                },
-                "index_range": {
-                    "$ref": "#/definitions/common.IndexRange"
-                },
-                "level": {
-                    "description": "0=L0 flush, 1=L1 compact, ...",
-                    "type": "integer"
-                },
-                "num_blocks": {
-                    "type": "integer"
-                },
-                "remote_key": {
-                    "description": "cold tier object key (S3/local cold dir)",
-                    "type": "string"
-                },
-                "shard_id": {
-                    "type": "string"
-                },
-                "tombstone": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "common.SourceFileMetadata": {
-            "type": "object",
-            "properties": {
-                "format": {
-                    "type": "string"
-                },
-                "imported_at": {
-                    "type": "string"
-                },
-                "imported_by": {
-                    "type": "string"
-                },
-                "modified_at": {
-                    "type": "string"
-                },
-                "original_name": {
-                    "type": "string"
-                },
-                "sha256": {
-                    "type": "string"
-                },
-                "size_bytes": {
-                    "type": "integer"
-                },
-                "software_version": {
-                    "type": "string"
-                },
-                "source_uri": {
-                    "type": "string"
-                },
-                "stored_path": {
-                    "type": "string"
-                }
-            }
-        },
-        "common.Study": {
-            "type": "object",
-            "properties": {
-                "attributes": {
-                    "$ref": "#/definitions/common.StudyAttrs"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/common.ChannelDef"
-                    }
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "data_record_dur_sec": {
-                    "description": "EDF data record duration (seconds)",
-                    "type": "number"
-                },
-                "end_index": {
-                    "type": "integer"
-                },
-                "events": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/common.Event"
-                    }
-                },
-                "name": {
-                    "type": "string"
-                },
-                "num_samples": {
-                    "type": "integer"
-                },
-                "patient_id": {
-                    "type": "string"
-                },
-                "record_start_time": {
-                    "description": "EDF recording start (UTC)",
-                    "type": "string"
-                },
-                "source_file": {
-                    "$ref": "#/definitions/common.SourceFileMetadata"
-                },
-                "source_file_format": {
-                    "description": "edf|edfplus|bdf|bdfplus (from EDFlib, not extension)",
-                    "type": "string"
-                },
-                "source_format_warning": {
-                    "description": "set when extension mismatches content",
-                    "type": "string"
-                },
-                "sstable_files": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/common.SSTableRef"
-                    }
-                },
-                "start_index": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "subject_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "common.StudyAttrs": {
-            "type": "object",
-            "properties": {
-                "condition": {
-                    "type": "string"
-                },
-                "custom": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
-                },
-                "device_serial": {
-                    "type": "string"
-                },
-                "device_type": {
-                    "type": "string"
-                },
-                "ethics_approval": {
-                    "type": "string"
-                },
-                "lab": {
-                    "type": "string"
-                },
-                "paradigm": {
-                    "type": "string"
-                },
-                "pi": {
-                    "type": "string"
-                },
-                "population": {
-                    "type": "string"
-                },
-                "sampling_rate": {
-                    "type": "string"
-                },
-                "session": {
-                    "type": "string"
-                }
-            }
-        },
         "db.ChannelQueryResult": {
             "type": "object",
             "properties": {
@@ -2846,6 +2368,484 @@ const docTemplate = `{
                 }
             }
         },
+        "domain.ChannelDef": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "description": "2 bytes",
+                    "type": "integer"
+                },
+                "data_type": {
+                    "description": "1 byte",
+                    "type": "integer"
+                },
+                "digital_max": {
+                    "description": "4 bytes",
+                    "type": "integer"
+                },
+                "digital_min": {
+                    "description": "4 bytes",
+                    "type": "integer"
+                },
+                "label": {
+                    "description": "16 bytes",
+                    "type": "string"
+                },
+                "offset": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "physical_max": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "physical_min": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "prefilter": {
+                    "description": "80 bytes",
+                    "type": "string"
+                },
+                "sample_rate": {
+                    "description": "Hz",
+                    "type": "number"
+                },
+                "samples_per_record": {
+                    "description": "EDF samples per data record",
+                    "type": "integer"
+                },
+                "scale_factor": {
+                    "description": "8 bytes",
+                    "type": "number"
+                },
+                "transducer": {
+                    "description": "80 bytes",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "16 bytes",
+                    "type": "string"
+                },
+                "unit": {
+                    "description": "8 bytes",
+                    "type": "string"
+                }
+            }
+        },
+        "domain.Event": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "channel_id": {
+                    "description": "0xFFFF = global",
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "confidence": {
+                    "type": "number"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "duration_us": {
+                    "description": "us, 0 = instantaneous",
+                    "type": "integer"
+                },
+                "event_id": {
+                    "type": "string"
+                },
+                "onset_us": {
+                    "description": "us since epoch",
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "trial_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.IndexRange": {
+            "type": "object",
+            "properties": {
+                "end": {
+                    "type": "integer"
+                },
+                "start": {
+                    "type": "integer"
+                }
+            }
+        },
+        "domain.QualityAnnotation": {
+            "type": "object",
+            "properties": {
+                "algorithm": {
+                    "type": "string"
+                },
+                "algorithm_version": {
+                    "type": "string"
+                },
+                "channel_id": {
+                    "type": "integer"
+                },
+                "confidence": {
+                    "type": "number"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "end_index": {
+                    "type": "integer"
+                },
+                "end_time_us": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "metrics": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "review_note": {
+                    "type": "string"
+                },
+                "reviewed_by": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "start_time_us": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.QualityScanReport": {
+            "type": "object",
+            "properties": {
+                "algorithm": {
+                    "type": "string"
+                },
+                "algorithm_version": {
+                    "type": "string"
+                },
+                "annotations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.QualityAnnotation"
+                    }
+                },
+                "detector_options": {},
+                "scanned_channels": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "summaries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.QualitySummary"
+                    }
+                }
+            }
+        },
+        "domain.QualityScore": {
+            "type": "object",
+            "properties": {
+                "annotation_count": {
+                    "type": "integer"
+                },
+                "artifact_overlap_ratio": {
+                    "type": "number"
+                },
+                "bad_sample_ratio": {
+                    "type": "number"
+                },
+                "channel_id": {
+                    "type": "integer"
+                },
+                "dominant_issues": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "end_index": {
+                    "type": "integer"
+                },
+                "grade": {
+                    "type": "string"
+                },
+                "issue_breakdown": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "number",
+                        "format": "float64"
+                    }
+                },
+                "score": {
+                    "type": "number"
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "unusable_sample_ratio": {
+                    "type": "number"
+                }
+            }
+        },
+        "domain.QualitySummary": {
+            "type": "object",
+            "properties": {
+                "algorithm": {
+                    "type": "string"
+                },
+                "algorithm_version": {
+                    "type": "string"
+                },
+                "annotation_count": {
+                    "type": "integer"
+                },
+                "bad_count": {
+                    "type": "integer"
+                },
+                "bad_sample_count": {
+                    "type": "integer"
+                },
+                "channel_id": {
+                    "type": "integer"
+                },
+                "last_quality_scan_at": {
+                    "type": "string"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "unusable_count": {
+                    "type": "integer"
+                },
+                "unusable_sample_count": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "worst_severity": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.SSTableRef": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "data_size": {
+                    "type": "integer"
+                },
+                "file_path": {
+                    "type": "string"
+                },
+                "index_range": {
+                    "$ref": "#/definitions/domain.IndexRange"
+                },
+                "level": {
+                    "description": "0=L0 flush, 1=L1 compact, ...",
+                    "type": "integer"
+                },
+                "num_blocks": {
+                    "type": "integer"
+                },
+                "remote_key": {
+                    "description": "cold tier object key (S3/local cold dir)",
+                    "type": "string"
+                },
+                "shard_id": {
+                    "type": "string"
+                },
+                "tombstone": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "domain.SourceFileMetadata": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "imported_at": {
+                    "type": "string"
+                },
+                "imported_by": {
+                    "type": "string"
+                },
+                "modified_at": {
+                    "type": "string"
+                },
+                "original_name": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "software_version": {
+                    "type": "string"
+                },
+                "source_uri": {
+                    "type": "string"
+                },
+                "stored_path": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.Study": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/definitions/domain.StudyAttrs"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.ChannelDef"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "data_record_dur_sec": {
+                    "description": "EDF data record duration (seconds)",
+                    "type": "number"
+                },
+                "end_index": {
+                    "type": "integer"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.Event"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "num_samples": {
+                    "type": "integer"
+                },
+                "patient_id": {
+                    "type": "string"
+                },
+                "record_start_time": {
+                    "description": "EDF recording start (UTC)",
+                    "type": "string"
+                },
+                "source_file": {
+                    "$ref": "#/definitions/domain.SourceFileMetadata"
+                },
+                "source_file_format": {
+                    "description": "edf|edfplus|bdf|bdfplus (from EDFlib, not extension)",
+                    "type": "string"
+                },
+                "source_format_warning": {
+                    "description": "set when extension mismatches content",
+                    "type": "string"
+                },
+                "sstable_files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.SSTableRef"
+                    }
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "subject_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.StudyAttrs": {
+            "type": "object",
+            "properties": {
+                "condition": {
+                    "type": "string"
+                },
+                "custom": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "device_serial": {
+                    "type": "string"
+                },
+                "device_type": {
+                    "type": "string"
+                },
+                "ethics_approval": {
+                    "type": "string"
+                },
+                "lab": {
+                    "type": "string"
+                },
+                "paradigm": {
+                    "type": "string"
+                },
+                "pi": {
+                    "type": "string"
+                },
+                "population": {
+                    "type": "string"
+                },
+                "sampling_rate": {
+                    "type": "string"
+                },
+                "session": {
+                    "type": "string"
+                }
+            }
+        },
         "httpapi.ChannelDataResponse": {
             "description": "Response for channel data query",
             "type": "object",
@@ -2875,12 +2875,12 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "attributes": {
-                    "$ref": "#/definitions/common.StudyAttrs"
+                    "$ref": "#/definitions/domain.StudyAttrs"
                 },
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.ChannelDef"
+                        "$ref": "#/definitions/domain.ChannelDef"
                     }
                 },
                 "name": {
@@ -2888,7 +2888,7 @@ const docTemplate = `{
                     "example": "Baseline Recording"
                 },
                 "source_file": {
-                    "$ref": "#/definitions/common.SourceFileMetadata"
+                    "$ref": "#/definitions/domain.SourceFileMetadata"
                 }
             }
         },
@@ -2897,12 +2897,12 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "attributes": {
-                    "$ref": "#/definitions/common.StudyAttrs"
+                    "$ref": "#/definitions/domain.StudyAttrs"
                 },
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.ChannelDef"
+                        "$ref": "#/definitions/domain.ChannelDef"
                     }
                 },
                 "end_index": {
@@ -2920,7 +2920,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source_file": {
-                    "$ref": "#/definitions/common.SourceFileMetadata"
+                    "$ref": "#/definitions/domain.SourceFileMetadata"
                 },
                 "source_file_format": {
                     "description": "from EDFlib content, not filename",
@@ -2947,12 +2947,12 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "attributes": {
-                    "$ref": "#/definitions/common.StudyAttrs"
+                    "$ref": "#/definitions/domain.StudyAttrs"
                 },
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.ChannelDef"
+                        "$ref": "#/definitions/domain.ChannelDef"
                     }
                 },
                 "name": {
@@ -3089,7 +3089,7 @@ const docTemplate = `{
                 "artifacts": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.Event"
+                        "$ref": "#/definitions/domain.Event"
                     }
                 },
                 "channels": {
@@ -3102,7 +3102,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "event": {
-                    "$ref": "#/definitions/common.Event"
+                    "$ref": "#/definitions/domain.Event"
                 },
                 "has_artifact": {
                     "type": "boolean"
@@ -3212,7 +3212,7 @@ const docTemplate = `{
                 "events": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.Event"
+                        "$ref": "#/definitions/domain.Event"
                     }
                 }
             }
@@ -3260,7 +3260,7 @@ const docTemplate = `{
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.QualityScore"
+                        "$ref": "#/definitions/domain.QualityScore"
                     }
                 },
                 "range_samples": {
@@ -3272,11 +3272,11 @@ const docTemplate = `{
                 "ranges": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/common.QualityScore"
+                        "$ref": "#/definitions/domain.QualityScore"
                     }
                 },
                 "study": {
-                    "$ref": "#/definitions/common.QualityScore"
+                    "$ref": "#/definitions/domain.QualityScore"
                 },
                 "study_id": {
                     "type": "string"

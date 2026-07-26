@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,11 +23,11 @@ func TestFloat32UVQuantizeRoundTrip(t *testing.T) {
 	params := eegcodec.LossyParams{UVPrecision: 0.1}
 	w, err := NewWriterWithCodecLossyParams(path, 10000, eegcodec.BlockCodecBest, eegcodec.LossyCodecUV, params)
 	require.NoError(t, err)
-	require.NoError(t, w.WriteChannelDirectory([]common.ChannelDef{
-		{ChannelID: 0, Label: "Fp1", DataType: common.DataTypeFLOAT32, SampleRate: 1000, Unit: "V"},
+	require.NoError(t, w.WriteChannelDirectory([]domain.ChannelDef{
+		{ChannelID: 0, Label: "Fp1", DataType: domain.DataTypeFLOAT32, SampleRate: 1000, Unit: "V"},
 	}))
-	require.NoError(t, w.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeFLOAT32, Float32: samples, StartIndex: 0},
+	require.NoError(t, w.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeFLOAT32, Float32: samples, StartIndex: 0},
 	}))
 	require.NoError(t, w.Close())
 

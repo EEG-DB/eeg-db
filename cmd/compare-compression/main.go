@@ -11,7 +11,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
@@ -80,7 +80,7 @@ func runMode(source, workDir string, blockMS uint32, m mode) string {
 	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 
 	start := time.Now()
-	res, err := imp.Import(source, "compression-bench", common.StudyAttrs{})
+	res, err := imp.Import(source, "compression-bench", domain.StudyAttrs{})
 	importDur := time.Since(start)
 	if err != nil {
 		return fmt.Sprintf("| %s | ERROR | | %s | | %v |", m.name, formatDuration(importDur), err)
@@ -164,7 +164,7 @@ func decodeFirstChannel(path string) time.Duration {
 	ch := chs[0]
 	start := time.Now()
 	switch ch.DataType {
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		_, _ = r.ReadChannelInt24ByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
 	default:
 		_, _ = r.ReadChannelByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
@@ -199,25 +199,25 @@ func formatAlgoCounts(counts map[uint8]int) string {
 
 func algoName(algo uint8) string {
 	switch algo {
-	case common.CompressNone:
+	case domain.CompressNone:
 		return "none"
-	case common.CompressDeltaBitPack:
+	case domain.CompressDeltaBitPack:
 		return "delta"
-	case common.CompressLZ4:
+	case domain.CompressLZ4:
 		return "lz4"
-	case common.CompressZstd:
+	case domain.CompressZstd:
 		return "zstd"
-	case common.CompressFLAC:
+	case domain.CompressFLAC:
 		return "flac"
-	case common.CompressWavPack:
+	case domain.CompressWavPack:
 		return "wavpack"
-	case common.CompressMultiChannelFLAC:
+	case domain.CompressMultiChannelFLAC:
 		return "mcfb"
-	case common.CompressPredictiveRice:
+	case domain.CompressPredictiveRice:
 		return "rice"
-	case common.CompressMultiChannelRice:
+	case domain.CompressMultiChannelRice:
 		return "mcrice"
-	case common.CompressGraphRice:
+	case domain.CompressGraphRice:
 		return "grrice"
 	default:
 		return fmt.Sprintf("0x%02x", algo)

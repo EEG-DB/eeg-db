@@ -6,7 +6,7 @@ import (
 	"math"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 func decodeHTTPProtobufSamples(request *protocolv1.WriteBatchRequest) (uint8, any, error) {
@@ -35,31 +35,31 @@ func decodeHTTPProtobufSamples(request *protocolv1.WriteBatchRequest) (uint8, an
 		for i := range values {
 			values[i] = int16(binary.LittleEndian.Uint16(raw[i*2:]))
 		}
-		return common.DataTypeADC_RAW_INT16, values, nil
+		return domain.DataTypeADC_RAW_INT16, values, nil
 	case protocolv1.DataType_DATA_TYPE_INT24:
 		values := make([]int32, count)
 		for i := range values {
 			values[i] = int32(binary.LittleEndian.Uint32(raw[i*4:]))
 		}
-		return common.DataTypeADC_RAW_INT24, values, nil
+		return domain.DataTypeADC_RAW_INT24, values, nil
 	case protocolv1.DataType_DATA_TYPE_FLOAT32:
 		values := make([]float32, count)
 		for i := range values {
 			values[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[i*4:]))
 		}
-		return common.DataTypeFLOAT32, values, nil
+		return domain.DataTypeFLOAT32, values, nil
 	case protocolv1.DataType_DATA_TYPE_FLOAT64:
 		values := make([]float64, count)
 		for i := range values {
 			values[i] = math.Float64frombits(binary.LittleEndian.Uint64(raw[i*8:]))
 		}
-		return common.DataTypeFLOAT64, values, nil
+		return domain.DataTypeFLOAT64, values, nil
 	case protocolv1.DataType_DATA_TYPE_INT64:
 		values := make([]int64, count)
 		for i := range values {
 			values[i] = int64(binary.LittleEndian.Uint64(raw[i*8:]))
 		}
-		return common.DataTypeINT64, values, nil
+		return domain.DataTypeINT64, values, nil
 	default:
 		return 0, nil, fmt.Errorf("unsupported data type %s", request.GetDataType())
 	}

@@ -119,7 +119,7 @@ HTTP/TCP query
 
 ```text
 AppendEvents
-  -> common.ValidateEvents
+  -> domain.ValidateEvents
   -> meta.EventIndex.AddEvents
   -> QueryEvents 使用 type/code/trial/source/channel/time 过滤
 ```

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 func TestDecodeHTTPProtobufSamples(t *testing.T) {
@@ -41,11 +41,11 @@ func TestDecodeHTTPProtobufSamples(t *testing.T) {
 		wantType uint8
 		want     any
 	}{
-		{"int16", protocolv1.DataType_DATA_TYPE_INT16, int16Bytes, common.DataTypeADC_RAW_INT16, []int16{1, -2}},
-		{"int24", protocolv1.DataType_DATA_TYPE_INT24, int24Bytes, common.DataTypeADC_RAW_INT24, []int32{8388607, -8388608}},
-		{"float32", protocolv1.DataType_DATA_TYPE_FLOAT32, float32Bytes, common.DataTypeFLOAT32, []float32{1.5, -2.25}},
-		{"float64", protocolv1.DataType_DATA_TYPE_FLOAT64, float64Bytes, common.DataTypeFLOAT64, []float64{1.5, -2.25}},
-		{"int64", protocolv1.DataType_DATA_TYPE_INT64, int64Bytes, common.DataTypeINT64, []int64{1, -2}},
+		{"int16", protocolv1.DataType_DATA_TYPE_INT16, int16Bytes, domain.DataTypeADC_RAW_INT16, []int16{1, -2}},
+		{"int24", protocolv1.DataType_DATA_TYPE_INT24, int24Bytes, domain.DataTypeADC_RAW_INT24, []int32{8388607, -8388608}},
+		{"float32", protocolv1.DataType_DATA_TYPE_FLOAT32, float32Bytes, domain.DataTypeFLOAT32, []float32{1.5, -2.25}},
+		{"float64", protocolv1.DataType_DATA_TYPE_FLOAT64, float64Bytes, domain.DataTypeFLOAT64, []float64{1.5, -2.25}},
+		{"int64", protocolv1.DataType_DATA_TYPE_INT64, int64Bytes, domain.DataTypeINT64, []int64{1, -2}},
 	}
 
 	for _, test := range tests {

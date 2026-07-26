@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
 
@@ -15,9 +15,9 @@ const maxQualityScoreRanges = 10000
 
 type qualityScoresResponse struct {
 	StudyID      string                `json:"study_id"`
-	Study        common.QualityScore   `json:"study"`
-	Channels     []common.QualityScore `json:"channels"`
-	Ranges       []common.QualityScore `json:"ranges,omitempty"`
+	Study        domain.QualityScore   `json:"study"`
+	Channels     []domain.QualityScore `json:"channels"`
+	Ranges       []domain.QualityScore `json:"ranges,omitempty"`
 	RangeSamples uint64                `json:"range_samples,omitempty"`
 	RangeStep    uint64                `json:"range_step,omitempty"`
 }
@@ -76,8 +76,8 @@ func (s *HTTPServer) handleQueryQuality(w http.ResponseWriter, r *http.Request) 
 // @Accept       json
 // @Produce      json
 // @Param        studyID    path  string                    true  "Study ID"
-// @Param        annotation body  common.QualityAnnotation  true  "Quality annotation"
-// @Success      201  {object}  common.QualityAnnotation
+// @Param        annotation body  domain.QualityAnnotation  true  "Quality annotation"
+// @Success      201  {object}  domain.QualityAnnotation
 // @Failure      400  {object}  map[string]string
 // @Router       /api/v1/studies/{studyID}/quality [post]
 func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.Request) {
@@ -86,14 +86,14 @@ func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	var annotation common.QualityAnnotation
+	var annotation domain.QualityAnnotation
 	if err := json.NewDecoder(r.Body).Decode(&annotation); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
 	annotation.StudyID = studyID
 	if annotation.Source == "" {
-		annotation.Source = common.QualitySourceManual
+		annotation.Source = domain.QualitySourceManual
 	}
 	if annotation.ReviewedBy == "" {
 		annotation.ReviewedBy = requestOperator(r)
@@ -119,7 +119,7 @@ func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.R
 // @Param        studyID path   string                   true   "Study ID"
 // @Param        async   query  bool                     false  "Submit as an asynchronous job"
 // @Param        options body   quality.DetectorOptions  false  "Detector thresholds"
-// @Success      200  {object}  common.QualityScanReport
+// @Success      200  {object}  domain.QualityScanReport
 // @Success      202  {object}  adminJob
 // @Failure      400  {object}  map[string]string
 // @Router       /api/v1/studies/{studyID}/quality/scan [post]
@@ -162,7 +162,7 @@ func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 // @Param        channel   query  int     false  "Channel ID"
 // @Param        idx_start query  int     false  "Start sample index"
 // @Param        idx_end   query  int     false  "End sample index"
-// @Success      200  {object}  common.QualityScore
+// @Success      200  {object}  domain.QualityScore
 // @Failure      400  {object}  map[string]string
 // @Router       /api/v1/studies/{studyID}/quality/score [get]
 func (s *HTTPServer) handleQualityScore(w http.ResponseWriter, r *http.Request) {
@@ -248,7 +248,7 @@ func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	channelScores := make([]common.QualityScore, 0, len(channelIDs))
+	channelScores := make([]domain.QualityScore, 0, len(channelIDs))
 	for _, channelID := range channelIDs {
 		filter := baseFilter
 		ch := channelID
@@ -266,7 +266,7 @@ func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	rangeScores := []common.QualityScore(nil)
+	rangeScores := []domain.QualityScore(nil)
 	if rangeSamples > 0 {
 		start, end := qualityScoreIndexBounds(study, baseFilter)
 		if end <= start {
@@ -298,9 +298,9 @@ func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-func parseQualityFilter(studyID string, r *http.Request) (common.QueryQualityFilter, error) {
+func parseQualityFilter(studyID string, r *http.Request) (domain.QueryQualityFilter, error) {
 	q := r.URL.Query()
-	filter := common.QueryQualityFilter{
+	filter := domain.QueryQualityFilter{
 		StudyID:  studyID,
 		Type:     strings.TrimSpace(q.Get("type")),
 		Severity: strings.TrimSpace(q.Get("severity")),
@@ -345,7 +345,7 @@ func parseQualityFilter(studyID string, r *http.Request) (common.QueryQualityFil
 	return filter, nil
 }
 
-func parseQualityScoreChannelIDs(r *http.Request, study *common.Study) ([]uint16, error) {
+func parseQualityScoreChannelIDs(r *http.Request, study *domain.Study) ([]uint16, error) {
 	q := r.URL.Query()
 	if v := q.Get("channel"); v != "" {
 		channelID, err := strconv.ParseUint(v, 10, 16)
@@ -394,7 +394,7 @@ func parseOptionalUint64(value string) (uint64, error) {
 	return strconv.ParseUint(value, 10, 64)
 }
 
-func qualityScoreIndexBounds(study *common.Study, filter common.QueryQualityFilter) (uint64, uint64) {
+func qualityScoreIndexBounds(study *domain.Study, filter domain.QueryQualityFilter) (uint64, uint64) {
 	start := study.StartIndex
 	end := study.EndIndex
 	if end <= start && study.NumSamples > 0 {
@@ -409,11 +409,11 @@ func qualityScoreIndexBounds(study *common.Study, filter common.QueryQualityFilt
 	return start, end
 }
 
-func (s *HTTPServer) computeQualityRangeScores(base common.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64) ([]common.QualityScore, error) {
+func (s *HTTPServer) computeQualityRangeScores(base domain.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64) ([]domain.QualityScore, error) {
 	if window == 0 || step == 0 {
 		return nil, fmt.Errorf("range_samples and range_step must be > 0")
 	}
-	out := []common.QualityScore{}
+	out := []domain.QualityScore{}
 	for rangeStart := start; rangeStart < end; rangeStart += step {
 		rangeEnd := rangeStart + window
 		if rangeEnd > end {
@@ -441,7 +441,7 @@ func (s *HTTPServer) computeQualityRangeScores(base common.QueryQualityFilter, c
 	return out, nil
 }
 
-func (s *HTTPServer) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.Request, studyID string, channelID uint16, useIndex bool, startIndex, endIndex uint64, startTime, endTime int64) ([]common.QualityAnnotation, bool, bool) {
+func (s *HTTPServer) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.Request, studyID string, channelID uint16, useIndex bool, startIndex, endIndex uint64, startTime, endTime int64) ([]domain.QualityAnnotation, bool, bool) {
 	q := r.URL.Query()
 	includeMarks := q.Get("include_quality_marks") == "1" || strings.EqualFold(q.Get("include_quality_marks"), "true")
 	filterMode := strings.TrimSpace(q.Get("quality_filter"))
@@ -456,7 +456,7 @@ func (s *HTTPServer) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.
 		return nil, false, true
 	}
 
-	filter := common.QueryQualityFilter{StudyID: studyID, ChannelID: &channelID}
+	filter := domain.QueryQualityFilter{StudyID: studyID, ChannelID: &channelID}
 	if useIndex {
 		filter.StartIndex = &startIndex
 		filter.EndIndex = &endIndex
@@ -488,20 +488,20 @@ func (s *HTTPServer) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.
 	return nil, false, true
 }
 
-func blockingQualityAnnotations(annotations []common.QualityAnnotation, mode string) []common.QualityAnnotation {
-	var out []common.QualityAnnotation
+func blockingQualityAnnotations(annotations []domain.QualityAnnotation, mode string) []domain.QualityAnnotation {
+	var out []domain.QualityAnnotation
 	for _, annotation := range annotations {
 		switch mode {
 		case "clean":
-			if annotation.Severity != common.QualitySeverityInfo {
+			if annotation.Severity != domain.QualitySeverityInfo {
 				out = append(out, annotation)
 			}
 		case "exclude_bad":
-			if annotation.Severity == common.QualitySeverityBad || annotation.Severity == common.QualitySeverityUnusable {
+			if annotation.Severity == domain.QualitySeverityBad || annotation.Severity == domain.QualitySeverityUnusable {
 				out = append(out, annotation)
 			}
 		case "exclude_unusable":
-			if annotation.Severity == common.QualitySeverityUnusable {
+			if annotation.Severity == domain.QualitySeverityUnusable {
 				out = append(out, annotation)
 			}
 		case "all", "":

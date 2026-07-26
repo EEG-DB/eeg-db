@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,14 +12,14 @@ import (
 
 func TestQueryChannelInt24RoundTrip(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "Fp1", DataType: common.DataTypeADC_RAW_INT24, SampleRate: 250},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "Fp1", DataType: domain.DataTypeADC_RAW_INT24, SampleRate: 250},
 		},
 	})
 
 	want := []int32{10, -20, 30, -40}
-	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeADC_RAW_INT24, want)
+	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT24, want)
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
@@ -32,14 +32,14 @@ func TestQueryChannelInt24RoundTrip(t *testing.T) {
 
 func TestQueryChannelFloat64RoundTrip(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "X", DataType: common.DataTypeFLOAT64, SampleRate: 200},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "X", DataType: domain.DataTypeFLOAT64, SampleRate: 200},
 		},
 	})
 
 	want := []float64{1.25, 2.5, 3.75}
-	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT64, want)
+	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeFLOAT64, want)
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
@@ -52,14 +52,14 @@ func TestQueryChannelFloat64RoundTrip(t *testing.T) {
 
 func TestQueryChannelInt64RoundTrip(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "T", DataType: common.DataTypeINT64, SampleRate: 100},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "T", DataType: domain.DataTypeINT64, SampleRate: 100},
 		},
 	})
 
 	want := []int64{100, -200, 300}
-	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeINT64, want)
+	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeINT64, want)
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
@@ -72,14 +72,14 @@ func TestQueryChannelInt64RoundTrip(t *testing.T) {
 
 func TestQueryChannelFloat32RoundTrip(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 512},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 512},
 		},
 	})
 
 	want := []float32{1.5, 2.5, 3.5, 4.5}
-	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT32, want)
+	n, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
@@ -99,14 +99,14 @@ func TestFloat32BatchPersistsAfterReopen(t *testing.T) {
 	opts.CompactionInterval = 0
 	d, err := Open(opts)
 	require.NoError(t, err)
-	study := mustCreateStudy(t, d, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 512},
+	study := mustCreateStudy(t, d, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 512},
 		},
 	})
 
 	want := []float32{1.25, 2.25, 3.25}
-	n, err := d.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT32, want)
+	n, err := d.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
 	require.NoError(t, err)
 	require.Equal(t, len(want), n)
 	// Typed batches accumulate in memtable/WAL; flush before close so SSTable is durable.
@@ -123,9 +123,9 @@ func TestFloat32BatchPersistsAfterReopen(t *testing.T) {
 
 func TestQueryChannelDownsample(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 
@@ -148,15 +148,15 @@ func TestQueryChannelDownsample(t *testing.T) {
 
 func TestQueryEventsFilter(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{})
-	events := []common.Event{
+	study := mustCreateStudy(t, db, &domain.Study{})
+	events := []domain.Event{
 		{Onset: 1000, Code: "stim_A", ChannelID: 0xFFFF},
 		{Onset: 2000, Code: "stim_B", ChannelID: 1},
 		{Onset: 3000, Code: "resp_1", ChannelID: 0xFFFF},
 	}
 	require.NoError(t, db.AppendEvents(study.StudyID, events))
 
-	filtered, err := db.QueryEvents(study.StudyID, common.QueryEventsFilter{
+	filtered, err := db.QueryEvents(study.StudyID, domain.QueryEventsFilter{
 		StartUS:    1500,
 		EndUS:      2500,
 		CodePrefix: "stim",
@@ -168,9 +168,9 @@ func TestQueryEventsFilter(t *testing.T) {
 
 func TestCompactStudyL0(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 
@@ -212,7 +212,7 @@ func TestImportEDFPartialResume(t *testing.T) {
 	require.NoError(t, err)
 
 	db := openTestDB(t)
-	study, jobID, err := db.ImportEDFPartial(edfPath, common.StudyAttrs{Lab: "resume"}, 4)
+	study, jobID, err := db.ImportEDFPartial(edfPath, domain.StudyAttrs{Lab: "resume"}, 4)
 	require.NoError(t, err)
 	assert.NotEmpty(t, jobID)
 
@@ -220,7 +220,7 @@ func TestImportEDFPartialResume(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, study.StudyID, study2.StudyID)
 
-	full, err := db.ImportEDF(edfPath, common.StudyAttrs{Lab: "full"})
+	full, err := db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "full"})
 	require.NoError(t, err)
 
 	got, err := db.QueryChannelByIndex(study2.StudyID, 0, 0, ^uint64(0))
@@ -232,8 +232,8 @@ func TestImportEDFPartialResume(t *testing.T) {
 
 func TestAppendEventsPersists(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{})
-	require.NoError(t, db.AppendEvents(study.StudyID, []common.Event{
+	study := mustCreateStudy(t, db, &domain.Study{})
+	require.NoError(t, db.AppendEvents(study.StudyID, []domain.Event{
 		{Onset: time.Now().UnixMicro(), Code: "test"},
 	}))
 	reloaded, err := db.GetStudy(study.StudyID)
@@ -243,9 +243,9 @@ func TestAppendEventsPersists(t *testing.T) {
 
 func TestCompactStudyL1(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 
@@ -290,9 +290,9 @@ func TestCompactStudyL1(t *testing.T) {
 
 func TestCompactStudyNoOpSingleL0(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 1))
@@ -305,14 +305,14 @@ func TestCompactStudyNoOpSingleL0(t *testing.T) {
 
 func TestQueryChannelFloat32Range(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 100},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 100},
 		},
 	})
 
 	want := []float32{1.0, 2.0, 3.0, 4.0, 5.0}
-	_, err := db.WriteContinuousBatch(study.StudyID, 0, 0, common.DataTypeFLOAT32, want)
+	_, err := db.WriteContinuousBatch(study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
 	require.NoError(t, err)
 	require.NoError(t, db.FlushMemTable(study.StudyID))
 
@@ -330,7 +330,7 @@ func TestImportEDFSavesJobOnFailure(t *testing.T) {
 	db := openTestDB(t)
 	db.importer.FailAfterRecord = 4
 
-	_, err = db.ImportEDF(edfPath, common.StudyAttrs{Lab: "fail"})
+	_, err = db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "fail"})
 	var inc *ImportIncompleteError
 	require.ErrorAs(t, err, &inc)
 	assert.NotEmpty(t, inc.JobID)
@@ -344,9 +344,9 @@ func TestImportEDFSavesJobOnFailure(t *testing.T) {
 
 func TestRunCompactionAll(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 1))

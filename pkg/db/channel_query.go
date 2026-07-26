@@ -3,7 +3,7 @@ package db
 import (
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // ChunkIterator walks a channel in fixed-size overlapping windows for ML training.
@@ -130,7 +130,7 @@ func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startInd
 						break
 					}
 				}
-				phys := common.Int16SamplesToPhysical(samples, physMin, physMax)
+				phys := domain.Int16SamplesToPhysical(samples, physMin, physMax)
 				res.DataType = "physical"
 				res.Unit = "uV"
 				res.Samples = phys
@@ -163,7 +163,7 @@ func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, r
 	if !ok {
 		return nil, "", fmt.Errorf("channel %d not found", channelID)
 	}
-	if targetDef.DataType != common.DataTypeADC_RAW_INT16 {
+	if targetDef.DataType != domain.DataTypeADC_RAW_INT16 {
 		return nil, "", fmt.Errorf("rereference requires int16 channel %d", channelID)
 	}
 
@@ -171,7 +171,7 @@ func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, r
 	if err != nil {
 		return nil, "", err
 	}
-	targetPhys := common.Int16SamplesToPhysical(targetRaw, targetDef.PhysicalMin, targetDef.PhysicalMax)
+	targetPhys := domain.Int16SamplesToPhysical(targetRaw, targetDef.PhysicalMin, targetDef.PhysicalMax)
 	minLen := len(targetPhys)
 	refPhys := make([][]float64, 0, len(referenceIDs))
 	for _, refID := range referenceIDs {
@@ -179,14 +179,14 @@ func (db *DB) QueryChannelRereferenceByIndex(studyID string, channelID uint16, r
 		if !ok {
 			return nil, "", fmt.Errorf("reference channel %d not found", refID)
 		}
-		if refDef.DataType != common.DataTypeADC_RAW_INT16 {
+		if refDef.DataType != domain.DataTypeADC_RAW_INT16 {
 			return nil, "", fmt.Errorf("rereference requires int16 reference channel %d", refID)
 		}
 		raw, err := db.QueryChannelByIndex(studyID, refID, startIndex, endIndex)
 		if err != nil {
 			return nil, "", err
 		}
-		phys := common.Int16SamplesToPhysical(raw, refDef.PhysicalMin, refDef.PhysicalMax)
+		phys := domain.Int16SamplesToPhysical(raw, refDef.PhysicalMin, refDef.PhysicalMax)
 		if len(phys) < minLen {
 			minLen = len(phys)
 		}
@@ -228,11 +228,11 @@ func (db *DB) QueryChannelRereferenceRange(studyID string, channelID uint16, ref
 	return db.QueryChannelRereferenceByIndex(studyID, channelID, referenceIDs, startIndex, endIndex)
 }
 
-func findChannelDef(study *common.Study, channelID uint16) (common.ChannelDef, bool) {
+func findChannelDef(study *domain.Study, channelID uint16) (domain.ChannelDef, bool) {
 	for _, ch := range study.Channels {
 		if ch.ChannelID == channelID {
 			return ch, true
 		}
 	}
-	return common.ChannelDef{}, false
+	return domain.ChannelDef{}, false
 }

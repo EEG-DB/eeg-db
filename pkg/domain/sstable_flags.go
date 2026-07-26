@@ -1,4 +1,4 @@
-package common
+package domain
 
 // SSTable file header flag bits (FileHeader.Flags).
 const (

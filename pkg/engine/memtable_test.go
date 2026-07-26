@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,16 +52,16 @@ func TestMemTableManagerRecoverTypedWAL(t *testing.T) {
 	wal, err := NewWAL(filepath.Join(dir, "wal"))
 	require.NoError(t, err)
 	values := []float32{0.5, 1.5, 2.5}
-	require.NoError(t, wal.WriteTypedBatch("study_typed", 0, 0, common.DataTypeFLOAT32, values))
+	require.NoError(t, wal.WriteTypedBatch("study_typed", 0, 0, domain.DataTypeFLOAT32, values))
 	require.NoError(t, wal.Sync("study_typed"))
 	require.NoError(t, wal.Close())
 
 	wal2, err := NewWAL(filepath.Join(dir, "wal"))
 	require.NoError(t, err)
 	defer wal2.Close()
-	mm := NewMemTableManager(wal2, filepath.Join(dir, "sstables"), 1024*1024, common.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	require.NoError(t, mm.Recover("study_typed", []common.ChannelDef{
-		{ChannelID: 0, Label: "F3", DataType: common.DataTypeFLOAT32, SampleRate: 512},
+	mm := NewMemTableManager(wal2, filepath.Join(dir, "sstables"), 1024*1024, domain.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	require.NoError(t, mm.Recover("study_typed", []domain.ChannelDef{
+		{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 512},
 	}))
 	got := mm.GetMemTable("study_typed").ReadTypedFloat32Range(0, 0, 3)
 	assert.Equal(t, values, got)
@@ -133,13 +133,13 @@ func TestMemTableFlushToSSTable(t *testing.T) {
 	mt.Write(1, 0, 200)
 	mt.Write(1, 1000000, 201)
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
-		{ChannelID: 1, Label: "EEG_F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+		{ChannelID: 1, Label: "EEG_F4", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	outputPath := filepath.Join(tmpDir, "flush_test.edb")
-	path, err := mt.Flush(outputPath, channels, common.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	path, err := mt.Flush(outputPath, channels, domain.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	require.NoError(t, err)
 	assert.Equal(t, outputPath, path)
 
@@ -162,7 +162,7 @@ func TestMemTableFlushEmpty(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
 
 	outputPath := filepath.Join(tmpDir, "empty.edb")
-	_, err := mt.Flush(outputPath, nil, common.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	_, err := mt.Flush(outputPath, nil, domain.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	assert.Error(t, err)
 }
 
@@ -177,8 +177,8 @@ func TestMemTableManagerWriteAndFlush(t *testing.T) {
 
 	mm := NewMemTableManager(wal, flushDir, 1024*1024, 0, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	err = mm.Write("study_001", 0, 1000, 42)

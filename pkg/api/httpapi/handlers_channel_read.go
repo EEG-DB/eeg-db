@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // ChannelDataResponse represents channel query response.
@@ -160,7 +160,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if dataType == common.DataTypeADC_RAW_INT24 {
+	if dataType == domain.DataTypeADC_RAW_INT24 {
 		if len(referenceIDs) > 0 {
 			writeError(w, http.StatusBadRequest, "reference is only supported for int16 channels")
 			return
@@ -198,7 +198,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if dataType == common.DataTypeFLOAT32 {
+	if dataType == domain.DataTypeFLOAT32 {
 		if len(referenceIDs) > 0 {
 			writeError(w, http.StatusBadRequest, "reference is only supported for int16 channels")
 			return
@@ -245,7 +245,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if dataType == common.DataTypeFLOAT64 {
+	if dataType == domain.DataTypeFLOAT64 {
 		if len(referenceIDs) > 0 {
 			writeError(w, http.StatusBadRequest, "reference is only supported for int16 channels")
 			return
@@ -292,7 +292,7 @@ func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if dataType == common.DataTypeINT64 {
+	if dataType == domain.DataTypeINT64 {
 		if len(referenceIDs) > 0 {
 			writeError(w, http.StatusBadRequest, "reference is only supported for int16 channels")
 			return

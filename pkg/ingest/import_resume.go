@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/go-edflib"
@@ -15,16 +15,16 @@ import (
 
 // ImportFromRecord continues an EDF import from the given data record index.
 // Writes remaining records to a new L0 SSTable file.
-func (imp *EDFImporter) ImportFromRecord(filePath, studyID string, attrs common.StudyAttrs, fromRecord int, _ string) (*ImportResult, error) {
+func (imp *EDFImporter) ImportFromRecord(filePath, studyID string, attrs domain.StudyAttrs, fromRecord int, _ string) (*ImportResult, error) {
 	return imp.importRecords(filePath, studyID, attrs, fromRecord, 0)
 }
 
 // ImportWithMaxRecords imports at most maxRecords data records (for checkpoint/resume).
-func (imp *EDFImporter) ImportWithMaxRecords(filePath, studyID string, attrs common.StudyAttrs, maxRecords int) (*ImportResult, error) {
+func (imp *EDFImporter) ImportWithMaxRecords(filePath, studyID string, attrs domain.StudyAttrs, maxRecords int) (*ImportResult, error) {
 	return imp.importRecords(filePath, studyID, attrs, 0, maxRecords)
 }
 
-func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.StudyAttrs, fromRecord, maxRecords int) (*ImportResult, error) {
+func (imp *EDFImporter) importRecords(filePath, studyID string, attrs domain.StudyAttrs, fromRecord, maxRecords int) (*ImportResult, error) {
 	defer logging.StartTimer(ingestLogger, "import_records", "file_path", filePath, "study_id", studyID, "from_record", fromRecord)()
 
 	reader, err := edflib.OpenRead(filePath, true)
@@ -60,11 +60,11 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 
 	var outputPath string
 	if fromRecord == 0 && maxRecords == 0 {
-		outputPath = filepath.Join(imp.outputDir, studyID+common.SSTableFileExt)
+		outputPath = filepath.Join(imp.outputDir, studyID+domain.SSTableFileExt)
 	} else if fromRecord > 0 {
-		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_r%d%s", studyID, fromRecord, common.SSTableFileExt))
+		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_r%d%s", studyID, fromRecord, domain.SSTableFileExt))
 	} else {
-		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, common.SSTableFileExt))
+		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, domain.SSTableFileExt))
 	}
 
 	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, imp.maxBlockDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
@@ -104,7 +104,7 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 			partStartIndex = uint64(fromRecord * spr)
 			partEndIndex = uint64(lastRec * spr)
 		}
-		var events []common.Event
+		var events []domain.Event
 		if completed {
 			events = edfAnnotationsToEvents(hdr.Annotations, hdr.StartTime)
 		}
@@ -138,16 +138,16 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 	}
 
 	flushPendingBlock := func(upToRecord int) error {
-		var chunks []common.ColumnChunk
+		var chunks []domain.ColumnChunk
 		for sig := 0; sig < hdr.NumSignals; sig++ {
 			startIndex := uint64(blockRecordStart * hdr.Signals[sig].SamplesPerRecord)
 			if bdf {
 				if len(blockBuffers24[sig]) == 0 {
 					continue
 				}
-				chunks = append(chunks, common.ColumnChunk{
+				chunks = append(chunks, domain.ColumnChunk{
 					ChannelID:  uint16(sig),
-					DataType:   common.DataTypeADC_RAW_INT24,
+					DataType:   domain.DataTypeADC_RAW_INT24,
 					Samples24:  append([]int32(nil), blockBuffers24[sig]...),
 					StartIndex: startIndex,
 				})
@@ -156,9 +156,9 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 			if len(blockBuffers16[sig]) == 0 {
 				continue
 			}
-			chunks = append(chunks, common.ColumnChunk{
+			chunks = append(chunks, domain.ColumnChunk{
 				ChannelID:  uint16(sig),
-				DataType:   common.DataTypeADC_RAW_INT16,
+				DataType:   domain.DataTypeADC_RAW_INT16,
 				Samples:    append([]int16(nil), blockBuffers16[sig]...),
 				StartIndex: startIndex,
 			})
@@ -229,16 +229,16 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 			continue
 		}
 
-		var chunks []common.ColumnChunk
+		var chunks []domain.ColumnChunk
 		for sig := 0; sig < hdr.NumSignals; sig++ {
 			startIndex := uint64(blockRecordStart * hdr.Signals[sig].SamplesPerRecord)
 			if bdf {
 				if len(blockBuffers24[sig]) == 0 {
 					continue
 				}
-				chunks = append(chunks, common.ColumnChunk{
+				chunks = append(chunks, domain.ColumnChunk{
 					ChannelID:  uint16(sig),
-					DataType:   common.DataTypeADC_RAW_INT24,
+					DataType:   domain.DataTypeADC_RAW_INT24,
 					Samples24:  append([]int32(nil), blockBuffers24[sig]...),
 					StartIndex: startIndex,
 				})
@@ -247,9 +247,9 @@ func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.Stu
 			if len(blockBuffers16[sig]) == 0 {
 				continue
 			}
-			chunks = append(chunks, common.ColumnChunk{
+			chunks = append(chunks, domain.ColumnChunk{
 				ChannelID:  uint16(sig),
-				DataType:   common.DataTypeADC_RAW_INT16,
+				DataType:   domain.DataTypeADC_RAW_INT16,
 				Samples:    append([]int16(nil), blockBuffers16[sig]...),
 				StartIndex: startIndex,
 			})

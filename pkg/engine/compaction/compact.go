@@ -8,30 +8,30 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
 )
 
 type openFile struct {
-	ref    common.SSTableRef
+	ref    domain.SSTableRef
 	reader *sstable.Reader
 }
 
 // CompactStudyL0 merges level-0 SSTables for a study into a single L1 file.
 // Returns empty outPath when compaction is not needed (<2 L0 files).
-func CompactStudyL0(study *common.Study, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
+func CompactStudyL0(study *domain.Study, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
 	return compactStudyLevel(study, outDir, blockCodec, 0, 1)
 }
 
 // CompactStudyL1 merges level-1 SSTables for a study into a single L2 file.
 // Returns empty outPath when compaction is not needed (<2 L1 files).
-func CompactStudyL1(study *common.Study, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef common.SSTableRef, removed []string, err error) {
+func CompactStudyL1(study *domain.Study, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
 	return compactStudyLevel(study, outDir, blockCodec, 1, 2)
 }
 
-func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.BlockCodec, srcLevel, dstLevel int) (outPath string, newRef common.SSTableRef, removed []string, err error) {
-	var src []common.SSTableRef
+func compactStudyLevel(study *domain.Study, outDir string, blockCodec eegcodec.BlockCodec, srcLevel, dstLevel int) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
+	var src []domain.SSTableRef
 	for _, ref := range study.SSTableFiles {
 		if ref.Tombstone || ref.Level != srcLevel {
 			continue
@@ -45,7 +45,7 @@ func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.B
 		src = append(src, ref)
 	}
 	if len(src) < 2 {
-		return "", common.SSTableRef{}, nil, nil
+		return "", domain.SSTableRef{}, nil, nil
 	}
 
 	sort.Slice(src, func(i, j int) bool {
@@ -67,14 +67,14 @@ func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.B
 	for _, ref := range src {
 		r, openErr := sstable.NewReader(ref.FilePath)
 		if openErr != nil {
-			return "", common.SSTableRef{}, nil, fmt.Errorf("open %s: %w", ref.FilePath, openErr)
+			return "", domain.SSTableRef{}, nil, fmt.Errorf("open %s: %w", ref.FilePath, openErr)
 		}
 		files = append(files, openFile{ref: ref, reader: r})
 	}
 
 	blockDurationMs := files[0].reader.Header().BlockDurationMs
 	if blockDurationMs == 0 {
-		blockDurationMs = common.DefaultBlockDurationMs
+		blockDurationMs = domain.DefaultBlockDurationMs
 	}
 
 	channels := study.Channels
@@ -83,21 +83,21 @@ func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.B
 	}
 
 	if err := os.MkdirAll(outDir, 0755); err != nil {
-		return "", common.SSTableRef{}, nil, err
+		return "", domain.SSTableRef{}, nil, err
 	}
-	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L%d_%d%s", study.StudyID, dstLevel, time.Now().UnixMilli(), common.SSTableFileExt))
+	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L%d_%d%s", study.StudyID, dstLevel, time.Now().UnixMilli(), domain.SSTableFileExt))
 
 	if !eegcodec.ValidBlockCodec(blockCodec) {
 		blockCodec = eegcodec.BlockCodecZstd
 	}
 	writer, err := sstable.NewWriterWithCodec(outPath, blockDurationMs, blockCodec)
 	if err != nil {
-		return "", common.SSTableRef{}, nil, err
+		return "", domain.SSTableRef{}, nil, err
 	}
 	if err := writer.WriteChannelDirectory(channels); err != nil {
 		writer.Close()
 		os.Remove(outPath)
-		return "", common.SSTableRef{}, nil, err
+		return "", domain.SSTableRef{}, nil, err
 	}
 
 	maxSamplesByChannel := make(map[uint16]uint64, len(channels))
@@ -123,10 +123,10 @@ func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.B
 	if maxIndex <= minIndex {
 		writer.Close()
 		os.Remove(outPath)
-		return "", common.SSTableRef{}, nil, nil
+		return "", domain.SSTableRef{}, nil, nil
 	}
 
-	chunkMap := make(map[uint64][]common.ColumnChunk)
+	chunkMap := make(map[uint64][]domain.ColumnChunk)
 	for _, ch := range channels {
 		maxSamples := maxSamplesByChannel[ch.ChannelID]
 		if maxSamples == 0 {
@@ -136,7 +136,7 @@ func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.B
 		if mergeErr != nil {
 			writer.Close()
 			os.Remove(outPath)
-			return "", common.SSTableRef{}, nil, mergeErr
+			return "", domain.SSTableRef{}, nil, mergeErr
 		}
 		if merged == nil {
 			continue
@@ -162,20 +162,20 @@ func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.B
 		if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
 			writer.Close()
 			os.Remove(outPath)
-			return "", common.SSTableRef{}, nil, fmt.Errorf("write block: %w", err)
+			return "", domain.SSTableRef{}, nil, fmt.Errorf("write block: %w", err)
 		}
 	}
 
 	if err := writer.Close(); err != nil {
 		os.Remove(outPath)
-		return "", common.SSTableRef{}, nil, err
+		return "", domain.SSTableRef{}, nil, err
 	}
 
 	for _, ref := range src {
 		removed = append(removed, ref.FilePath)
 	}
 
-	newRef = common.SSTableRef{
+	newRef = domain.SSTableRef{
 		FilePath:  outPath,
 		Level:     dstLevel,
 		CreatedAt: time.Now().UTC(),
@@ -185,35 +185,35 @@ func compactStudyLevel(study *common.Study, outDir string, blockCodec eegcodec.B
 	}
 	if reader, openErr := sstable.NewReader(outPath); openErr == nil {
 		hdr := reader.Header()
-		newRef.IndexRange = common.IndexRange{Start: hdr.MinIndex, End: hdr.MaxIndex}
+		newRef.IndexRange = domain.IndexRange{Start: hdr.MinIndex, End: hdr.MaxIndex}
 		newRef.NumBlocks = reader.BlockCount()
 		reader.Close()
 	}
 	return outPath, newRef, removed, nil
 }
 
-func columnChunkCount(c common.ColumnChunk) int {
-	return common.ColumnChunkCount(c)
+func columnChunkCount(c domain.ColumnChunk) int {
+	return domain.ColumnChunkCount(c)
 }
 
-func sliceColumnChunk(c common.ColumnChunk, from, to int) common.ColumnChunk {
-	out := common.ColumnChunk{ChannelID: c.ChannelID, DataType: c.DataType}
+func sliceColumnChunk(c domain.ColumnChunk, from, to int) domain.ColumnChunk {
+	out := domain.ColumnChunk{ChannelID: c.ChannelID, DataType: c.DataType}
 	switch c.DataType {
-	case common.DataTypeADC_RAW_INT16:
+	case domain.DataTypeADC_RAW_INT16:
 		out.Samples = append([]int16(nil), c.Samples[from:to]...)
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		out.Samples24 = append([]int32(nil), c.Samples24[from:to]...)
-	case common.DataTypeFLOAT32:
+	case domain.DataTypeFLOAT32:
 		out.Float32 = append([]float32(nil), c.Float32[from:to]...)
-	case common.DataTypeFLOAT64:
+	case domain.DataTypeFLOAT64:
 		out.Float64 = append([]float64(nil), c.Float64[from:to]...)
 	}
 	return out
 }
 
-func mergeChannel(files []openFile, ch common.ChannelDef, startIndex, endIndex uint64) (*common.ColumnChunk, error) {
+func mergeChannel(files []openFile, ch domain.ChannelDef, startIndex, endIndex uint64) (*domain.ColumnChunk, error) {
 	highWater := startIndex
-	merged := common.ColumnChunk{ChannelID: ch.ChannelID, DataType: ch.DataType, StartIndex: startIndex}
+	merged := domain.ColumnChunk{ChannelID: ch.ChannelID, DataType: ch.DataType, StartIndex: startIndex}
 
 	for _, f := range files {
 		if f.ref.Tombstone {
@@ -230,22 +230,22 @@ func mergeChannel(files []openFile, ch common.ChannelDef, startIndex, endIndex u
 		var count int
 		var err error
 		switch ch.DataType {
-		case common.DataTypeADC_RAW_INT16:
+		case domain.DataTypeADC_RAW_INT16:
 			var s []int16
 			s, err = f.reader.ReadChannelByIndex(ch.ChannelID, effectiveStart, endIndex)
 			merged.Samples = append(merged.Samples, s...)
 			count = len(s)
-		case common.DataTypeADC_RAW_INT24:
+		case domain.DataTypeADC_RAW_INT24:
 			var s []int32
 			s, err = f.reader.ReadChannelInt24ByIndex(ch.ChannelID, effectiveStart, endIndex)
 			merged.Samples24 = append(merged.Samples24, s...)
 			count = len(s)
-		case common.DataTypeFLOAT32:
+		case domain.DataTypeFLOAT32:
 			var s []float32
 			s, err = f.reader.ReadChannelFloat32ByIndex(ch.ChannelID, effectiveStart, endIndex)
 			merged.Float32 = append(merged.Float32, s...)
 			count = len(s)
-		case common.DataTypeFLOAT64:
+		case domain.DataTypeFLOAT64:
 			var s []float64
 			s, err = f.reader.ReadChannelFloat64ByIndex(ch.ChannelID, effectiveStart, endIndex)
 			merged.Float64 = append(merged.Float64, s...)

@@ -7,7 +7,7 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 const maxReadBatchSamples = 65536
@@ -194,7 +194,7 @@ func (s *TCPServer) queryProtobufChannel(request *protocolv1.QueryChannelRequest
 	startIndex, endIndex := request.GetStartIndex(), request.GetEndIndex()
 	startTime, endTime := request.GetStartTimeUs(), request.GetEndTimeUs()
 	if len(refs) > 0 {
-		if dataType != common.DataTypeADC_RAW_INT16 {
+		if dataType != domain.DataTypeADC_RAW_INT16 {
 			return nil, false, "", invalidProtobufRequest("reference channels require an int16 source channel")
 		}
 		var samples []float64
@@ -303,7 +303,7 @@ func queryChannelEnvelope(request *protocolv1.QueryChannelRequest, startIndex ui
 	}}
 }
 
-func physicalSamples(study *common.Study, channelID uint16, samples []int16) ([]float64, string) {
+func physicalSamples(study *domain.Study, channelID uint16, samples []int16) ([]float64, string) {
 	physicalMin, physicalMax, unit := -500.0, 500.0, "uV"
 	for _, channel := range study.Channels {
 		if channel.ChannelID == channelID {
@@ -314,7 +314,7 @@ func physicalSamples(study *common.Study, channelID uint16, samples []int16) ([]
 			break
 		}
 	}
-	return common.Int16SamplesToPhysical(samples, physicalMin, physicalMax), unit
+	return domain.Int16SamplesToPhysical(samples, physicalMin, physicalMax), unit
 }
 
 func (s *TCPServer) auditProtobufRead(conn net.Conn, studyID string, channelID uint16, startIndex, endIndex uint64, count uint32, dataType protocolv1.DataType, mode string) {

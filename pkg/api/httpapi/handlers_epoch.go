@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 type epochResponse struct {
@@ -24,13 +24,13 @@ type epochResponse struct {
 }
 
 type epochWindow struct {
-	Event          common.Event            `json:"event"`
+	Event          domain.Event            `json:"event"`
 	StartUS        int64                   `json:"start_us"`
 	EndUS          int64                   `json:"end_us"`
 	StartIndex     uint64                  `json:"idx_start"`
 	EndIndex       uint64                  `json:"idx_end"`
 	HasArtifact    bool                    `json:"has_artifact"`
-	Artifacts      []common.Event          `json:"artifacts,omitempty"`
+	Artifacts      []domain.Event          `json:"artifacts,omitempty"`
 	ChannelResults []db.ChannelQueryResult `json:"channels"`
 }
 
@@ -108,7 +108,7 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 	rejectArtifact := q.Get("reject_artifact") == "1" || strings.EqualFold(q.Get("reject_artifact"), "true")
 	artifactAware := rejectArtifact || q.Get("include_artifacts") == "1" || strings.EqualFold(q.Get("include_artifacts"), "true")
 
-	filter := common.QueryEventsFilter{
+	filter := domain.QueryEventsFilter{
 		Type:       firstNonEmpty(q.Get("type"), q.Get("event_type")),
 		CodePrefix: q.Get("code"),
 		TrialID:    q.Get("trial_id"),
@@ -147,9 +147,9 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	artifacts := []common.Event(nil)
+	artifacts := []domain.Event(nil)
 	if artifactAware {
-		artifacts, err = s.database.QueryEvents(studyID, common.QueryEventsFilter{Type: common.EventTypeArtifact})
+		artifacts, err = s.database.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -242,7 +242,7 @@ func parseRequiredInt64(value, name string) (int64, error) {
 	return n, nil
 }
 
-func parseEpochChannelIDs(value string, study *common.Study) ([]uint16, error) {
+func parseEpochChannelIDs(value string, study *domain.Study) ([]uint16, error) {
 	if value == "" {
 		if len(study.Channels) == 0 {
 			return nil, fmt.Errorf("channels is required")
@@ -277,7 +277,7 @@ func parseEpochChannelIDs(value string, study *common.Study) ([]uint16, error) {
 	return out, nil
 }
 
-func commonSampleRate(study *common.Study, channelIDs []uint16) (float64, error) {
+func commonSampleRate(study *domain.Study, channelIDs []uint16) (float64, error) {
 	var rate float64
 	for _, cid := range channelIDs {
 		ch, ok := findChannel(study, cid)
@@ -298,16 +298,16 @@ func commonSampleRate(study *common.Study, channelIDs []uint16) (float64, error)
 	return rate, nil
 }
 
-func findChannel(study *common.Study, channelID uint16) (common.ChannelDef, bool) {
+func findChannel(study *domain.Study, channelID uint16) (domain.ChannelDef, bool) {
 	for _, ch := range study.Channels {
 		if ch.ChannelID == channelID {
 			return ch, true
 		}
 	}
-	return common.ChannelDef{}, false
+	return domain.ChannelDef{}, false
 }
 
-func epochIndexRange(study *common.Study, startUS, endUS int64, sampleRate float64) (uint64, uint64) {
+func epochIndexRange(study *domain.Study, startUS, endUS int64, sampleRate float64) (uint64, uint64) {
 	originUS := int64(0)
 	if !study.RecordStartTime.IsZero() {
 		originUS = study.RecordStartTime.UnixMicro()
@@ -325,11 +325,11 @@ func epochIndexRange(study *common.Study, startUS, endUS int64, sampleRate float
 	return startIndex, endIndex
 }
 
-func overlappingArtifacts(artifacts []common.Event, startUS, endUS int64) []common.Event {
+func overlappingArtifacts(artifacts []domain.Event, startUS, endUS int64) []domain.Event {
 	if len(artifacts) == 0 {
 		return nil
 	}
-	out := make([]common.Event, 0)
+	out := make([]domain.Event, 0)
 	for _, artifact := range artifacts {
 		artifactEnd := artifact.EndUS()
 		if artifactEnd == artifact.Onset {

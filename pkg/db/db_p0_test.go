@@ -3,7 +3,7 @@ package db
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,10 +21,10 @@ func TestDBWALRecoveryOnReopen(t *testing.T) {
 	db1, err := Open(opts)
 	require.NoError(t, err)
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
-	study := &common.Study{Name: "WAL Recover", Channels: channels}
+	study := &domain.Study{Name: "WAL Recover", Channels: channels}
 	require.NoError(t, db1.CreateStudy(study))
 
 	for i := 0; i < 5; i++ {
@@ -47,10 +47,10 @@ func TestDBWALRecoveryOnReopen(t *testing.T) {
 func TestDBWriteSampleBatchAndFlush(t *testing.T) {
 	db := openTestDB(t)
 
-	study := mustCreateStudy(t, db, &common.Study{
+	study := mustCreateStudy(t, db, &domain.Study{
 		Name: "Batch",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "CH0", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "CH0", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 

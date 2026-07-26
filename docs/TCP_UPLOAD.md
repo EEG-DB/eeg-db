@@ -66,14 +66,14 @@ FLOAT32 values are IEEE754 little-endian (`struct.pack('<f', x)` in Python).
 
 Request: `[name_len:1][name][channels_json_len:4][channels_json][attrs_json_len:4][attrs_json][source_file_json_len:4][source_file_json]`
 
-`channels_json` is a JSON array of channel definitions matching `common.ChannelDef` fields:
+`channels_json` is a JSON array of channel definitions matching `domain.ChannelDef` fields:
 `channel_id`, `label`, `sample_rate`, `data_type`, `physical_min`, `physical_max`, etc.
 
 `attrs_json` is optional (length `0` for legacy clients). When present it is a JSON object
-matching `common.StudyAttrs` (`lab`, `paradigm`, `device_type`, ...).
+matching `domain.StudyAttrs` (`lab`, `paradigm`, `device_type`, ...).
 
 `source_file_json` is optional (length `0` for legacy clients). When present it is a JSON
-object matching `common.SourceFileMetadata`; FIF/CDT clients should compute and send this
+object matching `domain.SourceFileMetadata`; FIF/CDT clients should compute and send this
 metadata before streaming converted samples:
 
 ```json
@@ -136,7 +136,7 @@ Response: `[json_len:4][json]` where JSON is `{"studies":[{study_id,name,num_sam
 
 Request: `[study_id_len:1][study_id]`
 
-Response: `[json_len:4][json]` — full `common.Study` JSON (without SSTable paths or inline events).
+Response: `[json_len:4][json]` — full `domain.Study` JSON (without SSTable paths or inline events).
 
 ## Compressed Download + Local Decode
 

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,7 +14,7 @@ func TestEDFImportDynamicBlockSingleWhenUnderMax(t *testing.T) {
 	edfPath := mustCreateTestEDF(t, 2, 3, 10) // 3s total, 1s records
 
 	importer := NewEDFImporter(outputDir, 10000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "one_block", common.StudyAttrs{})
+	result, err := importer.Import(edfPath, "one_block", domain.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.NumBlocks)
 }
@@ -24,7 +24,7 @@ func TestEDFImportDynamicBlockSplitsAtMax(t *testing.T) {
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
 	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "three_blocks", common.StudyAttrs{})
+	result, err := importer.Import(edfPath, "three_blocks", domain.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 3, result.NumBlocks)
 }

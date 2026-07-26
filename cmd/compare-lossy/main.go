@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/go-edflib"
@@ -48,7 +48,7 @@ func main() {
 			panic(err)
 		}
 		imp := ingest.NewEDFImporter(outDir, 0, m.codec, m.lossy, eegcodec.DefaultLossyParams())
-		res, err := imp.Import(edfPath, "cmp", common.StudyAttrs{})
+		res, err := imp.Import(edfPath, "cmp", domain.StudyAttrs{})
 		if err != nil {
 			fmt.Printf("| %s | ERROR: %v |\n", m.name, err)
 			continue
@@ -159,7 +159,7 @@ func snrChannel0(edfPath, edbPath string) float64 {
 
 	var recon []float64
 	switch ch.DataType {
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		got, err := reader.ReadChannelInt24ByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
 		if err != nil {
 			return math.NaN()

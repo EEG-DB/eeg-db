@@ -4,22 +4,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func makeTestStudy(id string) *common.Study {
-	return &common.Study{
+func makeTestStudy(id string) *domain.Study {
+	return &domain.Study{
 		StudyID:   id,
 		Name:      id,
 		CreatedAt: time.Now().UTC(),
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Lab:      "test_lab",
 			Paradigm: "oddball",
 		},
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	}
 }
@@ -61,7 +61,7 @@ func TestStoreCreateEmptyID(t *testing.T) {
 	dir := t.TempDir()
 	store := newStoreForTest(t, dir)
 
-	err := store.Create(&common.Study{})
+	err := store.Create(&domain.Study{})
 	assert.Error(t, err)
 }
 
@@ -92,7 +92,7 @@ func TestStoreUpdateNotFound(t *testing.T) {
 	dir := t.TempDir()
 	store := newStoreForTest(t, dir)
 
-	err := store.Update(&common.Study{StudyID: "ghost"})
+	err := store.Update(&domain.Study{StudyID: "ghost"})
 	assert.Error(t, err)
 }
 
@@ -138,7 +138,7 @@ func TestStoreAddSSTableRef(t *testing.T) {
 
 	store.Create(makeTestStudy("study_sst"))
 
-	ref := common.SSTableRef{
+	ref := domain.SSTableRef{
 		FilePath:  "/data/test.edb",
 		NumBlocks: 10,
 	}

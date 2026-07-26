@@ -290,7 +290,7 @@ package main
 import (
 	"log"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/db"
 )
 
@@ -301,7 +301,7 @@ func main() {
 	}
 	defer d.Close()
 
-	study, err := d.ImportEDF("/path/to/recording.edf", common.StudyAttrs{
+	study, err := d.ImportEDF("/path/to/recording.edf", domain.StudyAttrs{
 		Lab:      "NeuroLab",
 		Paradigm: "RestingState",
 	})
@@ -346,7 +346,7 @@ pkg/api/                   HTTP API、middleware、metrics、auth handlers
 pkg/api/tcpapi/            TCP 二进制协议服务端
 pkg/auth/                  token 服务和 proof 计算
 pkg/coldstorage/           local/S3 冷分层后端
-pkg/common/                共享领域类型、ID、转换 helper
+pkg/domain/                共享领域类型、ID、转换 helper
 pkg/logging/               日志运行时、性能指标和文件输出
 github.com/eegdb/eegdb-codec
                            信号、事件、block、有损、FLAC/WavPack codec

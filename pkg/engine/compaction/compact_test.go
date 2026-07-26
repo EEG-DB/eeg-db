@@ -7,7 +7,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,18 +15,18 @@ import (
 
 func TestCompactStudyL0MergesContiguousFiles(t *testing.T) {
 	root := t.TempDir()
-	channels := []common.ChannelDef{{
+	channels := []domain.ChannelDef{{
 		ChannelID:  0,
 		Label:      "F3",
-		DataType:   common.DataTypeADC_RAW_INT16,
+		DataType:   domain.DataTypeADC_RAW_INT16,
 		SampleRate: 4,
 	}}
 	first := writeInt16Table(t, root, "first.edb", channels, 0, []int16{1, 2, 3})
 	second := writeInt16Table(t, root, "second.edb", channels, 3, []int16{4, 5})
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID:  "study-1",
 		Channels: channels,
-		SSTableFiles: []common.SSTableRef{
+		SSTableFiles: []domain.SSTableRef{
 			tableRef(first, 0, 0, 3, time.Unix(1, 0)),
 			tableRef(second, 0, 3, 5, time.Unix(2, 0)),
 		},
@@ -40,7 +40,7 @@ func TestCompactStudyL0MergesContiguousFiles(t *testing.T) {
 	require.NoError(t, err)
 	require.FileExists(t, outPath)
 	assert.Equal(t, 1, newRef.Level)
-	assert.Equal(t, common.IndexRange{Start: 0, End: 5}, newRef.IndexRange)
+	assert.Equal(t, domain.IndexRange{Start: 0, End: 5}, newRef.IndexRange)
 	assert.Positive(t, newRef.DataSize)
 	assert.NotZero(t, newRef.NumBlocks)
 	assert.ElementsMatch(t, []string{first, second}, removed)
@@ -55,18 +55,18 @@ func TestCompactStudyL0MergesContiguousFiles(t *testing.T) {
 
 func TestCompactStudyL1ProducesL2(t *testing.T) {
 	root := t.TempDir()
-	channels := []common.ChannelDef{{
+	channels := []domain.ChannelDef{{
 		ChannelID:  0,
 		Label:      "F4",
-		DataType:   common.DataTypeADC_RAW_INT16,
+		DataType:   domain.DataTypeADC_RAW_INT16,
 		SampleRate: 2,
 	}}
 	first := writeInt16Table(t, root, "l1-a.edb", channels, 0, []int16{10, 11})
 	second := writeInt16Table(t, root, "l1-b.edb", channels, 2, []int16{12, 13})
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID:  "study-l1",
 		Channels: channels,
-		SSTableFiles: []common.SSTableRef{
+		SSTableFiles: []domain.SSTableRef{
 			tableRef(first, 1, 0, 2, time.Unix(1, 0)),
 			tableRef(second, 1, 2, 4, time.Unix(2, 0)),
 		},
@@ -81,17 +81,17 @@ func TestCompactStudyL1ProducesL2(t *testing.T) {
 
 func TestCompactStudyLevelNoOpAndEmptyRange(t *testing.T) {
 	root := t.TempDir()
-	channels := []common.ChannelDef{{
+	channels := []domain.ChannelDef{{
 		ChannelID:  0,
-		DataType:   common.DataTypeADC_RAW_INT16,
+		DataType:   domain.DataTypeADC_RAW_INT16,
 		SampleRate: 2,
 	}}
 	table := writeInt16Table(t, root, "single.edb", channels, 0, []int16{1})
 
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID:  "no-op",
 		Channels: channels,
-		SSTableFiles: []common.SSTableRef{
+		SSTableFiles: []domain.SSTableRef{
 			tableRef(table, 0, 0, 1, time.Now()),
 			{FilePath: filepath.Join(root, "missing.edb"), Level: 0},
 			{FilePath: table, Level: 0, Tombstone: true},
@@ -103,7 +103,7 @@ func TestCompactStudyLevelNoOpAndEmptyRange(t *testing.T) {
 	assert.Empty(t, removed)
 
 	second := writeInt16Table(t, root, "empty-range.edb", channels, 1, []int16{2})
-	study.SSTableFiles = []common.SSTableRef{
+	study.SSTableFiles = []domain.SSTableRef{
 		tableRef(table, 0, 0, 0, time.Unix(1, 0)),
 		tableRef(second, 0, 0, 0, time.Unix(2, 0)),
 	}
@@ -119,28 +119,28 @@ func TestCompactStudyLevelNoOpAndEmptyRange(t *testing.T) {
 func TestSliceColumnChunkPreservesTypedValues(t *testing.T) {
 	tests := []struct {
 		name  string
-		chunk common.ColumnChunk
-		want  common.ColumnChunk
+		chunk domain.ColumnChunk
+		want  domain.ColumnChunk
 	}{
 		{
 			name:  "int16",
-			chunk: common.ColumnChunk{ChannelID: 1, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
-			want:  common.ColumnChunk{ChannelID: 1, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{2, 3}},
+			chunk: domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+			want:  domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{2, 3}},
 		},
 		{
 			name:  "int24",
-			chunk: common.ColumnChunk{ChannelID: 1, DataType: common.DataTypeADC_RAW_INT24, Samples24: []int32{1, 2, 3}},
-			want:  common.ColumnChunk{ChannelID: 1, DataType: common.DataTypeADC_RAW_INT24, Samples24: []int32{2, 3}},
+			chunk: domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT24, Samples24: []int32{1, 2, 3}},
+			want:  domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT24, Samples24: []int32{2, 3}},
 		},
 		{
 			name:  "float32",
-			chunk: common.ColumnChunk{ChannelID: 1, DataType: common.DataTypeFLOAT32, Float32: []float32{1, 2, 3}},
-			want:  common.ColumnChunk{ChannelID: 1, DataType: common.DataTypeFLOAT32, Float32: []float32{2, 3}},
+			chunk: domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeFLOAT32, Float32: []float32{1, 2, 3}},
+			want:  domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeFLOAT32, Float32: []float32{2, 3}},
 		},
 		{
 			name:  "float64",
-			chunk: common.ColumnChunk{ChannelID: 1, DataType: common.DataTypeFLOAT64, Float64: []float64{1, 2, 3}},
-			want:  common.ColumnChunk{ChannelID: 1, DataType: common.DataTypeFLOAT64, Float64: []float64{2, 3}},
+			chunk: domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeFLOAT64, Float64: []float64{1, 2, 3}},
+			want:  domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeFLOAT64, Float64: []float64{2, 3}},
 		},
 	}
 	for _, tt := range tests {
@@ -150,15 +150,15 @@ func TestSliceColumnChunkPreservesTypedValues(t *testing.T) {
 	}
 }
 
-func writeInt16Table(t *testing.T, dir, name string, channels []common.ChannelDef, start uint64, samples []int16) string {
+func writeInt16Table(t *testing.T, dir, name string, channels []domain.ChannelDef, start uint64, samples []int16) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
 	writer, err := sstable.NewWriter(path, 1000)
 	require.NoError(t, err)
 	require.NoError(t, writer.WriteChannelDirectory(channels))
-	require.NoError(t, writer.WriteBlock(int64(start), []common.ColumnChunk{{
+	require.NoError(t, writer.WriteBlock(int64(start), []domain.ColumnChunk{{
 		ChannelID:  channels[0].ChannelID,
-		DataType:   common.DataTypeADC_RAW_INT16,
+		DataType:   domain.DataTypeADC_RAW_INT16,
 		StartIndex: start,
 		Samples:    samples,
 	}}))
@@ -166,12 +166,12 @@ func writeInt16Table(t *testing.T, dir, name string, channels []common.ChannelDe
 	return path
 }
 
-func tableRef(path string, level int, start, end uint64, createdAt time.Time) common.SSTableRef {
-	return common.SSTableRef{
+func tableRef(path string, level int, start, end uint64, createdAt time.Time) domain.SSTableRef {
+	return domain.SSTableRef{
 		FilePath:  path,
 		Level:     level,
 		CreatedAt: createdAt,
-		IndexRange: common.IndexRange{
+		IndexRange: domain.IndexRange{
 			Start: start,
 			End:   end,
 		},

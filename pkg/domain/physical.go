@@ -1,4 +1,4 @@
-package common
+package domain
 
 const (
 	storageDigitalMin = -32768

@@ -5,13 +5,14 @@ import (
 	"os"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
 // ImportIncompleteError is returned when EDF import failed but a resume job was saved.
 type ImportIncompleteError struct {
-	Study *common.Study
+	Study *domain.Study
 	JobID string
 	Cause error
 }
@@ -22,7 +23,7 @@ func (e *ImportIncompleteError) Error() string {
 
 func (e *ImportIncompleteError) Unwrap() error { return e.Cause }
 
-func (db *DB) savePartialImportJob(filePath, studyID string, attrs common.StudyAttrs, result *ingest.ImportResult) (*common.Study, string, error) {
+func (db *DB) savePartialImportJob(filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
 	study := buildStudyFromImportResult(studyID, attrs, result)
 	if err := db.CreateStudy(study); err != nil {
 		return nil, "", err
@@ -30,7 +31,7 @@ func (db *DB) savePartialImportJob(filePath, studyID string, attrs common.StudyA
 	if len(study.Channels) > 0 {
 		db.memtables.SetStudyChannels(studyID, study.Channels)
 	}
-	jobID, err := common.GenerateStudyID()
+	jobID, err := idgen.GenerateStudyID()
 	if err != nil {
 		return study, "", err
 	}
@@ -50,7 +51,7 @@ func (db *DB) savePartialImportJob(filePath, studyID string, attrs common.StudyA
 }
 
 // QueryChannelFloat32Range reads float32 samples in a time range (microseconds).
-func (db *DB) ImportEDFResume(jobID string) (*common.Study, error) {
+func (db *DB) ImportEDFResume(jobID string) (*domain.Study, error) {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
@@ -67,7 +68,7 @@ func (db *DB) ImportEDFResume(jobID string) (*common.Study, error) {
 		return nil, err
 	}
 	if result.SSTablePath != "" {
-		ref := common.SSTableRef{
+		ref := domain.SSTableRef{
 			FilePath:  result.SSTablePath,
 			Level:     0,
 			CreatedAt: time.Now().UTC(),
@@ -75,7 +76,7 @@ func (db *DB) ImportEDFResume(jobID string) (*common.Study, error) {
 		if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
 			ref.DataSize = fi.Size()
 		}
-		ref.IndexRange = common.IndexRange{Start: result.StartIndex, End: result.EndIndex}
+		ref.IndexRange = domain.IndexRange{Start: result.StartIndex, End: result.EndIndex}
 		ref.NumBlocks = result.NumBlocks
 		study.SSTableFiles = append(study.SSTableFiles, ref)
 	}
@@ -106,11 +107,11 @@ func (db *DB) ImportEDFResume(jobID string) (*common.Study, error) {
 }
 
 // ImportEDFPartial imports at most maxRecords EDF data records and saves a resume job if incomplete.
-func (db *DB) ImportEDFPartial(filePath string, attrs common.StudyAttrs, maxRecords int) (*common.Study, string, error) {
+func (db *DB) ImportEDFPartial(filePath string, attrs domain.StudyAttrs, maxRecords int) (*domain.Study, string, error) {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
-	studyID, err := common.GenerateStudyID()
+	studyID, err := idgen.GenerateStudyID()
 	if err != nil {
 		return nil, "", fmt.Errorf("generate study ID: %w", err)
 	}
@@ -129,7 +130,7 @@ func (db *DB) ImportEDFPartial(filePath string, attrs common.StudyAttrs, maxReco
 	if result.Completed {
 		return study, "", nil
 	}
-	jobID, err := common.GenerateStudyID()
+	jobID, err := idgen.GenerateStudyID()
 	if err != nil {
 		return study, "", fmt.Errorf("generate job ID: %w", err)
 	}
@@ -148,12 +149,12 @@ func (db *DB) ImportEDFPartial(filePath string, attrs common.StudyAttrs, maxReco
 	return study, jobID, nil
 }
 
-func buildStudyFromImportResult(studyID string, attrs common.StudyAttrs, result *ingest.ImportResult) *common.Study {
+func buildStudyFromImportResult(studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) *domain.Study {
 	var dataSize int64
 	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
 		dataSize = fi.Size()
 	}
-	return &common.Study{
+	return &domain.Study{
 		StudyID:             studyID,
 		Name:                studyID,
 		PatientID:           result.PatientID,
@@ -168,11 +169,11 @@ func buildStudyFromImportResult(studyID string, attrs common.StudyAttrs, result 
 		StartIndex:          result.StartIndex,
 		EndIndex:            result.EndIndex,
 		NumSamples:          result.NumSamples,
-		SSTableFiles: []common.SSTableRef{{
+		SSTableFiles: []domain.SSTableRef{{
 			FilePath:   result.SSTablePath,
 			Level:      0,
 			CreatedAt:  time.Now().UTC(),
-			IndexRange: common.IndexRange{Start: result.StartIndex, End: result.EndIndex},
+			IndexRange: domain.IndexRange{Start: result.StartIndex, End: result.EndIndex},
 			NumBlocks:  result.NumBlocks,
 			DataSize:   dataSize,
 		}},

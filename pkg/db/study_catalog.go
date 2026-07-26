@@ -6,21 +6,22 @@ import (
 	"os"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
 // CreateStudy creates a study, assigning an ID when one is not supplied.
-func (db *DB) CreateStudy(study *common.Study) error {
+func (db *DB) CreateStudy(study *domain.Study) error {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	return db.createStudy(study)
 }
 
-func (db *DB) createStudy(study *common.Study) error {
+func (db *DB) createStudy(study *domain.Study) error {
 	if study.StudyID == "" {
-		studyID, err := common.GenerateStudyID()
+		studyID, err := idgen.GenerateStudyID()
 		if err != nil {
 			db.logger.Error("generate study ID failed", "err", err)
 			return fmt.Errorf("generate study ID: %w", err)
@@ -65,7 +66,7 @@ func (db *DB) createStudy(study *common.Study) error {
 }
 
 // GetStudy retrieves a study by ID.
-func (db *DB) GetStudy(studyID string) (*common.Study, error) {
+func (db *DB) GetStudy(studyID string) (*domain.Study, error) {
 	study, err := db.store.Get(studyID)
 	if err != nil {
 		db.logger.Warn("get study failed", "study_id", studyID, "err", err)
@@ -76,7 +77,7 @@ func (db *DB) GetStudy(studyID string) (*common.Study, error) {
 }
 
 // UpdateStudy updates a study.
-func (db *DB) UpdateStudy(study *common.Study) error {
+func (db *DB) UpdateStudy(study *domain.Study) error {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if err := db.store.UpdateWithIndex(study, db.index); err != nil {
@@ -161,10 +162,10 @@ func (db *DB) DeleteStudyWithAuditDetail(studyID string, detail map[string]inter
 }
 
 // FindStudies finds studies by attributes.
-func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
+func (db *DB) FindStudies(attrs map[string]string) ([]*domain.Study, error) {
 	defer logging.StartTimer(db.logger, "find_studies", "attrs", attrs)()
 	ids := db.index.FindStudies(attrs)
-	studies := make([]*common.Study, 0, len(ids))
+	studies := make([]*domain.Study, 0, len(ids))
 	for _, id := range ids {
 		if study, err := db.store.Get(id); err == nil {
 			studies = append(studies, study)

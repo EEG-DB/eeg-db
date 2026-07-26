@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // EventIndex provides time/code filtered event lookup in SQLite.
@@ -19,7 +19,7 @@ func NewEventIndex(db *sql.DB) *EventIndex {
 }
 
 // ReplaceStudyEvents rebuilds index rows for a study.
-func (idx *EventIndex) ReplaceStudyEvents(studyID string, events []common.Event) error {
+func (idx *EventIndex) ReplaceStudyEvents(studyID string, events []domain.Event) error {
 	tx, err := idx.db.Begin()
 	if err != nil {
 		return err
@@ -67,7 +67,7 @@ func (idx *EventIndex) DeleteStudy(studyID string) error {
 }
 
 // Query returns events matching filter using indexed lookup.
-func (idx *EventIndex) Query(studyID string, filter common.QueryEventsFilter) ([]common.Event, error) {
+func (idx *EventIndex) Query(studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
 	query := `
 		SELECT onset_us, channel_id, code, duration_us, description,
 		       event_id, event_type, trial_id, source, confidence, attributes_json
@@ -110,9 +110,9 @@ func (idx *EventIndex) Query(studyID string, filter common.QueryEventsFilter) ([
 	}
 	defer rows.Close()
 
-	var out []common.Event
+	var out []domain.Event
 	for rows.Next() {
-		var e common.Event
+		var e domain.Event
 		var attrsJSON string
 		if err := rows.Scan(
 			&e.Onset, &e.ChannelID, &e.Code, &e.Duration, &e.Description,
@@ -131,7 +131,7 @@ func (idx *EventIndex) Query(studyID string, filter common.QueryEventsFilter) ([
 }
 
 // RebuildAll indexes events for every study (startup / migration).
-func (idx *EventIndex) RebuildAll(studies []*common.Study) error {
+func (idx *EventIndex) RebuildAll(studies []*domain.Study) error {
 	for _, s := range studies {
 		if len(s.Events) == 0 {
 			continue

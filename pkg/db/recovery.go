@@ -4,7 +4,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
@@ -41,10 +41,10 @@ func (db *DB) onMemTableFlushed(studyID string, path string) error {
 		return err
 	}
 
-	ref := common.SSTableRef{FilePath: path, Level: 0, CreatedAt: time.Now().UTC()}
+	ref := domain.SSTableRef{FilePath: path, Level: 0, CreatedAt: time.Now().UTC()}
 	if reader, err := sstable.NewReader(path); err == nil {
 		header := reader.Header()
-		ref.IndexRange = common.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
+		ref.IndexRange = domain.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
 		ref.NumBlocks = reader.BlockCount()
 		reader.Close()
 	}

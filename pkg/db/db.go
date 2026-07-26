@@ -11,7 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/engine/ringbuf"
 	"github.com/eegdb/eegdb/pkg/ingest"
@@ -239,7 +239,7 @@ func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, 
 
 	// Sort SSTable files by their start index so high-water mark de-dup works
 	// correctly when a recovery produces overlapping files.
-	files := make([]common.SSTableRef, len(study.SSTableFiles))
+	files := make([]domain.SSTableRef, len(study.SSTableFiles))
 	copy(files, study.SSTableFiles)
 	sortSSTableRefs(files)
 
@@ -354,7 +354,7 @@ func (db *DB) QueryChannelInt24ByIndex(studyID string, channelID uint16, startIn
 	}
 
 	var allSamples []int32
-	files := make([]common.SSTableRef, len(study.SSTableFiles))
+	files := make([]domain.SSTableRef, len(study.SSTableFiles))
 	copy(files, study.SSTableFiles)
 	sortSSTableRefs(files)
 

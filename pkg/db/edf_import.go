@@ -6,20 +6,21 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 // ImportEDF imports an EDF file as a new study.
-func (db *DB) ImportEDF(filePath string, attrs common.StudyAttrs) (*common.Study, error) {
+func (db *DB) ImportEDF(filePath string, attrs domain.StudyAttrs) (*domain.Study, error) {
 	return db.ImportEDFWithSource(filePath, attrs, nil)
 }
 
 // ImportEDFWithSource imports an EDF/BDF file and records source provenance.
-func (db *DB) ImportEDFWithSource(filePath string, attrs common.StudyAttrs, source *common.SourceFileMetadata) (*common.Study, error) {
+func (db *DB) ImportEDFWithSource(filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	studyID, err := common.GenerateStudyID()
+	studyID, err := idgen.GenerateStudyID()
 	if err != nil {
 		return nil, fmt.Errorf("generate study ID: %w", err)
 	}
@@ -42,15 +43,15 @@ func (db *DB) ImportEDFWithSource(filePath string, attrs common.StudyAttrs, sour
 	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
 		dataSize = fi.Size()
 	}
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID: studyID, Name: studyID, PatientID: result.PatientID,
 		CreatedAt: time.Now().UTC(), Attributes: attrs, Channels: result.Channels,
 		Events: result.Events, DataRecordDurSec: result.DataRecordDurSec,
 		RecordStartTime: result.StartTime, SourceFileFormat: result.SourceFileFormat,
 		SourceFormatWarning: result.SourceFormatWarning, SourceFile: sourceMeta,
 		StartIndex: result.StartIndex, EndIndex: result.EndIndex, NumSamples: result.NumSamples,
-		SSTableFiles: []common.SSTableRef{{
-			FilePath: result.SSTablePath, IndexRange: common.IndexRange{Start: result.StartIndex, End: result.EndIndex},
+		SSTableFiles: []domain.SSTableRef{{
+			FilePath: result.SSTablePath, IndexRange: domain.IndexRange{Start: result.StartIndex, End: result.EndIndex},
 			NumBlocks: result.NumBlocks, DataSize: dataSize,
 		}},
 	}
@@ -72,8 +73,8 @@ func (db *DB) ImportEDFWithSource(filePath string, attrs common.StudyAttrs, sour
 	return study, nil
 }
 
-func (db *DB) sourceFileMetadata(filePath string, source *common.SourceFileMetadata) *common.SourceFileMetadata {
-	meta := &common.SourceFileMetadata{}
+func (db *DB) sourceFileMetadata(filePath string, source *domain.SourceFileMetadata) *domain.SourceFileMetadata {
+	meta := &domain.SourceFileMetadata{}
 	if source != nil {
 		*meta = *source
 	}
@@ -90,7 +91,7 @@ func (db *DB) sourceFileMetadata(filePath string, source *common.SourceFileMetad
 		meta.ImportedAt = time.Now().UTC()
 	}
 	if meta.SoftwareVersion == "" {
-		meta.SoftwareVersion = common.EEGDBVersion
+		meta.SoftwareVersion = domain.EEGDBVersion
 	}
 	if fi, err := os.Stat(filePath); err == nil {
 		meta.SizeBytes = fi.Size()

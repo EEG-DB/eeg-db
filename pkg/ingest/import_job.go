@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // ImportJob tracks a resumable EDF import.
@@ -17,7 +17,7 @@ type ImportJob struct {
 	StudyID     string            `json:"study_id"`
 	LastRecord  int               `json:"last_record"`
 	SSTablePath string            `json:"sstable_path,omitempty"`
-	Attrs       common.StudyAttrs `json:"attrs"`
+	Attrs       domain.StudyAttrs `json:"attrs"`
 	CreatedAt   time.Time         `json:"created_at"`
 }
 

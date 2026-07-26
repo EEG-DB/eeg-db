@@ -3,10 +3,10 @@ package sstable
 import (
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func (r *Reader) readAllChunks(channelID uint16) ([]common.ColumnChunk, error) {
+func (r *Reader) readAllChunks(channelID uint16) ([]domain.ColumnChunk, error) {
 	var cie *ChannelIndexEntry
 	for i := range r.channelEntries {
 		if r.channelEntries[i].ChannelID == channelID {
@@ -21,7 +21,7 @@ func (r *Reader) readAllChunks(channelID uint16) ([]common.ColumnChunk, error) {
 		return nil, nil
 	}
 
-	var chunks []common.ColumnChunk
+	var chunks []domain.ColumnChunk
 	firstIdx := int(cie.FirstBlockIdx)
 	for i := 0; i < int(cie.NumBlocks); i++ {
 		blockIdx := firstIdx + i
@@ -40,7 +40,7 @@ func (r *Reader) readAllChunks(channelID uint16) ([]common.ColumnChunk, error) {
 	return chunks, nil
 }
 
-func appendChunksInt16(chunks []common.ColumnChunk) ([]int16, error) {
+func appendChunksInt16(chunks []domain.ColumnChunk) ([]int16, error) {
 	var out []int16
 	for _, c := range chunks {
 		out = append(out, c.Samples...)
@@ -48,7 +48,7 @@ func appendChunksInt16(chunks []common.ColumnChunk) ([]int16, error) {
 	return out, nil
 }
 
-func appendChunksInt24(chunks []common.ColumnChunk) ([]int32, error) {
+func appendChunksInt24(chunks []domain.ColumnChunk) ([]int32, error) {
 	var out []int32
 	for _, c := range chunks {
 		out = append(out, c.Samples24...)
@@ -56,7 +56,7 @@ func appendChunksInt24(chunks []common.ColumnChunk) ([]int32, error) {
 	return out, nil
 }
 
-func appendChunksFloat32(chunks []common.ColumnChunk) ([]float32, error) {
+func appendChunksFloat32(chunks []domain.ColumnChunk) ([]float32, error) {
 	var out []float32
 	for _, c := range chunks {
 		out = append(out, c.Float32...)
@@ -64,7 +64,7 @@ func appendChunksFloat32(chunks []common.ColumnChunk) ([]float32, error) {
 	return out, nil
 }
 
-func appendChunksFloat64(chunks []common.ColumnChunk) ([]float64, error) {
+func appendChunksFloat64(chunks []domain.ColumnChunk) ([]float64, error) {
 	var out []float64
 	for _, c := range chunks {
 		out = append(out, c.Float64...)
@@ -72,7 +72,7 @@ func appendChunksFloat64(chunks []common.ColumnChunk) ([]float64, error) {
 	return out, nil
 }
 
-func appendChunksInt64(chunks []common.ColumnChunk) ([]int64, error) {
+func appendChunksInt64(chunks []domain.ColumnChunk) ([]int64, error) {
 	var out []int64
 	for _, c := range chunks {
 		out = append(out, c.Int64...)
@@ -80,15 +80,15 @@ func appendChunksInt64(chunks []common.ColumnChunk) ([]int64, error) {
 	return out, nil
 }
 
-func appendChunksEvents(chunks []common.ColumnChunk) ([]common.Event, error) {
-	var out []common.Event
+func appendChunksEvents(chunks []domain.ColumnChunk) ([]domain.Event, error) {
+	var out []domain.Event
 	for _, c := range chunks {
 		out = append(out, c.Events...)
 	}
 	return out, nil
 }
 
-func sampleRateForChannel(channels []common.ChannelDef, channelID uint16) float64 {
+func sampleRateForChannel(channels []domain.ChannelDef, channelID uint16) float64 {
 	for _, ch := range channels {
 		if ch.ChannelID == channelID {
 			return ch.SampleRate
@@ -134,7 +134,7 @@ func (r *Reader) ReadChannelInt64(channelID uint16) ([]int64, error) {
 }
 
 // ReadChannelEvents reads all events stored in channel chunks.
-func (r *Reader) ReadChannelEvents(channelID uint16) ([]common.Event, error) {
+func (r *Reader) ReadChannelEvents(channelID uint16) ([]domain.Event, error) {
 	chunks, err := r.readAllChunks(channelID)
 	if err != nil {
 		return nil, err

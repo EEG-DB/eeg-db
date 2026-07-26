@@ -5,15 +5,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // QueryTrials returns computed trials grouped by event trial_id.
-func (db *DB) QueryTrials(studyID string, filter common.QueryTrialsFilter) ([]common.Trial, error) {
+func (db *DB) QueryTrials(studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error) {
 	if _, err := db.store.Get(studyID); err != nil {
 		return nil, err
 	}
-	events, err := db.QueryEvents(studyID, common.QueryEventsFilter{
+	events, err := db.QueryEvents(studyID, domain.QueryEventsFilter{
 		StartUS: filter.StartUS,
 		EndUS:   filter.EndUS,
 		TrialID: strings.TrimSpace(filter.TrialID),
@@ -22,7 +22,7 @@ func (db *DB) QueryTrials(studyID string, filter common.QueryTrialsFilter) ([]co
 		return nil, err
 	}
 	trials := buildTrials(events)
-	out := make([]common.Trial, 0, len(trials))
+	out := make([]domain.Trial, 0, len(trials))
 	for _, trial := range trials {
 		if !trialMatchesFilter(trial, filter) {
 			continue
@@ -38,24 +38,24 @@ func (db *DB) QueryTrials(studyID string, filter common.QueryTrialsFilter) ([]co
 	return out, nil
 }
 
-func buildTrials(events []common.Event) []common.Trial {
-	byID := map[string][]common.Event{}
+func buildTrials(events []domain.Event) []domain.Trial {
+	byID := map[string][]domain.Event{}
 	for _, event := range events {
 		if event.TrialID == "" {
 			continue
 		}
 		byID[event.TrialID] = append(byID[event.TrialID], event)
 	}
-	trials := make([]common.Trial, 0, len(byID))
+	trials := make([]domain.Trial, 0, len(byID))
 	for trialID, trialEvents := range byID {
 		sort.Slice(trialEvents, func(i, j int) bool {
 			return trialEvents[i].Onset < trialEvents[j].Onset
 		})
-		trial := common.Trial{
+		trial := domain.Trial{
 			TrialID:    trialID,
 			StartUS:    trialEvents[0].Onset,
 			EndUS:      trialEvents[0].EndUS(),
-			Events:     append([]common.Event(nil), trialEvents...),
+			Events:     append([]domain.Event(nil), trialEvents...),
 			Attributes: map[string]string{},
 		}
 		for _, event := range trialEvents {
@@ -66,7 +66,7 @@ func buildTrials(events []common.Event) []common.Trial {
 				trial.EndUS = end
 			}
 			switch event.Type {
-			case common.EventTypeStimulus:
+			case domain.EventTypeStimulus:
 				if trial.Stimulus == nil {
 					e := event
 					trial.Stimulus = &e
@@ -74,7 +74,7 @@ func buildTrials(events []common.Event) []common.Trial {
 						trial.Condition = condition
 					}
 				}
-			case common.EventTypeResponse:
+			case domain.EventTypeResponse:
 				if trial.Response == nil {
 					e := event
 					trial.Response = &e
@@ -82,9 +82,9 @@ func buildTrials(events []common.Event) []common.Trial {
 						trial.Correct = &correct
 					}
 				}
-			case common.EventTypeArtifact:
+			case domain.EventTypeArtifact:
 				trial.Artifacts = append(trial.Artifacts, event)
-			case common.EventTypeMarker:
+			case domain.EventTypeMarker:
 				trial.Markers = append(trial.Markers, event)
 			}
 			for key, value := range event.Attributes {
@@ -105,7 +105,7 @@ func buildTrials(events []common.Event) []common.Trial {
 	return trials
 }
 
-func trialMatchesFilter(trial common.Trial, filter common.QueryTrialsFilter) bool {
+func trialMatchesFilter(trial domain.Trial, filter domain.QueryTrialsFilter) bool {
 	if filter.StimulusCode != "" && (trial.Stimulus == nil || trial.Stimulus.Code != filter.StimulusCode) {
 		return false
 	}

@@ -6,16 +6,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // CreateStudyRequest represents the request body for creating a study.
 // @Description Request body for creating a new study
 type CreateStudyRequest struct {
 	Name       string                     `json:"name" example:"Baseline Recording"`
-	Attributes common.StudyAttrs          `json:"attributes"`
-	Channels   []common.ChannelDef        `json:"channels"`
-	SourceFile *common.SourceFileMetadata `json:"source_file,omitempty"`
+	Attributes domain.StudyAttrs          `json:"attributes"`
+	Channels   []domain.ChannelDef        `json:"channels"`
+	SourceFile *domain.SourceFileMetadata `json:"source_file,omitempty"`
 }
 
 // handleCreateStudy creates a new study
@@ -25,7 +25,7 @@ type CreateStudyRequest struct {
 // @Accept       json
 // @Produce      json
 // @Param        request  body      CreateStudyRequest  true  "Study creation request"
-// @Success      201      {object}  common.Study
+// @Success      201      {object}  domain.Study
 // @Failure      400      {object}  map[string]string
 // @Failure      409      {object}  map[string]string
 // @Router       /api/v1/studies [post]
@@ -44,7 +44,7 @@ func (s *HTTPServer) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	study := &common.Study{
+	study := &domain.Study{
 		Name:       req.CreateStudyRequest.Name,
 		Attributes: req.CreateStudyRequest.Attributes,
 		Channels:   req.CreateStudyRequest.Channels,
@@ -56,7 +56,7 @@ func (s *HTTPServer) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 			study.SourceFile.ImportedBy = requestOperator(r)
 		}
 		if study.SourceFile.SoftwareVersion == "" {
-			study.SourceFile.SoftwareVersion = common.EEGDBVersion
+			study.SourceFile.SoftwareVersion = domain.EEGDBVersion
 		}
 		if study.SourceFile.ImportedAt.IsZero() {
 			study.SourceFile.ImportedAt = time.Now().UTC()
@@ -98,7 +98,7 @@ func (s *HTTPServer) handleListStudies(w http.ResponseWriter, r *http.Request) {
 // @Accept       json
 // @Produce      json
 // @Param        studyID  path      string  true  "Study ID"
-// @Success      200  {object}  common.Study
+// @Success      200  {object}  domain.Study
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
 // @Router       /api/v1/studies/{studyID} [get]
@@ -125,8 +125,8 @@ func (s *HTTPServer) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 // @Description Request body for updating a study
 type UpdateStudyRequest struct {
 	Name       string              `json:"name" example:"Updated Name"`
-	Attributes common.StudyAttrs   `json:"attributes"`
-	Channels   []common.ChannelDef `json:"channels"`
+	Attributes domain.StudyAttrs   `json:"attributes"`
+	Channels   []domain.ChannelDef `json:"channels"`
 }
 
 // handleUpdateStudy updates a study's metadata
@@ -137,7 +137,7 @@ type UpdateStudyRequest struct {
 // @Produce      json
 // @Param        studyID  path      string             true  "Study ID"
 // @Param        request  body      UpdateStudyRequest  true  "Study update request"
-// @Success      200      {object}  common.Study
+// @Success      200      {object}  domain.Study
 // @Failure      400      {object}  map[string]string
 // @Failure      404      {object}  map[string]string
 // @Router       /api/v1/studies/{studyID} [put]
@@ -152,8 +152,8 @@ func (s *HTTPServer) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		Name       string              `json:"name"`
-		Attributes common.StudyAttrs   `json:"attributes"`
-		Channels   []common.ChannelDef `json:"channels"`
+		Attributes domain.StudyAttrs   `json:"attributes"`
+		Channels   []domain.ChannelDef `json:"channels"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())

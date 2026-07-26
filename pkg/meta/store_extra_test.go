@@ -3,7 +3,7 @@ package meta
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,11 +61,11 @@ func TestStoreGetAllWithSSTableRefs(t *testing.T) {
 	store.Create(makeTestStudy("s1"))
 	store.Create(makeTestStudy("s2"))
 
-	store.AddSSTableRef("s1", common.SSTableRef{
+	store.AddSSTableRef("s1", domain.SSTableRef{
 		FilePath:  "/data/s1.edb",
 		NumBlocks: 5,
 	})
-	store.AddSSTableRef("s2", common.SSTableRef{
+	store.AddSSTableRef("s2", domain.SSTableRef{
 		FilePath:  "/data/s2.edb",
 		NumBlocks: 10,
 	})

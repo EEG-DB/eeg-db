@@ -8,7 +8,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,7 +43,7 @@ func TestEDFImportAnnotationsViaEDFlib(t *testing.T) {
 	require.NoError(t, w.Close())
 
 	importer := NewEDFImporter(tmpDir, 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "annot_study", common.StudyAttrs{Lab: "test"})
+	result, err := importer.Import(edfPath, "annot_study", domain.StudyAttrs{Lab: "test"})
 	require.NoError(t, err)
 	require.NotEmpty(t, result.Events)
 	assert.Equal(t, "stimulus", result.Events[0].Code)

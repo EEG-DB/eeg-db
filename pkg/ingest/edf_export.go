@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/go-edflib"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/go-edflib"
 )
 
 // EDFExporter exports Study data to EDF/BDF via Teuniz EDFlib (format from SourceFileFormat).
@@ -27,7 +27,7 @@ type ExportResult struct {
 }
 
 // Export writes a study to disk using the format detected at import (go-edflib FileType), not the filename.
-func (exp *EDFExporter) Export(study *common.Study, outputPath string) (*ExportResult, error) {
+func (exp *EDFExporter) Export(study *domain.Study, outputPath string) (*ExportResult, error) {
 	if len(study.Channels) == 0 {
 		return nil, fmt.Errorf("study has no channels")
 	}
@@ -44,7 +44,7 @@ func (exp *EDFExporter) Export(study *common.Study, outputPath string) (*ExportR
 	return exp.exportWithWriter(study, outputPath, WriterFileType(source), false)
 }
 
-func (exp *EDFExporter) exportWithWriter(study *common.Study, outputPath string, fileType edflib.FileType, bdf bool) (*ExportResult, error) {
+func (exp *EDFExporter) exportWithWriter(study *domain.Study, outputPath string, fileType edflib.FileType, bdf bool) (*ExportResult, error) {
 	if err := validateStudyForExport(study); err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (exp *EDFExporter) exportWithWriter(study *common.Study, outputPath string,
 					srcIdx := start + j
 					if srcIdx < end {
 						switch ch.DataType {
-						case common.DataTypeADC_RAW_INT24:
+						case domain.DataTypeADC_RAW_INT24:
 							if srcIdx < len(raw24) {
 								dig[j] = raw24[srcIdx]
 							}
@@ -174,7 +174,7 @@ func (exp *EDFExporter) exportWithWriter(study *common.Study, outputPath string,
 	}, nil
 }
 
-func buildExportSignals(study *common.Study, channelSamples16 map[uint16][]int16, channelSamples24 map[uint16][]int32, durSec float64, bdf bool) ([]edflib.SignalHeader, int, error) {
+func buildExportSignals(study *domain.Study, channelSamples16 map[uint16][]int16, channelSamples24 map[uint16][]int32, durSec float64, bdf bool) ([]edflib.SignalHeader, int, error) {
 	signals := make([]edflib.SignalHeader, len(study.Channels))
 	numRecords := 0
 	for i, ch := range study.Channels {
@@ -222,7 +222,7 @@ func buildExportSignals(study *common.Study, channelSamples16 map[uint16][]int16
 	return signals, numRecords, nil
 }
 
-func loadStudySamples(study *common.Study) (map[uint16][]int16, map[uint16][]int32, error) {
+func loadStudySamples(study *domain.Study) (map[uint16][]int16, map[uint16][]int32, error) {
 	channelSamples16 := make(map[uint16][]int16)
 	channelSamples24 := make(map[uint16][]int32)
 
@@ -233,7 +233,7 @@ func loadStudySamples(study *common.Study) (map[uint16][]int16, map[uint16][]int
 		}
 		for _, ch := range study.Channels {
 			switch ch.DataType {
-			case common.DataTypeADC_RAW_INT24:
+			case domain.DataTypeADC_RAW_INT24:
 				samples24, err := reader.ReadChannelInt24(ch.ChannelID)
 				if err != nil {
 					reader.Close()
@@ -260,9 +260,9 @@ func loadStudySamples(study *common.Study) (map[uint16][]int16, map[uint16][]int
 	return channelSamples16, channelSamples24, nil
 }
 
-func sampleCountForChannel(ch common.ChannelDef, samples16 map[uint16][]int16, samples24 map[uint16][]int32) int {
+func sampleCountForChannel(ch domain.ChannelDef, samples16 map[uint16][]int16, samples24 map[uint16][]int32) int {
 	switch ch.DataType {
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		return len(samples24[ch.ChannelID])
 	default:
 		return len(samples16[ch.ChannelID])

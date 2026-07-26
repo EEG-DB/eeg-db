@@ -6,7 +6,7 @@ import (
 	"os"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -17,7 +17,7 @@ type Writer struct {
 	path             string
 	file             *os.File
 	header           FileHeader
-	channels         []common.ChannelDef
+	channels         []domain.ChannelDef
 	blockEntries     []BlockIndexEntry
 	channelEntries   []ChannelIndexEntry
 	blockChannels    map[int][]uint16 // block index → channel IDs present
@@ -71,10 +71,10 @@ func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec ee
 	// Reserve space for header (will be rewritten at close)
 	w.header.BlockDurationMs = blockDurationMs
 	if w.header.BlockDurationMs == 0 {
-		w.header.BlockDurationMs = common.DefaultBlockDurationMs
+		w.header.BlockDurationMs = domain.DefaultBlockDurationMs
 	}
-	copy(w.header.Magic[:], common.SSTableMagic)
-	w.header.Version = common.SSTableVersion
+	copy(w.header.Magic[:], domain.SSTableMagic)
+	w.header.Version = domain.SSTableVersion
 
 	headerBuf := w.header.Serialize()
 	if _, err := file.Write(headerBuf); err != nil {
@@ -88,7 +88,7 @@ func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec ee
 }
 
 // WriteChannelDirectory writes the channel definition directory
-func (w *Writer) WriteChannelDirectory(channels []common.ChannelDef) error {
+func (w *Writer) WriteChannelDirectory(channels []domain.ChannelDef) error {
 	if w.channels != nil {
 		return fmt.Errorf("channel directory already written")
 	}
@@ -125,7 +125,7 @@ func (w *Writer) WriteChannelDirectory(channels []common.ChannelDef) error {
 
 // WriteBlock writes a data block with column chunks.
 // startIndex is the starting sample index of the block.
-func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error {
+func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error {
 	if w.channels == nil {
 		return fmt.Errorf("channel directory must be written before blocks")
 	}
@@ -186,7 +186,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 	// Compute max sample index in this block
 	var maxIndex uint64
 	for _, chunk := range chunks {
-		if n := common.ColumnChunkCount(chunk); n > 0 {
+		if n := domain.ColumnChunkCount(chunk); n > 0 {
 			chunkEnd := chunk.StartIndex + uint64(n)
 			if chunkEnd > maxIndex {
 				maxIndex = chunkEnd
@@ -217,8 +217,8 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 					w.channelEntries[i].MinIndex = chunk.StartIndex
 				}
 				w.channelEntries[i].NumBlocks++
-				w.channelEntries[i].TotalSamples += uint64(common.ColumnChunkCount(chunk))
-				chunkEnd := chunk.StartIndex + uint64(common.ColumnChunkCount(chunk))
+				w.channelEntries[i].TotalSamples += uint64(domain.ColumnChunkCount(chunk))
+				chunkEnd := chunk.StartIndex + uint64(domain.ColumnChunkCount(chunk))
 				if chunkEnd > w.channelEntries[i].MaxIndex {
 					w.channelEntries[i].MaxIndex = chunkEnd
 				}
@@ -243,7 +243,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []common.ColumnChunk) error
 	return nil
 }
 
-func (w *Writer) encodeChunk(chunk common.ColumnChunk, blockStartIndex int64) ([]byte, []byte, error) {
+func (w *Writer) encodeChunk(chunk domain.ColumnChunk, blockStartIndex int64) ([]byte, []byte, error) {
 	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(
 		chunk, w.blockCodec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams,
 	)

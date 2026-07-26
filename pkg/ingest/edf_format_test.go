@@ -3,7 +3,7 @@ package ingest
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,20 +21,20 @@ func TestExtensionMismatchMessage_BDFNameEDFContent(t *testing.T) {
 }
 
 func TestRequireSourceFileType_FromStudy(t *testing.T) {
-	study := &common.Study{SourceFileFormat: FormatBDFPlus}
+	study := &domain.Study{SourceFileFormat: FormatBDFPlus}
 	ft, err := RequireSourceFileType(study)
 	require.NoError(t, err)
 	assert.Equal(t, edflib.FileTypeBDFPlus, ft)
 }
 
 func TestRequireSourceFileType_Missing(t *testing.T) {
-	_, err := RequireSourceFileType(&common.Study{})
+	_, err := RequireSourceFileType(&domain.Study{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "source_file_format")
 }
 
 func TestRequireSourceFileType_Invalid(t *testing.T) {
-	_, err := RequireSourceFileType(&common.Study{SourceFileFormat: "unknown"})
+	_, err := RequireSourceFileType(&domain.Study{SourceFileFormat: "unknown"})
 	require.Error(t, err)
 }
 

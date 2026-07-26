@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/go-edflib"
 )
 
@@ -56,7 +56,7 @@ func validateEDFSignal(index int, sig edflib.SignalHeader, fileType edflib.FileT
 }
 
 // validateStudyForExport checks study-level fields required for export.
-func validateStudyForExport(study *common.Study) error {
+func validateStudyForExport(study *domain.Study) error {
 	if _, err := RequireSourceFileType(study); err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func validateStudyForExport(study *common.Study) error {
 }
 
 // validateChannelDefForBDFExport checks channel metadata before writing BDF.
-func validateChannelDefForBDFExport(ch common.ChannelDef, dataRecordDurSec float64) error {
+func validateChannelDefForBDFExport(ch domain.ChannelDef, dataRecordDurSec float64) error {
 	label := channelLabel(ch.Label, int(ch.ChannelID))
 	if err := validatePhysicalRange(label, ch.PhysicalMin, ch.PhysicalMax); err != nil {
 		return err
@@ -88,7 +88,7 @@ func validateChannelDefForBDFExport(ch common.ChannelDef, dataRecordDurSec float
 }
 
 // validateChannelDefForEDFExport checks channel metadata before writing EDF.
-func validateChannelDefForEDFExport(ch common.ChannelDef, dataRecordDurSec float64) error {
+func validateChannelDefForEDFExport(ch domain.ChannelDef, dataRecordDurSec float64) error {
 	label := channelLabel(ch.Label, int(ch.ChannelID))
 	if err := validatePhysicalRange(label, ch.PhysicalMin, ch.PhysicalMax); err != nil {
 		return err
@@ -137,7 +137,7 @@ func channelLabel(label string, index int) string {
 }
 
 // samplesPerRecordForExport returns EDF samples-per-data-record for a channel.
-func samplesPerRecordForExport(ch common.ChannelDef, durSec float64) (int, error) {
+func samplesPerRecordForExport(ch domain.ChannelDef, durSec float64) (int, error) {
 	if ch.SamplesPerRecord > 0 {
 		return ch.SamplesPerRecord, nil
 	}

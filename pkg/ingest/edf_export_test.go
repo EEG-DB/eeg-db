@@ -7,35 +7,35 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/go-edflib"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // createTestSSTable creates a simple SSTable with known data for export testing
-func createTestSSTable(t *testing.T, dir string, channels []common.ChannelDef, samplesPerCh int) string {
+func createTestSSTable(t *testing.T, dir string, channels []domain.ChannelDef, samplesPerCh int) string {
 	t.Helper()
 	path := filepath.Join(dir, "test.edb")
 
-	writer, err := sstable.NewWriter(path, common.DefaultBlockDurationMs)
+	writer, err := sstable.NewWriter(path, domain.DefaultBlockDurationMs)
 	require.NoError(t, err)
 
 	err = writer.WriteChannelDirectory(channels)
 	require.NoError(t, err)
 
 	// Write one block with all samples
-	chunks := make([]common.ColumnChunk, len(channels))
+	chunks := make([]domain.ColumnChunk, len(channels))
 	for i, ch := range channels {
 		samples := make([]int16, samplesPerCh)
 		for j := range samples {
 			samples[j] = int16((i+1)*1000 + j)
 		}
-		chunks[i] = common.ColumnChunk{
+		chunks[i] = domain.ColumnChunk{
 			ChannelID: ch.ChannelID,
-			DataType:  common.DataTypeADC_RAW_INT16,
+			DataType:  domain.DataTypeADC_RAW_INT16,
 			Samples:   samples,
 		}
 	}
@@ -50,18 +50,18 @@ func createTestSSTable(t *testing.T, dir string, channels []common.ChannelDef, s
 	return path
 }
 
-func studyForExport(studyID string, channels []common.ChannelDef, sstablePath string) *common.Study {
-	return &common.Study{
+func studyForExport(studyID string, channels []domain.ChannelDef, sstablePath string) *domain.Study {
+	return &domain.Study{
 		StudyID:          studyID,
 		Channels:         channels,
-		SSTableFiles:     []common.SSTableRef{{FilePath: sstablePath}},
+		SSTableFiles:     []domain.SSTableRef{{FilePath: sstablePath}},
 		DataRecordDurSec: 1.0,
 		RecordStartTime:  time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC),
 		SourceFileFormat: FormatEDFPlus,
 	}
 }
 
-func studyForBDFExport(studyID string, channels []common.ChannelDef, sstablePath string) *common.Study {
+func studyForBDFExport(studyID string, channels []domain.ChannelDef, sstablePath string) *domain.Study {
 	s := studyForExport(studyID, channels, sstablePath)
 	s.SourceFileFormat = FormatBDFPlus
 	return s
@@ -71,9 +71,9 @@ func studyForBDFExport(studyID string, channels []common.ChannelDef, sstablePath
 func TestEDFExportBasic(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
-		{ChannelID: 1, Label: "EEG_F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
+		{ChannelID: 1, Label: "EEG_F4", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
 	}
 
 	sstablePath := createTestSSTable(t, tmpDir, channels, 30)
@@ -114,9 +114,9 @@ func TestEDFExportBasic(t *testing.T) {
 func TestEDFExportBDFSourceWritesBDF(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "CH0", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
-		{ChannelID: 1, Label: "CH1", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -8388608, DigitalMax: 8388607},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "CH0", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
+		{ChannelID: 1, Label: "CH1", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -8388608, DigitalMax: 8388607},
 	}
 
 	sstablePath := createTestSSTable(t, tmpDir, channels, 10)
@@ -137,7 +137,7 @@ func TestEDFExportBDFSourceWritesBDF(t *testing.T) {
 
 // TestEDFExportRejectsInvalidPhysicalRange rejects physical_min >= physical_max.
 func TestEDFExportRejectsInvalidPhysicalRange(t *testing.T) {
-	ch := common.ChannelDef{
+	ch := domain.ChannelDef{
 		ChannelID: 0, Label: "EEG", SampleRate: 10, SamplesPerRecord: 10,
 		PhysicalMin: 0, PhysicalMax: 0,
 		DigitalMin: -32768, DigitalMax: 32767,
@@ -155,13 +155,13 @@ func TestEDFImportExportDigitalMatch(t *testing.T) {
 	edfPath := mustCreateTestEDF(t, 2, 5, 256)
 
 	importer := NewEDFImporter(filepath.Join(tmpDir, "sst"), 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(edfPath, "study", common.StudyAttrs{})
+	result, err := importer.Import(edfPath, "study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID:          "study",
 		Channels:         result.Channels,
-		SSTableFiles:     []common.SSTableRef{{FilePath: result.SSTablePath}},
+		SSTableFiles:     []domain.SSTableRef{{FilePath: result.SSTablePath}},
 		DataRecordDurSec: result.DataRecordDurSec,
 		RecordStartTime:  result.StartTime,
 		SourceFileFormat: result.SourceFileFormat,
@@ -206,9 +206,9 @@ func TestEDFImportExportDigitalMatch(t *testing.T) {
 func TestEDFExportRoundTrip(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "CH0", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
-		{ChannelID: 1, Label: "CH1", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "CH0", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
+		{ChannelID: 1, Label: "CH1", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
 	}
 
 	sstablePath := createTestSSTable(t, tmpDir, channels, 20)
@@ -223,7 +223,7 @@ func TestEDFExportRoundTrip(t *testing.T) {
 
 	// Re-import using existing EDFImporter
 	importer := NewEDFImporter(tmpDir, 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
-	result, err := importer.Import(exportedPath, "reimported", common.StudyAttrs{})
+	result, err := importer.Import(exportedPath, "reimported", domain.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, result.NumChannels)
 
@@ -255,10 +255,10 @@ func TestEDFExportRoundTrip(t *testing.T) {
 
 func TestEDFExportNoChannels(t *testing.T) {
 	exporter := NewEDFExporter()
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID:      "empty",
-		Channels:     []common.ChannelDef{},
-		SSTableFiles: []common.SSTableRef{{FilePath: "dummy.edb"}},
+		Channels:     []domain.ChannelDef{},
+		SSTableFiles: []domain.SSTableRef{{FilePath: "dummy.edb"}},
 	}
 	_, err := exporter.Export(study, "test.edf")
 	assert.Error(t, err)
@@ -267,13 +267,13 @@ func TestEDFExportNoChannels(t *testing.T) {
 
 func TestEDFExportRequiresSourceFileFormat(t *testing.T) {
 	tmpDir := t.TempDir()
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "CH0", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "CH0", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
 	}
 	sstablePath := createTestSSTable(t, tmpDir, channels, 10)
-	study := &common.Study{
+	study := &domain.Study{
 		Channels:         channels,
-		SSTableFiles:     []common.SSTableRef{{FilePath: sstablePath}},
+		SSTableFiles:     []domain.SSTableRef{{FilePath: sstablePath}},
 		DataRecordDurSec: 1.0,
 		RecordStartTime:  time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC),
 	}
@@ -284,12 +284,12 @@ func TestEDFExportRequiresSourceFileFormat(t *testing.T) {
 
 func TestEDFExportNoSSTables(t *testing.T) {
 	exporter := NewEDFExporter()
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID: "empty",
-		Channels: []common.ChannelDef{
+		Channels: []domain.ChannelDef{
 			{ChannelID: 0, Label: "CH1"},
 		},
-		SSTableFiles: []common.SSTableRef{},
+		SSTableFiles: []domain.SSTableRef{},
 	}
 	_, err := exporter.Export(study, "test.edf")
 	assert.Error(t, err)
@@ -298,12 +298,12 @@ func TestEDFExportNoSSTables(t *testing.T) {
 
 func TestEDFExportInvalidSSTable(t *testing.T) {
 	exporter := NewEDFExporter()
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID: "bad",
-		Channels: []common.ChannelDef{
+		Channels: []domain.ChannelDef{
 			{ChannelID: 0, Label: "CH1"},
 		},
-		SSTableFiles: []common.SSTableRef{{FilePath: "nonexistent.edb"}},
+		SSTableFiles: []domain.SSTableRef{{FilePath: "nonexistent.edb"}},
 	}
 	_, err := exporter.Export(study, "test.edf")
 	assert.Error(t, err)

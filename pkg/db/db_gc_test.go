@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,7 +31,7 @@ func TestDBDeleteStudyTombstoneAndGC(t *testing.T) {
 	db := openTestDBWithGC(t)
 
 	edfPath := createEDFFile(t, 1, 2, 5)
-	study, err := db.ImportEDF(edfPath, common.StudyAttrs{Lab: "gc_lab"})
+	study, err := db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "gc_lab"})
 	require.NoError(t, err)
 	require.Len(t, study.SSTableFiles, 1)
 
@@ -71,9 +71,9 @@ func TestDBDeleteStudyTombstoneAndGC(t *testing.T) {
 func TestDBDeleteStudyRemovesWAL(t *testing.T) {
 	db := openTestDBWithGC(t)
 
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
 
@@ -92,9 +92,9 @@ func TestDBDeleteStudyRemovesWAL(t *testing.T) {
 func TestDBDeleteStudyTombstonesFlushedMemTableFile(t *testing.T) {
 	db := openTestDBWithGC(t)
 
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
 	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 100))
@@ -105,7 +105,7 @@ func TestDBDeleteStudyTombstonesFlushedMemTableFile(t *testing.T) {
 	require.NoError(t, err)
 	var paths []string
 	for _, entry := range entries {
-		if filepath.Ext(entry.Name()) == common.SSTableFileExt {
+		if filepath.Ext(entry.Name()) == domain.SSTableFileExt {
 			paths = append(paths, filepath.Join(db.dataDir, "sstables", entry.Name()))
 		}
 	}
@@ -120,9 +120,9 @@ func TestDBDeleteStudyTombstonesFlushedMemTableFile(t *testing.T) {
 func TestDBWriteDeletedStudyFails(t *testing.T) {
 	db := openTestDBWithGC(t)
 
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
 	require.NoError(t, db.DeleteStudy(study.StudyID))
@@ -138,9 +138,9 @@ func TestDBWriteDeletedStudyFails(t *testing.T) {
 func TestRunStorageGCSkipsNonTombstonedFile(t *testing.T) {
 	db := openTestDBWithGC(t)
 
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 256},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
 	require.NoError(t, db.WriteSample(study.StudyID, 0, 1, 100))

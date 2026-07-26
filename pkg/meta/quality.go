@@ -6,39 +6,39 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 const studyLevelChannelKey int64 = -1
 
 // AddQualityAnnotation stores a single quality annotation and refreshes
 // rollups for the affected study.
-func (s *Store) AddQualityAnnotation(annotation common.QualityAnnotation) (common.QualityAnnotation, error) {
+func (s *Store) AddQualityAnnotation(annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
 	if annotation.StudyID == "" {
-		return common.QualityAnnotation{}, fmt.Errorf("study ID is required")
+		return domain.QualityAnnotation{}, fmt.Errorf("study ID is required")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return common.QualityAnnotation{}, err
+		return domain.QualityAnnotation{}, err
 	}
 	defer tx.Rollback()
 
 	stored, err := insertQualityAnnotationTx(tx, annotation)
 	if err != nil {
-		return common.QualityAnnotation{}, err
+		return domain.QualityAnnotation{}, err
 	}
 	if err := rebuildQualitySummariesTx(tx, annotation.StudyID, annotation.Algorithm, annotation.AlgorithmVersion); err != nil {
-		return common.QualityAnnotation{}, err
+		return domain.QualityAnnotation{}, err
 	}
 	return stored, tx.Commit()
 }
 
 // ReplaceAutoQualityAnnotations replaces automatic detector output for a study
 // and algorithm version. Manual and imported annotations are preserved.
-func (s *Store) ReplaceAutoQualityAnnotations(studyID, algorithm, version string, annotations []common.QualityAnnotation) error {
+func (s *Store) ReplaceAutoQualityAnnotations(studyID, algorithm, version string, annotations []domain.QualityAnnotation) error {
 	if studyID == "" {
 		return fmt.Errorf("study ID is required")
 	}
@@ -53,13 +53,13 @@ func (s *Store) ReplaceAutoQualityAnnotations(studyID, algorithm, version string
 
 	if _, err := tx.Exec(
 		`DELETE FROM quality_annotations WHERE study_id = ? AND source = ? AND algorithm = ? AND algorithm_version = ?`,
-		studyID, common.QualitySourceAuto, algorithm, version,
+		studyID, domain.QualitySourceAuto, algorithm, version,
 	); err != nil {
 		return fmt.Errorf("delete previous quality annotations: %w", err)
 	}
 	for _, annotation := range annotations {
 		annotation.StudyID = studyID
-		annotation.Source = common.QualitySourceAuto
+		annotation.Source = domain.QualitySourceAuto
 		annotation.Algorithm = algorithm
 		annotation.AlgorithmVersion = version
 		if _, err := insertQualityAnnotationTx(tx, annotation); err != nil {
@@ -73,7 +73,7 @@ func (s *Store) ReplaceAutoQualityAnnotations(studyID, algorithm, version string
 }
 
 // QueryQualityAnnotations returns quality annotations matching the filter.
-func (s *Store) QueryQualityAnnotations(filter common.QueryQualityFilter) ([]common.QualityAnnotation, error) {
+func (s *Store) QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
 	if filter.StudyID == "" {
 		return nil, fmt.Errorf("study ID is required")
 	}
@@ -125,7 +125,7 @@ func (s *Store) QueryQualityAnnotations(filter common.QueryQualityFilter) ([]com
 	}
 	defer rows.Close()
 
-	var out []common.QualityAnnotation
+	var out []domain.QualityAnnotation
 	for rows.Next() {
 		annotation, err := scanQualityAnnotation(rows)
 		if err != nil {
@@ -137,7 +137,7 @@ func (s *Store) QueryQualityAnnotations(filter common.QueryQualityFilter) ([]com
 }
 
 // QualitySummaries returns study-level and channel-level quality rollups.
-func (s *Store) QualitySummaries(studyID string) ([]common.QualitySummary, error) {
+func (s *Store) QualitySummaries(studyID string) ([]domain.QualitySummary, error) {
 	if studyID == "" {
 		return nil, fmt.Errorf("study ID is required")
 	}
@@ -153,7 +153,7 @@ func (s *Store) QualitySummaries(studyID string) ([]common.QualitySummary, error
 	}
 	defer rows.Close()
 
-	var out []common.QualitySummary
+	var out []domain.QualitySummary
 	for rows.Next() {
 		summary, err := scanQualitySummary(rows)
 		if err != nil {
@@ -176,7 +176,7 @@ func (s *Store) DeleteStudyQuality(studyID string) error {
 	return err
 }
 
-func insertQualityAnnotationTx(tx *sql.Tx, annotation common.QualityAnnotation) (common.QualityAnnotation, error) {
+func insertQualityAnnotationTx(tx *sql.Tx, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
 	now := time.Now().UTC()
 	if annotation.CreatedAt.IsZero() {
 		annotation.CreatedAt = now
@@ -185,10 +185,10 @@ func insertQualityAnnotationTx(tx *sql.Tx, annotation common.QualityAnnotation) 
 		annotation.UpdatedAt = annotation.CreatedAt
 	}
 	if annotation.Source == "" {
-		annotation.Source = common.QualitySourceManual
+		annotation.Source = domain.QualitySourceManual
 	}
 	if annotation.Severity == "" {
-		annotation.Severity = common.QualitySeverityWarning
+		annotation.Severity = domain.QualitySeverityWarning
 	}
 	if annotation.Confidence == 0 {
 		annotation.Confidence = 1
@@ -199,7 +199,7 @@ func insertQualityAnnotationTx(tx *sql.Tx, annotation common.QualityAnnotation) 
 	}
 	metricsJSON, err := json.Marshal(metrics)
 	if err != nil {
-		return common.QualityAnnotation{}, fmt.Errorf("marshal quality metrics: %w", err)
+		return domain.QualityAnnotation{}, fmt.Errorf("marshal quality metrics: %w", err)
 	}
 
 	var channel any
@@ -218,7 +218,7 @@ func insertQualityAnnotationTx(tx *sql.Tx, annotation common.QualityAnnotation) 
 		annotation.UpdatedAt.Format(time.RFC3339Nano), annotation.ReviewedBy, annotation.ReviewNote,
 	)
 	if err != nil {
-		return common.QualityAnnotation{}, fmt.Errorf("insert quality annotation: %w", err)
+		return domain.QualityAnnotation{}, fmt.Errorf("insert quality annotation: %w", err)
 	}
 	annotation.ID, _ = res.LastInsertId()
 	return annotation, nil
@@ -234,7 +234,7 @@ func rebuildQualitySummariesTx(tx *sql.Tx, studyID, algorithm, version string) e
 	}
 	defer rows.Close()
 
-	summaries := map[int64]*common.QualitySummary{
+	summaries := map[int64]*domain.QualitySummary{
 		studyLevelChannelKey: {StudyID: studyID, Algorithm: algorithm, AlgorithmVersion: version},
 	}
 	for rows.Next() {
@@ -251,7 +251,7 @@ func rebuildQualitySummariesTx(tx *sql.Tx, studyID, algorithm, version string) e
 		for _, key := range keys {
 			summary := summaries[key]
 			if summary == nil {
-				summary = &common.QualitySummary{StudyID: studyID, Algorithm: algorithm, AlgorithmVersion: version}
+				summary = &domain.QualitySummary{StudyID: studyID, Algorithm: algorithm, AlgorithmVersion: version}
 				if key != studyLevelChannelKey {
 					ch := uint16(key)
 					summary.ChannelID = &ch
@@ -267,10 +267,10 @@ func rebuildQualitySummariesTx(tx *sql.Tx, studyID, algorithm, version string) e
 				summary.WorstSeverity = severity
 			}
 			switch severity {
-			case common.QualitySeverityBad:
+			case domain.QualitySeverityBad:
 				summary.BadCount++
 				summary.BadSampleCount += span
-			case common.QualitySeverityUnusable:
+			case domain.QualitySeverityUnusable:
 				summary.UnusableCount++
 				summary.UnusableSampleCount += span
 			}
@@ -302,8 +302,8 @@ func rebuildQualitySummariesTx(tx *sql.Tx, studyID, algorithm, version string) e
 
 func scanQualityAnnotation(rows interface {
 	Scan(dest ...any) error
-}) (common.QualityAnnotation, error) {
-	var annotation common.QualityAnnotation
+}) (domain.QualityAnnotation, error) {
+	var annotation domain.QualityAnnotation
 	var channel sql.NullInt64
 	var metricsJSON, createdAt, updatedAt string
 	if err := rows.Scan(
@@ -312,7 +312,7 @@ func scanQualityAnnotation(rows interface {
 		&annotation.Confidence, &annotation.Source, &annotation.Algorithm, &annotation.AlgorithmVersion,
 		&metricsJSON, &createdAt, &updatedAt, &annotation.ReviewedBy, &annotation.ReviewNote,
 	); err != nil {
-		return common.QualityAnnotation{}, err
+		return domain.QualityAnnotation{}, err
 	}
 	if channel.Valid {
 		ch := uint16(channel.Int64)
@@ -328,8 +328,8 @@ func scanQualityAnnotation(rows interface {
 
 func scanQualitySummary(rows interface {
 	Scan(dest ...any) error
-}) (common.QualitySummary, error) {
-	var summary common.QualitySummary
+}) (domain.QualitySummary, error) {
+	var summary domain.QualitySummary
 	var channel int64
 	var lastScan, updatedAt string
 	if err := rows.Scan(
@@ -337,7 +337,7 @@ func scanQualitySummary(rows interface {
 		&summary.UnusableCount, &summary.BadSampleCount, &summary.UnusableSampleCount,
 		&summary.WorstSeverity, &lastScan, &summary.Algorithm, &summary.AlgorithmVersion, &updatedAt,
 	); err != nil {
-		return common.QualitySummary{}, err
+		return domain.QualitySummary{}, err
 	}
 	if channel != studyLevelChannelKey {
 		ch := uint16(channel)
@@ -350,13 +350,13 @@ func scanQualitySummary(rows interface {
 
 func severityRank(severity string) int {
 	switch severity {
-	case common.QualitySeverityInfo:
+	case domain.QualitySeverityInfo:
 		return 1
-	case common.QualitySeverityWarning:
+	case domain.QualitySeverityWarning:
 		return 2
-	case common.QualitySeverityBad:
+	case domain.QualitySeverityBad:
 		return 3
-	case common.QualitySeverityUnusable:
+	case domain.QualitySeverityUnusable:
 		return 4
 	default:
 		return 0

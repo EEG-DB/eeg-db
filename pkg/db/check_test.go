@@ -3,17 +3,17 @@ package db
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestDBCheckReportsHealthyFlushedStudy(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
+	study := mustCreateStudy(t, db, &domain.Study{
 		Name: "healthy check",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 1000},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "Cz", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
 		},
 	})
 	for i := 0; i < 8; i++ {
@@ -33,10 +33,10 @@ func TestDBCheckReportsHealthyFlushedStudy(t *testing.T) {
 
 func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
+	study := mustCreateStudy(t, db, &domain.Study{
 		Name: "broken metadata check",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 1000},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "Cz", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
 		},
 	})
 	stored, err := db.GetStudy(study.StudyID)
@@ -44,9 +44,9 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 	stored.StartIndex = 10
 	stored.EndIndex = 2
 	stored.NumSamples = 99
-	stored.Channels = []common.ChannelDef{
-		{ChannelID: 0, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 0},
-		{ChannelID: 0, Label: "Cz duplicate", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 1000},
+	stored.Channels = []domain.ChannelDef{
+		{ChannelID: 0, Label: "Cz", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 0},
+		{ChannelID: 0, Label: "Cz duplicate", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
 	}
 	require.NoError(t, db.store.Update(stored))
 
@@ -61,10 +61,10 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 
 func TestDBCheckReportsStudyCoverageMismatch(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
+	study := mustCreateStudy(t, db, &domain.Study{
 		Name: "coverage mismatch",
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "Cz", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 1000},
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "Cz", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
 		},
 	})
 	for i := 0; i < 8; i++ {

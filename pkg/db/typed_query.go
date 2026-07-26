@@ -1,7 +1,7 @@
 package db
 
 import (
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/query"
 )
 
@@ -33,7 +33,7 @@ func (db *DB) QueryChannelFloat32ByIndex(studyID string, channelID uint16, start
 	}
 
 	var all []float32
-	files := make([]common.SSTableRef, len(study.SSTableFiles))
+	files := make([]domain.SSTableRef, len(study.SSTableFiles))
 	copy(files, study.SSTableFiles)
 	sortSSTableRefs(files)
 
@@ -106,7 +106,7 @@ func (db *DB) QueryChannelFloat64ByIndex(studyID string, channelID uint16, start
 	}
 
 	var all []float64
-	files := make([]common.SSTableRef, len(study.SSTableFiles))
+	files := make([]domain.SSTableRef, len(study.SSTableFiles))
 	copy(files, study.SSTableFiles)
 	sortSSTableRefs(files)
 
@@ -179,7 +179,7 @@ func (db *DB) QueryChannelInt64ByIndex(studyID string, channelID uint16, startIn
 	}
 
 	var all []int64
-	files := make([]common.SSTableRef, len(study.SSTableFiles))
+	files := make([]domain.SSTableRef, len(study.SSTableFiles))
 	copy(files, study.SSTableFiles)
 	sortSSTableRefs(files)
 

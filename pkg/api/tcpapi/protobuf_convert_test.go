@@ -7,28 +7,28 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestProtobufDomainConversions(t *testing.T) {
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID:   "study-1",
 		Name:      "test",
 		CreatedAt: time.Unix(123, 0).UTC(),
-		Attributes: common.StudyAttrs{
+		Attributes: domain.StudyAttrs{
 			Lab:                   "lab",
 			PrincipalInvestigator: "pi",
 			Custom:                map[string]string{"subject": "s1"},
 		},
-		Channels: []common.ChannelDef{{
+		Channels: []domain.ChannelDef{{
 			ChannelID:  7,
 			Label:      "F3",
-			DataType:   common.DataTypeFLOAT32,
+			DataType:   domain.DataTypeFLOAT32,
 			SampleRate: 512,
 		}},
-		SourceFile: &common.SourceFileMetadata{OriginalName: "sample.fif", ImportedAt: time.Unix(456, 0).UTC()},
+		SourceFile: &domain.SourceFileMetadata{OriginalName: "sample.fif", ImportedAt: time.Unix(456, 0).UTC()},
 		NumSamples: 10,
 	}
 
@@ -43,7 +43,7 @@ func TestProtobufDomainConversions(t *testing.T) {
 	assert.Equal(t, study.Channels[0].ChannelID, channel.ChannelID)
 	assert.Equal(t, study.Channels[0].DataType, channel.DataType)
 
-	event := common.Event{EventID: "event-1", Type: "marker", Onset: 100, ChannelID: 0xffff, Code: "start", Attributes: map[string]string{"run": "1"}}
+	event := domain.Event{EventID: "event-1", Type: "marker", Onset: 100, ChannelID: 0xffff, Code: "start", Attributes: map[string]string{"run": "1"}}
 	roundTrip, err := eventFromProto(eventToProto(event))
 	require.NoError(t, err)
 	assert.Equal(t, event, roundTrip)

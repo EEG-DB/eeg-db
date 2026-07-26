@@ -3,24 +3,24 @@ package db
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestQueryTrialsBuildsTrialView(t *testing.T) {
 	database := openTestDB(t)
-	study := mustCreateStudy(t, database, &common.Study{})
-	require.NoError(t, database.AppendEvents(study.StudyID, []common.Event{
-		{Type: common.EventTypeMarker, Onset: 900, ChannelID: 0xFFFF, Code: "trial_start", TrialID: "t1"},
-		{Type: common.EventTypeStimulus, Onset: 1000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1", Attributes: map[string]string{"condition": "rare"}},
-		{Type: common.EventTypeResponse, Onset: 1450, ChannelID: 0xFFFF, Code: "button_left", TrialID: "t1", Attributes: map[string]string{"correct": "true"}},
-		{Type: common.EventTypeArtifact, Onset: 1200, Duration: 100, ChannelID: 0xFFFF, Code: "blink", TrialID: "t1"},
-		{Type: common.EventTypeStimulus, Onset: 2000, ChannelID: 0xFFFF, Code: "standard", TrialID: "t2", Attributes: map[string]string{"condition": "common"}},
+	study := mustCreateStudy(t, database, &domain.Study{})
+	require.NoError(t, database.AppendEvents(study.StudyID, []domain.Event{
+		{Type: domain.EventTypeMarker, Onset: 900, ChannelID: 0xFFFF, Code: "trial_start", TrialID: "t1"},
+		{Type: domain.EventTypeStimulus, Onset: 1000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1", Attributes: map[string]string{"condition": "rare"}},
+		{Type: domain.EventTypeResponse, Onset: 1450, ChannelID: 0xFFFF, Code: "button_left", TrialID: "t1", Attributes: map[string]string{"correct": "true"}},
+		{Type: domain.EventTypeArtifact, Onset: 1200, Duration: 100, ChannelID: 0xFFFF, Code: "blink", TrialID: "t1"},
+		{Type: domain.EventTypeStimulus, Onset: 2000, ChannelID: 0xFFFF, Code: "standard", TrialID: "t2", Attributes: map[string]string{"condition": "common"}},
 	}))
 
 	correct := true
-	trials, err := database.QueryTrials(study.StudyID, common.QueryTrialsFilter{
+	trials, err := database.QueryTrials(study.StudyID, domain.QueryTrialsFilter{
 		StimulusCode: "target",
 		Correct:      &correct,
 		HasArtifact:  &correct,

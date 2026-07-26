@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,9 +14,9 @@ import (
 
 func TestChunkIteratorWindows(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 		},
 	})
 	for i := uint64(0); i < 10; i++ {
@@ -43,10 +43,10 @@ func TestChunkIteratorWindows(t *testing.T) {
 
 func TestQueryChannelsByIndexPhysical(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -500, PhysicalMax: 500},
-			{ChannelID: 1, Label: "F4", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -500, PhysicalMax: 500},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -500, PhysicalMax: 500},
+			{ChannelID: 1, Label: "F4", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -500, PhysicalMax: 500},
 		},
 	})
 	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 0))
@@ -63,11 +63,11 @@ func TestQueryChannelsByIndexPhysical(t *testing.T) {
 
 func TestQueryChannelRereferenceByIndex(t *testing.T) {
 	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &common.Study{
-		Channels: []common.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
-			{ChannelID: 1, Label: "M1", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
-			{ChannelID: 2, Label: "M2", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
+	study := mustCreateStudy(t, db, &domain.Study{
+		Channels: []domain.ChannelDef{
+			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
+			{ChannelID: 1, Label: "M1", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
+			{ChannelID: 2, Label: "M2", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
 		},
 	})
 	require.NoError(t, db.WriteSample(study.StudyID, 0, 0, 100))
@@ -83,9 +83,9 @@ func TestQueryChannelRereferenceByIndex(t *testing.T) {
 }
 
 func TestPhysicalConversion(t *testing.T) {
-	phys := common.Int16SamplesToPhysical([]int16{0}, -500, 500)
+	phys := domain.Int16SamplesToPhysical([]int16{0}, -500, 500)
 	assert.InDelta(t, 0, phys[0], 0.01)
-	max := common.StorageInt16ToPhysical(32767, -500, 500)
+	max := domain.StorageInt16ToPhysical(32767, -500, 500)
 	assert.InDelta(t, 500, max, 0.5)
 }
 
@@ -98,9 +98,9 @@ func TestEventIndexRebuildOnReopen(t *testing.T) {
 
 	db1, err := Open(opts)
 	require.NoError(t, err)
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID: "evt-study",
-		Events: []common.Event{
+		Events: []domain.Event{
 			{Onset: 100, Code: "a", ChannelID: 0xFFFF},
 		},
 	}
@@ -111,7 +111,7 @@ func TestEventIndexRebuildOnReopen(t *testing.T) {
 	require.NoError(t, err)
 	defer db2.Close()
 
-	got, err := db2.QueryEvents("evt-study", common.QueryEventsFilter{CodePrefix: "a"})
+	got, err := db2.QueryEvents("evt-study", domain.QueryEventsFilter{CodePrefix: "a"})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 }
@@ -139,7 +139,7 @@ func TestRetentionPolicy(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	old := &common.Study{
+	old := &domain.Study{
 		StudyID:   "old-study",
 		CreatedAt: time.Now().UTC().AddDate(0, 0, -30),
 	}

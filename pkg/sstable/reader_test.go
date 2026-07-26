@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,7 +14,7 @@ func TestReaderChannels(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
+	channels := []domain.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", Type: "EEG", Unit: "uV", SampleRate: 512},
 		{ChannelID: 1, Label: "EEG_F4", Type: "EEG", Unit: "mV", SampleRate: 256},
 		{ChannelID: 2, Label: "EEG_Cz", Type: "EEG", Unit: "uV", SampleRate: 512},
@@ -23,10 +23,10 @@ func TestReaderChannels(t *testing.T) {
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
-		{ChannelID: 1, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{4, 5, 6}},
-		{ChannelID: 2, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{7, 8, 9}},
+	writer.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{4, 5, 6}},
+		{ChannelID: 2, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{7, 8, 9}},
 	})
 	writer.Close()
 
@@ -47,8 +47,8 @@ func TestReaderIndexRange(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
@@ -56,12 +56,12 @@ func TestReaderIndexRange(t *testing.T) {
 	writer.WriteChannelDirectory(channels)
 
 	// Block 1: startIndex=1000, samples [1000, 1003)
-	writer.WriteBlock(1000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(1000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
 	})
 	// Block 2: startIndex=2000, samples [2000, 2003)
-	writer.WriteBlock(2000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 2000, Samples: []int16{4, 5, 6}},
+	writer.WriteBlock(2000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 2000, Samples: []int16{4, 5, 6}},
 	})
 	writer.Close()
 
@@ -79,8 +79,8 @@ func TestReaderReadChannelRange(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
@@ -88,16 +88,16 @@ func TestReaderReadChannelRange(t *testing.T) {
 	writer.WriteChannelDirectory(channels)
 
 	// Block 1 at sample index 512 (time = 1s = 1000000us at 512Hz)
-	writer.WriteBlock(512, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 512, Samples: []int16{10, 20, 30}},
+	writer.WriteBlock(512, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 512, Samples: []int16{10, 20, 30}},
 	})
 	// Block 2 at sample index 1024 (time = 2s = 2000000us at 512Hz)
-	writer.WriteBlock(1024, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1024, Samples: []int16{40, 50, 60}},
+	writer.WriteBlock(1024, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 1024, Samples: []int16{40, 50, 60}},
 	})
 	// Block 3 at sample index 1536 (time = 3s = 3000000us at 512Hz)
-	writer.WriteBlock(1536, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1536, Samples: []int16{70, 80, 90}},
+	writer.WriteBlock(1536, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 1536, Samples: []int16{70, 80, 90}},
 	})
 	writer.Close()
 
@@ -118,15 +118,15 @@ func TestReaderReadChannelRangeNoOverlap(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(512, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 512, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(512, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 512, Samples: []int16{1, 2, 3}},
 	})
 	writer.Close()
 
@@ -145,15 +145,15 @@ func TestReaderReadChannelNotFound(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
 	})
 	writer.Close()
 
@@ -170,8 +170,8 @@ func TestReaderBlockCount(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
@@ -180,8 +180,8 @@ func TestReaderBlockCount(t *testing.T) {
 
 	for i := 0; i < 5; i++ {
 		startIdx := int64(i) * 512
-		writer.WriteBlock(startIdx, []common.ColumnChunk{
-			{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: uint64(startIdx), Samples: []int16{1, 2, 3}},
+		writer.WriteBlock(startIdx, []domain.ColumnChunk{
+			{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: uint64(startIdx), Samples: []int16{1, 2, 3}},
 		})
 	}
 	writer.Close()
@@ -208,8 +208,8 @@ func TestFindBlockIndex(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	// Create blocks with non-overlapping sample index ranges
@@ -218,16 +218,16 @@ func TestFindBlockIndex(t *testing.T) {
 	writer.WriteChannelDirectory(channels)
 
 	// Block 0: sample indices [1000, 1003)
-	writer.WriteBlock(1000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(1000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
 	})
 	// Block 1: sample indices [2000, 2003)
-	writer.WriteBlock(2000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 2000, Samples: []int16{4, 5, 6}},
+	writer.WriteBlock(2000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 2000, Samples: []int16{4, 5, 6}},
 	})
 	// Block 2: sample indices [3000, 3003)
-	writer.WriteBlock(3000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 3000, Samples: []int16{7, 8, 9}},
+	writer.WriteBlock(3000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 3000, Samples: []int16{7, 8, 9}},
 	})
 	writer.Close()
 
@@ -257,15 +257,15 @@ func TestReaderDecompressUnsupportedAlgo(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{1, 2, 3}},
 	})
 	writer.Close()
 
@@ -296,7 +296,7 @@ func TestReaderChannelsMultiple(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
+	channels := []domain.ChannelDef{
 		{ChannelID: 0, Label: "EEG_F3", Type: "EEG", SampleRate: 512},
 		{ChannelID: 1, Label: "EOG_L", Type: "EOG", SampleRate: 256},
 	}
@@ -304,9 +304,9 @@ func TestReaderChannelsMultiple(t *testing.T) {
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{100}},
-		{ChannelID: 1, DataType: common.DataTypeADC_RAW_INT16, Samples: []int16{200}},
+	writer.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{100}},
+		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{200}},
 	})
 	writer.Close()
 
@@ -324,15 +324,15 @@ func TestReaderIndexRangeSingleBlock(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(5000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 5000, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(5000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 5000, Samples: []int16{1, 2, 3}},
 	})
 	writer.Close()
 
@@ -350,18 +350,18 @@ func TestReaderIndexRangeMultipleBlocks(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG_F3", DataType: common.DataTypeADC_RAW_INT16, SampleRate: 512},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
 	}
 
 	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	writer.WriteChannelDirectory(channels)
-	writer.WriteBlock(1000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
+	writer.WriteBlock(1000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{1, 2, 3}},
 	})
-	writer.WriteBlock(9000, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 9000, Samples: []int16{4, 5, 6}},
+	writer.WriteBlock(9000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 9000, Samples: []int16{4, 5, 6}},
 	})
 	writer.Close()
 
@@ -389,14 +389,14 @@ func TestReaderPartialDecodeWithinBlock(t *testing.T) {
 		samples[i] = int16(i)
 	}
 
-	channels := []common.ChannelDef{
-		{ChannelID: 0, Label: "EEG", DataType: common.DataTypeADC_RAW_INT16, SampleRate: sampleRate},
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: sampleRate},
 	}
 	writer, err := NewWriter(path, 10000)
 	require.NoError(t, err)
 	require.NoError(t, writer.WriteChannelDirectory(channels))
-	require.NoError(t, writer.WriteBlock(0, []common.ColumnChunk{
-		{ChannelID: 0, DataType: common.DataTypeADC_RAW_INT16, StartIndex: 0, Samples: samples},
+	require.NoError(t, writer.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 0, Samples: samples},
 	}))
 	require.NoError(t, writer.Close())
 

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -79,7 +79,7 @@ func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value 
 		ChannelID:   channelID,
 		SampleIndex: sampleIndex,
 		Value:       value,
-		DataType:    common.DataTypeADC_RAW_INT16,
+		DataType:    domain.DataTypeADC_RAW_INT16,
 		RawValue:    uint64(uint16(value)),
 	}
 
@@ -118,7 +118,7 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint6
 			ChannelID:   channelID,
 			SampleIndex: sampleIndices[i],
 			Value:       values[i],
-			DataType:    common.DataTypeADC_RAW_INT16,
+			DataType:    domain.DataTypeADC_RAW_INT16,
 			RawValue:    uint64(uint16(values[i])),
 		}
 		if err := wf.write(rec); err != nil {
@@ -161,7 +161,7 @@ func (w *WAL) WriteTypedBatch(studyID string, channelID uint16, startIndex uint6
 			DataType:    dataType,
 			RawValue:    raw,
 		}
-		if dataType == common.DataTypeADC_RAW_INT16 {
+		if dataType == domain.DataTypeADC_RAW_INT16 {
 			rec.Value = int16(uint16(raw))
 		}
 		if err := wf.write(rec); err != nil {
@@ -377,7 +377,7 @@ func (wf *walFile) close() error {
 }
 
 func serializeWALRecord(rec WALRecord) []byte {
-	if rec.DataType != 0 && rec.DataType != common.DataTypeADC_RAW_INT16 {
+	if rec.DataType != 0 && rec.DataType != domain.DataTypeADC_RAW_INT16 {
 		return serializeTypedWALRecord(rec)
 	}
 	studyIDBytes := []byte(rec.StudyID)
@@ -447,7 +447,7 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 			ChannelID:   chID,
 			SampleIndex: idx,
 			Value:       val,
-			DataType:    common.DataTypeADC_RAW_INT16,
+			DataType:    domain.DataTypeADC_RAW_INT16,
 			RawValue:    uint64(uint16(val)),
 		}, nil
 	}
@@ -474,7 +474,7 @@ func parseWALRecord(data []byte) (WALRecord, error) {
 		DataType:    dataType,
 		RawValue:    raw,
 	}
-	if dataType == common.DataTypeADC_RAW_INT16 {
+	if dataType == domain.DataTypeADC_RAW_INT16 {
 		rec.Value = int16(uint16(raw))
 	}
 	return rec, nil
@@ -504,7 +504,7 @@ func legacyWALChecksum(data []byte) uint32 {
 
 func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
 	switch dataType {
-	case common.DataTypeADC_RAW_INT16:
+	case domain.DataTypeADC_RAW_INT16:
 		v, ok := data.([]int16)
 		if !ok {
 			return nil, fmt.Errorf("expected []int16")
@@ -514,7 +514,7 @@ func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
 			out[i] = uint64(uint16(x))
 		}
 		return out, nil
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		v, ok := data.([]int32)
 		if !ok {
 			return nil, fmt.Errorf("expected []int32")
@@ -524,7 +524,7 @@ func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
 			out[i] = uint64(uint32(x))
 		}
 		return out, nil
-	case common.DataTypeFLOAT32:
+	case domain.DataTypeFLOAT32:
 		v, ok := data.([]float32)
 		if !ok {
 			return nil, fmt.Errorf("expected []float32")
@@ -534,7 +534,7 @@ func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
 			out[i] = uint64(math.Float32bits(x))
 		}
 		return out, nil
-	case common.DataTypeFLOAT64:
+	case domain.DataTypeFLOAT64:
 		v, ok := data.([]float64)
 		if !ok {
 			return nil, fmt.Errorf("expected []float64")
@@ -544,7 +544,7 @@ func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
 			out[i] = math.Float64bits(x)
 		}
 		return out, nil
-	case common.DataTypeINT64:
+	case domain.DataTypeINT64:
 		v, ok := data.([]int64)
 		if !ok {
 			return nil, fmt.Errorf("expected []int64")

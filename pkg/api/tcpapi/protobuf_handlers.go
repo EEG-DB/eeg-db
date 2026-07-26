@@ -8,7 +8,8 @@ import (
 	"time"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/idgen"
 )
 
 func (s *TCPServer) handleProtobufCreateStudy(request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {
@@ -19,7 +20,7 @@ func (s *TCPServer) handleProtobufCreateStudy(request *protocolv1.CreateStudyReq
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	studyID, err := common.GenerateStudyID()
+	studyID, err := idgen.GenerateStudyID()
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -29,10 +30,10 @@ func (s *TCPServer) handleProtobufCreateStudy(request *protocolv1.CreateStudyReq
 			source.ImportedAt = time.Now().UTC()
 		}
 		if source.SoftwareVersion == "" {
-			source.SoftwareVersion = common.EEGDBVersion
+			source.SoftwareVersion = domain.EEGDBVersion
 		}
 	}
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID:    studyID,
 		Name:       request.GetName(),
 		Attributes: attrsFromProto(request.GetAttributes()),
@@ -211,7 +212,7 @@ func (s *TCPServer) handleProtobufWriteEvents(request *protocolv1.WriteEventsReq
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	events, err = common.ValidateEvents(events)
+	events, err = domain.ValidateEvents(events)
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
@@ -250,11 +251,11 @@ func (s *TCPServer) handleProtobufReadEvents(conn net.Conn, request *protocolv1.
 	}}, nil
 }
 
-func eventFilterFromProto(filter *protocolv1.EventFilter) (common.QueryEventsFilter, error) {
+func eventFilterFromProto(filter *protocolv1.EventFilter) (domain.QueryEventsFilter, error) {
 	if filter == nil {
-		return common.QueryEventsFilter{}, nil
+		return domain.QueryEventsFilter{}, nil
 	}
-	out := common.QueryEventsFilter{
+	out := domain.QueryEventsFilter{
 		CodePrefix: filter.GetCodePrefix(),
 		Type:       filter.GetType(),
 		TrialID:    filter.GetTrialId(),
@@ -268,7 +269,7 @@ func eventFilterFromProto(filter *protocolv1.EventFilter) (common.QueryEventsFil
 	}
 	if filter.ChannelId != nil {
 		if filter.GetChannelId() > math.MaxUint16 {
-			return common.QueryEventsFilter{}, fmt.Errorf("channel_id out of range: %d", filter.GetChannelId())
+			return domain.QueryEventsFilter{}, fmt.Errorf("channel_id out of range: %d", filter.GetChannelId())
 		}
 		value := uint16(filter.GetChannelId())
 		out.ChannelID = &value

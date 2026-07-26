@@ -3,7 +3,7 @@ package engine
 import (
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // TypedChannelBuffer holds a contiguous typed sample run for one channel.
@@ -19,15 +19,15 @@ type TypedChannelBuffer struct {
 
 func (b *TypedChannelBuffer) count() int {
 	switch b.DataType {
-	case common.DataTypeADC_RAW_INT16:
+	case domain.DataTypeADC_RAW_INT16:
 		return len(b.Int16)
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		return len(b.Int24)
-	case common.DataTypeFLOAT32:
+	case domain.DataTypeFLOAT32:
 		return len(b.Float32)
-	case common.DataTypeFLOAT64:
+	case domain.DataTypeFLOAT64:
 		return len(b.Float64)
-	case common.DataTypeINT64:
+	case domain.DataTypeINT64:
 		return len(b.Int64)
 	default:
 		return 0
@@ -37,13 +37,13 @@ func (b *TypedChannelBuffer) count() int {
 func (b *TypedChannelBuffer) approxBytes() int64 {
 	n := b.count()
 	switch b.DataType {
-	case common.DataTypeADC_RAW_INT16:
+	case domain.DataTypeADC_RAW_INT16:
 		return int64(n * 2)
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		return int64(n * 4)
-	case common.DataTypeFLOAT32:
+	case domain.DataTypeFLOAT32:
 		return int64(n * 4)
-	case common.DataTypeFLOAT64, common.DataTypeINT64:
+	case domain.DataTypeFLOAT64, domain.DataTypeINT64:
 		return int64(n * 8)
 	default:
 		return 0
@@ -65,31 +65,31 @@ func (b *TypedChannelBuffer) WriteContinuous(startIndex uint64, dataType uint8, 
 	}
 
 	switch dataType {
-	case common.DataTypeADC_RAW_INT16:
+	case domain.DataTypeADC_RAW_INT16:
 		v, ok := data.([]int16)
 		if !ok {
 			return fmt.Errorf("expected []int16")
 		}
 		b.Int16 = append(b.Int16, v...)
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		v, ok := data.([]int32)
 		if !ok {
 			return fmt.Errorf("expected []int32")
 		}
 		b.Int24 = append(b.Int24, v...)
-	case common.DataTypeFLOAT32:
+	case domain.DataTypeFLOAT32:
 		v, ok := data.([]float32)
 		if !ok {
 			return fmt.Errorf("expected []float32")
 		}
 		b.Float32 = append(b.Float32, v...)
-	case common.DataTypeFLOAT64:
+	case domain.DataTypeFLOAT64:
 		v, ok := data.([]float64)
 		if !ok {
 			return fmt.Errorf("expected []float64")
 		}
 		b.Float64 = append(b.Float64, v...)
-	case common.DataTypeINT64:
+	case domain.DataTypeINT64:
 		v, ok := data.([]int64)
 		if !ok {
 			return fmt.Errorf("expected []int64")
@@ -101,22 +101,22 @@ func (b *TypedChannelBuffer) WriteContinuous(startIndex uint64, dataType uint8, 
 	return nil
 }
 
-func (b *TypedChannelBuffer) toColumnChunk(channelID uint16) common.ColumnChunk {
-	chunk := common.ColumnChunk{
+func (b *TypedChannelBuffer) toColumnChunk(channelID uint16) domain.ColumnChunk {
+	chunk := domain.ColumnChunk{
 		ChannelID:  channelID,
 		DataType:   b.DataType,
 		StartIndex: b.StartIndex,
 	}
 	switch b.DataType {
-	case common.DataTypeADC_RAW_INT16:
+	case domain.DataTypeADC_RAW_INT16:
 		chunk.Samples = b.Int16
-	case common.DataTypeADC_RAW_INT24:
+	case domain.DataTypeADC_RAW_INT24:
 		chunk.Samples24 = b.Int24
-	case common.DataTypeFLOAT32:
+	case domain.DataTypeFLOAT32:
 		chunk.Float32 = b.Float32
-	case common.DataTypeFLOAT64:
+	case domain.DataTypeFLOAT64:
 		chunk.Float64 = b.Float64
-	case common.DataTypeINT64:
+	case domain.DataTypeINT64:
 		chunk.Int64 = b.Int64
 	}
 	return chunk
@@ -124,7 +124,7 @@ func (b *TypedChannelBuffer) toColumnChunk(channelID uint16) common.ColumnChunk 
 
 // ReadFloat32ByIndex returns float32 samples in [startIndex, endIndex) from buffer.
 func (b *TypedChannelBuffer) ReadFloat32ByIndex(startIndex, endIndex uint64) []float32 {
-	if b.DataType != common.DataTypeFLOAT32 || len(b.Float32) == 0 {
+	if b.DataType != domain.DataTypeFLOAT32 || len(b.Float32) == 0 {
 		return nil
 	}
 	blockStart := b.StartIndex
@@ -150,7 +150,7 @@ func (b *TypedChannelBuffer) ReadFloat32ByIndex(startIndex, endIndex uint64) []f
 
 // ReadInt24ByIndex returns int24 samples in [startIndex, endIndex) from buffer.
 func (b *TypedChannelBuffer) ReadInt24ByIndex(startIndex, endIndex uint64) []int32 {
-	if b.DataType != common.DataTypeADC_RAW_INT24 || len(b.Int24) == 0 {
+	if b.DataType != domain.DataTypeADC_RAW_INT24 || len(b.Int24) == 0 {
 		return nil
 	}
 	blockStart := b.StartIndex
@@ -176,7 +176,7 @@ func (b *TypedChannelBuffer) ReadInt24ByIndex(startIndex, endIndex uint64) []int
 
 // ReadFloat64ByIndex returns float64 samples in [startIndex, endIndex) from buffer.
 func (b *TypedChannelBuffer) ReadFloat64ByIndex(startIndex, endIndex uint64) []float64 {
-	if b.DataType != common.DataTypeFLOAT64 || len(b.Float64) == 0 {
+	if b.DataType != domain.DataTypeFLOAT64 || len(b.Float64) == 0 {
 		return nil
 	}
 	blockStart := b.StartIndex
@@ -202,7 +202,7 @@ func (b *TypedChannelBuffer) ReadFloat64ByIndex(startIndex, endIndex uint64) []f
 
 // ReadInt64ByIndex returns int64 samples in [startIndex, endIndex) from buffer.
 func (b *TypedChannelBuffer) ReadInt64ByIndex(startIndex, endIndex uint64) []int64 {
-	if b.DataType != common.DataTypeINT64 || len(b.Int64) == 0 {
+	if b.DataType != domain.DataTypeINT64 || len(b.Int64) == 0 {
 		return nil
 	}
 	blockStart := b.StartIndex
@@ -228,7 +228,7 @@ func (b *TypedChannelBuffer) ReadInt64ByIndex(startIndex, endIndex uint64) []int
 
 // ReadInt16ByIndex returns int16 samples in range from buffer.
 func (b *TypedChannelBuffer) ReadInt16ByIndex(startIndex, endIndex uint64) []int16 {
-	if b.DataType != common.DataTypeADC_RAW_INT16 || len(b.Int16) == 0 {
+	if b.DataType != domain.DataTypeADC_RAW_INT16 || len(b.Int16) == 0 {
 		return nil
 	}
 	blockStart := b.StartIndex

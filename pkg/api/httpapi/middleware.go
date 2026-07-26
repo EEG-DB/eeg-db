@@ -7,9 +7,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/requestctx"
 )
 
 type observabilityConfig struct {
@@ -65,7 +65,7 @@ func (s *HTTPServer) loggingMiddleware(next http.Handler) http.Handler {
 
 		baseArgs := []any{
 			"op", "http_request",
-			"request_id", common.RequestID(r.Context()),
+			"request_id", requestctx.RequestID(r.Context()),
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", status,
@@ -111,7 +111,7 @@ func requestIDMiddleware(next http.Handler) http.Handler {
 			id = logging.NewTraceID()
 		}
 		w.Header().Set("X-Request-ID", id)
-		next.ServeHTTP(w, r.WithContext(common.WithRequestID(r.Context(), id)))
+		next.ServeHTTP(w, r.WithContext(requestctx.WithRequestID(r.Context(), id)))
 	})
 }
 

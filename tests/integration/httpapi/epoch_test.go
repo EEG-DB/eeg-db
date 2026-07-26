@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/quality"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,8 +28,8 @@ func TestAPIQueryEpochs(t *testing.T) {
 	require.NoError(t, err)
 	_, err = server.Database.WriteSampleBatch(study.StudyID, 1, indices, values)
 	require.NoError(t, err)
-	require.NoError(t, server.Database.AppendEvents(study.StudyID, []common.Event{
-		{Type: common.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1", Source: "bids"},
+	require.NoError(t, server.Database.AppendEvents(study.StudyID, []domain.Event{
+		{Type: domain.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1", Source: "bids"},
 	}))
 
 	rr := makeRequest(t, server, http.MethodGet,
@@ -67,9 +67,9 @@ func TestAPIQueryEpochsRejectArtifact(t *testing.T) {
 	values := make([]int16, 2000)
 	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(values)), values)
 	require.NoError(t, err)
-	require.NoError(t, server.Database.AppendEvents(study.StudyID, []common.Event{
-		{Type: common.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
-		{Type: common.EventTypeArtifact, Onset: 950000, Duration: 100000, ChannelID: 0xFFFF, Code: "blink", Source: "auto_detector"},
+	require.NoError(t, server.Database.AppendEvents(study.StudyID, []domain.Event{
+		{Type: domain.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
+		{Type: domain.EventTypeArtifact, Onset: 950000, Duration: 100000, ChannelID: 0xFFFF, Code: "blink", Source: "auto_detector"},
 	}))
 
 	rr := makeRequest(t, server, http.MethodGet,
@@ -95,8 +95,8 @@ func TestAPIQueryEpochsRejectQualityArtifact(t *testing.T) {
 	values := make([]int16, 1000)
 	_, err := server.Database.WriteSampleBatch(study.StudyID, 0, makeIndices(len(values)), values)
 	require.NoError(t, err)
-	require.NoError(t, server.Database.AppendEvents(study.StudyID, []common.Event{
-		{Type: common.EventTypeStimulus, Onset: 100000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
+	require.NoError(t, server.Database.AppendEvents(study.StudyID, []domain.Event{
+		{Type: domain.EventTypeStimulus, Onset: 100000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
 	}))
 	opts := quality.DefaultDetectorOptions()
 	opts.WindowSamples = 128

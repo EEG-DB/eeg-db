@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/go-edflib"
 )
 
@@ -50,7 +50,7 @@ func ParseFileTypeName(name string) (edflib.FileType, bool) {
 }
 
 // RequireSourceFileType returns the on-disk format for export from study metadata (set at import by EDFlib).
-func RequireSourceFileType(study *common.Study) (edflib.FileType, error) {
+func RequireSourceFileType(study *domain.Study) (edflib.FileType, error) {
 	if study == nil || study.SourceFileFormat == "" {
 		return 0, fmt.Errorf("study: source_file_format is required for export (import the recording via POST /api/v1/import/edf)")
 	}

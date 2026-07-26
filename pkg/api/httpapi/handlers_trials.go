@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // handleQueryTrials godoc
@@ -61,9 +61,9 @@ func (s *HTTPServer) handleQueryTrials(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func parseTrialFilter(r *http.Request) (common.QueryTrialsFilter, error) {
+func parseTrialFilter(r *http.Request) (domain.QueryTrialsFilter, error) {
 	q := r.URL.Query()
-	filter := common.QueryTrialsFilter{
+	filter := domain.QueryTrialsFilter{
 		TrialID:      strings.TrimSpace(q.Get("trial_id")),
 		StimulusCode: strings.TrimSpace(firstNonEmpty(q.Get("stimulus_code"), q.Get("stimulus"))),
 		ResponseCode: strings.TrimSpace(firstNonEmpty(q.Get("response_code"), q.Get("response"))),

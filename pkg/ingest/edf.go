@@ -5,7 +5,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/go-edflib"
 )
@@ -27,7 +27,7 @@ type EDFImporter struct {
 // maxBlockDurationMs is the maximum span of one block; continuous data uses a single block until this cap.
 func NewEDFImporter(outputDir string, maxBlockDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) *EDFImporter {
 	if maxBlockDurationMs == 0 {
-		maxBlockDurationMs = common.DefaultImportBlockDurationMs
+		maxBlockDurationMs = domain.DefaultImportBlockDurationMs
 	}
 	if !eegcodec.ValidBlockCodec(blockCodec) {
 		blockCodec = eegcodec.BlockCodecBest
@@ -52,8 +52,8 @@ type ImportResult struct {
 	NumBlocks           int
 	Duration            time.Duration
 	SSTablePath         string
-	Channels            []common.ChannelDef
-	Events              []common.Event
+	Channels            []domain.ChannelDef
+	Events              []domain.Event
 	StartIndex          uint64
 	EndIndex            uint64
 	StartTime           time.Time
@@ -66,7 +66,7 @@ type ImportResult struct {
 }
 
 // Import reads an EDF/BDF file and produces an SSTable + Study metadata.
-func (imp *EDFImporter) Import(filePath string, studyID string, attrs common.StudyAttrs) (*ImportResult, error) {
+func (imp *EDFImporter) Import(filePath string, studyID string, attrs domain.StudyAttrs) (*ImportResult, error) {
 	return imp.importRecords(filePath, studyID, attrs, 0, 0)
 }
 
@@ -81,15 +81,15 @@ func readRecordSamplesInt24(reader *edflib.Reader, hdr edflib.Header, sig int) (
 	return reader.ReadDigital(sig, sh.SamplesPerRecord)
 }
 
-func edfHeaderToChannels(hdr edflib.Header) []common.ChannelDef {
-	channels := make([]common.ChannelDef, hdr.NumSignals)
+func edfHeaderToChannels(hdr edflib.Header) []domain.ChannelDef {
+	channels := make([]domain.ChannelDef, hdr.NumSignals)
 	for i, sig := range hdr.Signals {
-		ch := common.ChannelDef{
+		ch := domain.ChannelDef{
 			Label:            strings.TrimSpace(sig.Label),
 			Type:             "EEG",
 			Unit:             strings.TrimSpace(sig.PhysicalDim),
 			ChannelID:        uint16(i),
-			DataType:         common.DataTypeADC_RAW_INT16,
+			DataType:         domain.DataTypeADC_RAW_INT16,
 			SampleRate:       sig.SampleRate,
 			SamplesPerRecord: sig.SamplesPerRecord,
 			PhysicalMin:      sig.PhysicalMin,
@@ -103,25 +103,25 @@ func edfHeaderToChannels(hdr edflib.Header) []common.ChannelDef {
 		ch.ScaleFactor = (sig.PhysicalMax - sig.PhysicalMin) / float64(digSpan)
 		ch.Offset = sig.PhysicalMin - ch.ScaleFactor*float64(sig.DigitalMin)
 		if edflib.IsBDF(hdr.FileType) {
-			ch.DataType = common.DataTypeADC_RAW_INT24
+			ch.DataType = domain.DataTypeADC_RAW_INT24
 		}
 		channels[i] = ch
 	}
 	return channels
 }
 
-func edfAnnotationsToEvents(annots []edflib.Annotation, start time.Time) []common.Event {
+func edfAnnotationsToEvents(annots []edflib.Annotation, start time.Time) []domain.Event {
 	if len(annots) == 0 {
 		return nil
 	}
 	startUs := start.UnixMicro()
-	events := make([]common.Event, 0, len(annots))
+	events := make([]domain.Event, 0, len(annots))
 	for _, a := range annots {
 		text := a.Text
 		if text == "" {
 			continue
 		}
-		events = append(events, common.Event{
+		events = append(events, domain.Event{
 			Onset:       startUs + a.OnsetUs,
 			Duration:    a.DurationUs,
 			ChannelID:   0xFFFF,

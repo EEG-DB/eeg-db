@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,13 +28,13 @@ func TestColdStorageDownloadOnRead(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	study := &common.Study{
+	study := &domain.Study{
 		StudyID: "cold-read",
-		SSTableFiles: []common.SSTableRef{{
+		SSTableFiles: []domain.SSTableRef{{
 			FilePath:   filepath.Join(dir, "sstables", "missing.edb"),
 			RemoteKey:  "cold-read/L2_test.edb",
 			Level:      2,
-			IndexRange: common.IndexRange{Start: 0, End: 1},
+			IndexRange: domain.IndexRange{Start: 0, End: 1},
 		}},
 	}
 	require.NoError(t, db.store.Create(study))

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
@@ -56,7 +56,7 @@ func main() {
 	if len(chs) > 0 {
 		ch := chs[0]
 		switch ch.DataType {
-		case common.DataTypeADC_RAW_INT24:
+		case domain.DataTypeADC_RAW_INT24:
 			samples, err := r.ReadChannelInt24ByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
 			if err != nil {
 				fmt.Printf("read ch0 err: %v\n", err)

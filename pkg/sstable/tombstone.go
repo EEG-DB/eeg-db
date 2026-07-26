@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // IsTombstone reports whether the SSTable file header has the tombstone flag set.
@@ -26,7 +26,7 @@ func IsTombstone(path string) (bool, error) {
 	if err := h.Validate(); err != nil {
 		return false, err
 	}
-	return h.Flags&common.FileFlagTombstone != 0, nil
+	return h.Flags&domain.FileFlagTombstone != 0, nil
 }
 
 // MarkTombstone sets the tombstone flag on an SSTable file. The file remains on
@@ -49,11 +49,11 @@ func MarkTombstone(path string) error {
 	if err := h.Validate(); err != nil {
 		return fmt.Errorf("validate header: %w", err)
 	}
-	if h.Flags&common.FileFlagTombstone != 0 {
+	if h.Flags&domain.FileFlagTombstone != 0 {
 		return nil
 	}
 
-	h.Flags |= common.FileFlagTombstone
+	h.Flags |= domain.FileFlagTombstone
 	h.HeaderCRC32 = h.ComputeCRC()
 	out := h.Serialize()
 	if _, err := f.WriteAt(out, 0); err != nil {

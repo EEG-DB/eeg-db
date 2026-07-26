@@ -5,21 +5,21 @@ package api
 
 import (
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
 
 // StudyService manages study metadata and file imports.
 type StudyService interface {
-	CreateStudy(study *common.Study) error
-	GetStudy(studyID string) (*common.Study, error)
+	CreateStudy(study *domain.Study) error
+	GetStudy(studyID string) (*domain.Study, error)
 	ListStudies() []string
-	FindStudies(attrs map[string]string) ([]*common.Study, error)
-	UpdateStudy(study *common.Study) error
+	FindStudies(attrs map[string]string) ([]*domain.Study, error)
+	UpdateStudy(study *domain.Study) error
 	DeleteStudyWithAuditDetail(studyID string, detail map[string]interface{}) error
-	ImportEDFResume(jobID string) (*common.Study, error)
-	ImportEDFWithSource(filePath string, attrs common.StudyAttrs, source *common.SourceFileMetadata) (*common.Study, error)
+	ImportEDFResume(jobID string) (*domain.Study, error)
+	ImportEDFWithSource(filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
 }
 
 // SignalReadService provides typed and multi-channel signal queries.
@@ -53,18 +53,18 @@ type SignalWriteService interface {
 
 // EventService manages study events and derived trials.
 type EventService interface {
-	AppendEvents(studyID string, events []common.Event) error
-	QueryEvents(studyID string, filter common.QueryEventsFilter) ([]common.Event, error)
-	QueryTrials(studyID string, filter common.QueryTrialsFilter) ([]common.Trial, error)
+	AppendEvents(studyID string, events []domain.Event) error
+	QueryEvents(studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
+	QueryTrials(studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error)
 }
 
 // QualityService provides quality annotations, summaries, scoring, and scans.
 type QualityService interface {
-	AddQualityAnnotation(annotation common.QualityAnnotation) (common.QualityAnnotation, error)
-	QueryQualityAnnotations(filter common.QueryQualityFilter) ([]common.QualityAnnotation, error)
-	QualityScore(filter common.QueryQualityFilter) (common.QualityScore, error)
-	QualitySummaries(studyID string) ([]common.QualitySummary, error)
-	ScanQuality(studyID string, opts quality.DetectorOptions) (common.QualityScanReport, error)
+	AddQualityAnnotation(annotation domain.QualityAnnotation) (domain.QualityAnnotation, error)
+	QueryQualityAnnotations(filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
+	QualityScore(filter domain.QueryQualityFilter) (domain.QualityScore, error)
+	QualitySummaries(studyID string) ([]domain.QualitySummary, error)
+	ScanQuality(studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
 // MaintenanceService provides administrative consistency and compaction tasks.
@@ -97,18 +97,18 @@ type HTTPService interface {
 
 // TCPStudyService is the metadata subset used by the TCP protocol.
 type TCPStudyService interface {
-	CreateStudy(study *common.Study) error
-	GetStudy(studyID string) (*common.Study, error)
+	CreateStudy(study *domain.Study) error
+	GetStudy(studyID string) (*domain.Study, error)
 	ListStudies() []string
-	FindStudies(attrs map[string]string) ([]*common.Study, error)
-	UpdateStudy(study *common.Study) error
+	FindStudies(attrs map[string]string) ([]*domain.Study, error)
+	UpdateStudy(study *domain.Study) error
 	DeleteStudyWithAuditDetail(studyID string, detail map[string]interface{}) error
 }
 
 // TCPEventService is the event subset used by the TCP protocol.
 type TCPEventService interface {
-	AppendEvents(studyID string, events []common.Event) error
-	QueryEvents(studyID string, filter common.QueryEventsFilter) ([]common.Event, error)
+	AppendEvents(studyID string, events []domain.Event) error
+	QueryEvents(studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
 }
 
 // TCPSignalWriteService is the write subset used by the TCP protocol.
