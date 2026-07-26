@@ -69,6 +69,11 @@ Long-running application operations accept `context.Context`. HTTP handlers
 pass the request context, admin jobs pass their cancelable job context, and
 cold-storage backends pass it to local copies and AWS SDK calls.
 
+Asynchronous integrity checks and quality scans are owned by
+`application.AdminJobService`. The HTTP package only validates requests and
+serializes job responses; task state, execution, cancellation, and shutdown
+cleanup remain inside the application layer.
+
 The facade package keeps configuration in `options.go`, operational statistics
 in `stats.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery
 coordination in `recovery.go`, and explicit flush orchestration in `flush.go`.

@@ -58,7 +58,7 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.adminJob"
+                            "$ref": "#/definitions/application.AdminJob"
                         }
                     },
                     "409": {
@@ -93,7 +93,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.adminJob"
+                            "$ref": "#/definitions/application.AdminJob"
                         }
                     },
                     "404": {
@@ -197,7 +197,7 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.adminJob"
+                            "$ref": "#/definitions/application.AdminJob"
                         }
                     },
                     "400": {
@@ -235,7 +235,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.adminJob"
+                            "$ref": "#/definitions/application.AdminJob"
                         }
                     },
                     "404": {
@@ -271,7 +271,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.adminJob"
+                            "$ref": "#/definitions/application.AdminJob"
                         }
                     },
                     "404": {
@@ -1991,7 +1991,7 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.adminJob"
+                            "$ref": "#/definitions/application.AdminJob"
                         }
                     },
                     "400": {
@@ -2271,6 +2271,40 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "application.AdminJob": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "job_id": {
+                    "type": "string"
+                },
+                "params": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "progress": {
+                    "type": "number"
+                },
+                "result": {},
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "application.ChannelQueryResult": {
             "type": "object",
             "properties": {
@@ -3002,40 +3036,6 @@ const docTemplate = `{
                 "value": {
                     "type": "integer",
                     "example": 100
-                }
-            }
-        },
-        "httpapi.adminJob": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "error": {
-                    "type": "string"
-                },
-                "finished_at": {
-                    "type": "string"
-                },
-                "job_id": {
-                    "type": "string"
-                },
-                "params": {
-                    "type": "object",
-                    "additionalProperties": true
-                },
-                "progress": {
-                    "type": "number"
-                },
-                "result": {},
-                "started_at": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
                 }
             }
         },

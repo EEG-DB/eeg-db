@@ -120,7 +120,7 @@ func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.R
 // @Param        async   query  bool                     false  "Submit as an asynchronous job"
 // @Param        options body   quality.DetectorOptions  false  "Detector thresholds"
 // @Success      200  {object}  domain.QualityScanReport
-// @Success      202  {object}  adminJob
+// @Success      202  {object}  application.AdminJob
 // @Failure      400  {object}  map[string]string
 // @Router       /api/v1/studies/{studyID}/quality/scan [post]
 func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +142,7 @@ func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("async") == "1" || strings.EqualFold(r.URL.Query().Get("async"), "true") {
-		writeJSON(w, http.StatusAccepted, s.submitQualityScanJob(studyID, opts))
+		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitQualityScan(studyID, opts))
 		return
 	}
 	report, err := s.database.ScanQualityContext(r.Context(), studyID, opts)

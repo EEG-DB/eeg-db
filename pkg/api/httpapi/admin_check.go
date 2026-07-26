@@ -15,7 +15,7 @@ import (
 // @Param        quick  query  bool  false  "Skip expensive checksum verification"
 // @Param        async  query  bool  false  "Submit as an asynchronous job"
 // @Success      200  {object}  application.CheckResult
-// @Success      202  {object}  adminJob
+// @Success      202  {object}  application.AdminJob
 // @Failure      409  {object}  application.CheckResult
 // @Router       /api/v1/admin/check [get]
 func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
@@ -23,7 +23,7 @@ func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 	quickMode := quick == "1" || strings.EqualFold(quick, "true")
 	async := r.URL.Query().Get("async")
 	if async == "1" || strings.EqualFold(async, "true") {
-		writeJSON(w, http.StatusAccepted, s.submitCheckJob(quickMode))
+		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitCheck(quickMode))
 		return
 	}
 
@@ -45,7 +45,7 @@ func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 // @Tags         admin
 // @Produce      json
 // @Param        jobID  path  string  true  "Job ID"
-// @Success      200  {object}  adminJob
+// @Success      200  {object}  application.AdminJob
 // @Failure      404  {object}  map[string]string
 // @Router       /api/v1/admin/check/jobs/{jobID} [get]
 func (s *HTTPServer) handleAdminCheckJob(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +54,7 @@ func (s *HTTPServer) handleAdminCheckJob(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "job_id is required")
 		return
 	}
-	job, ok := s.adminJobs.get(id)
+	job, ok := s.adminJobs.Get(id)
 	if !ok {
 		writeError(w, http.StatusNotFound, "check job not found")
 		return

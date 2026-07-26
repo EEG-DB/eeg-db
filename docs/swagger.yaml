@@ -1,5 +1,28 @@
 basePath: /
 definitions:
+  application.AdminJob:
+    properties:
+      created_at:
+        type: string
+      error:
+        type: string
+      finished_at:
+        type: string
+      job_id:
+        type: string
+      params:
+        additionalProperties: true
+        type: object
+      progress:
+        type: number
+      result: {}
+      started_at:
+        type: string
+      status:
+        type: string
+      type:
+        type: string
+    type: object
   application.ChannelQueryResult:
     properties:
       channel_id:
@@ -500,29 +523,6 @@ definitions:
         example: 100
         type: integer
     type: object
-  httpapi.adminJob:
-    properties:
-      created_at:
-        type: string
-      error:
-        type: string
-      finished_at:
-        type: string
-      job_id:
-        type: string
-      params:
-        additionalProperties: true
-        type: object
-      progress:
-        type: number
-      result: {}
-      started_at:
-        type: string
-      status:
-        type: string
-      type:
-        type: string
-    type: object
   httpapi.epochResponse:
     properties:
       artifact_aware:
@@ -763,7 +763,7 @@ paths:
         "202":
           description: Accepted
           schema:
-            $ref: '#/definitions/httpapi.adminJob'
+            $ref: '#/definitions/application.AdminJob'
         "409":
           description: Conflict
           schema:
@@ -786,7 +786,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.adminJob'
+            $ref: '#/definitions/application.AdminJob'
         "404":
           description: Not Found
           schema:
@@ -855,7 +855,7 @@ paths:
         "202":
           description: Accepted
           schema:
-            $ref: '#/definitions/httpapi.adminJob'
+            $ref: '#/definitions/application.AdminJob'
         "400":
           description: Bad Request
           schema:
@@ -880,7 +880,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.adminJob'
+            $ref: '#/definitions/application.AdminJob'
         "404":
           description: Not Found
           schema:
@@ -904,7 +904,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.adminJob'
+            $ref: '#/definitions/application.AdminJob'
         "404":
           description: Not Found
           schema:
@@ -2008,7 +2008,7 @@ paths:
         "202":
           description: Accepted
           schema:
-            $ref: '#/definitions/httpapi.adminJob'
+            $ref: '#/definitions/application.AdminJob'
         "400":
           description: Bad Request
           schema:

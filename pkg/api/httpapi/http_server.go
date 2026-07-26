@@ -37,7 +37,7 @@ type HTTPServer struct {
 	httpServer      *http.Server
 	maxQuerySamples int
 	querySem        chan struct{}
-	adminJobs       *adminJobStore
+	adminJobs       *application.AdminJobService
 	observability   observabilityConfig
 	httpMetrics     httpMetrics
 }
@@ -69,7 +69,7 @@ func NewHTTPServerWithService(database application.HTTPService, cfg HTTPServerCo
 		logger:          logger,
 		accessLogger:    accessLogger,
 		maxQuerySamples: cfg.MaxQuerySamples,
-		adminJobs:       newAdminJobStore(),
+		adminJobs:       application.NewAdminJobService(database),
 		observability: observabilityConfig{
 			accessLogEnabled:      cfg.AccessLogEnabled,
 			accessLogIncludeQuery: cfg.AccessLogIncludeQuery,
@@ -114,6 +114,7 @@ func (s *HTTPServer) Handler() http.Handler {
 // Stop gracefully shuts down the HTTP server.
 func (s *HTTPServer) Stop() error {
 	s.logger.Info("API server shutting down")
+	s.adminJobs.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return s.httpServer.Shutdown(ctx)
