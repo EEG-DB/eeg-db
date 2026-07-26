@@ -15,9 +15,9 @@ type tcpServiceStub struct {
 	application.TCPRuntimeService
 }
 
-func TestNewTCPServerWithService(t *testing.T) {
+func TestNewTCPServerInjectsServices(t *testing.T) {
 	services := tcpTestServices()
-	server := NewTCPServerWithService(services, TCPServerConfig{}, nil)
+	server := NewTCPServer(services, TCPServerConfig{}, nil)
 
 	require.NotNil(t, server)
 	require.Equal(t, services, server.services)

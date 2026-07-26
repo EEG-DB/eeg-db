@@ -51,12 +51,6 @@ type TCPServer struct {
 
 // NewTCPServer creates a new TCP server.
 func NewTCPServer(services application.TCPServices, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
-	return NewTCPServerWithService(services, cfg, accessLogger)
-}
-
-// NewTCPServerWithService creates a TCP server from the application service
-// boundary. It is useful for embedding and focused transport tests.
-func NewTCPServerWithService(services application.TCPServices, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
 	logger := logging.L("tcp")
 	if accessLogger == nil {
 		accessLogger = logging.L("tcp.access")

@@ -26,7 +26,7 @@ func TestProtobufMessageAuthorization(t *testing.T) {
 }
 
 func TestDispatchProtobufHeartbeatCorrelatesRequest(t *testing.T) {
-	server := NewTCPServerWithService(tcpTestServices(), TCPServerConfig{}, nil)
+	server := NewTCPServer(tcpTestServices(), TCPServerConfig{}, nil)
 	request := &protocolv1.Envelope{
 		ProtocolVersion: ProtobufProtocolVersion,
 		RequestId:       42,
@@ -45,7 +45,7 @@ func TestDispatchProtobufHeartbeatCorrelatesRequest(t *testing.T) {
 }
 
 func TestDispatchProtobufUnsupportedResponseDoesNotClose(t *testing.T) {
-	server := NewTCPServerWithService(tcpTestServices(), TCPServerConfig{}, nil)
+	server := NewTCPServer(tcpTestServices(), TCPServerConfig{}, nil)
 	request := &protocolv1.Envelope{
 		ProtocolVersion: ProtobufProtocolVersion,
 		RequestId:       7,
@@ -78,7 +78,7 @@ func TestDispatchProtobufPassesSessionContext(t *testing.T) {
 		TCPStudyService: services.TCPStudyService,
 		received:        received,
 	}
-	server := NewTCPServerWithService(services, TCPServerConfig{}, nil)
+	server := NewTCPServer(services, TCPServerConfig{}, nil)
 	type contextKey struct{}
 	sessionCtx := context.WithValue(context.Background(), contextKey{}, "session")
 	request := &protocolv1.Envelope{

@@ -189,3 +189,8 @@ func (db *DB) FindStudies(ctx context.Context, attrs map[string]string) ([]*doma
 	}
 	return studies, nil
 }
+
+// ListStudies returns all study IDs.
+func (db *DB) ListStudies(ctx context.Context) []string {
+	return db.store.List(ctx)
+}

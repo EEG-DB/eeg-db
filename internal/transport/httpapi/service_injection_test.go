@@ -20,9 +20,9 @@ type httpServiceStub struct {
 	application.AnalysisService
 }
 
-func TestNewHTTPServerWithService(t *testing.T) {
+func TestNewHTTPServerInjectsServices(t *testing.T) {
 	service := httpServiceStub{}
-	server := NewHTTPServerWithService(application.HTTPServices{
+	server := NewHTTPServer(application.HTTPServices{
 		StudyService:       service,
 		SignalReadService:  service,
 		SignalWriteService: service,

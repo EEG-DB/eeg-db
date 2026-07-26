@@ -43,12 +43,6 @@ type HTTPServer struct {
 
 // NewHTTPServer creates a new HTTP API server.
 func NewHTTPServer(services application.HTTPServices, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
-	return NewHTTPServerWithService(services, cfg, accessLogger)
-}
-
-// NewHTTPServerWithService creates an HTTP API server from the application
-// service boundary. It is useful for embedding and focused transport tests.
-func NewHTTPServerWithService(services application.HTTPServices, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
 	logger := logging.L("api")
 	if accessLogger == nil {
 		accessLogger = logging.L("http.access")
