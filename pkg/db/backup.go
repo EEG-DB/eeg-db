@@ -71,7 +71,7 @@ func (db *DB) Backup(ctx context.Context, destDir string) (*BackupManifest, erro
 		CreatedAt:     time.Now().UTC(),
 		SourceDataDir: db.dataDir,
 	}
-	if err := copyBackupTree(db.dataDir, dataDest, manifest); err != nil {
+	if err := copyBackupTree(ctx, db.dataDir, dataDest, manifest); err != nil {
 		return nil, err
 	}
 	sort.Slice(manifest.Files, func(i, j int) bool {
@@ -84,7 +84,10 @@ func (db *DB) Backup(ctx context.Context, destDir string) (*BackupManifest, erro
 }
 
 // RestoreBackup restores a backup into an empty data directory.
-func RestoreBackup(backupDir, destDataDir string) (*BackupManifest, error) {
+func RestoreBackup(ctx context.Context, backupDir, destDataDir string) (*BackupManifest, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(backupDir) == "" || strings.TrimSpace(destDataDir) == "" {
 		return nil, fmt.Errorf("backup source and destination are required")
 	}
@@ -95,17 +98,17 @@ func RestoreBackup(backupDir, destDataDir string) (*BackupManifest, error) {
 	if manifest.Version != 1 {
 		return nil, fmt.Errorf("unsupported backup version %d", manifest.Version)
 	}
-	if err := verifyBackupFiles(backupDir, manifest); err != nil {
+	if err := verifyBackupFiles(ctx, backupDir, manifest); err != nil {
 		return nil, err
 	}
 	if err := ensureEmptyDir(destDataDir); err != nil {
 		return nil, err
 	}
 	srcData := filepath.Join(backupDir, "data")
-	if err := copyRestoreTree(srcData, destDataDir); err != nil {
+	if err := copyRestoreTree(ctx, srcData, destDataDir); err != nil {
 		return nil, err
 	}
-	if err := verifyRestoredDataDir(destDataDir); err != nil {
+	if err := verifyRestoredDataDir(ctx, destDataDir); err != nil {
 		return nil, err
 	}
 	return manifest, nil
@@ -155,8 +158,11 @@ func isSubpath(parent, child string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
-func copyBackupTree(srcRoot, dstRoot string, manifest *BackupManifest) error {
+func copyBackupTree(ctx context.Context, srcRoot, dstRoot string, manifest *BackupManifest) error {
 	return filepath.WalkDir(srcRoot, func(src string, d os.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err != nil {
 			return err
 		}
@@ -181,7 +187,7 @@ func copyBackupTree(srcRoot, dstRoot string, manifest *BackupManifest) error {
 		if err != nil {
 			return err
 		}
-		sum, err := copyFileWithHash(src, dst, info.Mode())
+		sum, err := copyFileWithHash(ctx, src, dst, info.Mode())
 		if err != nil {
 			return err
 		}
@@ -205,8 +211,11 @@ func shouldSkipBackupPath(rel string, d os.DirEntry) bool {
 	return false
 }
 
-func copyRestoreTree(srcRoot, dstRoot string) error {
+func copyRestoreTree(ctx context.Context, srcRoot, dstRoot string) error {
 	return filepath.WalkDir(srcRoot, func(src string, d os.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err != nil {
 			return err
 		}
@@ -225,13 +234,16 @@ func copyRestoreTree(srcRoot, dstRoot string) error {
 		if err != nil {
 			return err
 		}
-		_, err = copyFileWithHash(src, dst, info.Mode())
+		_, err = copyFileWithHash(ctx, src, dst, info.Mode())
 		return err
 	})
 }
 
-func verifyBackupFiles(backupDir string, manifest *BackupManifest) error {
+func verifyBackupFiles(ctx context.Context, backupDir string, manifest *BackupManifest) error {
 	for _, file := range manifest.Files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		path := filepath.Join(backupDir, "data", filepath.FromSlash(file.Path))
 		info, err := os.Stat(path)
 		if err != nil {
@@ -240,7 +252,7 @@ func verifyBackupFiles(backupDir string, manifest *BackupManifest) error {
 		if info.Size() != file.Size {
 			return fmt.Errorf("backup file size mismatch %s: manifest=%d actual=%d", file.Path, file.Size, info.Size())
 		}
-		sum, err := fileSHA256(path)
+		sum, err := fileSHA256(ctx, path)
 		if err != nil {
 			return err
 		}
@@ -251,7 +263,7 @@ func verifyBackupFiles(backupDir string, manifest *BackupManifest) error {
 	return nil
 }
 
-func verifyRestoredDataDir(dataDir string) error {
+func verifyRestoredDataDir(ctx context.Context, dataDir string) error {
 	d, err := Open(Options{
 		DataDir:            dataDir,
 		FlushInterval:      0,
@@ -262,7 +274,7 @@ func verifyRestoredDataDir(dataDir string) error {
 		return fmt.Errorf("open restored database: %w", err)
 	}
 	defer d.Close()
-	result, err := d.Check(context.Background())
+	result, err := d.Check(ctx)
 	if err != nil {
 		return fmt.Errorf("check restored database: %w", err)
 	}
@@ -284,7 +296,7 @@ func writeBackupManifest(destDir string, manifest *BackupManifest) error {
 	return enc.Encode(manifest)
 }
 
-func copyFileWithHash(src, dst string, mode os.FileMode) (string, error) {
+func copyFileWithHash(ctx context.Context, src, dst string, mode os.FileMode) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
 		return "", err
 	}
@@ -298,7 +310,7 @@ func copyFileWithHash(src, dst string, mode os.FileMode) (string, error) {
 		return "", err
 	}
 	h := sha256.New()
-	_, copyErr := io.Copy(io.MultiWriter(out, h), in)
+	_, copyErr := io.Copy(io.MultiWriter(out, h), contextReader{ctx: ctx, reader: in})
 	closeErr := out.Close()
 	if copyErr != nil {
 		return "", copyErr
@@ -309,15 +321,27 @@ func copyFileWithHash(src, dst string, mode os.FileMode) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func fileSHA256(path string) (string, error) {
+func fileSHA256(ctx context.Context, path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, contextReader{ctx: ctx, reader: f}); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(buffer []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(buffer)
 }

@@ -4,30 +4,18 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/logging"
 )
 
-func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role string, list bool, revokeID int64) error {
-	dbOpts, err := bootstrap.DBOptions(cfg)
-	if err != nil {
-		return err
-	}
-	dbOpts.FlushInterval = 0
-	dbOpts.GCInterval = 0
-	dbOpts.CompactionInterval = 0
-	dbOpts.AuditLogger = logFiles.AuditLogger()
-	d, err := db.Open(dbOpts)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	svc := d.Runtime().Auth()
+type tokenCommandService interface {
+	CreateToken(ctx context.Context, name string, role auth.Role) (string, auth.TokenRecord, error)
+	ListTokens(ctx context.Context) ([]auth.TokenRecord, error)
+	RevokeByID(ctx context.Context, id int64) error
+}
+
+func runAuthCLI(ctx context.Context, svc tokenCommandService, createName, role string, list bool, revokeID int64) error {
 	if createName != "" {
-		plain, rec, err := svc.CreateToken(context.Background(), createName, auth.Role(role))
+		plain, rec, err := svc.CreateToken(ctx, createName, auth.Role(role))
 		if err != nil {
 			return err
 		}
@@ -39,7 +27,7 @@ func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role s
 		return nil
 	}
 	if list {
-		tokens, err := svc.ListTokens(context.Background())
+		tokens, err := svc.ListTokens(ctx)
 		if err != nil {
 			return err
 		}
@@ -53,7 +41,7 @@ func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role s
 		return nil
 	}
 	if revokeID > 0 {
-		return svc.RevokeByID(context.Background(), revokeID)
+		return svc.RevokeByID(ctx, revokeID)
 	}
 	return fmt.Errorf("no auth command specified")
 }

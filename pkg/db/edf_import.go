@@ -45,7 +45,7 @@ func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs do
 		db.logger.Error("import EDF failed", "file_path", filePath, "err", err)
 		return nil, fmt.Errorf("import edf: %w", err)
 	}
-	sourceMeta := db.sourceFileMetadata(filePath, source)
+	sourceMeta := db.sourceFileMetadata(ctx, filePath, source)
 	sourceMeta.Format = result.SourceFileFormat
 	var dataSize int64
 	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
@@ -81,7 +81,7 @@ func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs do
 	return study, nil
 }
 
-func (db *DB) sourceFileMetadata(filePath string, source *domain.SourceFileMetadata) *domain.SourceFileMetadata {
+func (db *DB) sourceFileMetadata(ctx context.Context, filePath string, source *domain.SourceFileMetadata) *domain.SourceFileMetadata {
 	meta := &domain.SourceFileMetadata{}
 	if source != nil {
 		*meta = *source
@@ -106,7 +106,7 @@ func (db *DB) sourceFileMetadata(filePath string, source *domain.SourceFileMetad
 		meta.ModifiedAt = fi.ModTime().UTC()
 	}
 	if meta.SHA256 == "" {
-		if sum, err := fileSHA256(filePath); err == nil {
+		if sum, err := fileSHA256(ctx, filePath); err == nil {
 			meta.SHA256 = sum
 		}
 	}

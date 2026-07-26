@@ -4,22 +4,19 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
-func runImport(dbOpts db.Options, edfPath string) error {
+type importCommandService interface {
+	ImportEDF(ctx context.Context, filePath string, attrs domain.StudyAttrs) (*domain.Study, error)
+}
+
+func runImport(ctx context.Context, service importCommandService, edfPath string) error {
 	log := logging.L("main")
 	log.Info("importing EDF", "file_path", edfPath)
 
-	d, err := db.Open(dbOpts)
-	if err != nil {
-		return fmt.Errorf("open database: %w", err)
-	}
-	defer d.Close()
-
-	study, err := d.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{
+	study, err := service.ImportEDF(ctx, edfPath, domain.StudyAttrs{
 		Lab:        "default",
 		DeviceType: "EDF",
 	})

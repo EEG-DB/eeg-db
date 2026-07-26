@@ -23,7 +23,7 @@ type serverResult struct {
 	err  error
 }
 
-func runServers(cfg config.Config, logFiles *logging.Manager) error {
+func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manager) error {
 	log := logging.L("main")
 
 	if !cfg.Server.HTTPEnabled && !cfg.Server.TCPEnabled {
@@ -40,7 +40,7 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 		return fmt.Errorf("open db: %w", err)
 	}
 	defer dbInstance.Close()
-	if err := ensureAuthReady(dbInstance); err != nil {
+	if err := ensureAuthReady(ctx, dbInstance); err != nil {
 		return err
 	}
 	httpServices := bootstrap.HTTPServices(dbInstance)
@@ -136,29 +136,44 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 		}()
 	}
 
-	first := <-results
-	for _, process := range processes {
-		if process.name == first.name {
-			continue
+	select {
+	case <-ctx.Done():
+		for _, process := range processes {
+			if err := process.stop(); err != nil {
+				log.Warn("failed to stop server", "server", process.name, "err", err)
+			}
 		}
-		if err := process.stop(); err != nil {
-			log.Warn("failed to stop server", "server", process.name, "err", err)
+		for range processes {
+			<-results
 		}
-		<-results
-	}
+		return nil
+	case first := <-results:
+		for _, process := range processes {
+			if process.name == first.name {
+				continue
+			}
+			if err := process.stop(); err != nil {
+				log.Warn("failed to stop server", "server", process.name, "err", err)
+			}
+			<-results
+		}
 
-	if first.err == nil {
-		return fmt.Errorf("%s server stopped unexpectedly", first.name)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if first.err == nil {
+			return fmt.Errorf("%s server stopped unexpectedly", first.name)
+		}
+		return fmt.Errorf("%s server: %w", first.name, first.err)
 	}
-	return fmt.Errorf("%s server: %w", first.name, first.err)
 }
 
-func ensureAuthReady(d *db.DB) error {
+func ensureAuthReady(ctx context.Context, d *db.DB) error {
 	svc := d.Runtime().Auth()
 	if svc == nil || !svc.Enabled() {
 		return nil
 	}
-	n, err := svc.ActiveCount(context.Background())
+	n, err := svc.ActiveCount(ctx)
 	if err != nil {
 		return err
 	}

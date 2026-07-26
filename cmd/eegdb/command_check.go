@@ -4,17 +4,15 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/maintenance"
 )
 
-func runCheck(dbOpts db.Options) (bool, error) {
-	d, err := db.Open(dbOpts)
-	if err != nil {
-		return false, fmt.Errorf("open database: %w", err)
-	}
-	defer d.Close()
+type checkCommandService interface {
+	Check(ctx context.Context) (*maintenance.CheckResult, error)
+}
 
-	result, err := d.Check(context.Background())
+func runCheck(ctx context.Context, service checkCommandService) (bool, error) {
+	result, err := service.Check(ctx)
 	if err != nil {
 		return false, err
 	}

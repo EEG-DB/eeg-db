@@ -189,7 +189,7 @@ func TestDBBackupRestoreRoundTrip(t *testing.T) {
 	require.NotEmpty(t, manifest.Files)
 	require.NoError(t, database.Close())
 
-	restoredManifest, err := RestoreBackup(backupDir, restoreDir)
+	restoredManifest, err := RestoreBackup(context.Background(), backupDir, restoreDir)
 	require.NoError(t, err)
 	assert.Equal(t, len(manifest.Files), len(restoredManifest.Files))
 
@@ -202,6 +202,15 @@ func TestDBBackupRestoreRoundTrip(t *testing.T) {
 	got, err := restored.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 3)
 	require.NoError(t, err)
 	assert.Equal(t, []int16{7, 8, 9}, got)
+}
+
+func TestRestoreBackupHonorsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := RestoreBackup(ctx, "unused-backup", "unused-destination")
+
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestRestoreBackupRejectsChecksumMismatch(t *testing.T) {
@@ -230,7 +239,7 @@ func TestRestoreBackupRejectsChecksumMismatch(t *testing.T) {
 	target := filepath.Join(backupDir, "data", filepath.FromSlash(manifest.Files[0].Path))
 	require.NoError(t, os.WriteFile(target, []byte("tampered"), 0644))
 
-	_, err = RestoreBackup(backupDir, restoreDir)
+	_, err = RestoreBackup(context.Background(), backupDir, restoreDir)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "mismatch")
 }

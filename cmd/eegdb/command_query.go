@@ -4,21 +4,20 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
-func runQuery(dbOpts db.Options, studyID, channelName string) error {
+type queryCommandService interface {
+	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
+	QueryChannel(ctx context.Context, studyID string, channelID uint16) ([]int16, error)
+}
+
+func runQuery(ctx context.Context, service queryCommandService, studyID, channelName string) error {
 	log := logging.L("main")
 	log.Info("querying study", "study_id", studyID, "channel", channelName)
 
-	d, err := db.Open(dbOpts)
-	if err != nil {
-		return fmt.Errorf("open database: %w", err)
-	}
-	defer d.Close()
-
-	study, err := d.GetStudy(context.Background(), studyID)
+	study, err := service.GetStudy(ctx, studyID)
 	if err != nil {
 		log.Error("get study failed", "study_id", studyID, "err", err)
 		return fmt.Errorf("get study: %w", err)
@@ -41,7 +40,7 @@ func runQuery(dbOpts db.Options, studyID, channelName string) error {
 		return fmt.Errorf("channel %s not found", channelName)
 	}
 
-	samples, err := d.QueryChannel(context.Background(), studyID, targetChID)
+	samples, err := service.QueryChannel(ctx, studyID, targetChID)
 	if err != nil {
 		log.Error("read channel failed", "channel_id", targetChID, "err", err)
 		return fmt.Errorf("read channel: %w", err)

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/config"
@@ -41,6 +44,8 @@ func main() {
 		printUsage(os.Stdout)
 		return
 	}
+	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
 
 	cfg, err := loadConfig(cmd.configPath)
 	if err != nil {
@@ -77,36 +82,22 @@ func main() {
 	log := logging.L("main")
 	log.Info("EEGDB starting")
 
-	if cmd.kind == commandToken {
-		if err := runAuthCLI(cfg, logFiles, cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID); err != nil {
-			log.Error("auth command failed", "err", err)
-			exit(1)
-		}
-		return
-	}
-
 	if cmd.kind == commandServe {
-		if err := runServers(cfg, logFiles); err != nil {
+		if err := runServers(ctx, cfg, logFiles); err != nil {
 			log.Error("server failed", "err", err)
 			exit(1)
 		}
 		return
 	}
 
-	dbOpts, err := bootstrap.DBOptions(cfg)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "config: %v\n", err)
-		exit(1)
-	}
-	// One-shot CLI modes: no background flush/GC/compaction.
-	dbOpts.FlushInterval = 0
-	dbOpts.GCInterval = 0
-	dbOpts.CompactionInterval = 0
-	dbOpts.AuditLogger = logFiles.AuditLogger()
-
 	switch cmd.kind {
 	case commandRestore:
-		manifest, err := db.RestoreBackup(cmd.path, dbOpts.DataDir)
+		dbOpts, err := bootstrap.DBOptions(cfg)
+		if err != nil {
+			log.Error("restore config failed", "err", err)
+			exit(1)
+		}
+		manifest, err := db.RestoreBackup(ctx, cmd.path, dbOpts.DataDir)
 		if err != nil {
 			log.Error("restore failed", "err", err)
 			exit(1)
@@ -116,19 +107,30 @@ func main() {
 		fmt.Printf("  Data dir: %s\n", dbOpts.DataDir)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandImport:
-		if err := runImport(dbOpts, cmd.path); err != nil {
+		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+			return runImport(ctx, database, cmd.path)
+		})
+		if err != nil {
 			log.Error("import failed", "err", err)
 			exit(1)
 		}
 		log.Info("import completed successfully")
 	case commandQuery:
-		if err := runQuery(dbOpts, cmd.studyID, cmd.channel); err != nil {
+		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+			return runQuery(ctx, database, cmd.studyID, cmd.channel)
+		})
+		if err != nil {
 			log.Error("query failed", "err", err)
 			exit(1)
 		}
 		log.Info("query completed successfully")
 	case commandCheck:
-		ok, err := runCheck(dbOpts)
+		ok := false
+		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+			var checkErr error
+			ok, checkErr = runCheck(ctx, database)
+			return checkErr
+		})
 		if err != nil {
 			log.Error("check failed", "err", err)
 			exit(1)
@@ -137,7 +139,12 @@ func main() {
 			exit(2)
 		}
 	case commandBackup:
-		manifest, err := runBackup(dbOpts, cmd.path)
+		var manifest *db.BackupManifest
+		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+			var backupErr error
+			manifest, backupErr = runBackup(ctx, database, cmd.path)
+			return backupErr
+		})
 		if err != nil {
 			log.Error("backup failed", "err", err)
 			exit(1)
@@ -145,6 +152,14 @@ func main() {
 		fmt.Printf("Backup complete:\n")
 		fmt.Printf("  Destination: %s\n", cmd.path)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
+	case commandToken:
+		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+			return runAuthCLI(ctx, database.Runtime().Auth(), cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID)
+		})
+		if err != nil {
+			log.Error("auth command failed", "err", err)
+			exit(1)
+		}
 	}
 }
 
