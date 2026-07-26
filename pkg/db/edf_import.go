@@ -42,7 +42,7 @@ func (db *DB) ImportEDFWithSourceContext(ctx context.Context, filePath string, a
 		if result != nil && !result.Completed && result.LastRecord > 0 && result.SSTablePath != "" {
 			study, jobID, saveErr := db.savePartialImportJob(filePath, studyID, attrs, result)
 			if saveErr == nil {
-				return study, &ImportIncompleteError{Study: study, JobID: jobID, Cause: err}
+				return study, &domain.ImportIncompleteError{Study: study, JobID: jobID, Cause: err}
 			}
 		}
 		db.logger.Error("import EDF failed", "file_path", filePath, "err", err)

@@ -76,7 +76,7 @@ func (s *HTTPServer) handleQueryMultiChannel(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	results, err := s.database.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
+	results, err := s.services.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

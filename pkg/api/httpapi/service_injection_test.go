@@ -11,7 +11,13 @@ import (
 )
 
 type httpServiceStub struct {
-	application.HTTPService
+	application.StudyService
+	application.SignalReadService
+	application.SignalWriteService
+	application.EventService
+	application.QualityService
+	application.MaintenanceService
+	application.RuntimeService
 }
 
 func (httpServiceStub) Auth() *auth.Service {
@@ -19,7 +25,16 @@ func (httpServiceStub) Auth() *auth.Service {
 }
 
 func TestNewHTTPServerWithService(t *testing.T) {
-	server := NewHTTPServerWithService(httpServiceStub{}, HTTPServerConfig{}, nil)
+	service := httpServiceStub{}
+	server := NewHTTPServerWithService(application.HTTPServices{
+		StudyService:       service,
+		SignalReadService:  service,
+		SignalWriteService: service,
+		EventService:       service,
+		QualityService:     service,
+		MaintenanceService: service,
+		RuntimeService:     service,
+	}, HTTPServerConfig{}, nil)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/health", nil)
 

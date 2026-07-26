@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/stretchr/testify/require"
 )
@@ -17,7 +18,7 @@ func TestTCPAccessLogCanUseSeparateFile(t *testing.T) {
 		AccessPath:    path,
 	})
 	require.NoError(t, err)
-	server := NewTCPServer(nil, TCPServerConfig{
+	server := NewTCPServer(application.TCPServices{}, TCPServerConfig{
 		AccessLogEnabled: true,
 	}, logFiles.AccessLogger("tcp.access"))
 

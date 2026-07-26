@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/api/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -19,6 +20,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func tcpServices(database *db.DB) application.TCPServices {
+	return application.TCPServices{
+		TCPStudyService:       database,
+		SignalReadService:     database,
+		TCPSignalWriteService: database,
+		TCPEventService:       database,
+		TCPRuntimeService:     database,
+	}
+}
 
 func TestProtobufTCPWriteReadAndEvents(t *testing.T) {
 	database, conn, reader := startProtobufServer(t)
@@ -137,7 +148,7 @@ func TestAuthenticatedSessionRecoversFromMalformedFrames(t *testing.T) {
 }
 
 func TestTCPServerStopBeforeStart(t *testing.T) {
-	server := tcpapi.NewTCPServer(nil, tcpapi.TCPServerConfig{}, nil)
+	server := tcpapi.NewTCPServer(application.TCPServices{}, tcpapi.TCPServerConfig{}, nil)
 	require.NoError(t, server.Stop())
 	require.NoError(t, server.Stop())
 
@@ -179,7 +190,7 @@ func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
 
 	allowed, err := ipallow.New([]string{"10.0.0.0/8"})
 	require.NoError(t, err)
-	server := tcpapi.NewTCPServer(database, tcpapi.TCPServerConfig{AllowedIPs: allowed}, nil)
+	server := tcpapi.NewTCPServer(tcpServices(database), tcpapi.TCPServerConfig{AllowedIPs: allowed}, nil)
 	go func() { _ = server.Start(port) }()
 	t.Cleanup(func() { _ = server.Stop() })
 	time.Sleep(50 * time.Millisecond)
@@ -206,7 +217,7 @@ func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
-	server := tcpapi.NewTCPServer(database, config, nil)
+	server := tcpapi.NewTCPServer(tcpServices(database), config, nil)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Stop() })
 
@@ -235,7 +246,7 @@ func startAuthenticatedProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.P
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
-	server := tcpapi.NewTCPServer(database, tcpapi.TCPServerConfig{}, nil)
+	server := tcpapi.NewTCPServer(tcpServices(database), tcpapi.TCPServerConfig{}, nil)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Stop() })
 

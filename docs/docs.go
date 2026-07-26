@@ -52,7 +52,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/application.CheckResult"
+                            "$ref": "#/definitions/domain.CheckResult"
                         }
                     },
                     "202": {
@@ -64,7 +64,7 @@ const docTemplate = `{
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/application.CheckResult"
+                            "$ref": "#/definitions/domain.CheckResult"
                         }
                     }
                 }
@@ -2305,103 +2305,6 @@ const docTemplate = `{
                 }
             }
         },
-        "application.ChannelQueryResult": {
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "type": "integer"
-                },
-                "data_type": {
-                    "type": "string"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "sample_count": {
-                    "type": "integer"
-                },
-                "samples": {},
-                "unit": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.CheckIssue": {
-            "type": "object",
-            "properties": {
-                "file_path": {
-                    "type": "string"
-                },
-                "message": {
-                    "type": "string"
-                },
-                "severity": {
-                    "type": "string"
-                },
-                "study_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.CheckResult": {
-            "type": "object",
-            "properties": {
-                "block_index_gaps": {
-                    "type": "integer"
-                },
-                "block_index_overlaps": {
-                    "type": "integer"
-                },
-                "checked_blocks": {
-                    "type": "integer"
-                },
-                "checked_sstables": {
-                    "type": "integer"
-                },
-                "corrupt_sstables": {
-                    "type": "integer"
-                },
-                "index_range_mismatches": {
-                    "type": "integer"
-                },
-                "invalid_channels": {
-                    "type": "integer"
-                },
-                "invalid_studies": {
-                    "type": "integer"
-                },
-                "issues": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.CheckIssue"
-                    }
-                },
-                "missing_sstables": {
-                    "type": "integer"
-                },
-                "ok": {
-                    "type": "boolean"
-                },
-                "orphan_sstables": {
-                    "type": "integer"
-                },
-                "referenced_sstables": {
-                    "type": "integer"
-                },
-                "remote_only_sstables": {
-                    "type": "integer"
-                },
-                "studies": {
-                    "type": "integer"
-                },
-                "verified_checksum_blocks": {
-                    "type": "integer"
-                }
-            }
-        },
         "domain.ChannelDef": {
             "type": "object",
             "properties": {
@@ -2464,6 +2367,103 @@ const docTemplate = `{
                 "unit": {
                     "description": "8 bytes",
                     "type": "string"
+                }
+            }
+        },
+        "domain.ChannelQueryResult": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "integer"
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "references": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "sample_count": {
+                    "type": "integer"
+                },
+                "samples": {},
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.CheckIssue": {
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "study_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.CheckResult": {
+            "type": "object",
+            "properties": {
+                "block_index_gaps": {
+                    "type": "integer"
+                },
+                "block_index_overlaps": {
+                    "type": "integer"
+                },
+                "checked_blocks": {
+                    "type": "integer"
+                },
+                "checked_sstables": {
+                    "type": "integer"
+                },
+                "corrupt_sstables": {
+                    "type": "integer"
+                },
+                "index_range_mismatches": {
+                    "type": "integer"
+                },
+                "invalid_channels": {
+                    "type": "integer"
+                },
+                "invalid_studies": {
+                    "type": "integer"
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.CheckIssue"
+                    }
+                },
+                "missing_sstables": {
+                    "type": "integer"
+                },
+                "ok": {
+                    "type": "boolean"
+                },
+                "orphan_sstables": {
+                    "type": "integer"
+                },
+                "referenced_sstables": {
+                    "type": "integer"
+                },
+                "remote_only_sstables": {
+                    "type": "integer"
+                },
+                "studies": {
+                    "type": "integer"
+                },
+                "verified_checksum_blocks": {
+                    "type": "integer"
                 }
             }
         },
@@ -3095,7 +3095,7 @@ const docTemplate = `{
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/application.ChannelQueryResult"
+                        "$ref": "#/definitions/domain.ChannelQueryResult"
                     }
                 },
                 "end_us": {

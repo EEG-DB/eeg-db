@@ -19,9 +19,9 @@ import (
 // @Success      200  {string}  string
 // @Router       /metrics [get]
 func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	stats := s.database.Stats()
-	storage := s.database.StorageStats()
-	mem := s.database.MemTableStats()
+	stats := s.services.Stats()
+	storage := s.services.StorageStats()
+	mem := s.services.MemTableStats()
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	fmt.Fprintln(w, "# HELP eegdb_studies_total Number of studies in the catalog.")

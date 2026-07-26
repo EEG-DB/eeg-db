@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
@@ -86,7 +85,7 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 		jobID = strings.TrimSpace(r.FormValue("resume_job_id"))
 	}
 	if jobID != "" {
-		study, err := s.database.ImportEDFResumeContext(r.Context(), jobID)
+		study, err := s.services.ImportEDFResumeContext(r.Context(), jobID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "resume failed: "+err.Error())
 			return
@@ -102,7 +101,7 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	tmpDir := filepath.Join(s.database.DataDir(), "tmp")
+	tmpDir := filepath.Join(s.services.DataDir(), "tmp")
 	if err := osMkdirAll(tmpDir, 0755); err != nil {
 		writeError(w, http.StatusInternalServerError, "create tmp dir: "+err.Error())
 		return
@@ -129,9 +128,9 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	source := sourceFileFromRequest(r, header.Filename, tmpPath)
-	study, err := s.database.ImportEDFWithSourceContext(r.Context(), tmpPath, attrs, source)
+	study, err := s.services.ImportEDFWithSourceContext(r.Context(), tmpPath, attrs, source)
 	if err != nil {
-		var inc *application.ImportIncompleteError
+		var inc *domain.ImportIncompleteError
 		if errors.As(err, &inc) {
 			resp := toImportEDFResponse(inc.Study)
 			resp.ResumeJobID = inc.JobID
@@ -163,13 +162,13 @@ func (s *HTTPServer) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	study, err := s.database.GetStudy(studyID)
+	study, err := s.services.GetStudy(studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
 
-	tmpDir := filepath.Join(s.database.DataDir(), "tmp")
+	tmpDir := filepath.Join(s.services.DataDir(), "tmp")
 	_ = osMkdirAll(tmpDir, 0755)
 
 	source, err := ingest.RequireSourceFileType(study)

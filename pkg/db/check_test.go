@@ -21,7 +21,7 @@ func TestDBCheckReportsHealthyFlushedStudy(t *testing.T) {
 	}
 	require.NoError(t, db.FlushMemTable(study.StudyID))
 
-	result, err := db.CheckWithOptions(CheckOptions{})
+	result, err := db.CheckWithOptions(domain.CheckOptions{})
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.Equal(t, 1, result.Studies)
@@ -50,7 +50,7 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 	}
 	require.NoError(t, db.store.Update(stored))
 
-	result, err := db.CheckWithOptions(CheckOptions{Quick: true})
+	result, err := db.CheckWithOptions(domain.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.False(t, result.OK)
 	assert.GreaterOrEqual(t, result.InvalidStudies, 1)
@@ -78,14 +78,14 @@ func TestDBCheckReportsStudyCoverageMismatch(t *testing.T) {
 	stored.NumSamples = 99
 	require.NoError(t, db.store.Update(stored))
 
-	result, err := db.CheckWithOptions(CheckOptions{Quick: true})
+	result, err := db.CheckWithOptions(domain.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.GreaterOrEqual(t, result.IndexRangeMismatches, 1)
 	assert.Contains(t, checkIssueMessages(result), "study end_index=99 but sstable coverage ends at 8")
 }
 
-func checkIssueMessages(result *CheckResult) []string {
+func checkIssueMessages(result *domain.CheckResult) []string {
 	out := make([]string, 0, len(result.Issues))
 	for _, issue := range result.Issues {
 		out = append(out, issue.Message)

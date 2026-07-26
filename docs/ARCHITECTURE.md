@@ -55,15 +55,11 @@ Only process startup should call the side-effecting methods in `runtime.go`.
 - `pkg/quality`: signal-quality analysis.
 - `pkg/coldstorage`: cold-storage backends.
 
-`pkg/db.DB` is intentionally retained as a compatibility facade. HTTP and TCP
-store and accept only the service interfaces defined by
-`internal/application`; `*db.DB` satisfies those interfaces at the composition
-root.
-
-The production composition root wraps that facade with `db.NewServices`,
-which exposes four narrow objects: `StudyService`, `SignalService`,
-`MaintenanceService`, and `RuntimeService`. Transports receive the composed
-`db.Services` value instead of the raw database handle.
+`pkg/db.DB` owns storage resources and implements storage operations without
+importing the application package. At the composition root, those operations
+are assigned to the narrow interfaces in `application.HTTPServices` and
+`application.TCPServices`. Transports receive these explicit service
+collections rather than a raw database handle or a compatibility wrapper.
 
 Long-running application operations accept `context.Context`. HTTP handlers
 pass the request context, admin jobs pass their cancelable job context, and
@@ -74,7 +70,7 @@ Asynchronous integrity checks and quality scans are owned by
 serializes job responses; task state, execution, cancellation, and shutdown
 cleanup remain inside the application layer.
 
-The facade package keeps configuration in `options.go`, operational statistics
+The database package keeps configuration in `options.go`, operational statistics
 in `stats.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery
 coordination in `recovery.go`, and explicit flush orchestration in `flush.go`.
 Study catalog operations live in `study_catalog.go`. `db.go` owns the database

@@ -6,13 +6,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
-
-type ImportIncompleteError = application.ImportIncompleteError
 
 func (db *DB) savePartialImportJob(filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
 	study := buildStudyFromImportResult(studyID, attrs, result)

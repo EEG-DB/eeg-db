@@ -23,7 +23,7 @@ func TestProtobufMessageAuthorization(t *testing.T) {
 }
 
 func TestDispatchProtobufHeartbeatCorrelatesRequest(t *testing.T) {
-	server := NewTCPServerWithService(tcpServiceStub{}, TCPServerConfig{}, nil)
+	server := NewTCPServerWithService(tcpTestServices(), TCPServerConfig{}, nil)
 	request := &protocolv1.Envelope{
 		ProtocolVersion: ProtobufProtocolVersion,
 		RequestId:       42,
@@ -42,7 +42,7 @@ func TestDispatchProtobufHeartbeatCorrelatesRequest(t *testing.T) {
 }
 
 func TestDispatchProtobufUnsupportedResponseDoesNotClose(t *testing.T) {
-	server := NewTCPServerWithService(tcpServiceStub{}, TCPServerConfig{}, nil)
+	server := NewTCPServerWithService(tcpTestServices(), TCPServerConfig{}, nil)
 	request := &protocolv1.Envelope{
 		ProtocolVersion: ProtobufProtocolVersion,
 		RequestId:       7,

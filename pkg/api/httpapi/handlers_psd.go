@@ -66,7 +66,7 @@ func (s *HTTPServer) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.database.GetStudy(studyID)
+	study, err := s.services.GetStudy(studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -175,7 +175,7 @@ func (s *HTTPServer) computePSDChannels(ctx context.Context, studyID string, stu
 			return nil, fmt.Errorf("psd currently supports int16 channels")
 		}
 	}
-	results, err := s.database.QueryChannelsByIndexContext(ctx, studyID, channelIDs, params.StartIndex, params.EndIndex, params.Physical, params.References)
+	results, err := s.services.QueryChannelsByIndexContext(ctx, studyID, channelIDs, params.StartIndex, params.EndIndex, params.Physical, params.References)
 	if err != nil {
 		return nil, err
 	}

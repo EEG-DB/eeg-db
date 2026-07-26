@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -24,14 +23,14 @@ type epochResponse struct {
 }
 
 type epochWindow struct {
-	Event          domain.Event                     `json:"event"`
-	StartUS        int64                            `json:"start_us"`
-	EndUS          int64                            `json:"end_us"`
-	StartIndex     uint64                           `json:"idx_start"`
-	EndIndex       uint64                           `json:"idx_end"`
-	HasArtifact    bool                             `json:"has_artifact"`
-	Artifacts      []domain.Event                   `json:"artifacts,omitempty"`
-	ChannelResults []application.ChannelQueryResult `json:"channels"`
+	Event          domain.Event                `json:"event"`
+	StartUS        int64                       `json:"start_us"`
+	EndUS          int64                       `json:"end_us"`
+	StartIndex     uint64                      `json:"idx_start"`
+	EndIndex       uint64                      `json:"idx_end"`
+	HasArtifact    bool                        `json:"has_artifact"`
+	Artifacts      []domain.Event              `json:"artifacts,omitempty"`
+	ChannelResults []domain.ChannelQueryResult `json:"channels"`
 }
 
 // handleQueryEpochs godoc
@@ -67,7 +66,7 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.database.GetStudy(studyID)
+	study, err := s.services.GetStudy(studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -129,7 +128,7 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	events, err := s.database.QueryEvents(studyID, filter)
+	events, err := s.services.QueryEvents(studyID, filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -149,7 +148,7 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 
 	artifacts := []domain.Event(nil)
 	if artifactAware {
-		artifacts, err = s.database.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
+		artifacts, err = s.services.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -179,7 +178,7 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		if s.rejectIndexWindowTooLarge(w, startIndex, endIndex, len(channelIDs)) {
 			return
 		}
-		results, err := s.database.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
+		results, err := s.services.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return

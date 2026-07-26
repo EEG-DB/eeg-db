@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/api/tcpapi"
 	"github.com/eegdb/eegdb/pkg/config"
@@ -41,7 +42,22 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 	if err := ensureAuthReady(dbInstance); err != nil {
 		return err
 	}
-	services := db.NewServices(dbInstance)
+	httpServices := application.HTTPServices{
+		StudyService:       dbInstance,
+		SignalReadService:  dbInstance,
+		SignalWriteService: dbInstance,
+		EventService:       dbInstance,
+		QualityService:     dbInstance,
+		MaintenanceService: dbInstance,
+		RuntimeService:     dbInstance,
+	}
+	tcpServices := application.TCPServices{
+		TCPStudyService:       dbInstance,
+		SignalReadService:     dbInstance,
+		TCPSignalWriteService: dbInstance,
+		TCPEventService:       dbInstance,
+		TCPRuntimeService:     dbInstance,
+	}
 
 	allowed, err := cfg.AllowedIPList()
 	if err != nil {
@@ -55,7 +71,7 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 		if err != nil {
 			return err
 		}
-		httpSrv := httpapi.NewHTTPServer(services, httpapi.HTTPServerConfig{
+		httpSrv := httpapi.NewHTTPServer(httpServices, httpapi.HTTPServerConfig{
 			Port:                  httpCfg.Port,
 			ReadTimeout:           httpCfg.ReadTimeout,
 			WriteTimeout:          httpCfg.WriteTimeout,
@@ -102,7 +118,7 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 			return err
 		}
 		port := tcpCfg.Port
-		tcpSrv := tcpapi.NewTCPServer(services, tcpapi.TCPServerConfig{
+		tcpSrv := tcpapi.NewTCPServer(tcpServices, tcpapi.TCPServerConfig{
 			AllowedIPs:       allowed,
 			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
 			ReadTimeout:      tcpCfg.ReadTimeout,

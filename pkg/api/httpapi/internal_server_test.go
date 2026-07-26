@@ -17,7 +17,7 @@ import (
 
 type blockingAdminJobOperations struct{}
 
-func (blockingAdminJobOperations) CheckWithOptionsContext(ctx context.Context, _ application.CheckOptions) (*application.CheckResult, error) {
+func (blockingAdminJobOperations) CheckWithOptionsContext(ctx context.Context, _ domain.CheckOptions) (*domain.CheckResult, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
@@ -31,7 +31,7 @@ func TestAdminJobsCanCancelPendingJob(t *testing.T) {
 	database, err := db.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, database.Close()) })
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0}, nil)
+	server := NewHTTPServer(testHTTPServices(database), HTTPServerConfig{Port: 0}, nil)
 	server.adminJobs = application.NewAdminJobService(blockingAdminJobOperations{})
 	job := server.adminJobs.SubmitCheck(true)
 
@@ -48,7 +48,7 @@ func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
 	database, err := db.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, database.Close()) })
-	server := NewHTTPServer(database, HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1}, nil)
+	server := NewHTTPServer(testHTTPServices(database), HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1}, nil)
 	server.querySem <- struct{}{}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/studies/study/channels/0/data", nil)
@@ -56,4 +56,16 @@ func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
 	server.Handler().ServeHTTP(recorder, req)
 	require.Equal(t, http.StatusTooManyRequests, recorder.Code, recorder.Body.String())
 	assert.Contains(t, recorder.Body.String(), "too many concurrent queries")
+}
+
+func testHTTPServices(database *db.DB) application.HTTPServices {
+	return application.HTTPServices{
+		StudyService:       database,
+		SignalReadService:  database,
+		SignalWriteService: database,
+		EventService:       database,
+		QualityService:     database,
+		MaintenanceService: database,
+		RuntimeService:     database,
+	}
 }

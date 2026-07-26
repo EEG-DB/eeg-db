@@ -331,7 +331,7 @@ func TestImportEDFSavesJobOnFailure(t *testing.T) {
 	db.importer.FailAfterRecord = 4
 
 	_, err = db.ImportEDF(edfPath, domain.StudyAttrs{Lab: "fail"})
-	var inc *ImportIncompleteError
+	var inc *domain.ImportIncompleteError
 	require.ErrorAs(t, err, &inc)
 	assert.NotEmpty(t, inc.JobID)
 	assert.NotNil(t, inc.Study)

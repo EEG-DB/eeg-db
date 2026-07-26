@@ -38,7 +38,7 @@ type AdminJob struct {
 
 // AdminJobOperations is the application subset used by background admin jobs.
 type AdminJobOperations interface {
-	CheckWithOptionsContext(ctx context.Context, opts CheckOptions) (*CheckResult, error)
+	CheckWithOptionsContext(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error)
 	ScanQualityContext(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
@@ -61,7 +61,7 @@ func NewAdminJobService(operations AdminJobOperations) *AdminJobService {
 
 func (s *AdminJobService) SubmitCheck(quick bool) *AdminJob {
 	return s.submit("check", map[string]interface{}{"quick": quick}, func(ctx context.Context) (interface{}, error) {
-		return s.operations.CheckWithOptionsContext(ctx, CheckOptions{Quick: quick})
+		return s.operations.CheckWithOptionsContext(ctx, domain.CheckOptions{Quick: quick})
 	})
 }
 

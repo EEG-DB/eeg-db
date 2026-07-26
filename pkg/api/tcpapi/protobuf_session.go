@@ -40,7 +40,7 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 		return
 	}
 
-	authService := s.database.Auth()
+	authService := s.services.Auth()
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
 	var nonce []byte

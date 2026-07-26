@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -71,22 +70,19 @@ func (it *ChunkIterator) Next() (Chunk, bool, error) {
 	return Chunk{StartIndex: start, Samples: samples}, true, nil
 }
 
-// ChannelQueryResult is retained as an alias for callers using the DB package.
-type ChannelQueryResult = application.ChannelQueryResult
-
 // QueryChannelsByIndex loads multiple channels in parallel (int16 path).
-func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error) {
+func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error) {
 	return db.QueryChannelsByIndexContext(context.Background(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
 }
 
 // QueryChannelsByIndexContext loads multiple channels in parallel and honors cancellation.
-func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error) {
+func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	type item struct {
 		idx    int
-		result ChannelQueryResult
+		result domain.ChannelQueryResult
 		err    error
 	}
 	ch := make(chan item, len(channelIDs))
@@ -102,7 +98,7 @@ func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, c
 					ch <- item{idx: idx, err: err}
 					return
 				}
-				ch <- item{idx: idx, result: ChannelQueryResult{
+				ch <- item{idx: idx, result: domain.ChannelQueryResult{
 					ChannelID:   channelID,
 					SampleCount: len(samples),
 					DataType:    "rereferenced",
@@ -118,7 +114,7 @@ func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, c
 				ch <- item{idx: idx, err: err}
 				return
 			}
-			res := ChannelQueryResult{
+			res := domain.ChannelQueryResult{
 				ChannelID:   channelID,
 				SampleCount: len(samples),
 				DataType:    "int16",
@@ -145,7 +141,7 @@ func (db *DB) QueryChannelsByIndexContext(ctx context.Context, studyID string, c
 			ch <- item{idx: idx, result: res}
 		}(i, cid)
 	}
-	out := make([]ChannelQueryResult, len(channelIDs))
+	out := make([]domain.ChannelQueryResult, len(channelIDs))
 	for range channelIDs {
 		var it item
 		select {

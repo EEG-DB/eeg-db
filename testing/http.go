@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -50,7 +51,15 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 	})
 	require.NoError(t, err)
 
-	server := httpapi.NewHTTPServer(db.NewServices(database), cfg, accessLogger)
+	server := httpapi.NewHTTPServer(application.HTTPServices{
+		StudyService:       database,
+		SignalReadService:  database,
+		SignalWriteService: database,
+		EventService:       database,
+		QualityService:     database,
+		MaintenanceService: database,
+		RuntimeService:     database,
+	}, cfg, accessLogger)
 	t.Cleanup(func() {
 		require.NoError(t, database.Close())
 		require.NoError(t, logFiles.Close())

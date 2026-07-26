@@ -31,7 +31,7 @@ type HTTPServerConfig struct {
 
 // HTTPServer is the HTTP API server for EEGDB.
 type HTTPServer struct {
-	database        application.HTTPService
+	services        application.HTTPServices
 	logger          *slog.Logger
 	accessLogger    *slog.Logger
 	httpServer      *http.Server
@@ -43,13 +43,13 @@ type HTTPServer struct {
 }
 
 // NewHTTPServer creates a new HTTP API server.
-func NewHTTPServer(database application.HTTPService, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
-	return NewHTTPServerWithService(database, cfg, accessLogger)
+func NewHTTPServer(services application.HTTPServices, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
+	return NewHTTPServerWithService(services, cfg, accessLogger)
 }
 
 // NewHTTPServerWithService creates an HTTP API server from the application
 // service boundary. It is useful for embedding and focused transport tests.
-func NewHTTPServerWithService(database application.HTTPService, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
+func NewHTTPServerWithService(services application.HTTPServices, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
 	logger := logging.L("api")
 	if accessLogger == nil {
 		accessLogger = logging.L("http.access")
@@ -65,11 +65,11 @@ func NewHTTPServerWithService(database application.HTTPService, cfg HTTPServerCo
 	}
 
 	s := &HTTPServer{
-		database:        database,
+		services:        services,
 		logger:          logger,
 		accessLogger:    accessLogger,
 		maxQuerySamples: cfg.MaxQuerySamples,
-		adminJobs:       application.NewAdminJobService(database),
+		adminJobs:       application.NewAdminJobService(services),
 		observability: observabilityConfig{
 			accessLogEnabled:      cfg.AccessLogEnabled,
 			accessLogIncludeQuery: cfg.AccessLogIncludeQuery,
@@ -82,7 +82,7 @@ func NewHTTPServerWithService(database application.HTTPService, cfg HTTPServerCo
 	mux := http.NewServeMux()
 	s.registerRoutes(mux, cfg)
 
-	handler := auth.HTTPMiddleware(database.Auth(), mux)
+	handler := auth.HTTPMiddleware(services.Auth(), mux)
 	handler = ipAllowMiddleware(cfg.AllowedIPs, handler)
 	handler = s.loggingMiddleware(handler)
 	handler = requestIDMiddleware(handler)

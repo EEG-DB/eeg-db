@@ -13,11 +13,11 @@ import (
 )
 
 type adminJobOperationsStub struct {
-	check func(context.Context, CheckOptions) (*CheckResult, error)
+	check func(context.Context, domain.CheckOptions) (*domain.CheckResult, error)
 	scan  func(context.Context, string, quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
-func (s adminJobOperationsStub) CheckWithOptionsContext(ctx context.Context, opts CheckOptions) (*CheckResult, error) {
+func (s adminJobOperationsStub) CheckWithOptionsContext(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error) {
 	return s.check(ctx, opts)
 }
 
@@ -27,9 +27,9 @@ func (s adminJobOperationsStub) ScanQualityContext(ctx context.Context, studyID 
 
 func TestAdminJobServiceCompletesCheck(t *testing.T) {
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(_ context.Context, opts CheckOptions) (*CheckResult, error) {
+		check: func(_ context.Context, opts domain.CheckOptions) (*domain.CheckResult, error) {
 			assert.True(t, opts.Quick)
-			return &CheckResult{OK: true}, nil
+			return &domain.CheckResult{OK: true}, nil
 		},
 		scan: unexpectedQualityScan(t),
 	})
@@ -44,13 +44,13 @@ func TestAdminJobServiceCompletesCheck(t *testing.T) {
 	job, ok := service.Get(submitted.ID)
 	require.True(t, ok)
 	assert.Equal(t, float64(1), job.Progress)
-	assert.Equal(t, &CheckResult{OK: true}, job.Result)
+	assert.Equal(t, &domain.CheckResult{OK: true}, job.Result)
 }
 
 func TestAdminJobServiceCancelsRunningWork(t *testing.T) {
 	started := make(chan struct{})
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(ctx context.Context, _ CheckOptions) (*CheckResult, error) {
+		check: func(ctx context.Context, _ domain.CheckOptions) (*domain.CheckResult, error) {
 			close(started)
 			<-ctx.Done()
 			return nil, ctx.Err()
@@ -72,7 +72,7 @@ func TestAdminJobServiceCancelsRunningWork(t *testing.T) {
 
 func TestAdminJobServiceReportsFailureAndCloses(t *testing.T) {
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(context.Context, CheckOptions) (*CheckResult, error) {
+		check: func(context.Context, domain.CheckOptions) (*domain.CheckResult, error) {
 			return nil, errors.New("check failed")
 		},
 		scan: unexpectedQualityScan(t),

@@ -63,7 +63,7 @@ func (s *HTTPServer) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := s.database.CreateStudy(study); err != nil {
+	if err := s.services.CreateStudy(study); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -81,7 +81,7 @@ func (s *HTTPServer) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 // @Router       /api/v1/studies [get]
 func (s *HTTPServer) handleListStudies(w http.ResponseWriter, r *http.Request) {
 
-	ids := s.database.ListStudies()
+	ids := s.services.ListStudies()
 	s.auditRequest(r, "list_studies", "", map[string]interface{}{
 		"count": len(ids),
 	})
@@ -111,7 +111,7 @@ func (s *HTTPServer) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	study, err := s.database.GetStudy(studyID)
+	study, err := s.services.GetStudy(studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -160,7 +160,7 @@ func (s *HTTPServer) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	study, err := s.database.GetStudy(studyID)
+	study, err := s.services.GetStudy(studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -176,7 +176,7 @@ func (s *HTTPServer) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 		study.Channels = req.Channels
 	}
 
-	if err := s.database.UpdateStudy(study); err != nil {
+	if err := s.services.UpdateStudy(study); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -204,7 +204,7 @@ func (s *HTTPServer) handleDeleteStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.database.DeleteStudyWithAuditDetail(studyID, requestAuditDetail(r)); err != nil {
+	if err := s.services.DeleteStudyWithAuditDetail(studyID, requestAuditDetail(r)); err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
@@ -242,7 +242,7 @@ func (s *HTTPServer) handleSearchStudies(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	results, err := s.database.FindStudies(attrs)
+	results, err := s.services.FindStudies(attrs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

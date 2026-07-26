@@ -7,31 +7,26 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-type CheckIssue = application.CheckIssue
-type CheckResult = application.CheckResult
-type CheckOptions = application.CheckOptions
-
 // Check validates metadata references and local SSTable readability.
-func (db *DB) Check() (*CheckResult, error) {
-	return db.CheckWithOptions(CheckOptions{})
+func (db *DB) Check() (*domain.CheckResult, error) {
+	return db.CheckWithOptions(domain.CheckOptions{})
 }
 
 // CheckWithOptions validates metadata references and optionally local SSTable readability.
-func (db *DB) CheckWithOptions(opts CheckOptions) (*CheckResult, error) {
+func (db *DB) CheckWithOptions(opts domain.CheckOptions) (*domain.CheckResult, error) {
 	return db.CheckWithOptionsContext(context.Background(), opts)
 }
 
 // CheckWithOptionsContext validates metadata and honors cancellation between files.
-func (db *DB) CheckWithOptionsContext(ctx context.Context, opts CheckOptions) (*CheckResult, error) {
+func (db *DB) CheckWithOptionsContext(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	res := &CheckResult{OK: true}
+	res := &domain.CheckResult{OK: true}
 	referenced := make(map[string]struct{})
 
 	studies := db.store.GetAll()
@@ -113,7 +108,7 @@ func (db *DB) CheckWithOptionsContext(ctx context.Context, opts CheckOptions) (*
 	return res, nil
 }
 
-func (db *DB) checkStudyMetadata(study *domain.Study, res *CheckResult) {
+func (db *DB) checkStudyMetadata(study *domain.Study, res *domain.CheckResult) {
 	if study.StudyID == "" {
 		res.InvalidStudies++
 		res.AddIssue("error", "", "", "study has empty study_id")
@@ -159,7 +154,7 @@ func (db *DB) checkStudyMetadata(study *domain.Study, res *CheckResult) {
 	}
 }
 
-func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *CheckResult) {
+func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *domain.CheckResult) {
 	if ref.IndexRange.End != 0 && ref.IndexRange.End <= ref.IndexRange.Start {
 		res.IndexRangeMismatches++
 		res.AddIssue("error", studyID, ref.FilePath, fmt.Sprintf("sstable ref index range is invalid: [%d,%d)", ref.IndexRange.Start, ref.IndexRange.End))
@@ -172,7 +167,7 @@ func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res
 	}
 }
 
-func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *CheckResult) {
+func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *domain.CheckResult) {
 	if header.NumBlocks > 0 && header.MaxIndex <= header.MinIndex {
 		res.IndexRangeMismatches++
 		res.AddIssue("error", studyID, path, fmt.Sprintf("sstable header index range is invalid: [%d,%d)", header.MinIndex, header.MaxIndex))
@@ -186,7 +181,7 @@ func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, he
 	}
 }
 
-func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *CheckResult) {
+func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *domain.CheckResult) {
 	entries := r.BlockIndexEntries()
 	res.CheckedBlocks += len(entries)
 	if checked, err := r.VerifyBlockCRCs(); err != nil {
@@ -215,7 +210,7 @@ func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *C
 	}
 }
 
-func (db *DB) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *CheckResult) {
+func (db *DB) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *domain.CheckResult) {
 	if len(refs) == 0 {
 		if study.EndIndex > study.StartIndex || study.NumSamples > 0 {
 			res.IndexRangeMismatches++
@@ -264,7 +259,7 @@ func (db *DB) resolveSSTablePath(path string) string {
 	return filepath.Clean(filepath.Join(db.dataDir, path))
 }
 
-func (db *DB) findOrphanSSTables(referenced map[string]struct{}, res *CheckResult) error {
+func (db *DB) findOrphanSSTables(referenced map[string]struct{}, res *domain.CheckResult) error {
 	root := filepath.Join(db.dataDir, "sstables")
 	if _, err := os.Stat(root); err != nil {
 		if os.IsNotExist(err) {

@@ -42,7 +42,7 @@ func (s *HTTPServer) auditRequest(r *http.Request, action, studyID string, detai
 	for k, v := range detail {
 		auditDetail[k] = v
 	}
-	s.database.Audit(action, studyID, auditDetail)
+	s.services.Audit(action, studyID, auditDetail)
 }
 
 func sourceFileFromRequest(r *http.Request, originalName, storedPath string) *domain.SourceFileMetadata {

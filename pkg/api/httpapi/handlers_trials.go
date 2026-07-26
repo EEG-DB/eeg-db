@@ -42,7 +42,7 @@ func (s *HTTPServer) handleQueryTrials(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	trials, err := s.database.QueryTrials(studyID, filter)
+	trials, err := s.services.QueryTrials(studyID, filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

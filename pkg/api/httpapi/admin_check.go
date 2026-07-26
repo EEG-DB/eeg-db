@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // handleAdminCheck runs a read-only integrity check.
@@ -14,9 +14,9 @@ import (
 // @Produce      json
 // @Param        quick  query  bool  false  "Skip expensive checksum verification"
 // @Param        async  query  bool  false  "Submit as an asynchronous job"
-// @Success      200  {object}  application.CheckResult
+// @Success      200  {object}  domain.CheckResult
 // @Success      202  {object}  application.AdminJob
-// @Failure      409  {object}  application.CheckResult
+// @Failure      409  {object}  domain.CheckResult
 // @Router       /api/v1/admin/check [get]
 func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 	quick := r.URL.Query().Get("quick")
@@ -27,7 +27,7 @@ func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := s.database.CheckWithOptionsContext(r.Context(), application.CheckOptions{Quick: quickMode})
+	result, err := s.services.CheckWithOptionsContext(r.Context(), domain.CheckOptions{Quick: quickMode})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

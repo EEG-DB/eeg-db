@@ -16,7 +16,7 @@ import (
 // @Success      200  {object}  map[string]interface{}
 // @Router       /api/v1/admin/tokens [get]
 func (s *HTTPServer) listAPITokens(w http.ResponseWriter, r *http.Request) {
-	tokens, err := s.database.Auth().ListTokens()
+	tokens, err := s.services.Auth().ListTokens()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -61,7 +61,7 @@ func (s *HTTPServer) createAPIToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	plain, rec, err := s.database.Auth().CreateToken(req.Name, auth.Role(req.Role))
+	plain, rec, err := s.services.Auth().CreateToken(req.Name, auth.Role(req.Role))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -89,7 +89,7 @@ func (s *HTTPServer) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid token id")
 		return
 	}
-	if err := s.database.Auth().RevokeByID(id); err != nil {
+	if err := s.services.Auth().RevokeByID(id); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -104,7 +104,7 @@ func (s *HTTPServer) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Reque
 // @Success      200  {object}  map[string]interface{}
 // @Router       /api/v1/auth/nonce [get]
 func (s *HTTPServer) handleAuthNonce(w http.ResponseWriter, r *http.Request) {
-	svc := s.database.Auth()
+	svc := s.services.Auth()
 	if svc == nil || !svc.Enabled() {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"auth_enabled": false})
 		return

@@ -8,13 +8,28 @@ import (
 )
 
 type tcpServiceStub struct {
-	application.TCPService
+	application.TCPStudyService
+	application.SignalReadService
+	application.TCPSignalWriteService
+	application.TCPEventService
+	application.TCPRuntimeService
 }
 
 func TestNewTCPServerWithService(t *testing.T) {
-	service := tcpServiceStub{}
-	server := NewTCPServerWithService(service, TCPServerConfig{}, nil)
+	services := tcpTestServices()
+	server := NewTCPServerWithService(services, TCPServerConfig{}, nil)
 
 	require.NotNil(t, server)
-	require.Equal(t, service, server.database)
+	require.Equal(t, services, server.services)
+}
+
+func tcpTestServices() application.TCPServices {
+	service := tcpServiceStub{}
+	return application.TCPServices{
+		TCPStudyService:       service,
+		SignalReadService:     service,
+		TCPSignalWriteService: service,
+		TCPEventService:       service,
+		TCPRuntimeService:     service,
+	}
 }

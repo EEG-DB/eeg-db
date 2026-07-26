@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -71,7 +70,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.database.GetStudy(studyID)
+	study, err := s.services.GetStudy(studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -129,14 +128,14 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		TrialID:    q.Get("trial_id"),
 		Source:     q.Get("source"),
 	}
-	events, err := s.database.QueryEvents(studyID, filter)
+	events, err := s.services.QueryEvents(studyID, filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	artifacts := []domain.Event(nil)
 	if rejectArtifact {
-		artifacts, err = s.database.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
+		artifacts, err = s.services.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -146,7 +145,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 	sums := make(map[uint16][]float64, len(channelIDs))
 	sumSquares := make(map[uint16][]float64, len(channelIDs))
 	channelCounts := make(map[uint16]int, len(channelIDs))
-	meta := make(map[uint16]application.ChannelQueryResult, len(channelIDs))
+	meta := make(map[uint16]domain.ChannelQueryResult, len(channelIDs))
 	for _, cid := range channelIDs {
 		sums[cid] = make([]float64, expectedSamples)
 		sumSquares[cid] = make([]float64, expectedSamples)
@@ -167,7 +166,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		if int(endIndex-startIndex) != expectedSamples {
 			continue
 		}
-		results, err := s.database.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
+		results, err := s.services.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -274,7 +273,7 @@ func parseBaselineMS(startValue, endValue string) (*int64, *int64, error) {
 	return &start, &end, nil
 }
 
-func channelSamplesAsFloat64(result application.ChannelQueryResult) ([]float64, error) {
+func channelSamplesAsFloat64(result domain.ChannelQueryResult) ([]float64, error) {
 	switch samples := result.Samples.(type) {
 	case []float64:
 		return append([]float64(nil), samples...), nil
