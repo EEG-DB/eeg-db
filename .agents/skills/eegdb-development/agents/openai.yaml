@@ -1,0 +1,4 @@
+interface:
+  display_name: "EEGDB Development"
+  short_description: "Commit-focused EEGDB project development"
+  default_prompt: "Use $eegdb-development to implement this EEGDB change with clean code and one commit per completed item."
