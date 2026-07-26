@@ -3,6 +3,7 @@ package tcpapi
 import (
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
@@ -29,9 +30,29 @@ func protobufServiceError(err error) error {
 	if err == nil {
 		return nil
 	}
+	message := err.Error()
+	lower := strings.ToLower(message)
+	code := protocolv1.ErrorCode_ERROR_CODE_INTERNAL
+	retryable := true
+	switch {
+	case strings.Contains(lower, "not found"), strings.Contains(lower, "does not exist"):
+		code = protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND
+		retryable = false
+	case strings.Contains(lower, "already exists"), strings.Contains(lower, "conflict"):
+		code = protocolv1.ErrorCode_ERROR_CODE_CONFLICT
+		retryable = false
+	case strings.Contains(lower, "limit"), strings.Contains(lower, "too many"), strings.Contains(lower, "too large"), strings.Contains(lower, "exceeds"):
+		code = protocolv1.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED
+		retryable = false
+	case strings.Contains(lower, "invalid"), strings.Contains(lower, "required"), strings.Contains(lower, "out of range"),
+		strings.Contains(lower, "unsupported"), strings.Contains(lower, "mismatch"), strings.Contains(lower, "must be"):
+		code = protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST
+		retryable = false
+	}
 	return &protobufRequestError{
-		code:    protocolv1.ErrorCode_ERROR_CODE_INTERNAL,
-		message: err.Error(),
+		code:      code,
+		message:   message,
+		retryable: retryable,
 	}
 }
 

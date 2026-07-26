@@ -123,6 +123,8 @@ type TCPRuntimeService interface {
 	Auth() *auth.Service
 	Audit(action, studyID string, detail map[string]interface{})
 	Stats() map[string]interface{}
+	StorageStats() map[string]interface{}
+	MemTableStats() map[string]interface{}
 }
 
 // TCPService is the smaller application boundary used by the TCP transport.

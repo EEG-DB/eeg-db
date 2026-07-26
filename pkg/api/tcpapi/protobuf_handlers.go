@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"sort"
 	"time"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
@@ -276,13 +277,54 @@ func eventFilterFromProto(filter *protocolv1.EventFilter) (common.QueryEventsFil
 }
 
 func (s *TCPServer) handleProtobufStats() (*protocolv1.Envelope, error) {
-	stats := s.database.Stats()
-	response := &protocolv1.StatsResponse{StudyCount: uint64(numberFromMap(stats, "studies"))}
-	if storage, ok := stats["storage_stats"].(map[string]interface{}); ok {
-		response.ReferencedSstableCount = uint64(numberFromMap(storage, "referenced_sstables"))
-		response.ReferencedSstableBytes = uint64(numberFromMap(storage, "referenced_bytes"))
+	response := &protocolv1.StatsResponse{StudyCount: uint64(len(s.database.ListStudies()))}
+	storage := s.database.StorageStats()
+	response.ReferencedSstableCount = nonNegativeUint64(numberFromMap(storage, "referenced_sstables"))
+	response.ReferencedSstableBytes = nonNegativeUint64(numberFromMap(storage, "referenced_bytes"))
+
+	memtables := s.database.MemTableStats()
+	sizes := stringInt64Map(memtables["sizes"])
+	records := stringInt64Map(memtables["records"])
+	ids := make([]string, 0, len(sizes)+len(records))
+	seen := make(map[string]struct{}, len(sizes)+len(records))
+	for id := range sizes {
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	for id := range records {
+		if _, ok := seen[id]; !ok {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		response.Memtables = append(response.Memtables, &protocolv1.MemTableStats{
+			StudyId: id, SizeBytes: sizes[id], RecordCount: records[id],
+		})
 	}
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_StatsResponse{StatsResponse: response}}, nil
+}
+
+func stringInt64Map(value any) map[string]int64 {
+	switch values := value.(type) {
+	case map[string]int64:
+		return values
+	case map[string]interface{}:
+		out := make(map[string]int64, len(values))
+		for key := range values {
+			out[key] = numberFromMap(values, key)
+		}
+		return out
+	default:
+		return map[string]int64{}
+	}
+}
+
+func nonNegativeUint64(value int64) uint64 {
+	if value < 0 {
+		return 0
+	}
+	return uint64(value)
 }
 
 func numberFromMap(values map[string]interface{}, key string) int64 {

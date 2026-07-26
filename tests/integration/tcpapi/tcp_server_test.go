@@ -74,6 +74,16 @@ func TestProtobufTCPWriteReadAndEvents(t *testing.T) {
 	require.Len(t, eventRead.GetReadEventsResponse().GetEvents(), 1)
 	assert.Equal(t, "S1", eventRead.GetReadEventsResponse().GetEvents()[0].GetCode())
 
+	requestID++
+	stats := exchange(t, conn, reader, envelope(requestID, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_StatsRequest{StatsRequest: &protocolv1.StatsRequest{}},
+	})).GetStatsResponse()
+	assert.Equal(t, uint64(1), stats.GetStudyCount())
+	require.Len(t, stats.GetMemtables(), 1)
+	assert.Equal(t, studyID, stats.GetMemtables()[0].GetStudyId())
+	assert.Equal(t, int64(len(samples)), stats.GetMemtables()[0].GetRecordCount())
+	assert.Positive(t, stats.GetMemtables()[0].GetSizeBytes())
+
 	got, err := database.QueryChannelFloat32ByIndex(studyID, 0, 0, 3)
 	require.NoError(t, err)
 	assert.Equal(t, samples, got)

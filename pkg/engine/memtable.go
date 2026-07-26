@@ -250,6 +250,20 @@ func (mt *MemTable) Size() int64 {
 	return mt.size + extra
 }
 
+// RecordCount returns the total number of samples currently held in memory.
+func (mt *MemTable) RecordCount() int64 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	var count int64
+	for _, records := range mt.records {
+		count += int64(len(records))
+	}
+	for _, typed := range mt.typed {
+		count += int64(typed.count())
+	}
+	return count
+}
+
 // IsFull checks if memtable has reached max size
 func (mt *MemTable) IsFull() bool {
 	mt.mu.RLock()
@@ -822,4 +836,15 @@ func (mm *MemTableManager) GetMemTableSize(studyID string) int64 {
 		return 0
 	}
 	return mt.Size()
+}
+
+// GetMemTableRecordCount returns the number of samples held for a study.
+func (mm *MemTableManager) GetMemTableRecordCount(studyID string) int64 {
+	mm.mu.RLock()
+	mt, ok := mm.tables[studyID]
+	mm.mu.RUnlock()
+	if !ok {
+		return 0
+	}
+	return mt.RecordCount()
 }

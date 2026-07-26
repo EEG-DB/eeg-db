@@ -1,6 +1,7 @@
 package tcpapi
 
 import (
+	"errors"
 	"testing"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
@@ -54,4 +55,26 @@ func TestDispatchProtobufUnsupportedResponseDoesNotClose(t *testing.T) {
 	require.False(t, closeConnection)
 	assert.Equal(t, protocolv1.ErrorCode_ERROR_CODE_UNSUPPORTED_MESSAGE, response.GetErrorResponse().GetCode())
 	assert.Equal(t, uint64(7), response.GetRequestId())
+}
+
+func TestProtobufServiceErrorClassification(t *testing.T) {
+	tests := []struct {
+		message   string
+		code      protocolv1.ErrorCode
+		retryable bool
+	}{
+		{"study s1 not found", protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, false},
+		{"study s1 already exists", protocolv1.ErrorCode_ERROR_CODE_CONFLICT, false},
+		{"sample limit exceeded", protocolv1.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED, false},
+		{"channel out of range", protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, false},
+		{"disk temporarily unavailable", protocolv1.ErrorCode_ERROR_CODE_INTERNAL, true},
+	}
+	for _, test := range tests {
+		t.Run(test.message, func(t *testing.T) {
+			converted, ok := protobufServiceError(errors.New(test.message)).(*protobufRequestError)
+			require.True(t, ok)
+			assert.Equal(t, test.code, converted.code)
+			assert.Equal(t, test.retryable, converted.retryable)
+		})
+	}
 }

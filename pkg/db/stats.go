@@ -51,11 +51,14 @@ func (db *DB) StorageStats() map[string]interface{} {
 func (db *DB) MemTableStats() map[string]interface{} {
 	studyIDs := db.memtables.GetAllStudyIDs()
 	sizes := make(map[string]int64)
+	records := make(map[string]int64)
 	for _, id := range studyIDs {
 		sizes[id] = db.memtables.GetMemTableSize(id)
+		records[id] = db.memtables.GetMemTableRecordCount(id)
 	}
 	return map[string]interface{}{
 		"study_count": len(studyIDs),
 		"sizes":       sizes,
+		"records":     records,
 	}
 }
