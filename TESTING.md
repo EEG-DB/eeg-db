@@ -63,7 +63,7 @@ Phase 1 起，Study 元数据与属性索引持久化在 **`{dataDir}/meta/meta.
 - 启动时扫描目录、自动 JSON 导入
 - 基于 JSON 文件 + 内存倒排索引的测试夹具
 
-`pkg/meta` 测试统一用 **`t.TempDir()`** 建库，`migrate()` 创建 `studies` / `study_attrs` / `meta_kv` / `schema_migrations` 表。参见 `pkg/meta/migrate_test.go`、`store_test.go`。
+`pkg/meta` 测试统一用 **`t.TempDir()`** 建库，`migrate()` 在单个事务中创建当前完整元数据 Schema，并通过 SQLite `user_version` 标记基线版本。参见 `pkg/meta/migrate_test.go`、`store_test.go`。
 
 #### 单测数据目录布局
 

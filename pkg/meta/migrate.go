@@ -5,14 +5,9 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 6
+const schemaVersion = 1
 
-const schemaV1 = `
-CREATE TABLE IF NOT EXISTS schema_migrations (
-    version     INTEGER PRIMARY KEY,
-    applied_at  TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
+const currentSchema = `
 CREATE TABLE IF NOT EXISTS studies (
     study_id    TEXT PRIMARY KEY NOT NULL,
     payload     BLOB NOT NULL,
@@ -35,33 +30,35 @@ CREATE TABLE IF NOT EXISTS meta_kv (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
-`
 
-const schemaV2 = `
 CREATE TABLE IF NOT EXISTS pending_gc (
     file_path   TEXT PRIMARY KEY NOT NULL,
     deleted_at  TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_pending_gc_deleted_at ON pending_gc(deleted_at);
-`
 
-const schemaV3 = `
 CREATE TABLE IF NOT EXISTS study_events (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id     TEXT NOT NULL DEFAULT '',
     study_id     TEXT NOT NULL,
+    event_type   TEXT NOT NULL DEFAULT '',
     onset_us     INTEGER NOT NULL,
     channel_id   INTEGER NOT NULL,
     code         TEXT NOT NULL,
     duration_us  INTEGER NOT NULL DEFAULT 0,
-    description  TEXT NOT NULL DEFAULT ''
+    description  TEXT NOT NULL DEFAULT '',
+    trial_id     TEXT NOT NULL DEFAULT '',
+    source       TEXT NOT NULL DEFAULT '',
+    confidence   REAL NOT NULL DEFAULT 0,
+    attributes_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX IF NOT EXISTS idx_study_events_study_onset ON study_events(study_id, onset_us);
 CREATE INDEX IF NOT EXISTS idx_study_events_study_code ON study_events(study_id, code);
-`
+CREATE INDEX IF NOT EXISTS idx_study_events_study_type ON study_events(study_id, event_type, onset_us);
+CREATE INDEX IF NOT EXISTS idx_study_events_study_trial ON study_events(study_id, trial_id, onset_us);
 
-const schemaV4 = `
 CREATE TABLE IF NOT EXISTS api_tokens (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     token_hash  TEXT NOT NULL UNIQUE,
@@ -72,9 +69,7 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 );
 
 CREATE INDEX IF NOT EXISTS idx_api_tokens_active ON api_tokens(revoked_at);
-`
 
-const schemaV5 = `
 CREATE TABLE IF NOT EXISTS quality_annotations (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     study_id           TEXT NOT NULL,
@@ -125,95 +120,33 @@ CREATE INDEX IF NOT EXISTS idx_quality_summaries_study
     ON quality_summaries(study_id);
 `
 
-const schemaV6 = `
-ALTER TABLE study_events ADD COLUMN event_id TEXT NOT NULL DEFAULT '';
-ALTER TABLE study_events ADD COLUMN event_type TEXT NOT NULL DEFAULT '';
-ALTER TABLE study_events ADD COLUMN trial_id TEXT NOT NULL DEFAULT '';
-ALTER TABLE study_events ADD COLUMN source TEXT NOT NULL DEFAULT '';
-ALTER TABLE study_events ADD COLUMN confidence REAL NOT NULL DEFAULT 0;
-ALTER TABLE study_events ADD COLUMN attributes_json TEXT NOT NULL DEFAULT '{}';
-
-CREATE INDEX IF NOT EXISTS idx_study_events_study_type ON study_events(study_id, event_type, onset_us);
-CREATE INDEX IF NOT EXISTS idx_study_events_study_trial ON study_events(study_id, trial_id, onset_us);
-`
-
 func migrate(db *sql.DB) error {
 	var userVersion int
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
 		return fmt.Errorf("read user_version: %w", err)
 	}
 
-	if userVersion >= schemaVersion {
+	if userVersion == schemaVersion {
 		return nil
 	}
-
-	if userVersion == 0 {
-		if _, err := db.Exec(schemaV1); err != nil {
-			return fmt.Errorf("apply schema v1: %w", err)
-		}
-		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (1)`); err != nil {
-			return fmt.Errorf("record migration v1: %w", err)
-		}
-		userVersion = 1
+	if userVersion != 0 {
+		return fmt.Errorf("unsupported metadata schema version %d; expected %d", userVersion, schemaVersion)
 	}
 
-	if userVersion == 1 {
-		if _, err := db.Exec(schemaV2); err != nil {
-			return fmt.Errorf("apply schema v2: %w", err)
-		}
-		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (2)`); err != nil {
-			return fmt.Errorf("record migration v2: %w", err)
-		}
-		userVersion = 2
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin schema initialization: %w", err)
 	}
+	defer tx.Rollback()
 
-	if userVersion == 2 {
-		if _, err := db.Exec(schemaV3); err != nil {
-			return fmt.Errorf("apply schema v3: %w", err)
-		}
-		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (3)`); err != nil {
-			return fmt.Errorf("record migration v3: %w", err)
-		}
-		userVersion = 3
+	if _, err := tx.Exec(currentSchema); err != nil {
+		return fmt.Errorf("initialize metadata schema: %w", err)
 	}
-
-	if userVersion == 3 {
-		if _, err := db.Exec(schemaV4); err != nil {
-			return fmt.Errorf("apply schema v4: %w", err)
-		}
-		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (4)`); err != nil {
-			return fmt.Errorf("record migration v4: %w", err)
-		}
-		if _, err := db.Exec(`PRAGMA user_version = 4`); err != nil {
-			return fmt.Errorf("set user_version: %w", err)
-		}
-		userVersion = 4
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+		return fmt.Errorf("set metadata schema version: %w", err)
 	}
-
-	if userVersion == 4 {
-		if _, err := db.Exec(schemaV5); err != nil {
-			return fmt.Errorf("apply schema v5: %w", err)
-		}
-		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (5)`); err != nil {
-			return fmt.Errorf("record migration v5: %w", err)
-		}
-		if _, err := db.Exec(`PRAGMA user_version = 5`); err != nil {
-			return fmt.Errorf("set user_version: %w", err)
-		}
-		userVersion = 5
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit metadata schema: %w", err)
 	}
-
-	if userVersion == 5 {
-		if _, err := db.Exec(schemaV6); err != nil {
-			return fmt.Errorf("apply schema v6: %w", err)
-		}
-		if _, err := db.Exec(`INSERT INTO schema_migrations(version) VALUES (6)`); err != nil {
-			return fmt.Errorf("record migration v6: %w", err)
-		}
-		if _, err := db.Exec(`PRAGMA user_version = 6`); err != nil {
-			return fmt.Errorf("set user_version: %w", err)
-		}
-	}
-
 	return nil
 }

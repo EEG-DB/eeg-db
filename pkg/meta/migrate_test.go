@@ -26,9 +26,33 @@ func TestMigrateCreatesSchema(t *testing.T) {
 
 	var tableCount int
 	require.NoError(t, db.QueryRow(
-		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('studies','study_attrs','meta_kv','schema_migrations')`,
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
+			'studies','study_attrs','meta_kv','pending_gc','study_events',
+			'api_tokens','quality_annotations','quality_summaries'
+		)`,
 	).Scan(&tableCount))
-	assert.Equal(t, 4, tableCount)
+	assert.Equal(t, 8, tableCount)
+
+	var eventColumnCount int
+	require.NoError(t, db.QueryRow(
+		`SELECT COUNT(*) FROM pragma_table_info('study_events')
+		 WHERE name IN ('event_id','event_type','trial_id','source','confidence','attributes_json')`,
+	).Scan(&eventColumnCount))
+	assert.Equal(t, 6, eventColumnCount)
+
+	require.NoError(t, migrate(db))
+}
+
+func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "meta.db"))
+	require.NoError(t, err)
+	defer db.Close()
+
+	_, err = db.Exec(`PRAGMA user_version = 2`)
+	require.NoError(t, err)
+
+	err = migrate(db)
+	require.ErrorContains(t, err, "unsupported metadata schema version 2")
 }
 
 func TestNewStoreRunsMigrate(t *testing.T) {
