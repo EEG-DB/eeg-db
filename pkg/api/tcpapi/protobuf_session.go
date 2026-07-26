@@ -9,6 +9,7 @@ import (
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -16,7 +17,7 @@ const protobufHandshakeTimeout = 5 * time.Second
 
 func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 	remoteAddr := conn.RemoteAddr().String()
-	connectionID := common.NewTraceID()
+	connectionID := logging.NewTraceID()
 	started := time.Now()
 	reader := NewProtobufFrameReader(conn)
 	s.logger.Info("tcp connection opened", "connection_id", connectionID, "remote", remoteAddr)
@@ -110,14 +111,14 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 		if readErr != nil {
 			if isNetworkTimeout(readErr) {
 				s.readTimeouts.Add(1)
-				common.ObserveOperation("tcp_read_timeout", 0)
+				logging.ObserveOperation("tcp_read_timeout", 0)
 				s.logger.Debug("tcp read timeout", "remote", remoteAddr)
 				continue
 			}
 			if IsRecoverableFrameError(readErr) {
 				consecutiveInvalid++
 				totalInvalid := s.invalidFrames.Add(1)
-				common.ObserveOperation("tcp_invalid_frame", 0)
+				logging.ObserveOperation("tcp_invalid_frame", 0)
 				if shouldLogInvalidFrame(totalInvalid) {
 					s.logger.Warn("recoverable protobuf frame error",
 						"remote", remoteAddr,
@@ -185,7 +186,7 @@ func (s *TCPServer) writeProtobufEnvelope(conn net.Conn, envelope *protocolv1.En
 	err := WriteProtobufEnvelope(conn, envelope)
 	if isNetworkTimeout(err) {
 		s.writeTimeouts.Add(1)
-		common.ObserveOperation("tcp_write_timeout", 0)
+		logging.ObserveOperation("tcp_write_timeout", 0)
 	}
 	return err
 }

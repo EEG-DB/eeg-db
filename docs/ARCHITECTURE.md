@@ -73,11 +73,12 @@ storage-specific helpers.
 
 ## Cross-cutting services
 
-- `pkg/logging`: log-file ownership, routing, and rotation.
+- `pkg/logging`: process logger construction, runtime levels, performance
+  metrics, log-file ownership, routing, and rotation.
 - `pkg/auth`: authentication and authorization.
 - `pkg/audit`: durable audit records.
 - `pkg/ipallow`: network allow-list parsing and matching.
-- `pkg/common`: legacy shared domain and observability primitives.
+- `pkg/common`: legacy shared domain and utility primitives.
 
 Avoid adding unrelated helpers to `pkg/common`. Prefer a focused package, and
 migrate existing common code gradually to prevent dependency cycles.

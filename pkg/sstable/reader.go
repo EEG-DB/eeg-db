@@ -7,11 +7,12 @@ import (
 	"os"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 const mmapThresholdBytes = 64 * 1024 * 1024 // 64MB
 
-var readerLogger = common.L("sstable.reader")
+var readerLogger = logging.L("sstable.reader")
 
 // Reader reads SSTable files
 type Reader struct {
@@ -29,7 +30,7 @@ type Reader struct {
 
 // NewReader opens an SSTable file for reading
 func NewReader(path string) (*Reader, error) {
-	defer common.StartTimer(readerLogger, "open", "path", path)()
+	defer logging.StartTimer(readerLogger, "open", "path", path)()
 	readerLogger.Debug("opening sstable", "path", path)
 	file, err := os.Open(path)
 	if err != nil {
@@ -252,7 +253,7 @@ func (r *Reader) VerifyBlockCRCs() (int, error) {
 
 // ReadChannel reads all int16 ADC samples for a channel across all blocks.
 func (r *Reader) ReadChannel(channelID uint16) ([]int16, error) {
-	defer common.StartTimer(readerLogger, "read_channel", "channel_id", channelID, "path", r.path)()
+	defer logging.StartTimer(readerLogger, "read_channel", "channel_id", channelID, "path", r.path)()
 	readerLogger.Debug("read channel", "channel_id", channelID, "path", r.path)
 	chunks, err := r.readAllChunks(channelID)
 	if err != nil {

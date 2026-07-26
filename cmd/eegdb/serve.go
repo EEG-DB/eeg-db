@@ -5,7 +5,6 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/api/tcpapi"
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -23,7 +22,7 @@ type serverResult struct {
 }
 
 func runServers(cfg config.Config, logFiles *logging.Manager) error {
-	log := common.L("main")
+	log := logging.L("main")
 
 	if !cfg.Server.HTTPEnabled && !cfg.Server.TCPEnabled {
 		return fmt.Errorf("no server protocol enabled")

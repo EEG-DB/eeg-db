@@ -10,9 +10,9 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ipallow"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 // HTTPServerConfig configures the HTTP API server.
@@ -51,9 +51,9 @@ func NewHTTPServer(database *db.DB, cfg HTTPServerConfig, accessLogger *slog.Log
 // NewHTTPServerWithService creates an HTTP API server from the application
 // service boundary. It is useful for embedding and focused transport tests.
 func NewHTTPServerWithService(database api.HTTPService, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
-	logger := common.L("api")
+	logger := logging.L("api")
 	if accessLogger == nil {
-		accessLogger = common.L("http.access")
+		accessLogger = logging.L("http.access")
 	}
 
 	readTO := cfg.ReadTimeout

@@ -105,7 +105,8 @@ testdata/                 # 可选
 | `pkg/ingest` | `edf_test.go`, `edf_export_test.go` | EDF 导入/导出、动态 EDF fixture |
 | `pkg/api` | `server_test.go`, `admin_logging_test.go` | HTTP Study CRUD、查询、**batch**、EDF、admin logging |
 | `pkg/api/httpapi`, `pkg/api/tcpapi` | `protobuf_*_test.go` | 生成的 Protobuf v1 消息、HTTP 写入与 EDB/TCP 帧 |
-| `pkg/common` | `types_test.go`, `logger_test.go`, `perf_test.go`, `logconfig_test.go` | 类型、slog、性能日志配置 |
+| `pkg/common` | `types_test.go` | 共享领域类型 |
+| `pkg/logging` | `logger_test.go`, `perf_test.go`, `settings_test.go`, `manager_test.go` | slog、性能日志配置、日志文件生命周期 |
 
 运行全部单元测试：
 

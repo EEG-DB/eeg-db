@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/common"
 )
 
 // Config describes every log file owned by the process.
@@ -39,8 +38,8 @@ func NewManager(cfg Config) (*Manager, error) {
 	}
 
 	manager := &Manager{
-		accessBase: common.NewLogger(common.LogConfig{
-			Level:  common.Level(),
+		accessBase: NewLogger(LogConfig{
+			Level:  Level(),
 			Format: cfg.Format,
 			Output: io.Discard,
 		}),
@@ -54,8 +53,8 @@ func NewManager(cfg Config) (*Manager, error) {
 				return nil, fmt.Errorf("initialize access log: %w", err)
 			}
 			manager.outputs = append(manager.outputs, output)
-			manager.accessBase = common.NewLogger(common.LogConfig{
-				Level:  common.Level(),
+			manager.accessBase = NewLogger(LogConfig{
+				Level:  Level(),
 				Format: cfg.Format,
 				Output: output,
 			})
@@ -69,7 +68,7 @@ func NewManager(cfg Config) (*Manager, error) {
 			return nil, fmt.Errorf("initialize audit log: %w", err)
 		}
 		manager.outputs = append(manager.outputs, output)
-		manager.audit = audit.NewLogger(output)
+		manager.audit = audit.NewLoggerWithLogID(output, ProcessLogID())
 	}
 	return manager, nil
 }
@@ -77,7 +76,7 @@ func NewManager(cfg Config) (*Manager, error) {
 // AccessLogger returns the shared access output with a protocol component.
 func (m *Manager) AccessLogger(component string) *slog.Logger {
 	if m == nil {
-		return common.NewLogger(common.LogConfig{Output: io.Discard}).With("component", component)
+		return NewLogger(LogConfig{Output: io.Discard}).With("component", component)
 	}
 	return m.accessBase.With("component", component)
 }

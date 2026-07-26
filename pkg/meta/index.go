@@ -7,9 +7,10 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
-var indexLog = common.L("meta.index")
+var indexLog = logging.L("meta.index")
 
 // Index provides inverted index for Study attributes backed by SQLite.
 type Index struct {

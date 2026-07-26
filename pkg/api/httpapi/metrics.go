@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 // handleMetrics godoc
@@ -87,7 +87,7 @@ func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "# TYPE eegdb_http_errors_total counter")
 	fmt.Fprintf(w, "eegdb_http_errors_total %d\n", s.httpMetrics.errors.Load())
 
-	opCounts, opDurations := common.OperationMetrics()
+	opCounts, opDurations := logging.OperationMetrics()
 	opNames := make([]string, 0, len(opCounts))
 	for name := range opCounts {
 		opNames = append(opNames, name)

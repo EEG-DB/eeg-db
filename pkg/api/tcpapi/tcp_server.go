@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/api"
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ipallow"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 // TCPServerConfig configures the TCP server.
@@ -55,9 +55,9 @@ func NewTCPServer(database *db.DB, cfg TCPServerConfig, accessLogger *slog.Logge
 // NewTCPServerWithService creates a TCP server from the application service
 // boundary. It is useful for embedding and focused transport tests.
 func NewTCPServerWithService(database api.TCPService, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
-	logger := common.L("tcp")
+	logger := logging.L("tcp")
 	if accessLogger == nil {
-		accessLogger = common.L("tcp.access")
+		accessLogger = logging.L("tcp.access")
 	}
 	return &TCPServer{
 		database:     database,

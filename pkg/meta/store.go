@@ -9,9 +9,10 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
-var storeLog = common.L("meta.store")
+var storeLog = logging.L("meta.store")
 
 // Store manages Study persistence in SQLite (meta.db).
 type Store struct {

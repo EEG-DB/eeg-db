@@ -11,11 +11,12 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
 )
 
-var memtableLogger = common.L("memtable")
+var memtableLogger = logging.L("memtable")
 
 // MemTableRecord is a single sample in memory.
 // Uses SampleIndex (per-channel, 0-based) instead of Timestamp for positioning.
@@ -288,7 +289,7 @@ func (mt *MemTable) NextIndex(channelID uint16) uint64 {
 // Flush writes memtable data to an SSTable file and returns the output path.
 // Data is grouped by fixed-size index blocks (e.g., every N samples per block).
 func (mt *MemTable) Flush(outputPath string, channels []common.ChannelDef, blockDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) (string, error) {
-	defer common.StartTimer(memtableLogger, "flush", "study_id", mt.studyID, "output_path", outputPath)()
+	defer logging.StartTimer(memtableLogger, "flush", "study_id", mt.studyID, "output_path", outputPath)()
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 

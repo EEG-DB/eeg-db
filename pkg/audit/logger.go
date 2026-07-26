@@ -1,17 +1,19 @@
 package audit
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"sync"
 	"time"
-
-	"github.com/eegdb/eegdb/pkg/common"
 )
 
 // Logger encodes audit records as JSONL to an injected output.
 type Logger struct {
 	output io.Writer
+	logID  string
 	mu     sync.Mutex
 }
 
@@ -26,7 +28,12 @@ type Record struct {
 
 // NewLogger creates an audit encoder writing to output.
 func NewLogger(output io.Writer) *Logger {
-	return &Logger{output: output}
+	return NewLoggerWithLogID(output, newLogID())
+}
+
+// NewLoggerWithLogID creates an audit encoder correlated with a process log ID.
+func NewLoggerWithLogID(output io.Writer, logID string) *Logger {
+	return &Logger{output: output, logID: logID}
 }
 
 // Log appends one record.
@@ -36,7 +43,7 @@ func (l *Logger) Log(action, studyID string, detail map[string]interface{}) {
 	}
 	rec := Record{
 		Time:   time.Now().UTC(),
-		LogID:  common.ProcessLogID(),
+		LogID:  l.logID,
 		Action: action,
 		Study:  studyID,
 		Detail: detail,
@@ -48,4 +55,12 @@ func (l *Logger) Log(action, studyID string, detail map[string]interface{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	_, _ = l.output.Write(append(data, '\n'))
+}
+
+func newLogID() string {
+	var data [8]byte
+	if _, err := rand.Read(data[:]); err != nil {
+		return fmt.Sprintf("%x", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(data[:])
 }

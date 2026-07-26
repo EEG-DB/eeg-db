@@ -10,15 +10,15 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 	eegdbtest "github.com/eegdb/eegdb/testing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAdminLoggingGETPUT(t *testing.T) {
-	common.Init(common.LogConfig{Level: slog.LevelInfo, Output: os.Stderr})
-	common.ApplyLogSettings(common.DefaultLogSettings())
+	logging.Init(logging.LogConfig{Level: slog.LevelInfo, Output: os.Stderr})
+	logging.ApplyLogSettings(logging.DefaultLogSettings())
 
 	srv := eegdbtest.NewHTTPHarness(t, httpapi.HTTPServerConfig{Port: 0})
 
@@ -42,9 +42,9 @@ func TestAdminLoggingGETPUT(t *testing.T) {
 		srv.Server.Handler().ServeHTTP(w, req)
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		s := common.GetLogSettings()
-		assert.True(t, common.DebugEnabled())
-		assert.True(t, common.PerfVerbose())
+		s := logging.GetLogSettings()
+		assert.True(t, logging.DebugEnabled())
+		assert.True(t, logging.PerfVerbose())
 		assert.Equal(t, int64(50), s.SlowThresholdMS)
 	})
 }

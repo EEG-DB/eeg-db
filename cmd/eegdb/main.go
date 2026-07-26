@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -74,7 +73,7 @@ func main() {
 		exit(1)
 	}
 
-	log := common.L("main")
+	log := logging.L("main")
 	log.Info("EEGDB starting")
 
 	if cmd.kind == commandToken {

@@ -5,10 +5,11 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 func runImport(dbOpts db.Options, edfPath string) error {
-	log := common.L("main")
+	log := logging.L("main")
 	log.Info("importing EDF", "file_path", edfPath)
 
 	d, err := db.Open(dbOpts)

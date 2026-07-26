@@ -4,12 +4,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/go-edflib"
 )
 
-var ingestLogger = common.L("ingest")
+var ingestLogger = logging.L("ingest")
 
 // EDFImporter imports EDF/BDF files into EEGDB via Teuniz EDFlib.
 type EDFImporter struct {
@@ -45,23 +46,23 @@ func NewEDFImporter(outputDir string, maxBlockDurationMs uint32, blockCodec eegc
 
 // ImportResult contains the result of an import operation.
 type ImportResult struct {
-	StudyID     string
-	NumChannels int
-	NumSamples  int64
-	NumBlocks   int
-	Duration    time.Duration
-	SSTablePath string
-	Channels    []common.ChannelDef
-	Events      []common.Event
-	StartIndex  uint64
-	EndIndex    uint64
-	StartTime            time.Time
-	DataRecordDurSec     float64
-	SourceFileFormat     string
-	SourceFormatWarning  string
-	PatientID            string
-	Completed            bool
-	LastRecord           int
+	StudyID             string
+	NumChannels         int
+	NumSamples          int64
+	NumBlocks           int
+	Duration            time.Duration
+	SSTablePath         string
+	Channels            []common.ChannelDef
+	Events              []common.Event
+	StartIndex          uint64
+	EndIndex            uint64
+	StartTime           time.Time
+	DataRecordDurSec    float64
+	SourceFileFormat    string
+	SourceFormatWarning string
+	PatientID           string
+	Completed           bool
+	LastRecord          int
 }
 
 // Import reads an EDF/BDF file and produces an SSTable + Study metadata.
@@ -91,12 +92,12 @@ func edfHeaderToChannels(hdr edflib.Header) []common.ChannelDef {
 			DataType:         common.DataTypeADC_RAW_INT16,
 			SampleRate:       sig.SampleRate,
 			SamplesPerRecord: sig.SamplesPerRecord,
-			PhysicalMin: sig.PhysicalMin,
-			PhysicalMax: sig.PhysicalMax,
-			DigitalMin:  int32(sig.DigitalMin),
-			DigitalMax:  int32(sig.DigitalMax),
-			Transducer:  strings.TrimSpace(sig.Transducer),
-			Prefilter:   strings.TrimSpace(sig.Prefilter),
+			PhysicalMin:      sig.PhysicalMin,
+			PhysicalMax:      sig.PhysicalMax,
+			DigitalMin:       int32(sig.DigitalMin),
+			DigitalMax:       int32(sig.DigitalMax),
+			Transducer:       strings.TrimSpace(sig.Transducer),
+			Prefilter:        strings.TrimSpace(sig.Prefilter),
 		}
 		digSpan := sig.DigitalMax - sig.DigitalMin
 		ch.ScaleFactor = (sig.PhysicalMax - sig.PhysicalMin) / float64(digSpan)

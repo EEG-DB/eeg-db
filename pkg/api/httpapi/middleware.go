@@ -9,6 +9,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/ipallow"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 type observabilityConfig struct {
@@ -87,13 +88,13 @@ func (s *HTTPServer) loggingMiddleware(next http.Handler) http.Handler {
 			s.accessLogger.Info("http access", accessArgs...)
 		}
 
-		if common.PerfEnabled() && elapsed >= common.SlowThreshold() {
+		if logging.PerfEnabled() && elapsed >= logging.SlowThreshold() {
 			perfArgs := append([]any{"category", "perf", "protocol", "http"}, baseArgs...)
 			perfArgs = append(perfArgs, "slow", true)
 			s.logger.Warn("slow request", perfArgs...)
-		} else if common.PerfEnabled() && common.PerfVerbose() {
+		} else if logging.PerfEnabled() && logging.PerfVerbose() {
 			perfArgs := append([]any{"category", "perf", "protocol", "http"}, baseArgs...)
-			if common.DebugEnabled() {
+			if logging.DebugEnabled() {
 				s.logger.Debug("request", perfArgs...)
 			} else {
 				s.logger.Info("request", perfArgs...)
@@ -107,7 +108,7 @@ func requestIDMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimSpace(r.Header.Get("X-Request-ID"))
 		if id == "" || len(id) > 128 {
-			id = common.NewTraceID()
+			id = logging.NewTraceID()
 		}
 		w.Header().Set("X-Request-ID", id)
 		next.ServeHTTP(w, r.WithContext(common.WithRequestID(r.Context(), id)))

@@ -1,12 +1,15 @@
 package config
 
-import "github.com/eegdb/eegdb/pkg/common"
+import (
+	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
+)
 
 // ApplyLogging applies the logging section to the process-wide logging runtime.
 // The application bootstrap is responsible for deciding when to call it.
 func (c *Config) ApplyLogging() {
-	s := common.DefaultLogSettings()
-	s.Level = common.ParseLevel(c.Logging.Level)
+	s := logging.DefaultLogSettings()
+	s.Level = logging.ParseLevel(c.Logging.Level)
 	if c.Logging.PerfEnabled != nil {
 		s.PerfEnabled = *c.Logging.PerfEnabled
 	}
@@ -16,11 +19,11 @@ func (c *Config) ApplyLogging() {
 	if c.Logging.SlowThresholdMS > 0 {
 		s.SlowThresholdMS = c.Logging.SlowThresholdMS
 	}
-	common.Init(common.LogConfig{
+	logging.Init(logging.LogConfig{
 		Level:  s.Level,
 		Format: c.Logging.Format,
 	})
-	common.ApplyLogSettings(s)
+	logging.ApplyLogSettings(s)
 }
 
 // InitCluster configures the process-wide snowflake study ID generator.

@@ -8,7 +8,7 @@ import (
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 type protobufRequestError struct {
@@ -193,7 +193,7 @@ func protobufMessageName(envelope *protocolv1.Envelope) string {
 func (s *TCPServer) logProtobufRequest(connectionID string, requestID uint64, remote, client, messageName string, payloadBytes int, outcome string, started time.Time) {
 	elapsed := time.Since(started)
 	operation := "tcp_" + messageName
-	common.ObserveOperation(operation, elapsed)
+	logging.ObserveOperation(operation, elapsed)
 	args := []any{
 		"protocol", "tcp",
 		"connection_id", connectionID,
@@ -208,7 +208,7 @@ func (s *TCPServer) logProtobufRequest(connectionID string, requestID uint64, re
 	if s.accessLog {
 		s.accessLogger.Info("tcp access", append([]any{"category", "access"}, args...)...)
 	}
-	if common.PerfEnabled() && elapsed >= common.SlowThreshold() {
+	if logging.PerfEnabled() && elapsed >= logging.SlowThreshold() {
 		perfArgs := append([]any{"category", "perf"}, args...)
 		perfArgs = append(perfArgs, "slow", true, "op_name", operation)
 		s.logger.Warn("slow tcp request", perfArgs...)

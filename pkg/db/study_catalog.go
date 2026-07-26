@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
@@ -161,7 +162,7 @@ func (db *DB) DeleteStudyWithAuditDetail(studyID string, detail map[string]inter
 
 // FindStudies finds studies by attributes.
 func (db *DB) FindStudies(attrs map[string]string) ([]*common.Study, error) {
-	defer common.StartTimer(db.logger, "find_studies", "attrs", attrs)()
+	defer logging.StartTimer(db.logger, "find_studies", "attrs", attrs)()
 	ids := db.index.FindStudies(attrs)
 	studies := make([]*common.Study, 0, len(ids))
 	for _, id := range ids {

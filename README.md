@@ -382,7 +382,8 @@ pkg/api/                   HTTP API, middleware, metrics, auth handlers
 pkg/api/tcpapi/            TCP binary protocol server
 pkg/auth/                  token service and proof calculation
 pkg/coldstorage/           local/S3 cold-tier backends
-pkg/common/                shared types, IDs, logging, conversion helpers
+pkg/common/                shared domain types, IDs, and conversion helpers
+pkg/logging/               logging runtime, performance metrics, and file outputs
 github.com/eegdb/eegdb-codec
                            signal, event, block, lossy, FLAC/WavPack codecs
 pkg/db/                    public DB API, import/export, compaction, GC

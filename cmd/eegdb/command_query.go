@@ -3,12 +3,12 @@ package main
 import (
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 func runQuery(dbOpts db.Options, studyID, channelName string) error {
-	log := common.L("main")
+	log := logging.L("main")
 	log.Info("querying study", "study_id", studyID, "channel", channelName)
 
 	d, err := db.Open(dbOpts)

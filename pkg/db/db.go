@@ -15,10 +15,11 @@ import (
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/engine/ringbuf"
 	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/meta"
 )
 
-var dbLog = common.L("db")
+var dbLog = logging.L("db")
 
 // DB is the top-level database handle.
 //
@@ -59,7 +60,7 @@ type DB struct {
 //   - recover WAL-backed hot data
 //   - start optional flush, GC, and compaction loops
 func Open(opts Options) (*DB, error) {
-	defer common.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
+	defer logging.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
 
 	applyOptionsDefaults(&opts)
 	eegcodec.SetSegmentDurationSec(opts.SegmentDurationSec)
@@ -218,7 +219,7 @@ func (db *DB) QueryChannel(studyID string, channelID uint16) ([]int16, error) {
 
 // QueryChannelByIndex reads samples for a channel within a sample index range [startIndex, endIndex).
 func (db *DB) QueryChannelByIndex(studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error) {
-	defer common.StartTimer(db.logger, "query_channel_by_index",
+	defer logging.StartTimer(db.logger, "query_channel_by_index",
 		"study_id", studyID,
 		"channel_id", channelID,
 		"start_index", startIndex,

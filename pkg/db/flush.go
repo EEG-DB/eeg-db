@@ -3,12 +3,12 @@ package db
 import (
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 // FlushMemTable flushes a study's memtable to SSTable.
 func (db *DB) FlushMemTable(studyID string) error {
-	defer common.StartTimer(db.logger, "flush_memtable", "study_id", studyID)()
+	defer logging.StartTimer(db.logger, "flush_memtable", "study_id", studyID)()
 
 	if db.ringbuf != nil {
 		if err := db.ringbuf.Flush(studyID); err != nil {

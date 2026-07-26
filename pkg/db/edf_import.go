@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 // ImportEDF imports an EDF file as a new study.
@@ -22,7 +23,7 @@ func (db *DB) ImportEDFWithSource(filePath string, attrs common.StudyAttrs, sour
 	if err != nil {
 		return nil, fmt.Errorf("generate study ID: %w", err)
 	}
-	defer common.StartTimer(db.logger, "import_edf", "file_path", filePath, "study_id", studyID)()
+	defer logging.StartTimer(db.logger, "import_edf", "file_path", filePath, "study_id", studyID)()
 	db.logger.Info("importing EDF", "file_path", filePath, "study_id", studyID)
 	result, err := db.importer.Import(filePath, studyID, attrs)
 	if err != nil {

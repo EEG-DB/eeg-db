@@ -7,9 +7,10 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
-var writerLogger = common.L("sstable.writer")
+var writerLogger = logging.L("sstable.writer")
 
 // Writer writes SSTable files
 type Writer struct {
@@ -295,7 +296,7 @@ func (w *Writer) unitForChannel(channelID uint16) string {
 
 // Close finalizes the SSTable file by writing indexes and footer
 func (w *Writer) Close() error {
-	defer common.StartTimer(writerLogger, "finalize", "path", w.path)()
+	defer logging.StartTimer(writerLogger, "finalize", "path", w.path)()
 	if w.file == nil {
 		return nil
 	}

@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/common"
-	"github.com/eegdb/go-edflib"
+	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/go-edflib"
 )
 
 // ImportFromRecord continues an EDF import from the given data record index.
@@ -24,7 +25,7 @@ func (imp *EDFImporter) ImportWithMaxRecords(filePath, studyID string, attrs com
 }
 
 func (imp *EDFImporter) importRecords(filePath, studyID string, attrs common.StudyAttrs, fromRecord, maxRecords int) (*ImportResult, error) {
-	defer common.StartTimer(ingestLogger, "import_records", "file_path", filePath, "study_id", studyID, "from_record", fromRecord)()
+	defer logging.StartTimer(ingestLogger, "import_records", "file_path", filePath, "study_id", studyID, "from_record", fromRecord)()
 
 	reader, err := edflib.OpenRead(filePath, true)
 	if err != nil {

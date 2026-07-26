@@ -11,9 +11,10 @@ import (
 	"sync"
 
 	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
-var walLogger = common.L("wal")
+var walLogger = logging.L("wal")
 
 // WALRecord is a single write-ahead log record.
 // Uses SampleIndex (per-channel, 0-based) instead of Timestamp for positioning.
@@ -186,7 +187,7 @@ func (w *WAL) Sync(studyID string) error {
 
 // Recover reads WAL records for a study that are newer than the last checkpoint.
 func (w *WAL) Recover(studyID string) ([]WALRecord, error) {
-	defer common.StartTimer(walLogger, "recover", "study_id", studyID)()
+	defer logging.StartTimer(walLogger, "recover", "study_id", studyID)()
 	walLogger.Info("recovering WAL", "study_id", studyID)
 	studyDir := filepath.Join(w.basePath, studyID)
 	entries, err := os.ReadDir(studyDir)
@@ -560,7 +561,7 @@ func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
 
 // Checkpoint persists flushed data by recording the max WAL sequence and removing old WAL files.
 func (w *WAL) Checkpoint(studyID string) error {
-	defer common.StartTimer(walLogger, "checkpoint", "study_id", studyID)()
+	defer logging.StartTimer(walLogger, "checkpoint", "study_id", studyID)()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 

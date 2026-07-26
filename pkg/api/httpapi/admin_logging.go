@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/eegdb/eegdb/pkg/common"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 type loggingSettingsResponse struct {
@@ -24,9 +24,9 @@ type loggingSettingsRequest struct {
 	SlowThresholdMS *int64  `json:"slow_threshold_ms"`
 }
 
-func settingsToResponse(s common.LogSettings) loggingSettingsResponse {
+func settingsToResponse(s logging.LogSettings) loggingSettingsResponse {
 	return loggingSettingsResponse{
-		Level:           common.LevelString(s.Level),
+		Level:           logging.LevelString(s.Level),
 		DebugEnabled:    s.Level <= slog.LevelDebug,
 		PerfEnabled:     s.PerfEnabled,
 		PerfVerbose:     s.PerfVerbose,
@@ -42,7 +42,7 @@ func settingsToResponse(s common.LogSettings) loggingSettingsResponse {
 // @Success      200  {object}  loggingSettingsResponse
 // @Router       /api/v1/admin/logging [get]
 func (s *HTTPServer) getAdminLogging(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, settingsToResponse(common.GetLogSettings()))
+	writeJSON(w, http.StatusOK, settingsToResponse(logging.GetLogSettings()))
 }
 
 // updateAdminLogging godoc
@@ -71,9 +71,9 @@ func (s *HTTPServer) updateAdminLogging(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	cur := common.GetLogSettings()
+	cur := logging.GetLogSettings()
 	if req.Level != nil {
-		level, ok := common.ParseLevelString(*req.Level)
+		level, ok := logging.ParseLevelString(*req.Level)
 		if !ok {
 			writeError(w, http.StatusBadRequest, "invalid level (use debug|info|warn|error)")
 			return
@@ -94,9 +94,9 @@ func (s *HTTPServer) updateAdminLogging(w http.ResponseWriter, r *http.Request) 
 		cur.SlowThresholdMS = *req.SlowThresholdMS
 	}
 
-	common.ApplyLogSettings(cur)
+	logging.ApplyLogSettings(cur)
 	s.logger.Info("logging settings updated",
-		"level", common.LevelString(cur.Level),
+		"level", logging.LevelString(cur.Level),
 		"perf_enabled", cur.PerfEnabled,
 		"perf_verbose", cur.PerfVerbose,
 		"slow_threshold_ms", cur.SlowThresholdMS,
