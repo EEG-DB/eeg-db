@@ -11,6 +11,7 @@ import (
 
 type httpServiceStub struct {
 	application.StudyService
+	application.ImportService
 	application.SignalReadService
 	application.SignalWriteService
 	application.EventService
@@ -24,6 +25,7 @@ func TestNewHTTPServerInjectsServices(t *testing.T) {
 	service := httpServiceStub{}
 	server := NewHTTPServer(application.HTTPServices{
 		StudyService:       service,
+		ImportService:      service,
 		SignalReadService:  service,
 		SignalWriteService: service,
 		EventService:       service,

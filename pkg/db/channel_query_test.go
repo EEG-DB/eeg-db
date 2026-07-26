@@ -112,7 +112,7 @@ func TestEventIndexRebuildOnReopen(t *testing.T) {
 	require.NoError(t, err)
 	defer db2.Close()
 
-	got, err := db2.QueryEvents(context.Background(), "evt-study", domain.QueryEventsFilter{CodePrefix: "a"})
+	got, err := db2.Events().QueryEvents(context.Background(), "evt-study", domain.QueryEventsFilter{CodePrefix: "a"})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 }
@@ -145,7 +145,7 @@ func TestRetentionPolicy(t *testing.T) {
 		CreatedAt: time.Now().UTC().AddDate(0, 0, -30),
 	}
 	require.NoError(t, db.CreateStudy(context.Background(), old))
-	require.NoError(t, db.RunRetentionPolicy(context.Background()))
+	require.NoError(t, db.Maintenance().RunRetentionPolicy(context.Background()))
 
 	_, err = db.GetStudy(context.Background(), "old-study")
 	assert.Error(t, err)

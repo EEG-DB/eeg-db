@@ -12,7 +12,8 @@ import (
 )
 
 // AddQualityAnnotation stores a manual/imported quality annotation.
-func (db *DB) AddQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
+func (s *Quality) AddQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return domain.QualityAnnotation{}, err
 	}
@@ -25,7 +26,7 @@ func (db *DB) AddQualityAnnotation(ctx context.Context, annotation domain.Qualit
 	if err != nil {
 		return domain.QualityAnnotation{}, err
 	}
-	db.auditLog.Log("quality_annotation_add", annotation.StudyID, map[string]interface{}{
+	db.runtime.Audit("quality_annotation_add", annotation.StudyID, map[string]interface{}{
 		"id":       stored.ID,
 		"type":     stored.Type,
 		"severity": stored.Severity,
@@ -35,7 +36,8 @@ func (db *DB) AddQualityAnnotation(ctx context.Context, annotation domain.Qualit
 }
 
 // QueryQualityAnnotations returns quality annotations for a study/range.
-func (db *DB) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
+func (s *Quality) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -46,7 +48,8 @@ func (db *DB) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQu
 }
 
 // QualitySummaries returns study-level and channel-level quality rollups.
-func (db *DB) QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error) {
+func (s *Quality) QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error) {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -57,7 +60,8 @@ func (db *DB) QualitySummaries(ctx context.Context, studyID string) ([]domain.Qu
 }
 
 // QualityScore computes a quality score for a study, channel, or index range.
-func (db *DB) QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error) {
+func (s *Quality) QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error) {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return domain.QualityScore{}, err
 	}
@@ -130,7 +134,8 @@ func (db *DB) QualityScore(ctx context.Context, filter domain.QueryQualityFilter
 //
 // The raw EEG samples are never modified. Quality state is stored as metadata
 // and mirrored artifacts, so analysis code can decide whether to reject or mark.
-func (db *DB) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+func (s *Quality) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return domain.QualityScanReport{}, err
 	}
@@ -177,14 +182,14 @@ func (db *DB) ScanQuality(ctx context.Context, studyID string, opts quality.Dete
 		return domain.QualityScanReport{}, err
 	}
 	artifactEvents := mergeArtifactEvents(qualityAnnotationsToArtifactEvents(annotations), int64(100*1000))
-	if err := db.ReplaceEventsBySourceAlgorithm(ctx, studyID, domain.EventSourceFromQuality, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, artifactEvents); err != nil {
+	if err := db.events.ReplaceEventsBySourceAlgorithm(ctx, studyID, domain.EventSourceFromQuality, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, artifactEvents); err != nil {
 		return domain.QualityScanReport{}, err
 	}
 	summaries, err := db.store.QualitySummaries(ctx, studyID)
 	if err != nil {
 		return domain.QualityScanReport{}, err
 	}
-	db.auditLog.Log("quality_scan", studyID, map[string]interface{}{
+	db.runtime.Audit("quality_scan", studyID, map[string]interface{}{
 		"algorithm":         quality.BasicDetectorAlgorithm,
 		"algorithm_version": quality.BasicDetectorVersion,
 		"detector_options":  opts,

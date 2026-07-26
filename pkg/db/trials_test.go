@@ -12,7 +12,7 @@ import (
 func TestQueryTrialsBuildsTrialView(t *testing.T) {
 	database := openTestDB(t)
 	study := mustCreateStudy(t, database, &domain.Study{})
-	require.NoError(t, database.AppendEvents(context.Background(), study.StudyID, []domain.Event{
+	require.NoError(t, database.Events().AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeMarker, Onset: 900, ChannelID: 0xFFFF, Code: "trial_start", TrialID: "t1"},
 		{Type: domain.EventTypeStimulus, Onset: 1000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1", Attributes: map[string]string{"condition": "rare"}},
 		{Type: domain.EventTypeResponse, Onset: 1450, ChannelID: 0xFFFF, Code: "button_left", TrialID: "t1", Attributes: map[string]string{"correct": "true"}},
@@ -21,11 +21,12 @@ func TestQueryTrialsBuildsTrialView(t *testing.T) {
 	}))
 
 	correct := true
-	trials, err := database.QueryTrials(context.Background(), study.StudyID, domain.QueryTrialsFilter{
+	trials, err := database.Events().QueryTrials(context.Background(), study.StudyID, domain.QueryTrialsFilter{
 		StimulusCode: "target",
 		Correct:      &correct,
 		HasArtifact:  &correct,
 	})
+
 	require.NoError(t, err)
 	require.Len(t, trials, 1)
 	trial := trials[0]

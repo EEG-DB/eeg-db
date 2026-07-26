@@ -94,9 +94,11 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 func HTTPServices(database *db.DB) application.HTTPServices {
 	runtime := database.Runtime()
 	return application.HTTPServices{
-		StudyService: database, SignalReadService: database, SignalWriteService: database,
-		EventService: database, QualityService: database, MaintenanceService: database, RuntimeService: runtime,
-		AnalysisService: application.NewAnalysisService(database, database),
+		StudyService: database, ImportService: database.Imports(),
+		SignalReadService: database, SignalWriteService: database,
+		EventService: database.Events(), QualityService: database.Quality(),
+		MaintenanceService: database.Maintenance(), RuntimeService: runtime,
+		AnalysisService: application.NewAnalysisService(database.Events(), database),
 		AuthService:     runtime.Auth(),
 	}
 }
@@ -106,7 +108,7 @@ func TCPServices(database *db.DB) application.TCPServices {
 	runtime := database.Runtime()
 	return application.TCPServices{
 		TCPStudyService: database, TCPSignalReadService: database, TCPSignalWriteService: database,
-		TCPEventService: database, TCPRuntimeService: runtime,
+		TCPEventService: database.Events(), TCPRuntimeService: runtime,
 		AuthService: runtime.Auth(),
 	}
 }

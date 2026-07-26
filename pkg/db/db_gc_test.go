@@ -32,7 +32,7 @@ func TestDBDeleteStudyTombstoneAndGC(t *testing.T) {
 	db := openTestDBWithGC(t)
 
 	edfPath := createEDFFile(t, 1, 2, 5)
-	study, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "gc_lab"})
+	study, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "gc_lab"})
 	require.NoError(t, err)
 	require.Len(t, study.SSTableFiles, 1)
 
@@ -59,7 +59,7 @@ func TestDBDeleteStudyTombstoneAndGC(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 
-	require.NoError(t, db.RunStorageGC(context.Background()))
+	require.NoError(t, db.Maintenance().RunStorageGC(context.Background()))
 
 	_, err = os.Stat(sstablePath)
 	assert.True(t, os.IsNotExist(err))
@@ -152,7 +152,7 @@ func TestRunStorageGCSkipsNonTombstonedFile(t *testing.T) {
 	path := study.SSTableFiles[0].FilePath
 
 	require.NoError(t, db.store.EnqueueGC(context.Background(), path, time.Now().UTC()))
-	require.NoError(t, db.RunStorageGC(context.Background()))
+	require.NoError(t, db.Maintenance().RunStorageGC(context.Background()))
 
 	_, err = os.Stat(path)
 	require.NoError(t, err)

@@ -6,6 +6,7 @@ package application
 // HTTPServices groups the capabilities used by the HTTP transport.
 type HTTPServices struct {
 	StudyService
+	ImportService
 	SignalReadService
 	SignalWriteService
 	EventService

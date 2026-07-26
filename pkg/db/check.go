@@ -13,12 +13,13 @@ import (
 )
 
 // Check validates metadata references and local SSTable readability.
-func (db *DB) Check(ctx context.Context) (*maintenance.CheckResult, error) {
-	return db.CheckWithOptions(ctx, maintenance.CheckOptions{})
+func (m *Maintenance) Check(ctx context.Context) (*maintenance.CheckResult, error) {
+	return m.CheckWithOptions(ctx, maintenance.CheckOptions{})
 }
 
 // CheckWithOptions validates metadata references and optionally local SSTable readability.
-func (db *DB) CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+	db := m.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

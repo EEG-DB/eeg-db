@@ -14,7 +14,7 @@ func TestCanceledContextStopsLongOperationsBeforeWork(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := database.CheckWithOptions(ctx, maintenance.CheckOptions{})
+	_, err := database.Maintenance().CheckWithOptions(ctx, maintenance.CheckOptions{})
 	require.ErrorIs(t, err, context.Canceled)
 
 	_, err = database.QueryChannelsByIndex(ctx, "missing", []uint16{0}, 0, 1, false, nil)
@@ -29,15 +29,15 @@ func TestCanceledContextStopsLongOperationsBeforeWork(t *testing.T) {
 	err = database.WriteSample(ctx, "missing", 0, 0, 0)
 	require.ErrorIs(t, err, context.Canceled)
 
-	_, err = database.QueryEvents(ctx, "missing", domain.QueryEventsFilter{})
+	_, err = database.Events().QueryEvents(ctx, "missing", domain.QueryEventsFilter{})
 	require.ErrorIs(t, err, context.Canceled)
 
-	_, err = database.QualityScore(ctx, domain.QueryQualityFilter{})
+	_, err = database.Quality().QualityScore(ctx, domain.QueryQualityFilter{})
 	require.ErrorIs(t, err, context.Canceled)
 
-	err = database.CompactStudy(ctx, "missing")
+	err = database.Maintenance().CompactStudy(ctx, "missing")
 	require.ErrorIs(t, err, context.Canceled)
 
-	_, err = database.ImportEDFWithSource(ctx, "missing.edf", domain.StudyAttrs{}, nil)
+	_, err = database.Imports().ImportEDFWithSource(ctx, "missing.edf", domain.StudyAttrs{}, nil)
 	require.ErrorIs(t, err, context.Canceled)
 }

@@ -133,7 +133,7 @@ func TestDBCheckValidReferencedSSTable(t *testing.T) {
 	}
 	mustCreateStudy(t, db, study)
 
-	result, err := db.Check(context.Background())
+	result, err := db.Maintenance().Check(context.Background())
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.Equal(t, 1, result.ReferencedSSTables)
@@ -157,7 +157,7 @@ func TestDBCheckDetectsMissingAndOrphanSSTables(t *testing.T) {
 	}
 	mustCreateStudy(t, db, study)
 
-	result, err := db.Check(context.Background())
+	result, err := db.Maintenance().Check(context.Background())
 	require.NoError(t, err)
 	assert.False(t, result.OK)
 	assert.Equal(t, 1, result.MissingSSTables)
@@ -184,7 +184,7 @@ func TestDBBackupRestoreRoundTrip(t *testing.T) {
 	})
 	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{7, 8, 9})
 	require.NoError(t, err)
-	manifest, err := database.Backup(context.Background(), backupDir)
+	manifest, err := database.Maintenance().Backup(context.Background(), backupDir)
 	require.NoError(t, err)
 	require.NotEmpty(t, manifest.Files)
 	require.NoError(t, database.Close())
@@ -231,7 +231,7 @@ func TestRestoreBackupRejectsChecksumMismatch(t *testing.T) {
 	})
 	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{1})
 	require.NoError(t, err)
-	manifest, err := database.Backup(context.Background(), backupDir)
+	manifest, err := database.Maintenance().Backup(context.Background(), backupDir)
 	require.NoError(t, err)
 	require.NoError(t, database.Close())
 	require.NotEmpty(t, manifest.Files)

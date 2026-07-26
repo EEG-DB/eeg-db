@@ -65,7 +65,7 @@ func (db *DB) createStudy(ctx context.Context, study *domain.Study) error {
 		detail["software_version"] = study.SourceFile.SoftwareVersion
 		detail["format"] = study.SourceFile.Format
 	}
-	db.auditLog.Log("create_study", study.StudyID, detail)
+	db.runtime.Audit("create_study", study.StudyID, detail)
 	return nil
 }
 
@@ -170,7 +170,7 @@ func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, de
 	for key, value := range detail {
 		auditDetail[key] = value
 	}
-	db.auditLog.Log("delete_study", studyID, auditDetail)
+	db.runtime.Audit("delete_study", studyID, auditDetail)
 	return nil
 }
 

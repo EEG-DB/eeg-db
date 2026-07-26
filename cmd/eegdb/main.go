@@ -108,7 +108,7 @@ func main() {
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandImport:
 		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
-			return runImport(ctx, database, cmd.path)
+			return runImport(ctx, database.Imports(), cmd.path)
 		})
 		if err != nil {
 			log.Error("import failed", "err", err)
@@ -128,7 +128,7 @@ func main() {
 		ok := false
 		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
 			var checkErr error
-			ok, checkErr = runCheck(ctx, database)
+			ok, checkErr = runCheck(ctx, database.Maintenance())
 			return checkErr
 		})
 		if err != nil {
@@ -142,7 +142,7 @@ func main() {
 		var manifest *db.BackupManifest
 		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
 			var backupErr error
-			manifest, backupErr = runBackup(ctx, database, cmd.path)
+			manifest, backupErr = runBackup(ctx, database.Maintenance(), cmd.path)
 			return backupErr
 		})
 		if err != nil {

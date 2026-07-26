@@ -9,7 +9,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func (db *DB) AppendEvents(ctx context.Context, studyID string, events []domain.Event) error {
+func (s *Events) AppendEvents(ctx context.Context, studyID string, events []domain.Event) error {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -32,7 +33,8 @@ func (db *DB) AppendEvents(ctx context.Context, studyID string, events []domain.
 }
 
 // ReplaceEventsBySource replaces events for a study that match an exact source.
-func (db *DB) ReplaceEventsBySource(ctx context.Context, studyID, source string, events []domain.Event) error {
+func (s *Events) ReplaceEventsBySource(ctx context.Context, studyID, source string, events []domain.Event) error {
+	db := s.database
 	if source == "" {
 		return fmt.Errorf("source is required")
 	}
@@ -62,7 +64,8 @@ func (db *DB) ReplaceEventsBySource(ctx context.Context, studyID, source string,
 
 // ReplaceEventsBySourceAlgorithm replaces automatic events matching source,
 // algorithm, and algorithm_version attributes.
-func (db *DB) ReplaceEventsBySourceAlgorithm(ctx context.Context, studyID, source, algorithm, version string, events []domain.Event) error {
+func (s *Events) ReplaceEventsBySourceAlgorithm(ctx context.Context, studyID, source, algorithm, version string, events []domain.Event) error {
+	db := s.database
 	if source == "" || algorithm == "" || version == "" {
 		return fmt.Errorf("source, algorithm, and version are required")
 	}
@@ -92,7 +95,8 @@ func (db *DB) ReplaceEventsBySourceAlgorithm(ctx context.Context, studyID, sourc
 }
 
 // QueryEvents returns study events matching filter.
-func (db *DB) QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
+func (s *Events) QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

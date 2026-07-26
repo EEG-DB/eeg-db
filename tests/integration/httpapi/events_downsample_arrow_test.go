@@ -39,7 +39,7 @@ func TestAPIDownsampleQuery(t *testing.T) {
 func TestAPIQueryEvents(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{})
-	require.NoError(t, server.Database.AppendEvents(context.Background(), study.StudyID, []domain.Event{
+	require.NoError(t, server.Database.Events().AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeMarker, Onset: 100, Code: "A"},
 		{Type: domain.EventTypeMarker, Onset: 200, Code: "B"},
 	}))

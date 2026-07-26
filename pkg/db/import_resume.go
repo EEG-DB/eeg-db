@@ -11,7 +11,8 @@ import (
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
-func (db *DB) savePartialImportJob(ctx context.Context, filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
+func (s *Imports) savePartialImportJob(ctx context.Context, filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
+	db := s.database
 	study := buildStudyFromImportResult(studyID, attrs, result)
 	if err := db.CreateStudy(ctx, study); err != nil {
 		return nil, "", err
@@ -38,8 +39,9 @@ func (db *DB) savePartialImportJob(ctx context.Context, filePath, studyID string
 	return study, jobID, nil
 }
 
-// QueryChannelFloat32Range reads float32 samples in a time range (microseconds).
-func (db *DB) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error) {
+// ImportEDFResume resumes an interrupted EDF import.
+func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error) {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -50,7 +52,7 @@ func (db *DB) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study,
 	if err != nil {
 		return nil, err
 	}
-	result, err := db.importer.ImportFromRecordContext(ctx, job.FilePath, job.StudyID, job.Attrs, job.LastRecord, job.SSTablePath)
+	result, err := db.edfImporter.ImportFromRecordContext(ctx, job.FilePath, job.StudyID, job.Attrs, job.LastRecord, job.SSTablePath)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -101,7 +103,8 @@ func (db *DB) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study,
 }
 
 // ImportEDFPartial imports at most maxRecords EDF data records and saves a resume job if incomplete.
-func (db *DB) ImportEDFPartial(ctx context.Context, filePath string, attrs domain.StudyAttrs, maxRecords int) (*domain.Study, string, error) {
+func (s *Imports) ImportEDFPartial(ctx context.Context, filePath string, attrs domain.StudyAttrs, maxRecords int) (*domain.Study, string, error) {
+	db := s.database
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 
@@ -109,7 +112,7 @@ func (db *DB) ImportEDFPartial(ctx context.Context, filePath string, attrs domai
 	if err != nil {
 		return nil, "", fmt.Errorf("generate study ID: %w", err)
 	}
-	result, err := db.importer.ImportWithMaxRecords(filePath, studyID, attrs, maxRecords)
+	result, err := db.edfImporter.ImportWithMaxRecords(filePath, studyID, attrs, maxRecords)
 	if err != nil {
 		return nil, "", err
 	}

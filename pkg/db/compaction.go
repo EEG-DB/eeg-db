@@ -12,7 +12,9 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-func (db *DB) CompactStudy(ctx context.Context, studyID string) error {
+// CompactStudy merges eligible SSTables for one study.
+func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
+	db := m.database
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 

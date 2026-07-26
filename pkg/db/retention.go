@@ -30,7 +30,8 @@ func (db *DB) ensureEventIndex() error {
 }
 
 // RunRetentionPolicy deletes studies older than RetentionDays.
-func (db *DB) RunRetentionPolicy(ctx context.Context) error {
+func (m *Maintenance) RunRetentionPolicy(ctx context.Context) error {
+	db := m.database
 	if db.opts.RetentionDays <= 0 {
 		return nil
 	}
@@ -46,7 +47,7 @@ func (db *DB) RunRetentionPolicy(ctx context.Context) error {
 			db.logger.Warn("retention delete failed", "study_id", studyID, "err", err)
 			continue
 		}
-		db.auditLog.Log("retention_delete", studyID, nil)
+		db.runtime.Audit("retention_delete", studyID, nil)
 	}
 	return nil
 }

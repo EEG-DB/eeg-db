@@ -20,10 +20,10 @@ func (db *DB) startBackgroundGC(interval time.Duration) {
 		for {
 			select {
 			case <-ticker.C:
-				if err := db.RunStorageGC(context.Background()); err != nil {
+				if err := db.maintenance.RunStorageGC(context.Background()); err != nil {
 					db.logger.Warn("storage GC failed", "err", err)
 				}
-				if err := db.RunRetentionPolicy(context.Background()); err != nil {
+				if err := db.maintenance.RunRetentionPolicy(context.Background()); err != nil {
 					db.logger.Warn("retention policy failed", "err", err)
 				}
 			case <-db.background.gc.stop:
@@ -39,7 +39,8 @@ func (db *DB) stopBackgroundGC() {
 }
 
 // RunStorageGC removes tombstoned SSTable files whose grace period has elapsed.
-func (db *DB) RunStorageGC(ctx context.Context) error {
+func (m *Maintenance) RunStorageGC(ctx context.Context) error {
+	db := m.database
 	cutoff := time.Now().UTC().Add(-db.opts.GCGracePeriod)
 	paths, err := db.store.ListPendingGCBefore(ctx, cutoff)
 	if err != nil {

@@ -156,13 +156,14 @@ func TestQueryEventsFilter(t *testing.T) {
 		{Type: domain.EventTypeStimulus, Onset: 2000, Code: "stim_B", ChannelID: 1},
 		{Type: domain.EventTypeResponse, Onset: 3000, Code: "resp_1", ChannelID: 0xFFFF},
 	}
-	require.NoError(t, db.AppendEvents(context.Background(), study.StudyID, events))
+	require.NoError(t, db.Events().AppendEvents(context.Background(), study.StudyID, events))
 
-	filtered, err := db.QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
+	filtered, err := db.Events().QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
 		StartUS:    1500,
 		EndUS:      2500,
 		CodePrefix: "stim",
 	})
+
 	require.NoError(t, err)
 	require.Len(t, filtered, 1)
 	assert.Equal(t, "stim_B", filtered[0].Code)
@@ -191,7 +192,7 @@ func TestCompactStudyL0(t *testing.T) {
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(study.SSTableFiles), 2)
 
-	require.NoError(t, db.CompactStudy(context.Background(), study.StudyID))
+	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
 	study, err = db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 
@@ -214,15 +215,15 @@ func TestImportEDFPartialResume(t *testing.T) {
 	require.NoError(t, err)
 
 	db := openTestDB(t)
-	study, jobID, err := db.ImportEDFPartial(context.Background(), edfPath, domain.StudyAttrs{Lab: "resume"}, 4)
+	study, jobID, err := db.Imports().ImportEDFPartial(context.Background(), edfPath, domain.StudyAttrs{Lab: "resume"}, 4)
 	require.NoError(t, err)
 	assert.NotEmpty(t, jobID)
 
-	study2, err := db.ImportEDFResume(context.Background(), jobID)
+	study2, err := db.Imports().ImportEDFResume(context.Background(), jobID)
 	require.NoError(t, err)
 	assert.Equal(t, study.StudyID, study2.StudyID)
 
-	full, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "full"})
+	full, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "full"})
 	require.NoError(t, err)
 
 	got, err := db.QueryChannelByIndex(context.Background(), study2.StudyID, 0, 0, ^uint64(0))
@@ -235,7 +236,7 @@ func TestImportEDFPartialResume(t *testing.T) {
 func TestAppendEventsPersists(t *testing.T) {
 	db := openTestDB(t)
 	study := mustCreateStudy(t, db, &domain.Study{})
-	require.NoError(t, db.AppendEvents(context.Background(), study.StudyID, []domain.Event{
+	require.NoError(t, db.Events().AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeMarker, Onset: time.Now().UnixMicro(), Code: "test"},
 	}))
 	reloaded, err := db.GetStudy(context.Background(), study.StudyID)
@@ -263,7 +264,7 @@ func TestCompactStudyL1(t *testing.T) {
 	write(2, 20)
 	write(3, 21)
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
-	require.NoError(t, db.CompactStudy(context.Background(), study.StudyID))
+	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
 
 	// Round 2: two more L0 → second L1 (now two active L1 files)
 	write(4, 30)
@@ -272,7 +273,7 @@ func TestCompactStudyL1(t *testing.T) {
 	write(6, 40)
 	write(7, 41)
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
-	require.NoError(t, db.CompactStudy(context.Background(), study.StudyID))
+	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
 
 	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
@@ -299,7 +300,7 @@ func TestCompactStudyNoOpSingleL0(t *testing.T) {
 	})
 	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 1))
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
-	require.NoError(t, db.CompactStudy(context.Background(), study.StudyID))
+	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
 	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	assert.Len(t, study.SSTableFiles, 1)
@@ -330,16 +331,16 @@ func TestImportEDFSavesJobOnFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	db := openTestDB(t)
-	db.importer.FailAfterRecord = 4
+	db.edfImporter.FailAfterRecord = 4
 
-	_, err = db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "fail"})
+	_, err = db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "fail"})
 	var inc *ingest.IncompleteError
 	require.ErrorAs(t, err, &inc)
 	assert.NotEmpty(t, inc.JobID)
 	assert.NotNil(t, inc.Study)
 
-	db.importer.FailAfterRecord = 0
-	study, resumeErr := db.ImportEDFResume(context.Background(), inc.JobID)
+	db.edfImporter.FailAfterRecord = 0
+	study, resumeErr := db.Imports().ImportEDFResume(context.Background(), inc.JobID)
 	require.NoError(t, resumeErr)
 	assert.Equal(t, inc.Study.StudyID, study.StudyID)
 }
@@ -356,7 +357,7 @@ func TestRunCompactionAll(t *testing.T) {
 	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 1, 2))
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	require.NoError(t, db.RunCompactionAll(context.Background()))
+	require.NoError(t, db.Maintenance().RunCompactionAll(context.Background()))
 	study, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	var l1 int

@@ -14,7 +14,7 @@ import (
 func TestAPIQueryTrials(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{})
-	require.NoError(t, server.Database.AppendEvents(context.Background(), study.StudyID, []domain.Event{
+	require.NoError(t, server.Database.Events().AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeStimulus, Onset: 1000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1", Attributes: map[string]string{"condition": "rare"}},
 		{Type: domain.EventTypeResponse, Onset: 1600, ChannelID: 0xFFFF, Code: "button_left", TrialID: "t1", Attributes: map[string]string{"correct": "true"}},
 		{Type: domain.EventTypeStimulus, Onset: 3000, ChannelID: 0xFFFF, Code: "standard", TrialID: "t2", Attributes: map[string]string{"condition": "common"}},

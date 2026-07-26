@@ -87,7 +87,7 @@ func TestAPIQualityScore(t *testing.T) {
 		},
 	})
 	ch := uint16(0)
-	_, err := server.Database.AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
+	_, err := server.Database.Quality().AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch,
 		StartIndex: 100,
@@ -96,6 +96,7 @@ func TestAPIQualityScore(t *testing.T) {
 		Severity:   domain.QualitySeverityBad,
 		Source:     domain.QualitySourceManual,
 	})
+
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+study.StudyID+"/quality/score?channel=0&idx_start=0&idx_end=1000", nil)
@@ -123,7 +124,7 @@ func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
 	})
 	ch0 := uint16(0)
 	ch1 := uint16(1)
-	_, err := server.Database.AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
+	_, err := server.Database.Quality().AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch0,
 		StartIndex: 100,
@@ -132,8 +133,9 @@ func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
 		Severity:   domain.QualitySeverityBad,
 		Source:     domain.QualitySourceManual,
 	})
+
 	require.NoError(t, err)
-	_, err = server.Database.AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
+	_, err = server.Database.Quality().AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		ChannelID:  &ch1,
 		StartIndex: 600,
@@ -142,6 +144,7 @@ func TestAPIQualityScoresReturnsStudyChannelAndRangeScores(t *testing.T) {
 		Severity:   domain.QualitySeverityWarning,
 		Source:     domain.QualitySourceManual,
 	})
+
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+study.StudyID+"/quality/scores?channels=0,1&idx_start=0&idx_end=1000&range_samples=500", nil)

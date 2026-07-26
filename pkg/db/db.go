@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -24,25 +23,28 @@ var dbLog = logging.L("db")
 
 // DB is the top-level database handle.
 //
-// DB coordinates metadata, signal storage, imports, and maintenance. Process
-// services such as auth, audit, and runtime statistics are exposed separately
-// through Runtime.
+// DB coordinates the metadata and signal-storage core. File imports, events,
+// quality analysis, maintenance, and process operations are exposed through
+// dedicated services.
 type DB struct {
-	dataDir    string
-	opts       Options
-	store      *meta.Store
-	index      *meta.Index
-	eventIndex *meta.EventIndex
-	auditLog   *audit.Logger
-	auth       *auth.Service
-	coldStore  coldstorage.Backend
-	ringbuf    *ringbuf.Manager
-	wal        *engine.WAL
-	memtables  *engine.MemTableManager
-	importer   *ingest.EDFImporter
-	logger     *slog.Logger
-	opMu       sync.RWMutex
-	background backgroundWorkers
+	dataDir     string
+	opts        Options
+	store       *meta.Store
+	index       *meta.Index
+	eventIndex  *meta.EventIndex
+	coldStore   coldstorage.Backend
+	ringbuf     *ringbuf.Manager
+	wal         *engine.WAL
+	memtables   *engine.MemTableManager
+	edfImporter *ingest.EDFImporter
+	logger      *slog.Logger
+	opMu        sync.RWMutex
+	background  backgroundWorkers
+	runtime     *Runtime
+	maintenance *Maintenance
+	events      *Events
+	quality     *Quality
+	imports     *Imports
 }
 
 // Open opens or creates a database at the given path.
@@ -92,8 +94,6 @@ func Open(opts Options) (*DB, error) {
 		store:      store,
 		index:      index,
 		eventIndex: eventIndex,
-		auditLog:   opts.AuditLogger,
-		auth:       auth.NewService(store.DB(), opts.AuthEnabled),
 		wal:        wal,
 		// TCP/memtable flush uses the same block duration, codec, and lossy settings as EDF import
 		// so streamed uploads form multi-channel time blocks like ImportEDF.
@@ -106,10 +106,19 @@ func Open(opts Options) (*DB, error) {
 			opts.ImportLossyCodec,
 			opts.ImportLossyParams,
 		),
-		importer:   ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
-		logger:     dbLog,
-		background: newBackgroundWorkers(),
+		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
+		logger:      dbLog,
+		background:  newBackgroundWorkers(),
 	}
+	db.runtime = &Runtime{
+		database: db,
+		auditLog: opts.AuditLogger,
+		auth:     auth.NewService(store.DB(), opts.AuthEnabled),
+	}
+	db.maintenance = &Maintenance{database: db}
+	db.events = &Events{database: db}
+	db.quality = &Quality{database: db}
+	db.imports = &Imports{database: db}
 
 	if err := db.ensureEventIndex(); err != nil {
 		return nil, fmt.Errorf("event index: %w", err)

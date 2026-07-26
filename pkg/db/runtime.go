@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
@@ -10,21 +11,23 @@ import (
 // operational concerns to the storage facade.
 type Runtime struct {
 	database *DB
+	auditLog *audit.Logger
+	auth     *auth.Service
 }
 
 // Runtime returns the operational view associated with this database.
 func (db *DB) Runtime() *Runtime {
-	return &Runtime{database: db}
+	return db.runtime
 }
 
 // Auth returns the API token authentication service.
 func (r *Runtime) Auth() *auth.Service {
-	return r.database.auth
+	return r.auth
 }
 
 // Audit records an operation in the configured audit log.
 func (r *Runtime) Audit(action, studyID string, detail map[string]interface{}) {
-	r.database.auditLog.Log(action, studyID, detail)
+	r.auditLog.Log(action, studyID, detail)
 }
 
 // DataDir returns the database data directory.

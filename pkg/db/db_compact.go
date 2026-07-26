@@ -16,7 +16,7 @@ func (db *DB) startBackgroundCompaction(interval time.Duration) {
 		for {
 			select {
 			case <-ticker.C:
-				if err := db.RunCompactionAll(context.Background()); err != nil {
+				if err := db.maintenance.RunCompactionAll(context.Background()); err != nil {
 					db.logger.Warn("background compaction failed", "err", err)
 				}
 			case <-db.background.compaction.stop:
@@ -32,9 +32,10 @@ func (db *DB) stopBackgroundCompaction() {
 }
 
 // RunCompactionAll compacts SSTables (L0→L1, then L1→L2) for every study.
-func (db *DB) RunCompactionAll(ctx context.Context) error {
+func (m *Maintenance) RunCompactionAll(ctx context.Context) error {
+	db := m.database
 	for _, studyID := range db.store.List(ctx) {
-		if err := db.CompactStudy(ctx, studyID); err != nil {
+		if err := db.maintenance.CompactStudy(ctx, studyID); err != nil {
 			db.logger.Warn("compact study failed", "study_id", studyID, "err", err)
 		}
 	}

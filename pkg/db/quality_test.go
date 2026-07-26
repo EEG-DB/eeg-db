@@ -30,20 +30,21 @@ func TestDBScanQualityStoresAnnotations(t *testing.T) {
 	opts := quality.DefaultDetectorOptions()
 	opts.WindowSamples = 128
 	opts.FlatlineMinSamples = 64
-	report, err := database.ScanQuality(context.Background(), study.StudyID, opts)
+	report, err := database.Quality().ScanQuality(context.Background(), study.StudyID, opts)
 	require.NoError(t, err)
 	assert.Equal(t, 1, report.ScannedChannels)
 	assert.NotEmpty(t, report.Annotations)
 
-	annotations, err := database.QueryQualityAnnotations(context.Background(), domain.QueryQualityFilter{StudyID: study.StudyID})
+	annotations, err := database.Quality().QueryQualityAnnotations(context.Background(), domain.QueryQualityFilter{StudyID: study.StudyID})
 	require.NoError(t, err)
 	assert.NotEmpty(t, annotations)
 	assert.Equal(t, domain.QualitySourceAuto, annotations[0].Source)
 
-	events, err := database.QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
+	events, err := database.Events().QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
 		Type:   domain.EventTypeArtifact,
 		Source: domain.EventSourceFromQuality,
 	})
+
 	require.NoError(t, err)
 	require.NotEmpty(t, events)
 	assert.Equal(t, domain.EventTypeArtifact, events[0].Type)
@@ -56,12 +57,13 @@ func TestDBScanQualityStoresAnnotations(t *testing.T) {
 	assert.True(t, hasFlatline)
 	eventCount := len(events)
 
-	_, err = database.ScanQuality(context.Background(), study.StudyID, opts)
+	_, err = database.Quality().ScanQuality(context.Background(), study.StudyID, opts)
 	require.NoError(t, err)
-	events, err = database.QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
+	events, err = database.Events().QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{
 		Type:   domain.EventTypeArtifact,
 		Source: domain.EventSourceFromQuality,
 	})
+
 	require.NoError(t, err)
 	assert.Len(t, events, eventCount)
 }

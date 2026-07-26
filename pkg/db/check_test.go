@@ -23,7 +23,7 @@ func TestDBCheckReportsHealthyFlushedStudy(t *testing.T) {
 	}
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	result, err := db.CheckWithOptions(context.Background(), maintenance.CheckOptions{})
+	result, err := db.Maintenance().CheckWithOptions(context.Background(), maintenance.CheckOptions{})
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.Equal(t, 1, result.Studies)
@@ -52,7 +52,7 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 	}
 	require.NoError(t, db.store.Update(context.Background(), stored))
 
-	result, err := db.CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
+	result, err := db.Maintenance().CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.False(t, result.OK)
 	assert.GreaterOrEqual(t, result.InvalidStudies, 1)
@@ -80,7 +80,7 @@ func TestDBCheckReportsStudyCoverageMismatch(t *testing.T) {
 	stored.NumSamples = 99
 	require.NoError(t, db.store.Update(context.Background(), stored))
 
-	result, err := db.CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
+	result, err := db.Maintenance().CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.GreaterOrEqual(t, result.IndexRangeMismatches, 1)

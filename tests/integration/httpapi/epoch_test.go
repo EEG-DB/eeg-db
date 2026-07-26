@@ -29,7 +29,7 @@ func TestAPIQueryEpochs(t *testing.T) {
 	require.NoError(t, err)
 	_, err = server.Database.WriteSampleBatch(context.Background(), study.StudyID, 1, indices, values)
 	require.NoError(t, err)
-	require.NoError(t, server.Database.AppendEvents(context.Background(), study.StudyID, []domain.Event{
+	require.NoError(t, server.Database.Events().AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1", Source: "bids"},
 	}))
 
@@ -68,7 +68,7 @@ func TestAPIQueryEpochsRejectArtifact(t *testing.T) {
 	values := make([]int16, 2000)
 	_, err := server.Database.WriteSampleBatch(context.Background(), study.StudyID, 0, makeIndices(len(values)), values)
 	require.NoError(t, err)
-	require.NoError(t, server.Database.AppendEvents(context.Background(), study.StudyID, []domain.Event{
+	require.NoError(t, server.Database.Events().AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeStimulus, Onset: 1000000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
 		{Type: domain.EventTypeArtifact, Onset: 950000, Duration: 100000, ChannelID: 0xFFFF, Code: "blink", Source: "auto_detector"},
 	}))
@@ -96,13 +96,13 @@ func TestAPIQueryEpochsRejectQualityArtifact(t *testing.T) {
 	values := make([]int16, 1000)
 	_, err := server.Database.WriteSampleBatch(context.Background(), study.StudyID, 0, makeIndices(len(values)), values)
 	require.NoError(t, err)
-	require.NoError(t, server.Database.AppendEvents(context.Background(), study.StudyID, []domain.Event{
+	require.NoError(t, server.Database.Events().AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeStimulus, Onset: 100000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
 	}))
 	opts := quality.DefaultDetectorOptions()
 	opts.WindowSamples = 128
 	opts.FlatlineMinSamples = 64
-	_, err = server.Database.ScanQuality(context.Background(), study.StudyID, opts)
+	_, err = server.Database.Quality().ScanQuality(context.Background(), study.StudyID, opts)
 	require.NoError(t, err)
 
 	rr := makeRequest(t, server, http.MethodGet,

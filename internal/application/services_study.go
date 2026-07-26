@@ -6,7 +6,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-// StudyService manages study metadata and file imports.
+// StudyService manages study metadata.
 type StudyService interface {
 	CreateStudy(ctx context.Context, study *domain.Study) error
 	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
@@ -14,6 +14,10 @@ type StudyService interface {
 	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
 	UpdateStudy(ctx context.Context, study *domain.Study) error
 	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
+}
+
+// ImportService manages file ingestion and resumable import jobs.
+type ImportService interface {
 	ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error)
 	ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
 }

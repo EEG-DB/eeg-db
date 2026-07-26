@@ -14,12 +14,13 @@ import (
 )
 
 // ImportEDF imports an EDF file as a new study.
-func (db *DB) ImportEDF(ctx context.Context, filePath string, attrs domain.StudyAttrs) (*domain.Study, error) {
-	return db.ImportEDFWithSource(ctx, filePath, attrs, nil)
+func (s *Imports) ImportEDF(ctx context.Context, filePath string, attrs domain.StudyAttrs) (*domain.Study, error) {
+	return s.ImportEDFWithSource(ctx, filePath, attrs, nil)
 }
 
 // ImportEDFWithSource imports an EDF/BDF file and records source provenance.
-func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
+func (s *Imports) ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
+	db := s.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -31,13 +32,13 @@ func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs do
 	}
 	defer logging.StartTimer(db.logger, "import_edf", "file_path", filePath, "study_id", studyID)()
 	db.logger.Info("importing EDF", "file_path", filePath, "study_id", studyID)
-	result, err := db.importer.ImportContext(ctx, filePath, studyID, attrs)
+	result, err := db.edfImporter.ImportContext(ctx, filePath, studyID, attrs)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
 	if err != nil {
 		if result != nil && !result.Completed && result.LastRecord > 0 && result.SSTablePath != "" {
-			study, jobID, saveErr := db.savePartialImportJob(ctx, filePath, studyID, attrs, result)
+			study, jobID, saveErr := s.savePartialImportJob(ctx, filePath, studyID, attrs, result)
 			if saveErr == nil {
 				return study, &ingest.IncompleteError{Study: study, JobID: jobID, Cause: err}
 			}
@@ -45,7 +46,7 @@ func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs do
 		db.logger.Error("import EDF failed", "file_path", filePath, "err", err)
 		return nil, fmt.Errorf("import edf: %w", err)
 	}
-	sourceMeta := db.sourceFileMetadata(ctx, filePath, source)
+	sourceMeta := s.sourceFileMetadata(ctx, filePath, source)
 	sourceMeta.Format = result.SourceFileFormat
 	var dataSize int64
 	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
@@ -72,7 +73,7 @@ func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs do
 	}
 	db.logger.Info("EDF import complete", "study_id", studyID, "channels", result.NumChannels,
 		"samples", result.NumSamples, "blocks", result.NumBlocks, "duration", result.Duration)
-	db.auditLog.Log("import_edf", studyID, map[string]interface{}{
+	db.runtime.Audit("import_edf", studyID, map[string]interface{}{
 		"file": filePath, "source_uri": sourceMeta.SourceURI, "original_name": sourceMeta.OriginalName,
 		"sha256": sourceMeta.SHA256, "size_bytes": sourceMeta.SizeBytes, "imported_by": sourceMeta.ImportedBy,
 		"software_version": sourceMeta.SoftwareVersion, "format": sourceMeta.Format,
@@ -81,7 +82,7 @@ func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs do
 	return study, nil
 }
 
-func (db *DB) sourceFileMetadata(ctx context.Context, filePath string, source *domain.SourceFileMetadata) *domain.SourceFileMetadata {
+func (s *Imports) sourceFileMetadata(ctx context.Context, filePath string, source *domain.SourceFileMetadata) *domain.SourceFileMetadata {
 	meta := &domain.SourceFileMetadata{}
 	if source != nil {
 		*meta = *source

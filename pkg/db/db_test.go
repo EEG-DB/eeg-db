@@ -33,6 +33,16 @@ func mustCreateStudy(t *testing.T, db *DB, study *domain.Study) *domain.Study {
 	return study
 }
 
+func TestDBReturnsStableProcessServices(t *testing.T) {
+	database := openTestDB(t)
+
+	require.Same(t, database.Runtime(), database.Runtime())
+	require.Same(t, database.Maintenance(), database.Maintenance())
+	require.Same(t, database.Events(), database.Events())
+	require.Same(t, database.Quality(), database.Quality())
+	require.Same(t, database.Imports(), database.Imports())
+}
+
 // --- Study CRUD ---
 
 func TestDBCreateAndGetStudy(t *testing.T) {
@@ -213,10 +223,11 @@ func TestDBImportEDF(t *testing.T) {
 
 	edfPath := createEDFFile(t, 2, 5, 10)
 
-	study, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{
+	study, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{
 		Lab:        "import_lab",
 		DeviceType: "EDF",
 	})
+
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, study.StudyID)
@@ -234,7 +245,7 @@ func TestDBImportEDFThenQuery(t *testing.T) {
 
 	edfPath := createEDFFile(t, 2, 3, 10)
 
-	study, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "query_lab"})
+	study, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "query_lab"})
 	require.NoError(t, err)
 
 	// Query channel 0
@@ -253,10 +264,11 @@ func TestDBImportEDFFindByAttribute(t *testing.T) {
 
 	edfPath := createEDFFile(t, 1, 2, 5)
 
-	study, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{
+	study, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{
 		Lab:      "special_lab",
 		Paradigm: "oddball",
 	})
+
 	require.NoError(t, err)
 
 	// Find by imported attributes
@@ -351,10 +363,11 @@ func TestDBEndToEndEDFWorkflow(t *testing.T) {
 	edfPath := createEDFFile(t, 3, 5, 20)
 
 	// Step 1: Import
-	study, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{
+	study, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{
 		Lab:      "e2e_lab",
 		Paradigm: "e2e_paradigm",
 	})
+
 	require.NoError(t, err)
 	assert.Len(t, study.Channels, 3)
 
@@ -376,7 +389,7 @@ func TestDBImportBDFThenQueryInt24(t *testing.T) {
 	bdfPath, err := edffixture.CreateSampleBDF(dir)
 	require.NoError(t, err)
 
-	study, err := db.ImportEDF(context.Background(), bdfPath, domain.StudyAttrs{Lab: "bdf_lab"})
+	study, err := db.Imports().ImportEDF(context.Background(), bdfPath, domain.StudyAttrs{Lab: "bdf_lab"})
 	require.NoError(t, err)
 	require.NotEmpty(t, study.Channels)
 	assert.EqualValues(t, domain.DataTypeADC_RAW_INT24, study.Channels[0].DataType)
@@ -399,7 +412,7 @@ func TestDBBDFTestdataImportGetExportRoundtrip(t *testing.T) {
 	bdfPath := "../../testdata/sample.bdf"
 
 	// 1. Import (same as POST /api/v1/import/edf)
-	study, err := db.ImportEDF(context.Background(), bdfPath, domain.StudyAttrs{Lab: "bdf_api_test"})
+	study, err := db.Imports().ImportEDF(context.Background(), bdfPath, domain.StudyAttrs{Lab: "bdf_api_test"})
 	require.NoError(t, err)
 	require.NotEmpty(t, study.Channels)
 

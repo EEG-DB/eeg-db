@@ -104,7 +104,7 @@ func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64
 	require.Positive(t, edfInfo.Size())
 
 	db := openScaleImportTestDB(t, durationSec)
-	study, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "scale_test"})
+	study, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "scale_test"})
 	require.NoError(t, err)
 
 	assert.Len(t, study.Channels, scaleNumChannels)
@@ -176,7 +176,7 @@ func BenchmarkImport32Channels512Hz60Sec(b *testing.B) {
 		}
 		b.StartTimer()
 
-		if _, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{}); err != nil {
+		if _, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{}); err != nil {
 			db.Close()
 			b.Fatal(err)
 		}
@@ -207,7 +207,7 @@ func BenchmarkImport32Channels512Hz24h(b *testing.B) {
 		}
 		b.StartTimer()
 
-		if _, err := db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{}); err != nil {
+		if _, err := db.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{}); err != nil {
 			db.Close()
 			b.Fatal(err)
 		}
