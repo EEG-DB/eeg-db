@@ -95,6 +95,7 @@ func HTTPServices(database *db.DB) application.HTTPServices {
 	return application.HTTPServices{
 		StudyService: database, SignalReadService: database, SignalWriteService: database,
 		EventService: database, QualityService: database, MaintenanceService: database, RuntimeService: database,
+		AuthService: database.Auth(),
 	}
 }
 
@@ -103,6 +104,7 @@ func TCPServices(database *db.DB) application.TCPServices {
 	return application.TCPServices{
 		TCPStudyService: database, SignalReadService: database, TCPSignalWriteService: database,
 		TCPEventService: database, TCPRuntimeService: database,
+		AuthService: database.Auth(),
 	}
 }
 

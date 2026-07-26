@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,10 +17,6 @@ type httpServiceStub struct {
 	application.QualityService
 	application.MaintenanceService
 	application.RuntimeService
-}
-
-func (httpServiceStub) Auth() *auth.Service {
-	return nil
 }
 
 func TestNewHTTPServerWithService(t *testing.T) {

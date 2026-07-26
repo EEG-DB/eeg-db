@@ -82,7 +82,7 @@ func NewHTTPServerWithService(services application.HTTPServices, cfg HTTPServerC
 	mux := http.NewServeMux()
 	s.registerRoutes(mux, cfg)
 
-	handler := auth.HTTPMiddleware(services.Auth(), mux)
+	handler := auth.HTTPMiddleware(services.AuthService, mux)
 	handler = ipAllowMiddleware(cfg.AllowedIPs, handler)
 	handler = s.loggingMiddleware(handler)
 	handler = requestIDMiddleware(handler)

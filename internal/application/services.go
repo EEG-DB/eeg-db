@@ -74,10 +74,19 @@ type MaintenanceService interface {
 	CompactStudyContext(ctx context.Context, studyID string) error
 }
 
-// RuntimeService exposes process services needed by transport middleware and
-// operational endpoints.
+// HTTPAuthService groups the authentication and token administration
+// capabilities used by the HTTP transport.
+type HTTPAuthService interface {
+	Enabled() bool
+	IssueNonce() ([]byte, error)
+	ValidateProof(name string, nonce, proof []byte) (auth.TokenRecord, error)
+	CreateToken(name string, role auth.Role) (string, auth.TokenRecord, error)
+	ListTokens() ([]auth.TokenRecord, error)
+	RevokeByID(id int64) error
+}
+
+// RuntimeService exposes operational data used by transport endpoints.
 type RuntimeService interface {
-	Auth() *auth.Service
 	Audit(action, studyID string, detail map[string]interface{})
 	DataDir() string
 	Stats() map[string]interface{}
@@ -94,6 +103,7 @@ type HTTPServices struct {
 	QualityService
 	MaintenanceService
 	RuntimeService
+	AuthService HTTPAuthService
 }
 
 // TCPStudyService is the metadata subset used by the TCP protocol.
@@ -119,9 +129,15 @@ type TCPSignalWriteService interface {
 	FlushMemTable(studyID string) error
 }
 
+// TCPAuthService is the proof-authentication capability used during a TCP
+// handshake.
+type TCPAuthService interface {
+	Enabled() bool
+	ValidateTCPProof(name string, nonce, proof []byte) (auth.TokenRecord, error)
+}
+
 // TCPRuntimeService is the operational subset used by TCP sessions.
 type TCPRuntimeService interface {
-	Auth() *auth.Service
 	Audit(action, studyID string, detail map[string]interface{})
 	Stats() map[string]interface{}
 	StorageStats() map[string]interface{}
@@ -135,4 +151,5 @@ type TCPServices struct {
 	TCPSignalWriteService
 	TCPEventService
 	TCPRuntimeService
+	AuthService TCPAuthService
 }

@@ -25,8 +25,15 @@ func PrincipalFromContext(ctx context.Context) (Principal, bool) {
 	return p, ok
 }
 
-// HTTPMiddleware enforces proof-based auth when the service is enabled.
-func HTTPMiddleware(svc *Service, next http.Handler) http.Handler {
+// HTTPAuthenticator is the authentication capability required by the HTTP
+// middleware.
+type HTTPAuthenticator interface {
+	Enabled() bool
+	ValidateProof(name string, nonce, proof []byte) (TokenRecord, error)
+}
+
+// HTTPMiddleware enforces proof-based auth when authentication is enabled.
+func HTTPMiddleware(svc HTTPAuthenticator, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil || !svc.Enabled() {
 			next.ServeHTTP(w, r)

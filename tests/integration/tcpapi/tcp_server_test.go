@@ -28,6 +28,7 @@ func tcpServices(database *db.DB) application.TCPServices {
 		TCPSignalWriteService: database,
 		TCPEventService:       database,
 		TCPRuntimeService:     database,
+		AuthService:           database.Auth(),
 	}
 }
 
