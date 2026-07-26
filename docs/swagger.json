@@ -49,7 +49,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/db.CheckResult"
+                            "$ref": "#/definitions/application.CheckResult"
                         }
                     },
                     "202": {
@@ -61,7 +61,7 @@
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/db.CheckResult"
+                            "$ref": "#/definitions/application.CheckResult"
                         }
                     }
                 }
@@ -2268,7 +2268,7 @@
         }
     },
     "definitions": {
-        "db.ChannelQueryResult": {
+        "application.ChannelQueryResult": {
             "type": "object",
             "properties": {
                 "channel_id": {
@@ -2292,7 +2292,7 @@
                 }
             }
         },
-        "db.CheckIssue": {
+        "application.CheckIssue": {
             "type": "object",
             "properties": {
                 "file_path": {
@@ -2309,7 +2309,7 @@
                 }
             }
         },
-        "db.CheckResult": {
+        "application.CheckResult": {
             "type": "object",
             "properties": {
                 "block_index_gaps": {
@@ -2339,7 +2339,7 @@
                 "issues": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/db.CheckIssue"
+                        "$ref": "#/definitions/application.CheckIssue"
                     }
                 },
                 "missing_sstables": {
@@ -3092,7 +3092,7 @@
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/db.ChannelQueryResult"
+                        "$ref": "#/definitions/application.ChannelQueryResult"
                     }
                 },
                 "end_us": {

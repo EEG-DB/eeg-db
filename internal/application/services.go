@@ -1,14 +1,84 @@
-// Package api defines the application-service boundary consumed by EEGDB
+// Package application defines the use-case boundary consumed by EEGDB
 // transports. Protocol implementations depend on these interfaces instead of
 // the concrete database facade.
-package api
+package application
 
 import (
+	"fmt"
+
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
+
+// ChannelQueryResult holds samples for one channel in a multi-channel query.
+type ChannelQueryResult struct {
+	ChannelID   uint16      `json:"channel_id"`
+	SampleCount int         `json:"sample_count"`
+	DataType    string      `json:"data_type"`
+	Unit        string      `json:"unit,omitempty"`
+	References  []uint16    `json:"references,omitempty"`
+	Samples     interface{} `json:"samples"`
+}
+
+// CheckIssue describes one integrity finding.
+type CheckIssue struct {
+	Severity string `json:"severity"`
+	StudyID  string `json:"study_id,omitempty"`
+	FilePath string `json:"file_path,omitempty"`
+	Message  string `json:"message"`
+}
+
+// CheckResult summarizes a read-only database integrity check.
+type CheckResult struct {
+	OK                     bool         `json:"ok"`
+	Studies                int          `json:"studies"`
+	ReferencedSSTables     int          `json:"referenced_sstables"`
+	CheckedSSTables        int          `json:"checked_sstables"`
+	CheckedBlocks          int          `json:"checked_blocks"`
+	VerifiedChecksumBlocks int          `json:"verified_checksum_blocks"`
+	MissingSSTables        int          `json:"missing_sstables"`
+	CorruptSSTables        int          `json:"corrupt_sstables"`
+	RemoteOnlySSTables     int          `json:"remote_only_sstables"`
+	OrphanSSTables         int          `json:"orphan_sstables"`
+	InvalidStudies         int          `json:"invalid_studies"`
+	InvalidChannels        int          `json:"invalid_channels"`
+	IndexRangeMismatches   int          `json:"index_range_mismatches"`
+	BlockIndexGaps         int          `json:"block_index_gaps"`
+	BlockIndexOverlaps     int          `json:"block_index_overlaps"`
+	Issues                 []CheckIssue `json:"issues"`
+}
+
+// CheckOptions controls integrity check depth.
+type CheckOptions struct {
+	Quick bool
+}
+
+// AddIssue appends an integrity finding and updates the overall status.
+func (r *CheckResult) AddIssue(severity, studyID, path, message string) {
+	if severity == "error" {
+		r.OK = false
+	}
+	r.Issues = append(r.Issues, CheckIssue{
+		Severity: severity,
+		StudyID:  studyID,
+		FilePath: path,
+		Message:  message,
+	})
+}
+
+// ImportIncompleteError reports a resumable import failure.
+type ImportIncompleteError struct {
+	Study *domain.Study
+	JobID string
+	Cause error
+}
+
+func (e *ImportIncompleteError) Error() string {
+	return fmt.Sprintf("import incomplete (resume_job_id=%s): %v", e.JobID, e.Cause)
+}
+
+func (e *ImportIncompleteError) Unwrap() error { return e.Cause }
 
 // StudyService manages study metadata and file imports.
 type StudyService interface {
@@ -40,7 +110,7 @@ type SignalReadService interface {
 	QueryChannelDownsample(studyID string, channelID uint16, startIndex, endIndex uint64, factor int, method string) ([]int16, float64, error)
 	QueryChannelRereferenceByIndex(studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error)
 	QueryChannelRereferenceRange(studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error)
-	QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]db.ChannelQueryResult, error)
+	QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error)
 }
 
 // SignalWriteService accepts streaming and batch signal writes.
@@ -69,7 +139,7 @@ type QualityService interface {
 
 // MaintenanceService provides administrative consistency and compaction tasks.
 type MaintenanceService interface {
-	CheckWithOptions(opts db.CheckOptions) (*db.CheckResult, error)
+	CheckWithOptions(opts CheckOptions) (*CheckResult, error)
 	CompactStudy(studyID string) error
 }
 
@@ -135,8 +205,3 @@ type TCPService interface {
 	TCPEventService
 	TCPRuntimeService
 }
-
-var (
-	_ HTTPService = (*db.DB)(nil)
-	_ TCPService  = (*db.DB)(nil)
-)

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
@@ -131,7 +131,7 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	source := sourceFileFromRequest(r, header.Filename, tmpPath)
 	study, err := s.database.ImportEDFWithSource(tmpPath, attrs, source)
 	if err != nil {
-		var inc *db.ImportIncompleteError
+		var inc *application.ImportIncompleteError
 		if errors.As(err, &inc) {
 			resp := toImportEDFResponse(inc.Study)
 			resp.ResumeJobID = inc.JobID

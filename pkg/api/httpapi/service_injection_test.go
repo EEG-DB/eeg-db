@@ -5,13 +5,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/api"
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/stretchr/testify/require"
 )
 
 type httpServiceStub struct {
-	api.HTTPService
+	application.HTTPService
 }
 
 func (httpServiceStub) Auth() *auth.Service {

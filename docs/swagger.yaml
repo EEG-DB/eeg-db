@@ -1,6 +1,6 @@
 basePath: /
 definitions:
-  db.ChannelQueryResult:
+  application.ChannelQueryResult:
     properties:
       channel_id:
         type: integer
@@ -16,7 +16,7 @@ definitions:
       unit:
         type: string
     type: object
-  db.CheckIssue:
+  application.CheckIssue:
     properties:
       file_path:
         type: string
@@ -27,7 +27,7 @@ definitions:
       study_id:
         type: string
     type: object
-  db.CheckResult:
+  application.CheckResult:
     properties:
       block_index_gaps:
         type: integer
@@ -47,7 +47,7 @@ definitions:
         type: integer
       issues:
         items:
-          $ref: '#/definitions/db.CheckIssue'
+          $ref: '#/definitions/application.CheckIssue'
         type: array
       missing_sstables:
         type: integer
@@ -560,7 +560,7 @@ definitions:
         type: array
       channels:
         items:
-          $ref: '#/definitions/db.ChannelQueryResult'
+          $ref: '#/definitions/application.ChannelQueryResult'
         type: array
       end_us:
         type: integer
@@ -759,7 +759,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/db.CheckResult'
+            $ref: '#/definitions/application.CheckResult'
         "202":
           description: Accepted
           schema:
@@ -767,7 +767,7 @@ paths:
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/db.CheckResult'
+            $ref: '#/definitions/application.CheckResult'
       summary: Check database integrity
       tags:
       - admin

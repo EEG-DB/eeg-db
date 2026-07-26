@@ -378,7 +378,8 @@ cmd/eegdb/                 CLI and server entry point
 cmd/compare-compression/   EDF compression comparison tool
 cmd/inspect-edb/           SSTable inspection tool
 docs/                      generated Swagger/OpenAPI docs
-pkg/api/                   HTTP API, middleware, metrics, auth handlers
+internal/application/      transport-neutral use-case interfaces and DTOs
+pkg/api/httpapi/           HTTP API, middleware, metrics, auth handlers
 pkg/api/tcpapi/            TCP binary protocol server
 pkg/auth/                  token service and proof calculation
 pkg/coldstorage/           local/S3 cold-tier backends

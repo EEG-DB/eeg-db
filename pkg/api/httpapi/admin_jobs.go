@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
 
@@ -154,7 +154,7 @@ func cloneAdminJob(job *adminJob) *adminJob {
 func (s *HTTPServer) submitCheckJob(quick bool) *adminJob {
 	job, ctx := s.adminJobs.create("check", map[string]interface{}{"quick": quick})
 	go s.adminJobs.run(job.ID, ctx, func(context.Context) (interface{}, error) {
-		return s.database.CheckWithOptions(db.CheckOptions{Quick: quick})
+		return s.database.CheckWithOptions(application.CheckOptions{Quick: quick})
 	})
 	return job
 }

@@ -3,6 +3,7 @@ package db
 import (
 	"fmt"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -69,15 +70,8 @@ func (it *ChunkIterator) Next() (Chunk, bool, error) {
 	return Chunk{StartIndex: start, Samples: samples}, true, nil
 }
 
-// ChannelQueryResult holds samples for one channel in a multi-channel query.
-type ChannelQueryResult struct {
-	ChannelID   uint16      `json:"channel_id"`
-	SampleCount int         `json:"sample_count"`
-	DataType    string      `json:"data_type"`
-	Unit        string      `json:"unit,omitempty"`
-	References  []uint16    `json:"references,omitempty"`
-	Samples     interface{} `json:"samples"`
-}
+// ChannelQueryResult is retained as an alias for callers using the DB package.
+type ChannelQueryResult = application.ChannelQueryResult
 
 // QueryChannelsByIndex loads multiple channels in parallel (int16 path).
 func (db *DB) QueryChannelsByIndex(studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]ChannelQueryResult, error) {

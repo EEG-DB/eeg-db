@@ -342,7 +342,8 @@ cmd/eegdb/                 CLI 和服务端入口
 cmd/compare-compression/   EDF 压缩对比工具
 cmd/inspect-edb/           SSTable 检查工具
 docs/                      生成的 Swagger/OpenAPI 文档
-pkg/api/                   HTTP API、middleware、metrics、auth handlers
+internal/application/      transport-neutral use-case interfaces and DTOs
+pkg/api/httpapi/           HTTP API handlers and middleware
 pkg/api/tcpapi/            TCP 二进制协议服务端
 pkg/auth/                  token 服务和 proof 计算
 pkg/coldstorage/           local/S3 冷分层后端

@@ -103,7 +103,7 @@ testdata/                 # 可选
 | `pkg/sstable` | `sstable_test.go`, `reader_test.go` | 布局往返、多 Block、CRC、按 index 读取 |
 | `github.com/eegdb/eegdb-codec/pkg/codec` | codec tests in `eegdb-codec` repo | 编解码往返与边界（EEGDB 通过 `eegcodec` 别名调用） |
 | `pkg/ingest` | `edf_test.go`, `edf_export_test.go` | EDF 导入/导出、动态 EDF fixture |
-| `pkg/api` | `server_test.go`, `admin_logging_test.go` | HTTP Study CRUD、查询、**batch**、EDF、admin logging |
+| `tests/integration/httpapi` | `server_test.go`, `admin_logging_test.go` | HTTP Study CRUD、查询、**batch**、EDF、admin logging |
 | `pkg/api/httpapi`, `pkg/api/tcpapi` | `protobuf_*_test.go` | 生成的 Protobuf v1 消息、HTTP 写入与 EDB/TCP 帧 |
 | `pkg/domain` | `types_test.go` | 共享领域类型 |
 | `pkg/logging` | `logger_test.go`, `perf_test.go`, `settings_test.go`, `manager_test.go` | slog、性能日志配置、日志文件生命周期 |

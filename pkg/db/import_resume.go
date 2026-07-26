@@ -5,23 +5,13 @@ import (
 	"os"
 	"time"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
-// ImportIncompleteError is returned when EDF import failed but a resume job was saved.
-type ImportIncompleteError struct {
-	Study *domain.Study
-	JobID string
-	Cause error
-}
-
-func (e *ImportIncompleteError) Error() string {
-	return fmt.Sprintf("import incomplete (resume_job_id=%s): %v", e.JobID, e.Cause)
-}
-
-func (e *ImportIncompleteError) Unwrap() error { return e.Cause }
+type ImportIncompleteError = application.ImportIncompleteError
 
 func (db *DB) savePartialImportJob(filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
 	study := buildStudyFromImportResult(studyID, attrs, result)

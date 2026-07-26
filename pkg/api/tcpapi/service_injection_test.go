@@ -3,12 +3,12 @@ package tcpapi
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/api"
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/stretchr/testify/require"
 )
 
 type tcpServiceStub struct {
-	api.TCPService
+	application.TCPService
 }
 
 func TestNewTCPServerWithService(t *testing.T) {

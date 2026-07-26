@@ -52,7 +52,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/db.CheckResult"
+                            "$ref": "#/definitions/application.CheckResult"
                         }
                     },
                     "202": {
@@ -64,7 +64,7 @@ const docTemplate = `{
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/db.CheckResult"
+                            "$ref": "#/definitions/application.CheckResult"
                         }
                     }
                 }
@@ -2271,7 +2271,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "db.ChannelQueryResult": {
+        "application.ChannelQueryResult": {
             "type": "object",
             "properties": {
                 "channel_id": {
@@ -2295,7 +2295,7 @@ const docTemplate = `{
                 }
             }
         },
-        "db.CheckIssue": {
+        "application.CheckIssue": {
             "type": "object",
             "properties": {
                 "file_path": {
@@ -2312,7 +2312,7 @@ const docTemplate = `{
                 }
             }
         },
-        "db.CheckResult": {
+        "application.CheckResult": {
             "type": "object",
             "properties": {
                 "block_index_gaps": {
@@ -2342,7 +2342,7 @@ const docTemplate = `{
                 "issues": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/db.CheckIssue"
+                        "$ref": "#/definitions/application.CheckIssue"
                     }
                 },
                 "missing_sstables": {
@@ -3095,7 +3095,7 @@ const docTemplate = `{
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/db.ChannelQueryResult"
+                        "$ref": "#/definitions/application.ChannelQueryResult"
                     }
                 },
                 "end_us": {

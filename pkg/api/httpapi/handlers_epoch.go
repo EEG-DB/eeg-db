@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -24,14 +24,14 @@ type epochResponse struct {
 }
 
 type epochWindow struct {
-	Event          domain.Event            `json:"event"`
-	StartUS        int64                   `json:"start_us"`
-	EndUS          int64                   `json:"end_us"`
-	StartIndex     uint64                  `json:"idx_start"`
-	EndIndex       uint64                  `json:"idx_end"`
-	HasArtifact    bool                    `json:"has_artifact"`
-	Artifacts      []domain.Event          `json:"artifacts,omitempty"`
-	ChannelResults []db.ChannelQueryResult `json:"channels"`
+	Event          domain.Event                     `json:"event"`
+	StartUS        int64                            `json:"start_us"`
+	EndUS          int64                            `json:"end_us"`
+	StartIndex     uint64                           `json:"idx_start"`
+	EndIndex       uint64                           `json:"idx_end"`
+	HasArtifact    bool                             `json:"has_artifact"`
+	Artifacts      []domain.Event                   `json:"artifacts,omitempty"`
+	ChannelResults []application.ChannelQueryResult `json:"channels"`
 }
 
 // handleQueryEpochs godoc

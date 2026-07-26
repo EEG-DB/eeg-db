@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -146,7 +146,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 	sums := make(map[uint16][]float64, len(channelIDs))
 	sumSquares := make(map[uint16][]float64, len(channelIDs))
 	channelCounts := make(map[uint16]int, len(channelIDs))
-	meta := make(map[uint16]db.ChannelQueryResult, len(channelIDs))
+	meta := make(map[uint16]application.ChannelQueryResult, len(channelIDs))
 	for _, cid := range channelIDs {
 		sums[cid] = make([]float64, expectedSamples)
 		sumSquares[cid] = make([]float64, expectedSamples)
@@ -274,7 +274,7 @@ func parseBaselineMS(startValue, endValue string) (*int64, *int64, error) {
 	return &start, &end, nil
 }
 
-func channelSamplesAsFloat64(result db.ChannelQueryResult) ([]float64, error) {
+func channelSamplesAsFloat64(result application.ChannelQueryResult) ([]float64, error) {
 	switch samples := result.Samples.(type) {
 	case []float64:
 		return append([]float64(nil), samples...), nil

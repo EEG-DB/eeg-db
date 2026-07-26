@@ -7,11 +7,11 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/apache/arrow-go/v18/arrow/ipc"
 	"github.com/apache/arrow-go/v18/arrow/memory"
-	"github.com/eegdb/eegdb/pkg/api"
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func exportChannelArrow(database api.SignalReadService, study *domain.Study, channelID uint16, startIndex, endIndex uint64) ([]byte, error) {
+func exportChannelArrow(database application.SignalReadService, study *domain.Study, channelID uint16, startIndex, endIndex uint64) ([]byte, error) {
 	dataType, err := database.GetChannelDataType(study.StudyID, channelID)
 	if err != nil {
 		return nil, err
