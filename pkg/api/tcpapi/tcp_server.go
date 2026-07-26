@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/eegdb/eegdb/pkg/api"
 	"github.com/eegdb/eegdb/pkg/common"
@@ -17,25 +19,32 @@ import (
 type TCPServerConfig struct {
 	AllowedIPs       ipallow.List
 	AccessLogEnabled bool
+	ReadTimeout      time.Duration
+	WriteTimeout     time.Duration
 }
 
 // TCPServer is a TCP server for high-throughput EEG data ingestion.
 type TCPServer struct {
-	database     api.TCPService
-	allowed      ipallow.List
-	listener     net.Listener
-	listenerMu   sync.Mutex
-	stopped      bool
-	logger       *slog.Logger
-	accessLogger *slog.Logger
-	stopCh       chan struct{}
-	wg           sync.WaitGroup
-	connections  map[net.Conn]struct{}
-	connCount    int64
-	connMu       sync.RWMutex
-	writeCount   uint64
-	writeMu      sync.RWMutex
-	accessLog    bool
+	database      api.TCPService
+	allowed       ipallow.List
+	listener      net.Listener
+	listenerMu    sync.Mutex
+	stopped       bool
+	logger        *slog.Logger
+	accessLogger  *slog.Logger
+	stopCh        chan struct{}
+	wg            sync.WaitGroup
+	connections   map[net.Conn]struct{}
+	connCount     int64
+	connMu        sync.RWMutex
+	writeCount    uint64
+	writeMu       sync.RWMutex
+	accessLog     bool
+	readTimeout   time.Duration
+	writeTimeout  time.Duration
+	invalidFrames atomic.Uint64
+	readTimeouts  atomic.Uint64
+	writeTimeouts atomic.Uint64
 }
 
 // NewTCPServer creates a new TCP server.
@@ -56,6 +65,8 @@ func NewTCPServerWithService(database api.TCPService, cfg TCPServerConfig, acces
 		logger:       logger,
 		accessLogger: accessLogger,
 		accessLog:    cfg.AccessLogEnabled,
+		readTimeout:  cfg.ReadTimeout,
+		writeTimeout: cfg.WriteTimeout,
 		stopCh:       make(chan struct{}),
 		connections:  make(map[net.Conn]struct{}),
 	}
@@ -170,5 +181,8 @@ func (s *TCPServer) Stats() map[string]interface{} {
 	return map[string]interface{}{
 		"active_connections": conns,
 		"total_writes":       writes,
+		"invalid_frames":     s.invalidFrames.Load(),
+		"read_timeouts":      s.readTimeouts.Load(),
+		"write_timeouts":     s.writeTimeouts.Load(),
 	}
 }

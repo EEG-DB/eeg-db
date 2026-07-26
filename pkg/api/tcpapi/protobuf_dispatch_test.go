@@ -3,6 +3,7 @@ package tcpapi
 import (
 	"errors"
 	"testing"
+	"time"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -77,4 +78,14 @@ func TestProtobufServiceErrorClassification(t *testing.T) {
 			assert.Equal(t, test.retryable, converted.retryable)
 		})
 	}
+}
+
+func TestInvalidFrameBackoffIsBounded(t *testing.T) {
+	assert.Zero(t, invalidFrameBackoff(0))
+	assert.Equal(t, time.Millisecond, invalidFrameBackoff(1))
+	assert.Equal(t, 128*time.Millisecond, invalidFrameBackoff(8))
+	assert.Equal(t, 128*time.Millisecond, invalidFrameBackoff(100))
+	assert.True(t, shouldLogInvalidFrame(1))
+	assert.True(t, shouldLogInvalidFrame(8))
+	assert.False(t, shouldLogInvalidFrame(9))
 }

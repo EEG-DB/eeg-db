@@ -35,6 +35,12 @@ parse errors use request ID zero.
 The parser uses bounded buffering and rejects envelopes larger than 64 MiB
 before allocating their payload buffer.
 
+`server.read_timeout` and `server.write_timeout` apply to TCP as well as HTTP.
+An authenticated TCP read timeout is observed and the session remains open.
+Recoverable bad frames use bounded exponential backoff, rate-limited warnings,
+and counters exposed by `TCPServer.Stats`; a valid frame resets the consecutive
+error backoff.
+
 Unauthenticated connections may still be closed after authentication failure
 or timeout. Client disconnects, fatal socket errors, and server shutdown also
 end a connection.

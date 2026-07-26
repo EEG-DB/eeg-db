@@ -35,7 +35,7 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 	}
 	handshake := handshakeEnvelope.GetHandshakeRequest()
 	if handshake == nil {
-		_ = writeProtobufError(conn, handshakeEnvelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "expected handshake request", false)
+		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "expected handshake request", false)
 		return
 	}
 
@@ -50,7 +50,7 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 			return
 		}
 	}
-	if err := WriteProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), &protocolv1.Envelope{
+	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_HandshakeResponse{HandshakeResponse: &protocolv1.HandshakeResponse{
 			ServerVersion: common.EEGDBVersion,
 			AuthRequired:  authRequired,
@@ -68,19 +68,19 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 		}
 		authRequest := authEnvelope.GetAuthRequest()
 		if authRequest == nil {
-			_ = writeProtobufError(conn, authEnvelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "expected auth request", false)
+			_ = s.writeProtobufError(conn, authEnvelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "expected auth request", false)
 			return
 		}
 		record, authErr := authService.ValidateTCPProof(authRequest.GetTokenName(), nonce, authRequest.GetProof())
 		if authErr != nil {
 			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "token_name", authRequest.GetTokenName(), "err", authErr)
-			_ = WriteProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), &protocolv1.Envelope{
+			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), &protocolv1.Envelope{
 				Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{Authenticated: false}},
 			}))
 			return
 		}
 		role = record.Role
-		if err := WriteProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), &protocolv1.Envelope{
+		if err := s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), &protocolv1.Envelope{
 			Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{
 				Authenticated: true,
 				Role:          string(role),
@@ -97,6 +97,7 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 		"client", handshake.GetClientName(),
 		"version", ProtobufProtocolVersion)
 
+	consecutiveInvalid := 0
 	for {
 		select {
 		case <-s.stopCh:
@@ -104,11 +105,30 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 		default:
 		}
 
+		s.setProtobufReadDeadline(conn)
 		envelope, readErr := reader.ReadEnvelope()
 		if readErr != nil {
+			if isNetworkTimeout(readErr) {
+				s.readTimeouts.Add(1)
+				common.ObserveOperation("tcp_read_timeout", 0)
+				s.logger.Debug("tcp read timeout", "remote", remoteAddr)
+				continue
+			}
 			if IsRecoverableFrameError(readErr) {
-				s.logger.Warn("recoverable protobuf frame error", "remote", remoteAddr, "err", readErr)
-				_ = writeProtobufError(conn, 0, protocolv1.ErrorCode_ERROR_CODE_INVALID_FRAME, readErr.Error(), true)
+				consecutiveInvalid++
+				totalInvalid := s.invalidFrames.Add(1)
+				common.ObserveOperation("tcp_invalid_frame", 0)
+				if shouldLogInvalidFrame(totalInvalid) {
+					s.logger.Warn("recoverable protobuf frame error",
+						"remote", remoteAddr,
+						"consecutive", consecutiveInvalid,
+						"total", totalInvalid,
+						"err", readErr)
+				}
+				if err := s.writeProtobufError(conn, 0, protocolv1.ErrorCode_ERROR_CODE_INVALID_FRAME, readErr.Error(), true); err != nil && !isNetworkTimeout(err) {
+					return
+				}
+				time.Sleep(invalidFrameBackoff(consecutiveInvalid))
 				continue
 			}
 			if !errors.Is(readErr, io.EOF) {
@@ -116,11 +136,12 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 			}
 			return
 		}
+		consecutiveInvalid = 0
 
 		requestStarted := time.Now()
 		messageName := protobufMessageName(envelope)
 		if !allowsProtobufMessage(role, envelope) {
-			_ = writeProtobufError(conn, envelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_FORBIDDEN, "forbidden", false)
+			_ = s.writeProtobufError(conn, envelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_FORBIDDEN, "forbidden", false)
 			s.logProtobufRequest(connectionID, envelope.GetRequestId(), remoteAddr, handshake.GetClientName(), messageName, proto.Size(envelope), "forbidden", requestStarted)
 			continue
 		}
@@ -128,10 +149,14 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 		response, closeConnection := s.dispatchProtobufEnvelope(conn, envelope)
 		outcome := "handled"
 		if response != nil {
-			if err := WriteProtobufEnvelope(conn, response); err != nil {
+			if err := s.writeProtobufEnvelope(conn, response); err != nil {
 				s.logger.Warn("protobuf response failed", "remote", remoteAddr, "err", err)
 				outcome = "write_error"
-				closeConnection = true
+				if isNetworkTimeout(err) {
+					closeConnection = false
+				} else {
+					closeConnection = true
+				}
 			} else if response.GetErrorResponse() != nil {
 				outcome = "error"
 			}
@@ -141,6 +166,51 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 			return
 		}
 	}
+}
+
+func (s *TCPServer) setProtobufReadDeadline(conn net.Conn) {
+	if s.readTimeout > 0 {
+		_ = conn.SetReadDeadline(time.Now().Add(s.readTimeout))
+	} else {
+		_ = conn.SetReadDeadline(time.Time{})
+	}
+}
+
+func (s *TCPServer) writeProtobufEnvelope(conn net.Conn, envelope *protocolv1.Envelope) error {
+	if s.writeTimeout > 0 {
+		_ = conn.SetWriteDeadline(time.Now().Add(s.writeTimeout))
+	} else {
+		_ = conn.SetWriteDeadline(time.Time{})
+	}
+	err := WriteProtobufEnvelope(conn, envelope)
+	if isNetworkTimeout(err) {
+		s.writeTimeouts.Add(1)
+		common.ObserveOperation("tcp_write_timeout", 0)
+	}
+	return err
+}
+
+func (s *TCPServer) writeProtobufError(conn net.Conn, requestID uint64, code protocolv1.ErrorCode, message string, retryable bool) error {
+	return s.writeProtobufEnvelope(conn, protobufResponse(requestID, protobufErrorEnvelope(code, message, retryable)))
+}
+
+func isNetworkTimeout(err error) bool {
+	var networkError net.Error
+	return errors.As(err, &networkError) && networkError.Timeout()
+}
+
+func shouldLogInvalidFrame(total uint64) bool {
+	return total <= 3 || total&(total-1) == 0
+}
+
+func invalidFrameBackoff(consecutive int) time.Duration {
+	if consecutive < 1 {
+		return 0
+	}
+	if consecutive > 8 {
+		consecutive = 8
+	}
+	return time.Duration(1<<(consecutive-1)) * time.Millisecond
 }
 
 func protobufResponse(requestID uint64, envelope *protocolv1.Envelope) *protocolv1.Envelope {

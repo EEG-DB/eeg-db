@@ -97,10 +97,16 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 	}
 
 	if cfg.Server.TCPEnabled {
-		port := cfg.Server.TCPPort
+		tcpCfg, err := cfg.TCPServerSettings()
+		if err != nil {
+			return err
+		}
+		port := tcpCfg.Port
 		tcpSrv := tcpapi.NewTCPServer(dbInstance, tcpapi.TCPServerConfig{
 			AllowedIPs:       allowed,
 			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
+			ReadTimeout:      tcpCfg.ReadTimeout,
+			WriteTimeout:     tcpCfg.WriteTimeout,
 		}, logFiles.AccessLogger("tcp.access"))
 		processes = append(processes, serverProcess{
 			name: "TCP",

@@ -114,10 +114,6 @@ func (s *TCPServer) dispatchProtobufEnvelope(conn net.Conn, request *protocolv1.
 	return protobufResponse(request.GetRequestId(), response), false
 }
 
-func writeProtobufError(conn net.Conn, requestID uint64, code protocolv1.ErrorCode, message string, retryable bool) error {
-	return WriteProtobufEnvelope(conn, protobufResponse(requestID, protobufErrorEnvelope(code, message, retryable)))
-}
-
 func protobufErrorEnvelope(code protocolv1.ErrorCode, message string, retryable bool) *protocolv1.Envelope {
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ErrorResponse{
 		ErrorResponse: &protocolv1.ErrorResponse{Code: code, Message: message, Retryable: retryable},

@@ -151,6 +151,19 @@ func TestTCPServerStopBeforeStart(t *testing.T) {
 	}
 }
 
+func TestProtobufSessionSurvivesIdleReadTimeout(t *testing.T) {
+	_, server, conn, reader := startProtobufServerWithConfig(t, tcpapi.TCPServerConfig{
+		ReadTimeout: 25 * time.Millisecond,
+	})
+	time.Sleep(80 * time.Millisecond)
+
+	heartbeat := exchange(t, conn, reader, envelope(2, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_HeartbeatRequest{HeartbeatRequest: &protocolv1.HeartbeatRequest{}},
+	}))
+	require.NotNil(t, heartbeat.GetHeartbeatResponse())
+	assert.Positive(t, server.Stats()["read_timeouts"])
+}
+
 func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
 	database, err := db.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
@@ -181,13 +194,19 @@ func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
 
 func startProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.ProtobufFrameReader) {
 	t.Helper()
+	database, _, conn, reader := startProtobufServerWithConfig(t, tcpapi.TCPServerConfig{})
+	return database, conn, reader
+}
+
+func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) (*db.DB, *tcpapi.TCPServer, net.Conn, *tcpapi.ProtobufFrameReader) {
+	t.Helper()
 	database, err := db.Open(db.Options{DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = database.Close() })
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
-	server := tcpapi.NewTCPServer(database, tcpapi.TCPServerConfig{}, nil)
+	server := tcpapi.NewTCPServer(database, config, nil)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Stop() })
 
@@ -200,7 +219,7 @@ func startProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.ProtobufFrameR
 	}))
 	require.NotNil(t, handshake.GetHandshakeResponse())
 	require.False(t, handshake.GetHandshakeResponse().GetAuthRequired())
-	return database, conn, reader
+	return database, server, conn, reader
 }
 
 func startAuthenticatedProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.ProtobufFrameReader) {
