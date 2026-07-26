@@ -6,11 +6,6 @@ import (
 	"time"
 )
 
-// Audit records an operation in audit.log (no-op if logger disabled).
-func (db *DB) Audit(action, studyID string, detail map[string]interface{}) {
-	db.auditLog.Log(action, studyID, detail)
-}
-
 func (db *DB) ensureEventIndex() error {
 	studies := db.store.GetAll()
 	for _, s := range studies {

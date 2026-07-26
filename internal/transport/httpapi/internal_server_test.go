@@ -67,8 +67,8 @@ func testHTTPServices(database *db.DB) application.HTTPServices {
 		EventService:       database,
 		QualityService:     database,
 		MaintenanceService: database,
-		RuntimeService:     database,
+		RuntimeService:     database.Runtime(),
 		AnalysisService:    application.NewAnalysisService(database, database),
-		AuthService:        database.Auth(),
+		AuthService:        database.Runtime().Auth(),
 	}
 }

@@ -153,7 +153,7 @@ func runServers(cfg config.Config, logFiles *logging.Manager) error {
 }
 
 func ensureAuthReady(d *db.DB) error {
-	svc := d.Auth()
+	svc := d.Runtime().Auth()
 	if svc == nil || !svc.Enabled() {
 		return nil
 	}

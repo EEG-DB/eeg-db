@@ -24,7 +24,7 @@ func runAuthCLI(cfg config.Config, logFiles *logging.Manager, createName, role s
 		return err
 	}
 	defer d.Close()
-	svc := d.Auth()
+	svc := d.Runtime().Auth()
 	if createName != "" {
 		plain, rec, err := svc.CreateToken(createName, auth.Role(role))
 		if err != nil {

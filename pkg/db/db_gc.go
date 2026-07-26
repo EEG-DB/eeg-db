@@ -9,9 +9,9 @@ import (
 )
 
 func (db *DB) startBackgroundGC(interval time.Duration) {
-	db.gcWg.Add(1)
+	db.background.gc.wg.Add(1)
 	go func() {
-		defer db.gcWg.Done()
+		defer db.background.gc.wg.Done()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 
@@ -25,7 +25,7 @@ func (db *DB) startBackgroundGC(interval time.Duration) {
 				if err := db.RunRetentionPolicy(); err != nil {
 					db.logger.Warn("retention policy failed", "err", err)
 				}
-			case <-db.gcStop:
+			case <-db.background.gc.stop:
 				db.logger.Info("background storage GC stopped")
 				return
 			}
@@ -34,8 +34,7 @@ func (db *DB) startBackgroundGC(interval time.Duration) {
 }
 
 func (db *DB) stopBackgroundGC() {
-	db.gcOnce.Do(func() { close(db.gcStop) })
-	db.gcWg.Wait()
+	db.background.gc.stopAndWait()
 }
 
 // RunStorageGC removes tombstoned SSTable files whose grace period has elapsed.

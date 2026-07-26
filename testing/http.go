@@ -58,9 +58,9 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 		EventService:       database,
 		QualityService:     database,
 		MaintenanceService: database,
-		RuntimeService:     database,
+		RuntimeService:     database.Runtime(),
 		AnalysisService:    application.NewAnalysisService(database, database),
-		AuthService:        database.Auth(),
+		AuthService:        database.Runtime().Auth(),
 	}, cfg, accessLogger)
 	t.Cleanup(func() {
 		require.NoError(t, database.Close())

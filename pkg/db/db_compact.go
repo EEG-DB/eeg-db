@@ -6,9 +6,9 @@ import (
 )
 
 func (db *DB) startBackgroundCompaction(interval time.Duration) {
-	db.compactWg.Add(1)
+	db.background.compaction.wg.Add(1)
 	go func() {
-		defer db.compactWg.Done()
+		defer db.background.compaction.wg.Done()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 
@@ -19,7 +19,7 @@ func (db *DB) startBackgroundCompaction(interval time.Duration) {
 				if err := db.RunCompactionAll(); err != nil {
 					db.logger.Warn("background compaction failed", "err", err)
 				}
-			case <-db.compactStop:
+			case <-db.background.compaction.stop:
 				db.logger.Info("background compaction stopped")
 				return
 			}
@@ -28,8 +28,7 @@ func (db *DB) startBackgroundCompaction(interval time.Duration) {
 }
 
 func (db *DB) stopBackgroundCompaction() {
-	db.compactOnce.Do(func() { close(db.compactStop) })
-	db.compactWg.Wait()
+	db.background.compaction.stopAndWait()
 }
 
 // RunCompactionAll compacts SSTables (L0→L1, then L1→L2) for every study.

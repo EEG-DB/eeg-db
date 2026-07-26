@@ -304,7 +304,7 @@ func TestDBStats(t *testing.T) {
 	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "A"}})
 	mustCreateStudy(t, db, &domain.Study{Attributes: domain.StudyAttrs{Lab: "B"}})
 
-	stats := db.Stats()
+	stats := db.Runtime().Stats()
 	assert.Equal(t, 2, stats["studies"])
 }
 

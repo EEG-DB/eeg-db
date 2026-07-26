@@ -39,11 +39,10 @@ code and golden fixtures must change together.
 
 - `config.go`: YAML schema, defaults, loading, and validation.
 - `http.go`: mapping configuration to HTTP runtime settings.
-- `runtime.go`: explicit process-wide logging and cluster initialization.
 
 `internal/bootstrap` maps validated configuration to database options and
-composes transport service collections. Only process startup should call the
-side-effecting methods in `runtime.go`.
+composes transport service collections. Its `runtime.go` owns the
+process-wide logging and cluster initialization side effects.
 
 ## Storage and domain services
 
@@ -57,10 +56,15 @@ side-effecting methods in `runtime.go`.
 - `pkg/coldstorage`: cold-storage backends.
 
 `pkg/db.DB` owns storage resources and implements storage operations without
-importing the application package. At the composition root, those operations
-are assigned to the narrow interfaces in `application.HTTPServices` and
+importing the application package. Authentication, auditing, paths, and
+runtime statistics are exposed through `db.Runtime`, so those process-facing
+capabilities do not expand the storage facade. Background GC and compaction
+share a dedicated worker-lifecycle component.
+
+At the composition root, storage operations and the runtime view are assigned
+to the narrow interfaces in `application.HTTPServices` and
 `application.TCPServices`. Transports receive these explicit service
-collections rather than a raw database handle or a compatibility wrapper.
+collections rather than a raw database handle.
 
 Long-running application operations accept `context.Context`. HTTP handlers
 pass the request context, admin jobs pass their cancelable job context, and
@@ -71,10 +75,9 @@ Asynchronous integrity checks and quality scans are owned by
 serializes job responses; task state, execution, cancellation, and shutdown
 cleanup remain inside the application layer.
 
-PSD channel analysis, epoch time-window conversion, ERP baseline operations,
-artifact overlap, and fixed-window quality scoring live in
-`internal/application/analysis.go`. HTTP handlers retain only transport
-validation, query limits, auditing, and response serialization.
+PSD and quality helpers live in `internal/application/analysis.go`; complete
+epoch and ERP use cases live in `analysis_queries.go`. HTTP handlers retain
+only transport validation, auditing, error mapping, and response serialization.
 
 The database package keeps configuration in `options.go`, operational statistics
 in `stats.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery

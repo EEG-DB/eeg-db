@@ -107,7 +107,7 @@ func TestDBStatsExtra(t *testing.T) {
 		},
 	})
 
-	stats := db.Stats()
+	stats := db.Runtime().Stats()
 	assert.Equal(t, 2, stats["studies"])
 	assert.Contains(t, stats, "index_stats")
 	assert.Contains(t, stats, "storage_stats")

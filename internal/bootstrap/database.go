@@ -92,20 +92,22 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 
 // HTTPServices composes the dependencies consumed by the HTTP transport.
 func HTTPServices(database *db.DB) application.HTTPServices {
+	runtime := database.Runtime()
 	return application.HTTPServices{
 		StudyService: database, SignalReadService: database, SignalWriteService: database,
-		EventService: database, QualityService: database, MaintenanceService: database, RuntimeService: database,
+		EventService: database, QualityService: database, MaintenanceService: database, RuntimeService: runtime,
 		AnalysisService: application.NewAnalysisService(database, database),
-		AuthService:     database.Auth(),
+		AuthService:     runtime.Auth(),
 	}
 }
 
 // TCPServices composes the dependencies consumed by the TCP transport.
 func TCPServices(database *db.DB) application.TCPServices {
+	runtime := database.Runtime()
 	return application.TCPServices{
 		TCPStudyService: database, SignalReadService: database, TCPSignalWriteService: database,
-		TCPEventService: database, TCPRuntimeService: database,
-		AuthService: database.Auth(),
+		TCPEventService: database, TCPRuntimeService: runtime,
+		AuthService: runtime.Auth(),
 	}
 }
 

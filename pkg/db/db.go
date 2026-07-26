@@ -24,31 +24,25 @@ var dbLog = logging.L("db")
 
 // DB is the top-level database handle.
 //
-// Treat DB as the service-layer facade: HTTP and TCP handlers call DB methods,
-// while DB coordinates metadata (SQLite), hot writes (WAL + MemTable), durable
-// chunks (SSTable), auth, audit, cold storage, and background maintenance.
-// Lower layers should not know about HTTP/TCP protocol details.
+// DB coordinates metadata, signal storage, imports, and maintenance. Process
+// services such as auth, audit, and runtime statistics are exposed separately
+// through Runtime.
 type DB struct {
-	dataDir     string
-	opts        Options
-	store       *meta.Store
-	index       *meta.Index
-	eventIndex  *meta.EventIndex
-	auditLog    *audit.Logger
-	auth        *auth.Service
-	coldStore   coldstorage.Backend
-	ringbuf     *ringbuf.Manager
-	wal         *engine.WAL
-	memtables   *engine.MemTableManager
-	importer    *ingest.EDFImporter
-	logger      *slog.Logger
-	opMu        sync.RWMutex
-	gcStop      chan struct{}
-	gcOnce      sync.Once
-	gcWg        sync.WaitGroup
-	compactStop chan struct{}
-	compactOnce sync.Once
-	compactWg   sync.WaitGroup
+	dataDir    string
+	opts       Options
+	store      *meta.Store
+	index      *meta.Index
+	eventIndex *meta.EventIndex
+	auditLog   *audit.Logger
+	auth       *auth.Service
+	coldStore  coldstorage.Backend
+	ringbuf    *ringbuf.Manager
+	wal        *engine.WAL
+	memtables  *engine.MemTableManager
+	importer   *ingest.EDFImporter
+	logger     *slog.Logger
+	opMu       sync.RWMutex
+	background backgroundWorkers
 }
 
 // Open opens or creates a database at the given path.
@@ -112,10 +106,9 @@ func Open(opts Options) (*DB, error) {
 			opts.ImportLossyCodec,
 			opts.ImportLossyParams,
 		),
-		importer:    ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
-		logger:      dbLog,
-		gcStop:      make(chan struct{}),
-		compactStop: make(chan struct{}),
+		importer:   ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
+		logger:     dbLog,
+		background: newBackgroundWorkers(),
 	}
 
 	if err := db.ensureEventIndex(); err != nil {
@@ -162,11 +155,6 @@ func Open(opts Options) (*DB, error) {
 		"block_duration_ms", opts.BlockDurationMs,
 		"flush_interval", opts.FlushInterval)
 	return db, nil
-}
-
-// Auth returns the API token auth service.
-func (db *DB) Auth() *auth.Service {
-	return db.auth
 }
 
 // Close closes the database
