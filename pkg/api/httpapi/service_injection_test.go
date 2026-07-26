@@ -17,6 +17,7 @@ type httpServiceStub struct {
 	application.QualityService
 	application.MaintenanceService
 	application.RuntimeService
+	application.AnalysisService
 }
 
 func TestNewHTTPServerWithService(t *testing.T) {
@@ -29,6 +30,7 @@ func TestNewHTTPServerWithService(t *testing.T) {
 		QualityService:     service,
 		MaintenanceService: service,
 		RuntimeService:     service,
+		AnalysisService:    service,
 	}, HTTPServerConfig{}, nil)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/health", nil)

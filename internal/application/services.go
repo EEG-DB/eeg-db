@@ -103,6 +103,7 @@ type HTTPServices struct {
 	QualityService
 	MaintenanceService
 	RuntimeService
+	AnalysisService
 	AuthService HTTPAuthService
 }
 

@@ -23,6 +23,116 @@ definitions:
       type:
         type: string
     type: object
+  application.ERPChannel:
+    properties:
+      channel_id:
+        type: integer
+      count:
+        type: integer
+      data_type:
+        type: string
+      mean:
+        items:
+          type: number
+        type: array
+      sample_count:
+        type: integer
+      sem:
+        items:
+          type: number
+        type: array
+      std:
+        items:
+          type: number
+        type: array
+      unit:
+        type: string
+    type: object
+  application.ERPResult:
+    properties:
+      baseline_end_ms:
+        type: integer
+      baseline_start_ms:
+        type: integer
+      channels:
+        items:
+          $ref: '#/definitions/application.ERPChannel'
+        type: array
+      count:
+        type: integer
+      physical:
+        type: boolean
+      post_ms:
+        type: integer
+      pre_ms:
+        type: integer
+      references:
+        items:
+          type: integer
+        type: array
+      rejected_count:
+        type: integer
+      sample_rate:
+        type: number
+      study_id:
+        type: string
+      time_axis_ms:
+        items:
+          type: number
+        type: array
+    type: object
+  application.EpochResult:
+    properties:
+      artifact_aware:
+        type: boolean
+      channels:
+        items:
+          type: integer
+        type: array
+      count:
+        type: integer
+      epochs:
+        items:
+          $ref: '#/definitions/application.EpochWindow'
+        type: array
+      physical:
+        type: boolean
+      post_ms:
+        type: integer
+      pre_ms:
+        type: integer
+      references:
+        items:
+          type: integer
+        type: array
+      rejected_count:
+        type: integer
+      study_id:
+        type: string
+    type: object
+  application.EpochWindow:
+    properties:
+      artifacts:
+        items:
+          $ref: '#/definitions/domain.Event'
+        type: array
+      channels:
+        items:
+          $ref: '#/definitions/domain.ChannelQueryResult'
+        type: array
+      end_us:
+        type: integer
+      event:
+        $ref: '#/definitions/domain.Event'
+      has_artifact:
+        type: boolean
+      idx_end:
+        type: integer
+      idx_start:
+        type: integer
+      start_us:
+        type: integer
+    type: object
   domain.ChannelDef:
     properties:
       channel_id:
@@ -522,116 +632,6 @@ definitions:
       value:
         example: 100
         type: integer
-    type: object
-  httpapi.epochResponse:
-    properties:
-      artifact_aware:
-        type: boolean
-      channels:
-        items:
-          type: integer
-        type: array
-      count:
-        type: integer
-      epochs:
-        items:
-          $ref: '#/definitions/httpapi.epochWindow'
-        type: array
-      physical:
-        type: boolean
-      post_ms:
-        type: integer
-      pre_ms:
-        type: integer
-      references:
-        items:
-          type: integer
-        type: array
-      rejected_count:
-        type: integer
-      study_id:
-        type: string
-    type: object
-  httpapi.epochWindow:
-    properties:
-      artifacts:
-        items:
-          $ref: '#/definitions/domain.Event'
-        type: array
-      channels:
-        items:
-          $ref: '#/definitions/domain.ChannelQueryResult'
-        type: array
-      end_us:
-        type: integer
-      event:
-        $ref: '#/definitions/domain.Event'
-      has_artifact:
-        type: boolean
-      idx_end:
-        type: integer
-      idx_start:
-        type: integer
-      start_us:
-        type: integer
-    type: object
-  httpapi.erpChannel:
-    properties:
-      channel_id:
-        type: integer
-      count:
-        type: integer
-      data_type:
-        type: string
-      mean:
-        items:
-          type: number
-        type: array
-      sample_count:
-        type: integer
-      sem:
-        items:
-          type: number
-        type: array
-      std:
-        items:
-          type: number
-        type: array
-      unit:
-        type: string
-    type: object
-  httpapi.erpResponse:
-    properties:
-      baseline_end_ms:
-        type: integer
-      baseline_start_ms:
-        type: integer
-      channels:
-        items:
-          $ref: '#/definitions/httpapi.erpChannel'
-        type: array
-      count:
-        type: integer
-      physical:
-        type: boolean
-      post_ms:
-        type: integer
-      pre_ms:
-        type: integer
-      references:
-        items:
-          type: integer
-        type: array
-      rejected_count:
-        type: integer
-      sample_rate:
-        type: number
-      study_id:
-        type: string
-      time_axis_ms:
-        items:
-          type: number
-        type: array
     type: object
   httpapi.eventsWriteRequest:
     properties:
@@ -1572,7 +1572,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.epochResponse'
+            $ref: '#/definitions/application.EpochResult'
         "400":
           description: Bad Request
           schema:
@@ -1654,7 +1654,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.erpResponse'
+            $ref: '#/definitions/application.ERPResult'
         "400":
           description: Bad Request
           schema:

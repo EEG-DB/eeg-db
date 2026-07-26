@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -8,6 +9,34 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type analysisOperationsStub struct {
+	EventService
+	SignalReadService
+	events  []domain.Event
+	reads   [][]domain.ChannelQueryResult
+	readIdx int
+}
+
+func (s *analysisOperationsStub) QueryEvents(_ string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
+	if filter.Type == domain.EventTypeArtifact {
+		return nil, nil
+	}
+	return s.events, nil
+}
+
+func (s *analysisOperationsStub) QueryChannelsByIndexContext(
+	_ context.Context,
+	_ string,
+	_ []uint16,
+	_, _ uint64,
+	_ bool,
+	_ []uint16,
+) ([]domain.ChannelQueryResult, error) {
+	result := s.reads[s.readIdx]
+	s.readIdx++
+	return result, nil
+}
 
 func TestEpochAnalysisHelpers(t *testing.T) {
 	study := &domain.Study{
@@ -35,4 +64,48 @@ func TestERPBaselineAndArtifactOverlap(t *testing.T) {
 	artifacts := []domain.Event{{Type: domain.EventTypeArtifact, Onset: 100, Duration: 20, Code: "blink"}}
 	assert.Len(t, OverlappingArtifacts(artifacts, 110, 130), 1)
 	assert.Empty(t, OverlappingArtifacts(artifacts, 120, 130))
+}
+
+func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
+	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000}}}
+	operations := &analysisOperationsStub{
+		events: []domain.Event{{Onset: 1000}, {Onset: 2000}},
+		reads: [][]domain.ChannelQueryResult{
+			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: []float64{1, 3}}},
+			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: []float64{3, 5}}},
+		},
+	}
+	service := NewAnalysisService(operations, operations)
+
+	epochs, err := service.QueryEpochs(context.Background(), EpochQuery{
+		Study: study, StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, epochs.Count)
+	assert.Equal(t, 4, epochs.TotalSamples)
+
+	operations.readIdx = 0
+	erp, err := service.QueryERP(context.Background(), ERPQuery{
+		Study: study, StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
+	})
+	require.NoError(t, err)
+	require.Len(t, erp.Channels, 1)
+	assert.Equal(t, 2, erp.Count)
+	assert.Equal(t, []float64{2, 4}, erp.Channels[0].Mean)
+	assert.InDeltaSlice(t, []float64{1.414213562, 1.414213562}, erp.Channels[0].Std, 1e-8)
+}
+
+func TestAnalysisServiceEnforcesSampleLimitBeforeReading(t *testing.T) {
+	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000}}}
+	operations := &analysisOperationsStub{events: []domain.Event{{Onset: 1000}}}
+	service := NewAnalysisService(operations, operations)
+
+	_, err := service.QueryEpochs(context.Background(), EpochQuery{
+		Study: study, StudyID: "study", PostMS: 10, Channels: []uint16{1}, MaxSamples: 5,
+	})
+
+	var limitErr *QueryLimitError
+	require.ErrorAs(t, err, &limitErr)
+	assert.Equal(t, 10, limitErr.Requested)
+	assert.Equal(t, 0, operations.readIdx)
 }

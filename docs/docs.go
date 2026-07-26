@@ -1340,7 +1340,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.epochResponse"
+                            "$ref": "#/definitions/application.EpochResult"
                         }
                     },
                     "400": {
@@ -1461,7 +1461,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.erpResponse"
+                            "$ref": "#/definitions/application.ERPResult"
                         }
                     },
                     "400": {
@@ -2305,6 +2305,173 @@ const docTemplate = `{
                 }
             }
         },
+        "application.ERPChannel": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "integer"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "mean": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "sample_count": {
+                    "type": "integer"
+                },
+                "sem": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "std": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.ERPResult": {
+            "type": "object",
+            "properties": {
+                "baseline_end_ms": {
+                    "type": "integer"
+                },
+                "baseline_start_ms": {
+                    "type": "integer"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.ERPChannel"
+                    }
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "physical": {
+                    "type": "boolean"
+                },
+                "post_ms": {
+                    "type": "integer"
+                },
+                "pre_ms": {
+                    "type": "integer"
+                },
+                "references": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "rejected_count": {
+                    "type": "integer"
+                },
+                "sample_rate": {
+                    "type": "number"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "time_axis_ms": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                }
+            }
+        },
+        "application.EpochResult": {
+            "type": "object",
+            "properties": {
+                "artifact_aware": {
+                    "type": "boolean"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "epochs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.EpochWindow"
+                    }
+                },
+                "physical": {
+                    "type": "boolean"
+                },
+                "post_ms": {
+                    "type": "integer"
+                },
+                "pre_ms": {
+                    "type": "integer"
+                },
+                "references": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "rejected_count": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.EpochWindow": {
+            "type": "object",
+            "properties": {
+                "artifacts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.Event"
+                    }
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.ChannelQueryResult"
+                    }
+                },
+                "end_us": {
+                    "type": "integer"
+                },
+                "event": {
+                    "$ref": "#/definitions/domain.Event"
+                },
+                "has_artifact": {
+                    "type": "boolean"
+                },
+                "idx_end": {
+                    "type": "integer"
+                },
+                "idx_start": {
+                    "type": "integer"
+                },
+                "start_us": {
+                    "type": "integer"
+                }
+            }
+        },
         "domain.ChannelDef": {
             "type": "object",
             "properties": {
@@ -3036,173 +3203,6 @@ const docTemplate = `{
                 "value": {
                     "type": "integer",
                     "example": 100
-                }
-            }
-        },
-        "httpapi.epochResponse": {
-            "type": "object",
-            "properties": {
-                "artifact_aware": {
-                    "type": "boolean"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "count": {
-                    "type": "integer"
-                },
-                "epochs": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/httpapi.epochWindow"
-                    }
-                },
-                "physical": {
-                    "type": "boolean"
-                },
-                "post_ms": {
-                    "type": "integer"
-                },
-                "pre_ms": {
-                    "type": "integer"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "rejected_count": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "httpapi.epochWindow": {
-            "type": "object",
-            "properties": {
-                "artifacts": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.Event"
-                    }
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.ChannelQueryResult"
-                    }
-                },
-                "end_us": {
-                    "type": "integer"
-                },
-                "event": {
-                    "$ref": "#/definitions/domain.Event"
-                },
-                "has_artifact": {
-                    "type": "boolean"
-                },
-                "idx_end": {
-                    "type": "integer"
-                },
-                "idx_start": {
-                    "type": "integer"
-                },
-                "start_us": {
-                    "type": "integer"
-                }
-            }
-        },
-        "httpapi.erpChannel": {
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "type": "integer"
-                },
-                "count": {
-                    "type": "integer"
-                },
-                "data_type": {
-                    "type": "string"
-                },
-                "mean": {
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
-                },
-                "sample_count": {
-                    "type": "integer"
-                },
-                "sem": {
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
-                },
-                "std": {
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
-                },
-                "unit": {
-                    "type": "string"
-                }
-            }
-        },
-        "httpapi.erpResponse": {
-            "type": "object",
-            "properties": {
-                "baseline_end_ms": {
-                    "type": "integer"
-                },
-                "baseline_start_ms": {
-                    "type": "integer"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/httpapi.erpChannel"
-                    }
-                },
-                "count": {
-                    "type": "integer"
-                },
-                "physical": {
-                    "type": "boolean"
-                },
-                "post_ms": {
-                    "type": "integer"
-                },
-                "pre_ms": {
-                    "type": "integer"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "rejected_count": {
-                    "type": "integer"
-                },
-                "sample_rate": {
-                    "type": "number"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "time_axis_ms": {
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
                 }
             }
         },

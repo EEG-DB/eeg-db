@@ -1,8 +1,8 @@
 package httpapi
 
 import (
+	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,32 +10,6 @@ import (
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
-
-type erpResponse struct {
-	StudyID         string       `json:"study_id"`
-	Count           int          `json:"count"`
-	RejectedCount   int          `json:"rejected_count"`
-	PreMS           int64        `json:"pre_ms"`
-	PostMS          int64        `json:"post_ms"`
-	SampleRate      float64      `json:"sample_rate"`
-	TimeAxisMS      []float64    `json:"time_axis_ms"`
-	Channels        []erpChannel `json:"channels"`
-	Physical        bool         `json:"physical"`
-	References      []uint16     `json:"references,omitempty"`
-	BaselineStartMS *int64       `json:"baseline_start_ms,omitempty"`
-	BaselineEndMS   *int64       `json:"baseline_end_ms,omitempty"`
-}
-
-type erpChannel struct {
-	ChannelID   uint16    `json:"channel_id"`
-	Count       int       `json:"count"`
-	SampleCount int       `json:"sample_count"`
-	Mean        []float64 `json:"mean"`
-	Std         []float64 `json:"std"`
-	SEM         []float64 `json:"sem"`
-	Unit        string    `json:"unit,omitempty"`
-	DataType    string    `json:"data_type"`
-}
 
 // handleQueryERP godoc
 // @Summary      Query ERP aggregates
@@ -55,7 +29,7 @@ type erpChannel struct {
 // @Param        reject_artifact   query  bool    false  "Reject epochs overlapping artifacts"
 // @Param        baseline_start_ms query  int     false  "Baseline start relative to event"
 // @Param        baseline_end_ms   query  int     false  "Baseline end relative to event"
-// @Success      200  {object}  erpResponse
+// @Success      200  {object}  application.ERPResult
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
 // @Router       /api/v1/studies/{studyID}/erp [get]
@@ -96,20 +70,6 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	sampleRate, err := application.CommonSampleRate(study, channelIDs)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	expectedSamples := int(float64(preMS+postMS) * sampleRate / 1000)
-	if expectedSamples <= 0 {
-		writeError(w, http.StatusBadRequest, "ERP window has no samples")
-		return
-	}
-	if s.rejectIfQueryTooLarge(w, expectedSamples*len(channelIDs)) {
-		return
-	}
-
 	physical := q.Get("physical") == "1" || strings.EqualFold(q.Get("physical"), "true")
 	referenceIDs, err := parseReferenceQuery(q)
 	if err != nil {
@@ -129,119 +89,28 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		TrialID:    q.Get("trial_id"),
 		Source:     q.Get("source"),
 	}
-	events, err := s.services.QueryEvents(studyID, filter)
+	result, err := s.services.QueryERP(r.Context(), application.ERPQuery{
+		Study: study, StudyID: studyID, Filter: filter, PreMS: preMS, PostMS: postMS,
+		Channels: channelIDs, Physical: physical, References: referenceIDs,
+		RejectArtifacts: rejectArtifact, BaselineStartMS: baselineStart, BaselineEndMS: baselineEnd,
+		MaxSamples: s.maxQuerySamples,
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		var limitErr *application.QueryLimitError
+		var validationErr *application.AnalysisValidationError
+		switch {
+		case errors.As(err, &limitErr):
+			writeError(w, http.StatusRequestEntityTooLarge, err.Error())
+		case errors.As(err, &validationErr):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, err.Error())
+		}
 		return
 	}
-	artifacts := []domain.Event(nil)
-	if rejectArtifact {
-		artifacts, err = s.services.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-	}
-
-	sums := make(map[uint16][]float64, len(channelIDs))
-	sumSquares := make(map[uint16][]float64, len(channelIDs))
-	channelCounts := make(map[uint16]int, len(channelIDs))
-	meta := make(map[uint16]domain.ChannelQueryResult, len(channelIDs))
-	for _, cid := range channelIDs {
-		sums[cid] = make([]float64, expectedSamples)
-		sumSquares[cid] = make([]float64, expectedSamples)
-	}
-	accepted, rejected := 0, 0
-	preUS, postUS := preMS*1000, postMS*1000
-	for _, event := range events {
-		startUS := event.Onset - preUS
-		endUS := event.Onset + postUS
-		if startUS < 0 {
-			startUS = 0
-		}
-		if rejectArtifact && len(application.OverlappingArtifacts(artifacts, startUS, endUS)) > 0 {
-			rejected++
-			continue
-		}
-		startIndex, endIndex := application.EpochIndexRange(study, startUS, endUS, sampleRate)
-		if int(endIndex-startIndex) != expectedSamples {
-			continue
-		}
-		results, err := s.services.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		for _, result := range results {
-			values, err := application.ChannelSamplesAsFloat64(result)
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-			if len(values) != expectedSamples {
-				continue
-			}
-			application.ApplyBaseline(values, baselineStart, baselineEnd, preMS, sampleRate)
-			for i, value := range values {
-				sums[result.ChannelID][i] += value
-				sumSquares[result.ChannelID][i] += value * value
-			}
-			channelCounts[result.ChannelID]++
-			meta[result.ChannelID] = result
-		}
-		accepted++
-	}
-
-	channels := make([]erpChannel, 0, len(channelIDs))
-	for _, cid := range channelIDs {
-		mean := sums[cid]
-		std := make([]float64, len(mean))
-		sem := make([]float64, len(mean))
-		count := channelCounts[cid]
-		if count > 0 {
-			for i := range mean {
-				mean[i] /= float64(count)
-				if count > 1 {
-					variance := (sumSquares[cid][i] - float64(count)*mean[i]*mean[i]) / float64(count-1)
-					if variance < 0 && variance > -1e-9 {
-						variance = 0
-					}
-					if variance > 0 {
-						std[i] = math.Sqrt(variance)
-						sem[i] = std[i] / math.Sqrt(float64(count))
-					}
-				}
-			}
-		}
-		resultMeta := meta[cid]
-		channels = append(channels, erpChannel{
-			ChannelID:   cid,
-			Count:       count,
-			SampleCount: len(mean),
-			Mean:        mean,
-			Std:         std,
-			SEM:         sem,
-			Unit:        resultMeta.Unit,
-			DataType:    firstNonEmpty(resultMeta.DataType, "float64"),
-		})
-	}
-	resp := erpResponse{
-		StudyID:         studyID,
-		Count:           accepted,
-		RejectedCount:   rejected,
-		PreMS:           preMS,
-		PostMS:          postMS,
-		SampleRate:      sampleRate,
-		TimeAxisMS:      application.ERPTimeAxis(preMS, expectedSamples, sampleRate),
-		Channels:        channels,
-		Physical:        physical,
-		References:      referenceIDs,
-		BaselineStartMS: baselineStart,
-		BaselineEndMS:   baselineEnd,
-	}
 	s.auditRequest(r, "query_erp", studyID, map[string]interface{}{
-		"count":          accepted,
-		"rejected_count": rejected,
+		"count":          result.Count,
+		"rejected_count": result.RejectedCount,
 		"channels":       channelIDs,
 		"pre_ms":         preMS,
 		"post_ms":        postMS,
@@ -250,7 +119,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		"event_type":     filter.Type,
 		"event_code":     filter.CodePrefix,
 	})
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, http.StatusOK, result)
 }
 
 func parseBaselineMS(startValue, endValue string) (*int64, *int64, error) {

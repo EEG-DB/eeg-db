@@ -95,7 +95,8 @@ func HTTPServices(database *db.DB) application.HTTPServices {
 	return application.HTTPServices{
 		StudyService: database, SignalReadService: database, SignalWriteService: database,
 		EventService: database, QualityService: database, MaintenanceService: database, RuntimeService: database,
-		AuthService: database.Auth(),
+		AnalysisService: application.NewAnalysisService(database, database),
+		AuthService:     database.Auth(),
 	}
 }
 

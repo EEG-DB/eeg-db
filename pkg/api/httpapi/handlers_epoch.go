@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -9,30 +10,6 @@ import (
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
-
-type epochResponse struct {
-	StudyID       string        `json:"study_id"`
-	Count         int           `json:"count"`
-	PreMS         int64         `json:"pre_ms"`
-	PostMS        int64         `json:"post_ms"`
-	Channels      []uint16      `json:"channels"`
-	Physical      bool          `json:"physical"`
-	References    []uint16      `json:"references,omitempty"`
-	RejectedCount int           `json:"rejected_count"`
-	ArtifactAware bool          `json:"artifact_aware"`
-	Epochs        []epochWindow `json:"epochs"`
-}
-
-type epochWindow struct {
-	Event          domain.Event                `json:"event"`
-	StartUS        int64                       `json:"start_us"`
-	EndUS          int64                       `json:"end_us"`
-	StartIndex     uint64                      `json:"idx_start"`
-	EndIndex       uint64                      `json:"idx_end"`
-	HasArtifact    bool                        `json:"has_artifact"`
-	Artifacts      []domain.Event              `json:"artifacts,omitempty"`
-	ChannelResults []domain.ChannelQueryResult `json:"channels"`
-}
 
 // handleQueryEpochs godoc
 // @Summary      Query event-locked epochs
@@ -51,7 +28,7 @@ type epochWindow struct {
 // @Param        reference        query  string  false  "Comma-separated reference channel IDs"
 // @Param        reject_artifact  query  bool    false  "Reject epochs overlapping artifacts"
 // @Param        include_artifacts query bool    false  "Include overlapping artifact events"
-// @Success      200  {object}  epochResponse
+// @Success      200  {object}  application.EpochResult
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
 // @Router       /api/v1/studies/{studyID}/epochs [get]
@@ -94,11 +71,6 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	sampleRate, err := application.CommonSampleRate(study, channelIDs)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
 	physical := q.Get("physical") == "1" || strings.EqualFold(q.Get("physical"), "true")
 	referenceIDs, err := parseReferenceQuery(q)
 	if err != nil {
@@ -129,82 +101,29 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	events, err := s.services.QueryEvents(studyID, filter)
+	result, err := s.services.QueryEpochs(r.Context(), application.EpochQuery{
+		Study: study, StudyID: studyID, Filter: filter, PreMS: preMS, PostMS: postMS,
+		Channels: channelIDs, Physical: physical, References: referenceIDs,
+		RejectArtifacts: rejectArtifact, IncludeArtifacts: artifactAware,
+		MaxSamples: s.maxQuerySamples,
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if len(events) == 0 {
-		writeJSON(w, http.StatusOK, epochResponse{
-			StudyID:       studyID,
-			PreMS:         preMS,
-			PostMS:        postMS,
-			Channels:      channelIDs,
-			Physical:      physical,
-			References:    referenceIDs,
-			ArtifactAware: artifactAware,
-		})
-		return
-	}
-
-	artifacts := []domain.Event(nil)
-	if artifactAware {
-		artifacts, err = s.services.QueryEvents(studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
-		if err != nil {
+		var limitErr *application.QueryLimitError
+		var validationErr *application.AnalysisValidationError
+		switch {
+		case errors.As(err, &limitErr):
+			writeError(w, http.StatusRequestEntityTooLarge, err.Error())
+		case errors.As(err, &validationErr):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
 			writeError(w, http.StatusInternalServerError, err.Error())
-			return
 		}
-	}
-
-	epochs := make([]epochWindow, 0, len(events))
-	rejected := 0
-	totalSamples := 0
-	preUS := preMS * 1000
-	postUS := postMS * 1000
-	for _, event := range events {
-		startUS := event.Onset - preUS
-		endUS := event.Onset + postUS
-		if startUS < 0 {
-			startUS = 0
-		}
-		matchingArtifacts := application.OverlappingArtifacts(artifacts, startUS, endUS)
-		if rejectArtifact && len(matchingArtifacts) > 0 {
-			rejected++
-			continue
-		}
-		startIndex, endIndex := application.EpochIndexRange(study, startUS, endUS, sampleRate)
-		if endIndex <= startIndex {
-			continue
-		}
-		if s.rejectIndexWindowTooLarge(w, startIndex, endIndex, len(channelIDs)) {
-			return
-		}
-		results, err := s.services.QueryChannelsByIndexContext(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		for _, result := range results {
-			totalSamples += result.SampleCount
-		}
-		if s.rejectIfQueryTooLarge(w, totalSamples) {
-			return
-		}
-		epochs = append(epochs, epochWindow{
-			Event:          event,
-			StartUS:        startUS,
-			EndUS:          endUS,
-			StartIndex:     startIndex,
-			EndIndex:       endIndex,
-			HasArtifact:    len(matchingArtifacts) > 0,
-			Artifacts:      matchingArtifacts,
-			ChannelResults: results,
-		})
+		return
 	}
 
 	s.auditRequest(r, "query_epochs", studyID, map[string]interface{}{
-		"count":          len(epochs),
-		"rejected_count": rejected,
+		"count":          result.Count,
+		"rejected_count": result.RejectedCount,
 		"pre_ms":         preMS,
 		"post_ms":        postMS,
 		"channels":       channelIDs,
@@ -215,20 +134,9 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		"event_code":     filter.CodePrefix,
 		"event_trial_id": filter.TrialID,
 		"event_source":   filter.Source,
-		"sample_count":   totalSamples,
+		"sample_count":   result.TotalSamples,
 	})
-	writeJSON(w, http.StatusOK, epochResponse{
-		StudyID:       studyID,
-		Count:         len(epochs),
-		PreMS:         preMS,
-		PostMS:        postMS,
-		Channels:      channelIDs,
-		Physical:      physical,
-		References:    referenceIDs,
-		RejectedCount: rejected,
-		ArtifactAware: artifactAware,
-		Epochs:        epochs,
-	})
+	writeJSON(w, http.StatusOK, result)
 }
 
 func parseRequiredInt64(value, name string) (int64, error) {
