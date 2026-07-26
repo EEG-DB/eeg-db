@@ -18,6 +18,7 @@ $ExeExt = if ($IsWindows -or $env:OS -eq "Windows_NT") { ".exe" } else { "" }
 $Binary = Join-Path $BuildDir ($BinaryName + $ExeExt)
 $SwagPkg = "github.com/swaggo/swag/cmd/swag@v1.16.6"
 $SwagDirs = "cmd/eegdb,pkg/api/httpapi,pkg/common,pkg/db,pkg/quality,pkg/query"
+$PythonClientDir = if ($env:PYTHON_CLIENT_DIR) { $env:PYTHON_CLIENT_DIR } else { Join-Path $Root "..\eegdb_client_py" }
 
 function Require-Go {
     if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
@@ -51,9 +52,33 @@ function Invoke-ProtocolFixtures {
     }
 }
 
+function Invoke-ProtocolGenerate {
+    & (Join-Path $PSScriptRoot "proto.ps1") generate
+    if ($LASTEXITCODE -ne 0) {
+        throw "Protobuf generation failed"
+    }
+}
+
 function Invoke-Generate {
     Invoke-Swagger
+    Invoke-ProtocolGenerate
     Invoke-ProtocolFixtures
+}
+
+function Invoke-SyncPythonProtocol {
+    Invoke-ProtocolGenerate
+    Invoke-ProtocolFixtures
+    & python scripts/sync_python_protocol.py --client-dir $PythonClientDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "Python protocol artifact synchronization failed"
+    }
+}
+
+function Invoke-CheckPythonProtocol {
+    & python scripts/sync_python_protocol.py --client-dir $PythonClientDir --check
+    if ($LASTEXITCODE -ne 0) {
+        throw "Python protocol artifacts are stale"
+    }
 }
 
 function Invoke-VerifyGenerated {
@@ -201,6 +226,8 @@ Usage:
   scripts/eegdb.ps1 swagger
   scripts/eegdb.ps1 generate
   scripts/eegdb.ps1 verify-generated
+  scripts/eegdb.ps1 sync-python-protocol
+  scripts/eegdb.ps1 check-python-protocol
   scripts/eegdb.ps1 build
   scripts/eegdb.ps1 package
   scripts/eegdb.ps1 run server
@@ -222,6 +249,8 @@ switch ($Command) {
     "swagger" { Invoke-Swagger }
     "generate" { Invoke-Generate }
     "verify-generated" { Invoke-VerifyGenerated }
+    "sync-python-protocol" { Invoke-SyncPythonProtocol }
+    "check-python-protocol" { Invoke-CheckPythonProtocol }
     "build" { Invoke-Build }
     { $_ -in @("package", "pack") } { Invoke-Package }
     "run" { Invoke-Run $Rest }

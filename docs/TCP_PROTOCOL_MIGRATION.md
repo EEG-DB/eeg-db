@@ -29,6 +29,7 @@ client close, and server shutdown may end a connection.
 make proto-lint
 make proto-generate
 go run ./cmd/gentcpfixtures
+make sync-python-protocol
 go test ./pkg/api/tcpapi
 ```
 
@@ -36,6 +37,9 @@ go test ./pkg/api/tcpapi
 frame bytes. EEGDB and `eegdb_client_py` both validate it. CI also checks that
 the vendored Python binding and fixture are byte-identical to EEGDB's generated
 outputs.
+
+`make check-python-protocol` performs the same cross-repository comparison
+without writing files and is suitable for CI.
 
 ## Dependency boundary
 

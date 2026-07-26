@@ -26,6 +26,7 @@ BINARY_NAME="eegdb"
 BUILD_DIR="${BUILD_DIR:-$ROOT/bin}"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
 CONFIG_FILE="${EEGDB_CONFIG:-$ROOT/eegdb.yaml}"
+PYTHON_CLIENT_DIR="${PYTHON_CLIENT_DIR:-$ROOT/../eegdb_client_py}"
 
 MAIN_PKG="./cmd/eegdb"
 BINARY="$BUILD_DIR/$BINARY_NAME"
@@ -82,6 +83,18 @@ cmd_generate() {
   cmd_swagger
   ./scripts/proto.sh generate
   go run ./cmd/gentcpfixtures
+}
+
+cmd_sync_python_protocol() {
+  setup_go
+  ./scripts/proto.sh generate
+  go run ./cmd/gentcpfixtures
+  python3 scripts/sync_python_protocol.py --client-dir "$PYTHON_CLIENT_DIR"
+}
+
+cmd_check_python_protocol() {
+  python3 scripts/sync_python_protocol.py \
+    --client-dir "$PYTHON_CLIENT_DIR" --check
 }
 
 cmd_build() {
@@ -203,6 +216,10 @@ EEGDB build / package / run script
 
 Usage:
   $0 generate           Regenerate Swagger, Protobuf bindings, and TCP fixtures
+  $0 sync-python-protocol
+                        Regenerate and copy v1 artifacts to eegdb_client_py
+  $0 check-python-protocol
+                        Verify eegdb_client_py v1 artifacts without changes
   $0 swagger            Regenerate docs/ (swag init)
   $0 build              Swagger + compile to $BINARY
   $0 package            Build + dist tarball under $DIST_DIR/
@@ -233,6 +250,8 @@ main() {
   shift || true
   case "$cmd" in
     generate) cmd_generate "$@" ;;
+    sync-python-protocol) cmd_sync_python_protocol "$@" ;;
+    check-python-protocol) cmd_check_python_protocol "$@" ;;
     swagger) cmd_swagger "$@" ;;
     build) cmd_build "$@" ;;
     package|pack) cmd_package "$@" ;;

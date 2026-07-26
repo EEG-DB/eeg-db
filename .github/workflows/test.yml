@@ -50,14 +50,16 @@ jobs:
         run: |
           make proto-generate
           git diff --exit-code -- internal/gen/eegdb/v1/protocol.pb.go gen/python/eegdb/v1/protocol_pb2.py
-          cmp gen/python/eegdb/v1/protocol_pb2.py ../eegdb_client_py/eegdb_client/protocol/v1/protocol_pb2.py
 
       - name: Verify Protobuf golden frames
         working-directory: eegdb
         run: |
           go run ./cmd/gentcpfixtures
           git diff --exit-code -- testdata/tcp_protobuf_v1/frames.json
-          cmp testdata/tcp_protobuf_v1/frames.json ../eegdb_client_py/tests/fixtures/tcp_protobuf_v1_frames.json
+
+      - name: Verify Python protocol artifacts are synchronized
+        working-directory: eegdb
+        run: make check-python-protocol
 
       - uses: actions/setup-python@v5
         with:

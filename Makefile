@@ -1,9 +1,10 @@
-.PHONY: all build generate swagger proto-lint proto-generate proto-fixtures test-fixtures test test-unit test-integration test-protocol test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
+.PHONY: all build generate swagger proto-lint proto-generate proto-fixtures sync-python-protocol check-python-protocol test-fixtures test test-unit test-integration test-protocol test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
 	script-build script-package script-server script-test script-clean script-build-windows script-package-windows script-server-windows script-test-windows script-generate-windows script-test-protocol-windows script-clean-windows
 
 BINARY_NAME=eegdb
 BUILD_DIR=bin
 DATA_DIR=data
+PYTHON_CLIENT_DIR?=../eegdb_client_py
 
 ifeq ($(OS),Windows_NT)
 BINARY_EXT=.exe
@@ -36,6 +37,14 @@ proto-generate: proto-lint
 
 proto-fixtures:
 	go run ./cmd/gentcpfixtures
+
+# Copy the generated Python binding and golden TCP frames to eegdb_client_py.
+sync-python-protocol: proto-generate proto-fixtures
+	python scripts/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)"
+
+# Verify that the sibling Python client has the same committed artifacts.
+check-python-protocol:
+	python scripts/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)" --check
 
 # Regenerate docs/docs.go, docs/swagger.json, docs/swagger.yaml from handler annotations.
 swagger:
