@@ -42,8 +42,8 @@ type TCPServer struct {
 	accessLog     bool
 	readTimeout   time.Duration
 	writeTimeout  time.Duration
-	ctx           context.Context
-	cancel        context.CancelFunc
+	lifecycleCtx  context.Context
+	lifecycleStop context.CancelFunc
 	invalidFrames atomic.Uint64
 	readTimeouts  atomic.Uint64
 	writeTimeouts atomic.Uint64
@@ -61,19 +61,19 @@ func NewTCPServerWithService(services application.TCPServices, cfg TCPServerConf
 	if accessLogger == nil {
 		accessLogger = logging.L("tcp.access")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	lifecycleCtx, lifecycleStop := context.WithCancel(context.Background())
 	return &TCPServer{
-		services:     services,
-		allowed:      cfg.AllowedIPs,
-		logger:       logger,
-		accessLogger: accessLogger,
-		accessLog:    cfg.AccessLogEnabled,
-		readTimeout:  cfg.ReadTimeout,
-		writeTimeout: cfg.WriteTimeout,
-		ctx:          ctx,
-		cancel:       cancel,
-		stopCh:       make(chan struct{}),
-		connections:  make(map[net.Conn]struct{}),
+		services:      services,
+		allowed:       cfg.AllowedIPs,
+		logger:        logger,
+		accessLogger:  accessLogger,
+		accessLog:     cfg.AccessLogEnabled,
+		readTimeout:   cfg.ReadTimeout,
+		writeTimeout:  cfg.WriteTimeout,
+		lifecycleCtx:  lifecycleCtx,
+		lifecycleStop: lifecycleStop,
+		stopCh:        make(chan struct{}),
+		connections:   make(map[net.Conn]struct{}),
 	}
 }
 
@@ -136,6 +136,10 @@ func (s *TCPServer) Serve(ln net.Listener) error {
 		s.listenerMu.Unlock()
 
 		go func(c net.Conn) {
+			// Each session owns its cancellation scope while still inheriting
+			// server shutdown cancellation.
+			connectionCtx, cancelConnection := context.WithCancel(s.lifecycleCtx)
+			defer cancelConnection()
 			defer s.wg.Done()
 			defer func() {
 				s.connMu.Lock()
@@ -145,7 +149,7 @@ func (s *TCPServer) Serve(ln net.Listener) error {
 				c.Close()
 			}()
 
-			s.handleProtobufConnection(c)
+			s.handleProtobufConnection(connectionCtx, c)
 		}(conn)
 	}
 }
@@ -156,7 +160,7 @@ func (s *TCPServer) Stop() error {
 	if !s.stopped {
 		s.stopped = true
 		close(s.stopCh)
-		s.cancel()
+		s.lifecycleStop()
 	}
 	if s.listener != nil {
 		s.listener.Close()

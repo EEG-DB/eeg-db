@@ -1,6 +1,7 @@
 package tcpapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -15,7 +16,7 @@ import (
 
 const protobufHandshakeTimeout = 5 * time.Second
 
-func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
+func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn) {
 	remoteAddr := conn.RemoteAddr().String()
 	connectionID := logging.NewTraceID()
 	started := time.Now()
@@ -147,7 +148,7 @@ func (s *TCPServer) handleProtobufConnection(conn net.Conn) {
 			continue
 		}
 
-		response, closeConnection := s.dispatchProtobufEnvelope(conn, envelope)
+		response, closeConnection := s.dispatchProtobufEnvelope(ctx, conn, envelope)
 		outcome := "handled"
 		if response != nil {
 			if err := s.writeProtobufEnvelope(conn, response); err != nil {

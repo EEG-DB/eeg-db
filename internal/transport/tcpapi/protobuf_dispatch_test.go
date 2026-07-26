@@ -1,12 +1,15 @@
 package tcpapi
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +35,7 @@ func TestDispatchProtobufHeartbeatCorrelatesRequest(t *testing.T) {
 		},
 	}
 
-	response, closeConnection := server.dispatchProtobufEnvelope(nil, request)
+	response, closeConnection := server.dispatchProtobufEnvelope(context.Background(), nil, request)
 
 	require.False(t, closeConnection)
 	require.NotNil(t, response.GetHeartbeatResponse())
@@ -51,11 +54,46 @@ func TestDispatchProtobufUnsupportedResponseDoesNotClose(t *testing.T) {
 		},
 	}
 
-	response, closeConnection := server.dispatchProtobufEnvelope(nil, request)
+	response, closeConnection := server.dispatchProtobufEnvelope(context.Background(), nil, request)
 
 	require.False(t, closeConnection)
 	assert.Equal(t, protocolv1.ErrorCode_ERROR_CODE_UNSUPPORTED_MESSAGE, response.GetErrorResponse().GetCode())
 	assert.Equal(t, uint64(7), response.GetRequestId())
+}
+
+type contextCapturingStudyService struct {
+	application.TCPStudyService
+	received chan context.Context
+}
+
+func (s contextCapturingStudyService) CreateStudy(ctx context.Context, _ *domain.Study) error {
+	s.received <- ctx
+	return nil
+}
+
+func TestDispatchProtobufPassesSessionContext(t *testing.T) {
+	services := tcpTestServices()
+	received := make(chan context.Context, 1)
+	services.TCPStudyService = contextCapturingStudyService{
+		TCPStudyService: services.TCPStudyService,
+		received:        received,
+	}
+	server := NewTCPServerWithService(services, TCPServerConfig{}, nil)
+	type contextKey struct{}
+	sessionCtx := context.WithValue(context.Background(), contextKey{}, "session")
+	request := &protocolv1.Envelope{
+		ProtocolVersion: ProtobufProtocolVersion,
+		RequestId:       8,
+		Body: &protocolv1.Envelope_CreateStudyRequest{
+			CreateStudyRequest: &protocolv1.CreateStudyRequest{Name: "context-test"},
+		},
+	}
+
+	response, closeConnection := server.dispatchProtobufEnvelope(sessionCtx, nil, request)
+
+	require.False(t, closeConnection)
+	require.NotNil(t, response.GetCreateStudyResponse())
+	assert.Same(t, sessionCtx, <-received)
 }
 
 func TestProtobufServiceErrorClassification(t *testing.T) {

@@ -1,6 +1,7 @@
 package tcpapi
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"strings"
@@ -56,7 +57,7 @@ func protobufServiceError(err error) error {
 	}
 }
 
-func (s *TCPServer) dispatchProtobufEnvelope(conn net.Conn, request *protocolv1.Envelope) (*protocolv1.Envelope, bool) {
+func (s *TCPServer) dispatchProtobufEnvelope(ctx context.Context, conn net.Conn, request *protocolv1.Envelope) (*protocolv1.Envelope, bool) {
 	var (
 		response *protocolv1.Envelope
 		err      error
@@ -69,33 +70,33 @@ func (s *TCPServer) dispatchProtobufEnvelope(conn net.Conn, request *protocolv1.
 	case *protocolv1.Envelope_CloseRequest:
 		return nil, true
 	case *protocolv1.Envelope_CreateStudyRequest:
-		response, err = s.handleProtobufCreateStudy(body.CreateStudyRequest)
+		response, err = s.handleProtobufCreateStudy(ctx, body.CreateStudyRequest)
 	case *protocolv1.Envelope_ListStudiesRequest:
-		response, err = s.handleProtobufListStudies(conn)
+		response, err = s.handleProtobufListStudies(ctx, conn)
 	case *protocolv1.Envelope_GetStudyRequest:
-		response, err = s.handleProtobufGetStudy(conn, body.GetStudyRequest)
+		response, err = s.handleProtobufGetStudy(ctx, conn, body.GetStudyRequest)
 	case *protocolv1.Envelope_SearchStudiesRequest:
-		response, err = s.handleProtobufSearchStudies(conn, body.SearchStudiesRequest)
+		response, err = s.handleProtobufSearchStudies(ctx, conn, body.SearchStudiesRequest)
 	case *protocolv1.Envelope_UpdateStudyRequest:
-		response, err = s.handleProtobufUpdateStudy(body.UpdateStudyRequest)
+		response, err = s.handleProtobufUpdateStudy(ctx, body.UpdateStudyRequest)
 	case *protocolv1.Envelope_DeleteStudyRequest:
-		response, err = s.handleProtobufDeleteStudy(conn, body.DeleteStudyRequest)
+		response, err = s.handleProtobufDeleteStudy(ctx, conn, body.DeleteStudyRequest)
 	case *protocolv1.Envelope_WriteSampleRequest:
-		response, err = s.handleProtobufWriteSample(body.WriteSampleRequest)
+		response, err = s.handleProtobufWriteSample(ctx, body.WriteSampleRequest)
 	case *protocolv1.Envelope_WriteBatchRequest:
-		response, err = s.handleProtobufWriteBatch(body.WriteBatchRequest)
+		response, err = s.handleProtobufWriteBatch(ctx, body.WriteBatchRequest)
 	case *protocolv1.Envelope_ReadBatchRequest:
-		response, err = s.handleProtobufReadBatch(conn, body.ReadBatchRequest)
+		response, err = s.handleProtobufReadBatch(ctx, conn, body.ReadBatchRequest)
 	case *protocolv1.Envelope_ReadCompressedBatchRequest:
-		response, err = s.handleProtobufReadCompressedBatch(conn, body.ReadCompressedBatchRequest)
+		response, err = s.handleProtobufReadCompressedBatch(ctx, conn, body.ReadCompressedBatchRequest)
 	case *protocolv1.Envelope_QueryChannelRequest:
-		response, err = s.handleProtobufQueryChannel(conn, body.QueryChannelRequest)
+		response, err = s.handleProtobufQueryChannel(ctx, conn, body.QueryChannelRequest)
 	case *protocolv1.Envelope_FlushStudyRequest:
-		response, err = s.handleProtobufFlushStudy(body.FlushStudyRequest)
+		response, err = s.handleProtobufFlushStudy(ctx, body.FlushStudyRequest)
 	case *protocolv1.Envelope_WriteEventsRequest:
-		response, err = s.handleProtobufWriteEvents(body.WriteEventsRequest)
+		response, err = s.handleProtobufWriteEvents(ctx, body.WriteEventsRequest)
 	case *protocolv1.Envelope_ReadEventsRequest:
-		response, err = s.handleProtobufReadEvents(conn, body.ReadEventsRequest)
+		response, err = s.handleProtobufReadEvents(ctx, conn, body.ReadEventsRequest)
 	case *protocolv1.Envelope_StatsRequest:
 		response, err = s.handleProtobufStats()
 	default:
