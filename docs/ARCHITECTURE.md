@@ -70,6 +70,11 @@ Asynchronous integrity checks and quality scans are owned by
 serializes job responses; task state, execution, cancellation, and shutdown
 cleanup remain inside the application layer.
 
+PSD channel analysis, epoch time-window conversion, ERP baseline operations,
+artifact overlap, and fixed-window quality scoring live in
+`internal/application/analysis.go`. HTTP handlers retain only transport
+validation, query limits, auditing, and response serialization.
+
 The database package keeps configuration in `options.go`, operational statistics
 in `stats.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery
 coordination in `recovery.go`, and explicit flush orchestration in `flush.go`.

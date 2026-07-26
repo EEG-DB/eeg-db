@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
@@ -273,7 +274,7 @@ func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, "quality score range is empty")
 			return
 		}
-		rangeScores, err = s.computeQualityRangeScores(baseFilter, channelIDs, start, end, rangeSamples, rangeStep)
+		rangeScores, err = application.ComputeQualityRangeScores(s.services.QualityService, baseFilter, channelIDs, start, end, rangeSamples, rangeStep, maxQualityScoreRanges)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -407,38 +408,6 @@ func qualityScoreIndexBounds(study *domain.Study, filter domain.QueryQualityFilt
 		end = *filter.EndIndex
 	}
 	return start, end
-}
-
-func (s *HTTPServer) computeQualityRangeScores(base domain.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64) ([]domain.QualityScore, error) {
-	if window == 0 || step == 0 {
-		return nil, fmt.Errorf("range_samples and range_step must be > 0")
-	}
-	out := []domain.QualityScore{}
-	for rangeStart := start; rangeStart < end; rangeStart += step {
-		rangeEnd := rangeStart + window
-		if rangeEnd > end {
-			rangeEnd = end
-		}
-		for _, channelID := range channelIDs {
-			if len(out) >= maxQualityScoreRanges {
-				return nil, fmt.Errorf("too many quality range scores; narrow the range or increase range_step")
-			}
-			filter := base
-			ch := channelID
-			filter.ChannelID = &ch
-			filter.StartIndex = &rangeStart
-			filter.EndIndex = &rangeEnd
-			score, err := s.services.QualityScore(filter)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, score)
-		}
-		if rangeEnd == end {
-			break
-		}
-	}
-	return out, nil
 }
 
 func (s *HTTPServer) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.Request, studyID string, channelID uint16, useIndex bool, startIndex, endIndex uint64, startTime, endTime int64) ([]domain.QualityAnnotation, bool, bool) {

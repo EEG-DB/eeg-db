@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -95,7 +96,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	sampleRate, err := commonSampleRate(study, channelIDs)
+	sampleRate, err := application.CommonSampleRate(study, channelIDs)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -158,11 +159,11 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		if startUS < 0 {
 			startUS = 0
 		}
-		if rejectArtifact && len(overlappingArtifacts(artifacts, startUS, endUS)) > 0 {
+		if rejectArtifact && len(application.OverlappingArtifacts(artifacts, startUS, endUS)) > 0 {
 			rejected++
 			continue
 		}
-		startIndex, endIndex := epochIndexRange(study, startUS, endUS, sampleRate)
+		startIndex, endIndex := application.EpochIndexRange(study, startUS, endUS, sampleRate)
 		if int(endIndex-startIndex) != expectedSamples {
 			continue
 		}
@@ -172,7 +173,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, result := range results {
-			values, err := channelSamplesAsFloat64(result)
+			values, err := application.ChannelSamplesAsFloat64(result)
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, err.Error())
 				return
@@ -180,7 +181,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 			if len(values) != expectedSamples {
 				continue
 			}
-			applyBaseline(values, baselineStart, baselineEnd, preMS, sampleRate)
+			application.ApplyBaseline(values, baselineStart, baselineEnd, preMS, sampleRate)
 			for i, value := range values {
 				sums[result.ChannelID][i] += value
 				sumSquares[result.ChannelID][i] += value * value
@@ -231,7 +232,7 @@ func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		PreMS:           preMS,
 		PostMS:          postMS,
 		SampleRate:      sampleRate,
-		TimeAxisMS:      erpTimeAxis(preMS, expectedSamples, sampleRate),
+		TimeAxisMS:      application.ERPTimeAxis(preMS, expectedSamples, sampleRate),
 		Channels:        channels,
 		Physical:        physical,
 		References:      referenceIDs,
@@ -271,58 +272,4 @@ func parseBaselineMS(startValue, endValue string) (*int64, *int64, error) {
 		return nil, nil, fmt.Errorf("baseline_end_ms must be > baseline_start_ms")
 	}
 	return &start, &end, nil
-}
-
-func channelSamplesAsFloat64(result domain.ChannelQueryResult) ([]float64, error) {
-	switch samples := result.Samples.(type) {
-	case []float64:
-		return append([]float64(nil), samples...), nil
-	case []int16:
-		out := make([]float64, len(samples))
-		for i, sample := range samples {
-			out[i] = float64(sample)
-		}
-		return out, nil
-	case []int:
-		out := make([]float64, len(samples))
-		for i, sample := range samples {
-			out[i] = float64(sample)
-		}
-		return out, nil
-	default:
-		return nil, fmt.Errorf("unsupported ERP sample type %T", result.Samples)
-	}
-}
-
-func applyBaseline(values []float64, startMS, endMS *int64, preMS int64, sampleRate float64) {
-	if startMS == nil || endMS == nil || len(values) == 0 {
-		return
-	}
-	start := int(float64(*startMS+preMS) * sampleRate / 1000)
-	end := int(float64(*endMS+preMS) * sampleRate / 1000)
-	if start < 0 {
-		start = 0
-	}
-	if end > len(values) {
-		end = len(values)
-	}
-	if end <= start {
-		return
-	}
-	sum := 0.0
-	for _, value := range values[start:end] {
-		sum += value
-	}
-	baseline := sum / float64(end-start)
-	for i := range values {
-		values[i] -= baseline
-	}
-}
-
-func erpTimeAxis(preMS int64, samples int, sampleRate float64) []float64 {
-	out := make([]float64, samples)
-	for i := range out {
-		out[i] = -float64(preMS) + float64(i)*1000/sampleRate
-	}
-	return out
 }

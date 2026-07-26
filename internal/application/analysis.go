@@ -1,0 +1,229 @@
+package application
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/query"
+)
+
+// PSDParams contains transport-independent Welch PSD options.
+type PSDParams struct {
+	StartIndex uint64
+	EndIndex   uint64
+	Physical   bool
+	References []uint16
+	WindowSec  float64
+	Overlap    float64
+	FMin       float64
+	FMax       float64
+}
+
+// PSDChannel contains the analysis result for one channel.
+type PSDChannel struct {
+	ChannelID   uint16          `json:"channel_id"`
+	SampleCount int             `json:"sample_count"`
+	Unit        string          `json:"unit"`
+	DataType    string          `json:"data_type"`
+	PSD         query.PSDResult `json:"psd"`
+}
+
+// ComputePSDChannels loads aligned samples and computes one Welch result per channel.
+func ComputePSDChannels(ctx context.Context, signals SignalReadService, studyID string, study *domain.Study, channelIDs []uint16, params PSDParams) ([]PSDChannel, error) {
+	for _, channelID := range channelIDs {
+		ch, ok := FindChannel(study, channelID)
+		if !ok {
+			return nil, fmt.Errorf("channel %d not found", channelID)
+		}
+		if ch.DataType != domain.DataTypeADC_RAW_INT16 {
+			return nil, fmt.Errorf("psd currently supports int16 channels")
+		}
+	}
+	results, err := signals.QueryChannelsByIndexContext(ctx, studyID, channelIDs, params.StartIndex, params.EndIndex, params.Physical, params.References)
+	if err != nil {
+		return nil, err
+	}
+	channels := make([]PSDChannel, 0, len(results))
+	for _, result := range results {
+		values, err := ChannelSamplesAsFloat64(result)
+		if err != nil {
+			return nil, err
+		}
+		if len(values) < 2 {
+			return nil, fmt.Errorf("at least two samples are required")
+		}
+		ch, _ := FindChannel(study, result.ChannelID)
+		psd, err := query.WelchPSD(values, ch.SampleRate, params.WindowSec, params.Overlap, params.FMin, params.FMax)
+		if err != nil {
+			return nil, err
+		}
+		channels = append(channels, PSDChannel{
+			ChannelID:   result.ChannelID,
+			SampleCount: len(values),
+			Unit:        firstValue(result.Unit, channelUnit(ch, params.Physical || len(params.References) > 0)),
+			DataType:    firstValue(result.DataType, "int16"),
+			PSD:         psd,
+		})
+	}
+	return channels, nil
+}
+
+// CommonSampleRate validates that selected channels share one sample rate.
+func CommonSampleRate(study *domain.Study, channelIDs []uint16) (float64, error) {
+	var rate float64
+	for _, channelID := range channelIDs {
+		channel, ok := FindChannel(study, channelID)
+		if !ok {
+			return 0, fmt.Errorf("channel %d not found", channelID)
+		}
+		if channel.SampleRate <= 0 {
+			return 0, fmt.Errorf("channel %d sample_rate is required", channelID)
+		}
+		if rate == 0 {
+			rate = channel.SampleRate
+		} else if channel.SampleRate != rate {
+			return 0, fmt.Errorf("selected channels must share sample_rate")
+		}
+	}
+	return rate, nil
+}
+
+// EpochIndexRange converts an absolute time window to sample indexes.
+func EpochIndexRange(study *domain.Study, startUS, endUS int64, sampleRate float64) (uint64, uint64) {
+	originUS := int64(0)
+	if !study.RecordStartTime.IsZero() {
+		originUS = study.RecordStartTime.UnixMicro()
+	}
+	relStart, relEnd := startUS-originUS, endUS-originUS
+	if relStart < 0 {
+		relStart = 0
+	}
+	if relEnd < 0 {
+		relEnd = 0
+	}
+	return uint64(float64(relStart) * sampleRate / 1e6), uint64(float64(relEnd) * sampleRate / 1e6)
+}
+
+// OverlappingArtifacts returns artifact events intersecting a time window.
+func OverlappingArtifacts(artifacts []domain.Event, startUS, endUS int64) []domain.Event {
+	var out []domain.Event
+	for _, artifact := range artifacts {
+		artifactEnd := artifact.EndUS()
+		if artifactEnd == artifact.Onset {
+			artifactEnd++
+		}
+		if artifact.Onset < endUS && artifactEnd > startUS {
+			out = append(out, artifact)
+		}
+	}
+	return out
+}
+
+// ChannelSamplesAsFloat64 copies supported sample representations to float64.
+func ChannelSamplesAsFloat64(result domain.ChannelQueryResult) ([]float64, error) {
+	switch samples := result.Samples.(type) {
+	case []float64:
+		return append([]float64(nil), samples...), nil
+	case []int16:
+		out := make([]float64, len(samples))
+		for i, sample := range samples {
+			out[i] = float64(sample)
+		}
+		return out, nil
+	case []int:
+		out := make([]float64, len(samples))
+		for i, sample := range samples {
+			out[i] = float64(sample)
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("unsupported sample type %T", result.Samples)
+	}
+}
+
+// ApplyBaseline subtracts the mean of the configured relative time range.
+func ApplyBaseline(values []float64, startMS, endMS *int64, preMS int64, sampleRate float64) {
+	if startMS == nil || endMS == nil || len(values) == 0 {
+		return
+	}
+	start := max(0, int(float64(*startMS+preMS)*sampleRate/1000))
+	end := min(len(values), int(float64(*endMS+preMS)*sampleRate/1000))
+	if end <= start {
+		return
+	}
+	sum := 0.0
+	for _, value := range values[start:end] {
+		sum += value
+	}
+	baseline := sum / float64(end-start)
+	for i := range values {
+		values[i] -= baseline
+	}
+}
+
+// ERPTimeAxis returns milliseconds relative to the triggering event.
+func ERPTimeAxis(preMS int64, samples int, sampleRate float64) []float64 {
+	out := make([]float64, samples)
+	for i := range out {
+		out[i] = -float64(preMS) + float64(i)*1000/sampleRate
+	}
+	return out
+}
+
+// ComputeQualityRangeScores scores fixed windows for each selected channel.
+func ComputeQualityRangeScores(service QualityService, base domain.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64, limit int) ([]domain.QualityScore, error) {
+	if window == 0 || step == 0 {
+		return nil, fmt.Errorf("range_samples and range_step must be > 0")
+	}
+	out := []domain.QualityScore{}
+	for rangeStart := start; rangeStart < end; rangeStart += step {
+		rangeEnd := min(rangeStart+window, end)
+		for _, channelID := range channelIDs {
+			if len(out) >= limit {
+				return nil, fmt.Errorf("too many quality range scores; narrow the range or increase range_step")
+			}
+			filter := base
+			filter.ChannelID = &channelID
+			filter.StartIndex = &rangeStart
+			filter.EndIndex = &rangeEnd
+			score, err := service.QualityScore(filter)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, score)
+		}
+		if rangeEnd == end {
+			break
+		}
+	}
+	return out, nil
+}
+
+func FindChannel(study *domain.Study, channelID uint16) (domain.ChannelDef, bool) {
+	for _, channel := range study.Channels {
+		if channel.ChannelID == channelID {
+			return channel, true
+		}
+	}
+	return domain.ChannelDef{}, false
+}
+
+func channelUnit(channel domain.ChannelDef, physical bool) string {
+	if !physical {
+		return "digital"
+	}
+	if channel.Unit != "" {
+		return channel.Unit
+	}
+	return "uV"
+}
+
+func firstValue(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}

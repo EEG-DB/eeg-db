@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -93,7 +94,7 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	sampleRate, err := commonSampleRate(study, channelIDs)
+	sampleRate, err := application.CommonSampleRate(study, channelIDs)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -166,12 +167,12 @@ func (s *HTTPServer) handleQueryEpochs(w http.ResponseWriter, r *http.Request) {
 		if startUS < 0 {
 			startUS = 0
 		}
-		matchingArtifacts := overlappingArtifacts(artifacts, startUS, endUS)
+		matchingArtifacts := application.OverlappingArtifacts(artifacts, startUS, endUS)
 		if rejectArtifact && len(matchingArtifacts) > 0 {
 			rejected++
 			continue
 		}
-		startIndex, endIndex := epochIndexRange(study, startUS, endUS, sampleRate)
+		startIndex, endIndex := application.EpochIndexRange(study, startUS, endUS, sampleRate)
 		if endIndex <= startIndex {
 			continue
 		}
@@ -276,27 +277,6 @@ func parseEpochChannelIDs(value string, study *domain.Study) ([]uint16, error) {
 	return out, nil
 }
 
-func commonSampleRate(study *domain.Study, channelIDs []uint16) (float64, error) {
-	var rate float64
-	for _, cid := range channelIDs {
-		ch, ok := findChannel(study, cid)
-		if !ok {
-			return 0, fmt.Errorf("channel %d not found", cid)
-		}
-		if ch.SampleRate <= 0 {
-			return 0, fmt.Errorf("channel %d sample_rate is required", cid)
-		}
-		if rate == 0 {
-			rate = ch.SampleRate
-			continue
-		}
-		if ch.SampleRate != rate {
-			return 0, fmt.Errorf("epoch query requires selected channels to share sample_rate")
-		}
-	}
-	return rate, nil
-}
-
 func findChannel(study *domain.Study, channelID uint16) (domain.ChannelDef, bool) {
 	for _, ch := range study.Channels {
 		if ch.ChannelID == channelID {
@@ -304,41 +284,6 @@ func findChannel(study *domain.Study, channelID uint16) (domain.ChannelDef, bool
 		}
 	}
 	return domain.ChannelDef{}, false
-}
-
-func epochIndexRange(study *domain.Study, startUS, endUS int64, sampleRate float64) (uint64, uint64) {
-	originUS := int64(0)
-	if !study.RecordStartTime.IsZero() {
-		originUS = study.RecordStartTime.UnixMicro()
-	}
-	relStart := startUS - originUS
-	relEnd := endUS - originUS
-	if relStart < 0 {
-		relStart = 0
-	}
-	if relEnd < 0 {
-		relEnd = 0
-	}
-	startIndex := uint64(float64(relStart) * sampleRate / 1e6)
-	endIndex := uint64(float64(relEnd) * sampleRate / 1e6)
-	return startIndex, endIndex
-}
-
-func overlappingArtifacts(artifacts []domain.Event, startUS, endUS int64) []domain.Event {
-	if len(artifacts) == 0 {
-		return nil
-	}
-	out := make([]domain.Event, 0)
-	for _, artifact := range artifacts {
-		artifactEnd := artifact.EndUS()
-		if artifactEnd == artifact.Onset {
-			artifactEnd = artifact.Onset + 1
-		}
-		if artifact.Onset < endUS && artifactEnd > startUS {
-			out = append(out, artifact)
-		}
-	}
-	return out
 }
 
 func firstNonEmpty(values ...string) string {
