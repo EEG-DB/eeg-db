@@ -1,7 +1,9 @@
 package tcpapi_test
 
 import (
+	"bytes"
 	"encoding/binary"
+	"hash/crc32"
 	"math"
 	"net"
 	"strconv"
@@ -10,6 +12,7 @@ import (
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/api/tcpapi"
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/common"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/ipallow"
@@ -76,23 +79,51 @@ func TestProtobufTCPWriteReadAndEvents(t *testing.T) {
 	assert.Equal(t, samples, got)
 }
 
-func TestAuthenticatedSessionRecoversAfterInvalidMagic(t *testing.T) {
-	_, conn, reader := startProtobufServer(t)
+func TestAuthenticatedSessionRecoversFromMalformedFrames(t *testing.T) {
+	_, conn, reader := startAuthenticatedProtobufServer(t)
+	requestID := uint64(10)
 
-	_, err := conn.Write([]byte("junk"))
-	require.NoError(t, err)
-	require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, envelope(2, &protocolv1.Envelope{
-		Body: &protocolv1.Envelope_HeartbeatRequest{HeartbeatRequest: &protocolv1.HeartbeatRequest{}},
-	})))
+	tests := []struct {
+		name      string
+		malformed func(t *testing.T) []byte
+	}{
+		{"magic", func(t *testing.T) []byte { return []byte("junk") }},
+		{"length", func(t *testing.T) []byte {
+			return append([]byte("EDB"), 0, 0, 0, 0)
+		}},
+		{"crc", func(t *testing.T) []byte {
+			var frame bytes.Buffer
+			require.NoError(t, tcpapi.WriteProtobufEnvelope(&frame, envelope(99, &protocolv1.Envelope{
+				Body: &protocolv1.Envelope_HeartbeatRequest{HeartbeatRequest: &protocolv1.HeartbeatRequest{}},
+			})))
+			data := frame.Bytes()
+			data[len(data)-1] ^= 0xff
+			return data
+		}},
+		{"protobuf", func(t *testing.T) []byte {
+			return rawEDBFrame([]byte{0xff})
+		}},
+	}
 
-	frameError, err := reader.ReadEnvelope()
-	require.NoError(t, err)
-	assert.Equal(t, protocolv1.ErrorCode_ERROR_CODE_INVALID_FRAME, frameError.GetErrorResponse().GetCode())
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := conn.Write(test.malformed(t))
+			require.NoError(t, err)
+			require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, envelope(requestID, &protocolv1.Envelope{
+				Body: &protocolv1.Envelope_HeartbeatRequest{HeartbeatRequest: &protocolv1.HeartbeatRequest{}},
+			})))
 
-	heartbeat, err := reader.ReadEnvelope()
-	require.NoError(t, err)
-	assert.Equal(t, uint64(2), heartbeat.GetRequestId())
-	assert.NotNil(t, heartbeat.GetHeartbeatResponse())
+			frameError, err := reader.ReadEnvelope()
+			require.NoError(t, err)
+			assert.Equal(t, protocolv1.ErrorCode_ERROR_CODE_INVALID_FRAME, frameError.GetErrorResponse().GetCode())
+
+			heartbeat, err := reader.ReadEnvelope()
+			require.NoError(t, err)
+			assert.Equal(t, requestID, heartbeat.GetRequestId())
+			assert.NotNil(t, heartbeat.GetHeartbeatResponse())
+			requestID++
+		})
+	}
 }
 
 func TestTCPServerStopBeforeStart(t *testing.T) {
@@ -162,6 +193,42 @@ func startProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.ProtobufFrameR
 	return database, conn, reader
 }
 
+func startAuthenticatedProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.ProtobufFrameReader) {
+	t.Helper()
+	database, err := db.Open(db.Options{
+		DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024, AuthEnabled: true,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close() })
+	plaintext, _, err := database.Auth().CreateToken("integration-writer", auth.RoleWrite)
+	require.NoError(t, err)
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	server := tcpapi.NewTCPServer(database, tcpapi.TCPServerConfig{}, nil)
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Stop() })
+
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	reader := tcpapi.NewProtobufFrameReader(conn)
+	handshake := exchange(t, conn, reader, envelope(1, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_HandshakeRequest{HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: "auth-integration"}},
+	}))
+	require.True(t, handshake.GetHandshakeResponse().GetAuthRequired())
+	proof := auth.ClientProof(plaintext, handshake.GetHandshakeResponse().GetNonce())
+	authResponse := exchange(t, conn, reader, envelope(2, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_AuthRequest{AuthRequest: &protocolv1.AuthRequest{
+			TokenName: "integration-writer", Proof: proof[:],
+		}},
+	}))
+	require.True(t, authResponse.GetAuthResponse().GetAuthenticated())
+	require.Equal(t, string(auth.RoleWrite), authResponse.GetAuthResponse().GetRole())
+	return database, conn, reader
+}
+
 func exchange(t *testing.T, conn net.Conn, reader *tcpapi.ProtobufFrameReader, request *protocolv1.Envelope) *protocolv1.Envelope {
 	t.Helper()
 	require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, request))
@@ -180,4 +247,14 @@ func envelope(requestID uint64, value *protocolv1.Envelope) *protocolv1.Envelope
 
 func putFloat32(target []byte, value float32) {
 	binary.LittleEndian.PutUint32(target, math.Float32bits(value))
+}
+
+func rawEDBFrame(payload []byte) []byte {
+	frame := make([]byte, 3+4+len(payload)+4)
+	copy(frame, "EDB")
+	binary.LittleEndian.PutUint32(frame[3:7], uint32(len(payload)))
+	copy(frame[7:], payload)
+	checksumEnd := 7 + len(payload)
+	binary.LittleEndian.PutUint32(frame[checksumEnd:], crc32.Checksum(frame[:checksumEnd], crc32.MakeTable(crc32.Castagnoli)))
+	return frame
 }
