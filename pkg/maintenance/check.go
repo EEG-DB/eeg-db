@@ -1,16 +1,6 @@
-package domain
-
-import "fmt"
-
-// ChannelQueryResult holds samples returned for one channel.
-type ChannelQueryResult struct {
-	ChannelID   uint16      `json:"channel_id"`
-	SampleCount int         `json:"sample_count"`
-	DataType    string      `json:"data_type"`
-	Unit        string      `json:"unit,omitempty"`
-	References  []uint16    `json:"references,omitempty"`
-	Samples     interface{} `json:"samples"`
-}
+// Package maintenance defines database administration contracts that are
+// independent of storage and transport implementations.
+package maintenance
 
 // CheckIssue describes one database integrity finding.
 type CheckIssue struct {
@@ -57,16 +47,3 @@ func (r *CheckResult) AddIssue(severity, studyID, path, message string) {
 type CheckOptions struct {
 	Quick bool
 }
-
-// ImportIncompleteError reports a resumable import failure.
-type ImportIncompleteError struct {
-	Study *Study
-	JobID string
-	Cause error
-}
-
-func (e *ImportIncompleteError) Error() string {
-	return fmt.Sprintf("import incomplete (resume_job_id=%s): %v", e.JobID, e.Cause)
-}
-
-func (e *ImportIncompleteError) Unwrap() error { return e.Cause }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/idgen"
+	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -38,7 +39,7 @@ func (db *DB) ImportEDFWithSource(ctx context.Context, filePath string, attrs do
 		if result != nil && !result.Completed && result.LastRecord > 0 && result.SSTablePath != "" {
 			study, jobID, saveErr := db.savePartialImportJob(ctx, filePath, studyID, attrs, result)
 			if saveErr == nil {
-				return study, &domain.ImportIncompleteError{Study: study, JobID: jobID, Cause: err}
+				return study, &ingest.IncompleteError{Study: study, JobID: jobID, Cause: err}
 			}
 		}
 		db.logger.Error("import EDF failed", "file_path", filePath, "err", err)

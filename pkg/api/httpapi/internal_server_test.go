@@ -10,6 +10,7 @@ import (
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/quality"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,7 +18,7 @@ import (
 
 type blockingAdminJobOperations struct{}
 
-func (blockingAdminJobOperations) CheckWithOptions(ctx context.Context, _ domain.CheckOptions) (*domain.CheckResult, error) {
+func (blockingAdminJobOperations) CheckWithOptions(ctx context.Context, _ maintenance.CheckOptions) (*maintenance.CheckResult, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
 }

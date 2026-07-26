@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/query"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,7 +15,7 @@ type analysisOperationsStub struct {
 	EventService
 	SignalReadService
 	events  []domain.Event
-	reads   [][]domain.ChannelQueryResult
+	reads   [][]query.ChannelResult
 	readIdx int
 }
 
@@ -32,7 +33,7 @@ func (s *analysisOperationsStub) QueryChannelsByIndex(
 	_, _ uint64,
 	_ bool,
 	_ []uint16,
-) ([]domain.ChannelQueryResult, error) {
+) ([]query.ChannelResult, error) {
 	result := s.reads[s.readIdx]
 	s.readIdx++
 	return result, nil
@@ -70,7 +71,7 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000}}}
 	operations := &analysisOperationsStub{
 		events: []domain.Event{{Onset: 1000}, {Onset: 2000}},
-		reads: [][]domain.ChannelQueryResult{
+		reads: [][]query.ChannelResult{
 			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: []float64{1, 3}}},
 			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: []float64{3, 5}}},
 		},

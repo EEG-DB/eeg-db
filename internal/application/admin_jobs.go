@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
 
@@ -38,7 +39,7 @@ type AdminJob struct {
 
 // AdminJobOperations is the application subset used by background admin jobs.
 type AdminJobOperations interface {
-	CheckWithOptions(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error)
+	CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error)
 	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
@@ -61,7 +62,7 @@ func NewAdminJobService(operations AdminJobOperations) *AdminJobService {
 
 func (s *AdminJobService) SubmitCheck(quick bool) *AdminJob {
 	return s.submit("check", map[string]interface{}{"quick": quick}, func(ctx context.Context) (interface{}, error) {
-		return s.operations.CheckWithOptions(ctx, domain.CheckOptions{Quick: quick})
+		return s.operations.CheckWithOptions(ctx, maintenance.CheckOptions{Quick: quick})
 	})
 }
 

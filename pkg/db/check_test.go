@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +23,7 @@ func TestDBCheckReportsHealthyFlushedStudy(t *testing.T) {
 	}
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	result, err := db.CheckWithOptions(context.Background(), domain.CheckOptions{})
+	result, err := db.CheckWithOptions(context.Background(), maintenance.CheckOptions{})
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.Equal(t, 1, result.Studies)
@@ -51,7 +52,7 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 	}
 	require.NoError(t, db.store.Update(stored))
 
-	result, err := db.CheckWithOptions(context.Background(), domain.CheckOptions{Quick: true})
+	result, err := db.CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.False(t, result.OK)
 	assert.GreaterOrEqual(t, result.InvalidStudies, 1)
@@ -79,14 +80,14 @@ func TestDBCheckReportsStudyCoverageMismatch(t *testing.T) {
 	stored.NumSamples = 99
 	require.NoError(t, db.store.Update(stored))
 
-	result, err := db.CheckWithOptions(context.Background(), domain.CheckOptions{Quick: true})
+	result, err := db.CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.True(t, result.OK)
 	assert.GreaterOrEqual(t, result.IndexRangeMismatches, 1)
 	assert.Contains(t, checkIssueMessages(result), "study end_index=99 but sstable coverage ends at 8")
 }
 
-func checkIssueMessages(result *domain.CheckResult) []string {
+func checkIssueMessages(result *maintenance.CheckResult) []string {
 	out := make([]string, 0, len(result.Issues))
 	for _, issue := range result.Issues {
 		out = append(out, issue.Message)

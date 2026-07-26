@@ -8,20 +8,21 @@ import (
 	"sort"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
 // Check validates metadata references and local SSTable readability.
-func (db *DB) Check(ctx context.Context) (*domain.CheckResult, error) {
-	return db.CheckWithOptions(ctx, domain.CheckOptions{})
+func (db *DB) Check(ctx context.Context) (*maintenance.CheckResult, error) {
+	return db.CheckWithOptions(ctx, maintenance.CheckOptions{})
 }
 
 // CheckWithOptions validates metadata references and optionally local SSTable readability.
-func (db *DB) CheckWithOptions(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error) {
+func (db *DB) CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	res := &domain.CheckResult{OK: true}
+	res := &maintenance.CheckResult{OK: true}
 	referenced := make(map[string]struct{})
 
 	studies := db.store.GetAll()
@@ -103,7 +104,7 @@ func (db *DB) CheckWithOptions(ctx context.Context, opts domain.CheckOptions) (*
 	return res, nil
 }
 
-func (db *DB) checkStudyMetadata(study *domain.Study, res *domain.CheckResult) {
+func (db *DB) checkStudyMetadata(study *domain.Study, res *maintenance.CheckResult) {
 	if study.StudyID == "" {
 		res.InvalidStudies++
 		res.AddIssue("error", "", "", "study has empty study_id")
@@ -149,7 +150,7 @@ func (db *DB) checkStudyMetadata(study *domain.Study, res *domain.CheckResult) {
 	}
 }
 
-func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *domain.CheckResult) {
+func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *maintenance.CheckResult) {
 	if ref.IndexRange.End != 0 && ref.IndexRange.End <= ref.IndexRange.Start {
 		res.IndexRangeMismatches++
 		res.AddIssue("error", studyID, ref.FilePath, fmt.Sprintf("sstable ref index range is invalid: [%d,%d)", ref.IndexRange.Start, ref.IndexRange.End))
@@ -162,7 +163,7 @@ func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res
 	}
 }
 
-func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *domain.CheckResult) {
+func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *maintenance.CheckResult) {
 	if header.NumBlocks > 0 && header.MaxIndex <= header.MinIndex {
 		res.IndexRangeMismatches++
 		res.AddIssue("error", studyID, path, fmt.Sprintf("sstable header index range is invalid: [%d,%d)", header.MinIndex, header.MaxIndex))
@@ -176,7 +177,7 @@ func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, he
 	}
 }
 
-func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *domain.CheckResult) {
+func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *maintenance.CheckResult) {
 	entries := r.BlockIndexEntries()
 	res.CheckedBlocks += len(entries)
 	if checked, err := r.VerifyBlockCRCs(); err != nil {
@@ -205,7 +206,7 @@ func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *d
 	}
 }
 
-func (db *DB) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *domain.CheckResult) {
+func (db *DB) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *maintenance.CheckResult) {
 	if len(refs) == 0 {
 		if study.EndIndex > study.StartIndex || study.NumSamples > 0 {
 			res.IndexRangeMismatches++
@@ -254,7 +255,7 @@ func (db *DB) resolveSSTablePath(path string) string {
 	return filepath.Clean(filepath.Join(db.dataDir, path))
 }
 
-func (db *DB) findOrphanSSTables(referenced map[string]struct{}, res *domain.CheckResult) error {
+func (db *DB) findOrphanSSTables(referenced map[string]struct{}, res *maintenance.CheckResult) error {
 	root := filepath.Join(db.dataDir, "sstables")
 	if _, err := os.Stat(root); err != nil {
 		if os.IsNotExist(err) {

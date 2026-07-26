@@ -8,7 +8,9 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/quality"
+	"github.com/eegdb/eegdb/pkg/query"
 )
 
 // StudyService manages study metadata and file imports.
@@ -41,7 +43,7 @@ type SignalReadService interface {
 	QueryChannelDownsample(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64, factor int, method string) ([]int16, float64, error)
 	QueryChannelRereferenceByIndex(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error)
 	QueryChannelRereferenceRange(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error)
-	QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error)
+	QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]query.ChannelResult, error)
 }
 
 // SignalWriteService accepts streaming and batch signal writes.
@@ -70,7 +72,7 @@ type QualityService interface {
 
 // MaintenanceService provides administrative consistency and compaction tasks.
 type MaintenanceService interface {
-	CheckWithOptions(ctx context.Context, opts domain.CheckOptions) (*domain.CheckResult, error)
+	CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error)
 	CompactStudy(ctx context.Context, studyID string) error
 }
 

@@ -7,6 +7,7 @@ import (
 
 	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -332,7 +333,7 @@ func TestImportEDFSavesJobOnFailure(t *testing.T) {
 	db.importer.FailAfterRecord = 4
 
 	_, err = db.ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "fail"})
-	var inc *domain.ImportIncompleteError
+	var inc *ingest.IncompleteError
 	require.ErrorAs(t, err, &inc)
 	assert.NotEmpty(t, inc.JobID)
 	assert.NotNil(t, inc.Study)

@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	querymodel "github.com/eegdb/eegdb/pkg/query"
 )
 
 // QueryLimitError reports that an analysis request exceeds its configured
@@ -45,14 +46,14 @@ type EpochQuery struct {
 
 // EpochWindow contains one event-aligned signal window.
 type EpochWindow struct {
-	Event          domain.Event                `json:"event"`
-	StartUS        int64                       `json:"start_us"`
-	EndUS          int64                       `json:"end_us"`
-	StartIndex     uint64                      `json:"idx_start"`
-	EndIndex       uint64                      `json:"idx_end"`
-	HasArtifact    bool                        `json:"has_artifact"`
-	Artifacts      []domain.Event              `json:"artifacts,omitempty"`
-	ChannelResults []domain.ChannelQueryResult `json:"channels"`
+	Event          domain.Event               `json:"event"`
+	StartUS        int64                      `json:"start_us"`
+	EndUS          int64                      `json:"end_us"`
+	StartIndex     uint64                     `json:"idx_start"`
+	EndIndex       uint64                     `json:"idx_end"`
+	HasArtifact    bool                       `json:"has_artifact"`
+	Artifacts      []domain.Event             `json:"artifacts,omitempty"`
+	ChannelResults []querymodel.ChannelResult `json:"channels"`
 }
 
 // EpochResult is the complete result of an event-window query.
@@ -215,7 +216,7 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 	sums := make(map[uint16][]float64, len(query.Channels))
 	sumSquares := make(map[uint16][]float64, len(query.Channels))
 	counts := make(map[uint16]int, len(query.Channels))
-	meta := make(map[uint16]domain.ChannelQueryResult, len(query.Channels))
+	meta := make(map[uint16]querymodel.ChannelResult, len(query.Channels))
 	for _, channelID := range query.Channels {
 		sums[channelID] = make([]float64, expectedSamples)
 		sumSquares[channelID] = make([]float64, expectedSamples)

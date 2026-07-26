@@ -121,7 +121,7 @@ func OverlappingArtifacts(artifacts []domain.Event, startUS, endUS int64) []doma
 }
 
 // ChannelSamplesAsFloat64 copies supported sample representations to float64.
-func ChannelSamplesAsFloat64(result domain.ChannelQueryResult) ([]float64, error) {
+func ChannelSamplesAsFloat64(result query.ChannelResult) ([]float64, error) {
 	switch samples := result.Samples.(type) {
 	case []float64:
 		return append([]float64(nil), samples...), nil

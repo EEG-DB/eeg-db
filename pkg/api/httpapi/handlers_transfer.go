@@ -131,7 +131,7 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	source := sourceFileFromRequest(r, header.Filename, tmpPath)
 	study, err := s.services.ImportEDFWithSource(r.Context(), tmpPath, attrs, source)
 	if err != nil {
-		var inc *domain.ImportIncompleteError
+		var inc *ingest.IncompleteError
 		if errors.As(err, &inc) {
 			resp := toImportEDFResponse(inc.Study)
 			resp.ResumeJobID = inc.JobID

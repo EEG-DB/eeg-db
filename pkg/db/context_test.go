@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/stretchr/testify/require"
 )
 
@@ -13,7 +14,7 @@ func TestCanceledContextStopsLongOperationsBeforeWork(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := database.CheckWithOptions(ctx, domain.CheckOptions{})
+	_, err := database.CheckWithOptions(ctx, maintenance.CheckOptions{})
 	require.ErrorIs(t, err, context.Canceled)
 
 	_, err = database.QueryChannelsByIndex(ctx, "missing", []uint16{0}, 0, 1, false, nil)

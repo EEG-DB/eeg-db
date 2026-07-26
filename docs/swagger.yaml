@@ -118,7 +118,7 @@ definitions:
         type: array
       channels:
         items:
-          $ref: '#/definitions/domain.ChannelQueryResult'
+          $ref: '#/definitions/query.ChannelResult'
         type: array
       end_us:
         type: integer
@@ -180,70 +180,6 @@ definitions:
       unit:
         description: 8 bytes
         type: string
-    type: object
-  domain.ChannelQueryResult:
-    properties:
-      channel_id:
-        type: integer
-      data_type:
-        type: string
-      references:
-        items:
-          type: integer
-        type: array
-      sample_count:
-        type: integer
-      samples: {}
-      unit:
-        type: string
-    type: object
-  domain.CheckIssue:
-    properties:
-      file_path:
-        type: string
-      message:
-        type: string
-      severity:
-        type: string
-      study_id:
-        type: string
-    type: object
-  domain.CheckResult:
-    properties:
-      block_index_gaps:
-        type: integer
-      block_index_overlaps:
-        type: integer
-      checked_blocks:
-        type: integer
-      checked_sstables:
-        type: integer
-      corrupt_sstables:
-        type: integer
-      index_range_mismatches:
-        type: integer
-      invalid_channels:
-        type: integer
-      invalid_studies:
-        type: integer
-      issues:
-        items:
-          $ref: '#/definitions/domain.CheckIssue'
-        type: array
-      missing_sstables:
-        type: integer
-      ok:
-        type: boolean
-      orphan_sstables:
-        type: integer
-      referenced_sstables:
-        type: integer
-      remote_only_sstables:
-        type: integer
-      studies:
-        type: integer
-      verified_checksum_blocks:
-        type: integer
     type: object
   domain.Event:
     properties:
@@ -683,6 +619,54 @@ definitions:
       study_id:
         type: string
     type: object
+  maintenance.CheckIssue:
+    properties:
+      file_path:
+        type: string
+      message:
+        type: string
+      severity:
+        type: string
+      study_id:
+        type: string
+    type: object
+  maintenance.CheckResult:
+    properties:
+      block_index_gaps:
+        type: integer
+      block_index_overlaps:
+        type: integer
+      checked_blocks:
+        type: integer
+      checked_sstables:
+        type: integer
+      corrupt_sstables:
+        type: integer
+      index_range_mismatches:
+        type: integer
+      invalid_channels:
+        type: integer
+      invalid_studies:
+        type: integer
+      issues:
+        items:
+          $ref: '#/definitions/maintenance.CheckIssue'
+        type: array
+      missing_sstables:
+        type: integer
+      ok:
+        type: boolean
+      orphan_sstables:
+        type: integer
+      referenced_sstables:
+        type: integer
+      remote_only_sstables:
+        type: integer
+      studies:
+        type: integer
+      verified_checksum_blocks:
+        type: integer
+    type: object
   quality.DetectorOptions:
     properties:
       bad_channel_ratio:
@@ -726,6 +710,22 @@ definitions:
       window_samples:
         type: integer
     type: object
+  query.ChannelResult:
+    properties:
+      channel_id:
+        type: integer
+      data_type:
+        type: string
+      references:
+        items:
+          type: integer
+        type: array
+      sample_count:
+        type: integer
+      samples: {}
+      unit:
+        type: string
+    type: object
 host: localhost:8080
 info:
   contact:
@@ -759,7 +759,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/domain.CheckResult'
+            $ref: '#/definitions/maintenance.CheckResult'
         "202":
           description: Accepted
           schema:
@@ -767,7 +767,7 @@ paths:
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/domain.CheckResult'
+            $ref: '#/definitions/maintenance.CheckResult'
       summary: Check database integrity
       tags:
       - admin

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/query"
 )
 
 // ChunkIterator walks a channel in fixed-size overlapping windows for ML training.
@@ -71,13 +72,13 @@ func (it *ChunkIterator) Next(ctx context.Context) (Chunk, bool, error) {
 }
 
 // QueryChannelsByIndex loads multiple channels in parallel and honors cancellation.
-func (db *DB) QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]domain.ChannelQueryResult, error) {
+func (db *DB) QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]query.ChannelResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	type item struct {
 		idx    int
-		result domain.ChannelQueryResult
+		result query.ChannelResult
 		err    error
 	}
 	ch := make(chan item, len(channelIDs))
@@ -93,7 +94,7 @@ func (db *DB) QueryChannelsByIndex(ctx context.Context, studyID string, channelI
 					ch <- item{idx: idx, err: err}
 					return
 				}
-				ch <- item{idx: idx, result: domain.ChannelQueryResult{
+				ch <- item{idx: idx, result: query.ChannelResult{
 					ChannelID:   channelID,
 					SampleCount: len(samples),
 					DataType:    "rereferenced",
@@ -109,7 +110,7 @@ func (db *DB) QueryChannelsByIndex(ctx context.Context, studyID string, channelI
 				ch <- item{idx: idx, err: err}
 				return
 			}
-			res := domain.ChannelQueryResult{
+			res := query.ChannelResult{
 				ChannelID:   channelID,
 				SampleCount: len(samples),
 				DataType:    "int16",
@@ -136,7 +137,7 @@ func (db *DB) QueryChannelsByIndex(ctx context.Context, studyID string, channelI
 			ch <- item{idx: idx, result: res}
 		}(i, cid)
 	}
-	out := make([]domain.ChannelQueryResult, len(channelIDs))
+	out := make([]query.ChannelResult, len(channelIDs))
 	for range channelIDs {
 		var it item
 		select {
