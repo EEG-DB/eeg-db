@@ -105,7 +105,7 @@ func HTTPServices(database *db.DB) application.HTTPServices {
 func TCPServices(database *db.DB) application.TCPServices {
 	runtime := database.Runtime()
 	return application.TCPServices{
-		TCPStudyService: database, SignalReadService: database, TCPSignalWriteService: database,
+		TCPStudyService: database, TCPSignalReadService: database, TCPSignalWriteService: database,
 		TCPEventService: database, TCPRuntimeService: runtime,
 		AuthService: runtime.Auth(),
 	}

@@ -9,7 +9,7 @@ import (
 
 type tcpServiceStub struct {
 	application.TCPStudyService
-	application.SignalReadService
+	application.TCPSignalReadService
 	application.TCPSignalWriteService
 	application.TCPEventService
 	application.TCPRuntimeService
@@ -27,7 +27,7 @@ func tcpTestServices() application.TCPServices {
 	service := tcpServiceStub{}
 	return application.TCPServices{
 		TCPStudyService:       service,
-		SignalReadService:     service,
+		TCPSignalReadService:  service,
 		TCPSignalWriteService: service,
 		TCPEventService:       service,
 		TCPRuntimeService:     service,

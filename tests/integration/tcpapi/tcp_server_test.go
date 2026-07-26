@@ -25,7 +25,7 @@ import (
 func tcpServices(database *db.DB) application.TCPServices {
 	return application.TCPServices{
 		TCPStudyService:       database,
-		SignalReadService:     database,
+		TCPSignalReadService:  database,
 		TCPSignalWriteService: database,
 		TCPEventService:       database,
 		TCPRuntimeService:     database.Runtime(),

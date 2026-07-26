@@ -30,7 +30,7 @@ type PSDChannel struct {
 }
 
 // ComputePSDChannels loads aligned samples and computes one Welch result per channel.
-func ComputePSDChannels(ctx context.Context, signals SignalReadService, studyID string, study *domain.Study, channelIDs []uint16, params PSDParams) ([]PSDChannel, error) {
+func ComputePSDChannels(ctx context.Context, signals MultiChannelSignalReadService, studyID string, study *domain.Study, channelIDs []uint16, params PSDParams) ([]PSDChannel, error) {
 	for _, channelID := range channelIDs {
 		ch, ok := FindChannel(study, channelID)
 		if !ok {
