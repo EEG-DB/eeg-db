@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/go-edflib"
@@ -201,7 +202,7 @@ func TestDBQueryChannelNonexistent(t *testing.T) {
 // createEDFFile writes a valid EDF via github.com/eegdb/go-edflib (requires CGO).
 func createEDFFile(t *testing.T, numSignals, numRecords, samplesPerRecord int) string {
 	t.Helper()
-	path, err := ingest.CreateEDFFileForTest(t.TempDir(), numSignals, numRecords, samplesPerRecord)
+	path, err := edffixture.CreateEDFFileForTest(t.TempDir(), numSignals, numRecords, samplesPerRecord)
 	require.NoError(t, err)
 	return path
 }
@@ -371,7 +372,7 @@ func TestDBImportBDFThenQueryInt24(t *testing.T) {
 	db := openTestDB(t)
 
 	dir := t.TempDir()
-	bdfPath, err := ingest.CreateSampleBDF(dir)
+	bdfPath, err := edffixture.CreateSampleBDF(dir)
 	require.NoError(t, err)
 
 	study, err := db.ImportEDF(bdfPath, domain.StudyAttrs{Lab: "bdf_lab"})

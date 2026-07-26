@@ -18,9 +18,9 @@ import (
 	"time"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/api/httpapi"
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -498,7 +498,7 @@ func TestAPIHealth(t *testing.T) {
 
 func createTestEDFFile(t *testing.T, dir string, numSignals, numRecords, samplesPerRecord int) string {
 	t.Helper()
-	path, err := ingest.CreateEDFFileForTest(dir, numSignals, numRecords, samplesPerRecord)
+	path, err := edffixture.CreateEDFFileForTest(dir, numSignals, numRecords, samplesPerRecord)
 	require.NoError(t, err)
 	return path
 }

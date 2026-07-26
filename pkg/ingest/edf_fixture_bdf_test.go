@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/require"
@@ -16,7 +17,7 @@ import (
 func TestSampleBDFFixtureAmplitude(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	path, err := CreateSampleBDF(dir)
+	path, err := edffixture.CreateSampleBDF(dir)
 	require.NoError(t, err)
 
 	r, err := edflib.OpenRead(path, false)
@@ -31,13 +32,13 @@ func TestSampleBDFFixtureAmplitude(t *testing.T) {
 			peak = a
 		}
 	}
-	require.InDelta(t, SampleSineAmplitudeU, peak, 5.0, "BDF fixture peak should be ~100 µV")
+	require.InDelta(t, edffixture.SampleSineAmplitudeU, peak, 5.0, "BDF fixture peak should be ~100 µV")
 }
 
 func TestSampleBDFFixtureImportExportRoundtrip(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	bdfPath, err := CreateSampleBDF(dir)
+	bdfPath, err := edffixture.CreateSampleBDF(dir)
 	require.NoError(t, err)
 
 	imp := NewEDFImporter(t.TempDir(), 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
@@ -71,5 +72,5 @@ func TestSampleBDFFixtureImportExportRoundtrip(t *testing.T) {
 			peak = a
 		}
 	}
-	require.InDelta(t, SampleSineAmplitudeU, peak, 5.0)
+	require.InDelta(t, edffixture.SampleSineAmplitudeU, peak, 5.0)
 }

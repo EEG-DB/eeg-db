@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -208,7 +208,7 @@ func TestCompactStudyL0(t *testing.T) {
 
 func TestImportEDFPartialResume(t *testing.T) {
 	dir := t.TempDir()
-	edfPath, err := ingest.CreateEDFFileForTest(dir, 2, 10, 10)
+	edfPath, err := edffixture.CreateEDFFileForTest(dir, 2, 10, 10)
 	require.NoError(t, err)
 
 	db := openTestDB(t)
@@ -324,7 +324,7 @@ func TestQueryChannelFloat32Range(t *testing.T) {
 
 func TestImportEDFSavesJobOnFailure(t *testing.T) {
 	dir := t.TempDir()
-	edfPath, err := ingest.CreateEDFFileForTest(dir, 2, 10, 10)
+	edfPath, err := edffixture.CreateEDFFileForTest(dir, 2, 10, 10)
 	require.NoError(t, err)
 
 	db := openTestDB(t)

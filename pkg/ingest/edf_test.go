@@ -8,6 +8,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
@@ -426,7 +427,7 @@ func writeHandBuiltEDF(path string, numSignals, numRecords, samplesPerRecord int
 
 func mustCreateTestEDF(t *testing.T, numSignals, numRecords, samplesPerRecord int) string {
 	t.Helper()
-	path, err := CreateEDFFileForTest(t.TempDir(), numSignals, numRecords, samplesPerRecord)
+	path, err := edffixture.CreateEDFFileForTest(t.TempDir(), numSignals, numRecords, samplesPerRecord)
 	require.NoError(t, err)
 	return path
 }

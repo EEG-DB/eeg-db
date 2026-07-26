@@ -7,15 +7,15 @@ import (
 	"net/http"
 	"testing"
 
+	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAPIImportEDFPlusEventsQuery(t *testing.T) {
 	server, tmpDir := setupTestServer(t)
-	edfPath, _, err := ingest.CreateAnnotatedEDFForTest(tmpDir)
+	edfPath, _, err := edffixture.CreateAnnotatedEDFForTest(tmpDir)
 	require.NoError(t, err)
 
 	study, err := server.Database.ImportEDF(edfPath, domain.StudyAttrs{Lab: "annot_api"})

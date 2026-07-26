@@ -31,6 +31,10 @@ func physicalToDigital32(physical, physMin, physMax float64, digMin, digMax int)
 	return int32(math.Round(d))
 }
 
+func physicalToDigital(physical, physMin, physMax float64, digMin, digMax int) int16 {
+	return int16(physicalToDigital32(physical, physMin, physMax, digMin, digMax))
+}
+
 func physicalToStorageInt16(physical, physMin, physMax float64) int16 {
 	return physicalToDigital(physical, physMin, physMax, storageDigitalMin, storageDigitalMax)
 }

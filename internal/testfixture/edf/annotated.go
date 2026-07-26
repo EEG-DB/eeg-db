@@ -1,6 +1,6 @@
 //go:build cgo
 
-package ingest
+package edffixture
 
 import (
 	"path/filepath"

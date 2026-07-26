@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -95,7 +95,7 @@ func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64
 	t.Helper()
 
 	fixDir := t.TempDir()
-	edfPath, err := ingest.CreateScaleEDFFile(fixDir, scaleNumChannels, scaleSampleRate, durationSec)
+	edfPath, err := edffixture.CreateScaleEDFFile(fixDir, scaleNumChannels, scaleSampleRate, durationSec)
 	require.NoError(t, err)
 
 	edfInfo, err := os.Stat(edfPath)
@@ -158,7 +158,7 @@ func TestDBImport32Channels512Hz24hCompressionRatio(t *testing.T) {
 
 func BenchmarkImport32Channels512Hz60Sec(b *testing.B) {
 	fixDir := b.TempDir()
-	edfPath, err := ingest.CreateScaleEDFFile(fixDir, scaleNumChannels, scaleSampleRate, 60)
+	edfPath, err := edffixture.CreateScaleEDFFile(fixDir, scaleNumChannels, scaleSampleRate, 60)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func BenchmarkImport32Channels512Hz24h(b *testing.B) {
 	}
 
 	fixDir := b.TempDir()
-	edfPath, err := ingest.CreateScaleEDFFile(fixDir, scaleNumChannels, scaleSampleRate, 86400)
+	edfPath, err := edffixture.CreateScaleEDFFile(fixDir, scaleNumChannels, scaleSampleRate, 86400)
 	if err != nil {
 		b.Fatal(err)
 	}

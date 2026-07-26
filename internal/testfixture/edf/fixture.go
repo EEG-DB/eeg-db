@@ -1,6 +1,6 @@
 //go:build cgo
 
-package ingest
+package edffixture
 
 import (
 	"fmt"
@@ -19,7 +19,7 @@ const (
 	SampleDataRecordSec  = 1.0
 	SampleSineFreqHz     = 10.0
 	SampleSineAmplitudeU = 100.0 // µV peak
-	SamplePhysMinU        = -500.0
+	SamplePhysMinU       = -500.0
 	SamplePhysMaxU       = 500.0
 )
 
@@ -257,4 +257,19 @@ func physicalToDigital(physical, physMin, physMax float64, digMin, digMax int) i
 		return int16(digMin)
 	}
 	return int16(math.Round(d))
+}
+
+func physicalToDigital32(physical, physMin, physMax float64, digMin, digMax int) int32 {
+	span := physMax - physMin
+	if span <= 0 {
+		return 0
+	}
+	d := (physical-physMin)*float64(digMax-digMin)/span + float64(digMin)
+	if d > float64(digMax) {
+		return int32(digMax)
+	}
+	if d < float64(digMin) {
+		return int32(digMin)
+	}
+	return int32(math.Round(d))
 }

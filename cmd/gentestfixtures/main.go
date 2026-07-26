@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/eegdb/eegdb/pkg/ingest"
+	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 )
 
 func main() {
@@ -21,17 +21,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	edf, err := ingest.CreateSampleEDF(dir)
+	edf, err := edffixture.CreateSampleEDF(dir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sample.edf: %v\n", err)
 		os.Exit(1)
 	}
-	bdf, err := ingest.CreateSampleBDF(dir)
+	bdf, err := edffixture.CreateSampleBDF(dir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sample.bdf: %v\n", err)
 		os.Exit(1)
 	}
-	mis, err := ingest.CreateMisnamedBDFAsEDF(dir)
+	mis, err := edffixture.CreateMisnamedBDFAsEDF(dir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sample_misnamed.edf: %v\n", err)
 		os.Exit(1)
