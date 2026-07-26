@@ -47,10 +47,10 @@ source license.
 
 The single-node research database path is implemented. Event, trial, epoch,
 ERP, PSD / band-power, and quality-analysis APIs are available. Remaining
-tracked work lives in [PHASE3.md](PHASE3.md):
+tracked work lives in [docs/ROADMAP.md](docs/ROADMAP.md):
 
 - Sampling-rate drift detection for live uploads
-- Generated Protobuf migration for the versioned TCP protocol
+- Python EEG format and BIDS dataset adapters
 - Longer-term distributed / enterprise work
 
 ## Requirements
@@ -434,4 +434,4 @@ make swagger
 - [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md): TCP upload protocol
 - [docs/EDF_COMPRESSION_BENCHMARK.md](docs/EDF_COMPRESSION_BENCHMARK.md):
   compression benchmark notes
-- [PHASE3.md](PHASE3.md): remaining roadmap
+- [docs/ROADMAP.md](docs/ROADMAP.md): remaining roadmap

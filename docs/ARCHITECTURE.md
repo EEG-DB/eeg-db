@@ -1,7 +1,7 @@
 # EEGDB Architecture
 
-This document describes the intended package boundaries. New code should follow
-these boundaries even while older code is migrated incrementally.
+This document describes the current package boundaries. New code must preserve
+these dependency directions.
 
 ## Entry points
 
@@ -18,9 +18,9 @@ application bootstrap code rather than transport handlers.
 - `pkg/api/httpapi`: HTTP routing, middleware, request decoding, and response
   encoding. `routes.go` owns API version registration.
 - `pkg/api/tcpapi`: TCP listener/session lifecycle and protocol dispatch.
-  `dispatch.go` maps authenticated frames to handlers.
-- `internal/application`: transport-facing use-case interfaces and DTOs. It
-  does not import the concrete database facade.
+  `protobuf_dispatch.go` maps authenticated frames to handlers.
+- `internal/application`: transport-facing use cases and analysis logic. It
+  does not import the database package.
 - `internal/gen/eegdb/v1`: generated Protobuf messages shared by TCP and HTTP binary write endpoints.
 
 Transport packages must not own log-file creation or storage paths. They receive
@@ -29,10 +29,9 @@ configured loggers from process bootstrap.
 HTTP routes are versioned by path. Add a separate `registerV2Routes` function
 when v2 is introduced; do not branch on the API version inside handlers.
 
-The current TCP wire format is compatibility-sensitive. Protobuf generation and
-the custom frame codec must not be consolidated without a protocol migration
-plan and client compatibility tests. See
-[`TCP_PROTOCOL_MIGRATION.md`](TCP_PROTOCOL_MIGRATION.md).
+The current TCP wire format is defined only by `proto/eegdb/v1/protocol.proto`
+and the `EDB | length | Envelope | CRC32C` frame contract. Generated Go/Python
+code and golden fixtures must change together.
 
 ## Configuration and bootstrap
 

@@ -27,10 +27,10 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 ## 当前状态
 
 单机科研数据库主路径已经实现，事件、Trial、Epoch、ERP、PSD / 频段能量和质量分析 API
-均已提供。剩余路线图见 [PHASE3.md](PHASE3.md)：
+均已提供。剩余路线图见 [docs/ROADMAP.md](docs/ROADMAP.md)：
 
 - 实时上传采样率漂移检测
-- 版本化 TCP 协议的 Protobuf 正式生成代码迁移
+- Python EEG 格式与 BIDS 数据集适配器
 - 更长期的分布式 / 企业级能力
 
 ## 环境要求
@@ -394,4 +394,4 @@ make swagger
 - [TESTING.md](TESTING.md)：测试策略
 - [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md)：TCP 上传协议
 - [docs/EDF_COMPRESSION_BENCHMARK.md](docs/EDF_COMPRESSION_BENCHMARK.md)：压缩 benchmark 记录
-- [PHASE3.md](PHASE3.md)：剩余路线图
+- [docs/ROADMAP.md](docs/ROADMAP.md)：剩余路线图

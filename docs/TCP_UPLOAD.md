@@ -19,7 +19,8 @@ Length(4 LE) + ProtobufEnvelope
 Envelope fields: version(1)=2, msg_type(2)=uint8, payload(4)=bytes
 ```
 
-Legacy Magic/CRC framing is no longer used.
+The canonical frame uses `EDB` Magic, a little-endian length, a Protobuf
+Envelope, and CRC32C.
 ## Message Types
 
 | Type | Name | Direction |
@@ -124,7 +125,7 @@ onset int64 | duration int64 | channel_id uint16 | code_len uint16 | code | desc
 - WAL records use CRC32 checksums.
 - Study ID is server-assigned via CreateStudy; do not reuse IDs across sessions.
 
-## Query / Download (v2)
+## Query / Download (v1)
 
 ### ListStudies (`0x40` / `0x41`)
 
@@ -140,7 +141,7 @@ Response: `[json_len:4][json]` — full `domain.Study` JSON (without SSTable pat
 
 ## Compressed Download + Local Decode
 
-Protocol v2 also supports downloading compressed batches for Python-side decode:
+Protocol v1 also supports downloading compressed batches for Python-side decode:
 
 | Msg | Direction | Purpose |
 |-----|-----------|---------|
