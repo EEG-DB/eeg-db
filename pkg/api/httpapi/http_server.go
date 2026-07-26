@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
@@ -119,16 +118,3 @@ func (s *HTTPServer) Stop() error {
 	defer cancel()
 	return s.httpServer.Shutdown(ctx)
 }
-
-// osMkdirAll and osCreate wrappers for file operations in handlers.
-func init() {
-	osMkdirAll = func(path string, perm uint32) error {
-		return os.MkdirAll(path, os.FileMode(perm))
-	}
-	osCreate = func(name string) (*os.File, error) {
-		return os.Create(name)
-	}
-}
-
-var osMkdirAll func(string, uint32) error
-var osCreate func(string) (*os.File, error)

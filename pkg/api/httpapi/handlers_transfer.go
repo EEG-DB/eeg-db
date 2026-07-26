@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -102,14 +103,14 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 
 	tmpDir := filepath.Join(s.services.DataDir(), "tmp")
-	if err := osMkdirAll(tmpDir, 0755); err != nil {
+	if err := os.MkdirAll(tmpDir, 0755); err != nil {
 		writeError(w, http.StatusInternalServerError, "create tmp dir: "+err.Error())
 		return
 	}
 	// Use Base to strip any directory components and prevent path traversal.
 	tmpPath := filepath.Join(tmpDir, filepath.Base(header.Filename))
 
-	out, err := osCreate(tmpPath)
+	out, err := os.Create(tmpPath)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "save file: "+err.Error())
 		return
@@ -169,7 +170,7 @@ func (s *HTTPServer) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tmpDir := filepath.Join(s.services.DataDir(), "tmp")
-	_ = osMkdirAll(tmpDir, 0755)
+	_ = os.MkdirAll(tmpDir, 0755)
 
 	source, err := ingest.RequireSourceFileType(study)
 	if err != nil {
