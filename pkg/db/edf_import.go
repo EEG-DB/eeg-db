@@ -87,12 +87,6 @@ func (s *Imports) sourceFileMetadata(ctx context.Context, filePath string, sourc
 	if source != nil {
 		*meta = *source
 	}
-	if meta.StoredPath == "" {
-		meta.StoredPath = filePath
-	}
-	if meta.SourceURI == "" {
-		meta.SourceURI = filePath
-	}
 	if meta.OriginalName == "" {
 		meta.OriginalName = filepath.Base(filePath)
 	}

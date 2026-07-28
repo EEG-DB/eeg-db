@@ -46,7 +46,7 @@ func (s *databaseScope) auditRequest(r *http.Request, action, studyID string, de
 	s.services.Audit(action, studyID, auditDetail)
 }
 
-func sourceFileFromRequest(r *http.Request, originalName, storedPath string) *domain.SourceFileMetadata {
+func sourceFileFromRequest(r *http.Request, originalName string) *domain.SourceFileMetadata {
 	sourceURI := strings.TrimSpace(r.FormValue("source_uri"))
 	if sourceURI == "" {
 		sourceURI = strings.TrimSpace(r.Header.Get("X-EEGDB-Source"))
@@ -57,7 +57,6 @@ func sourceFileFromRequest(r *http.Request, originalName, storedPath string) *do
 	return &domain.SourceFileMetadata{
 		OriginalName:    originalName,
 		SourceURI:       sourceURI,
-		StoredPath:      storedPath,
 		ImportedBy:      requestOperator(r),
 		SoftwareVersion: domain.EEGDBVersion,
 	}

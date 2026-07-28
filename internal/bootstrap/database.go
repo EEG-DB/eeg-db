@@ -94,7 +94,10 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 func HTTPServices(database *db.Database) application.HTTPServices {
 	runtime := database.Runtime()
 	return application.HTTPServices{
-		StudyService: database, ImportService: database.Imports(),
+		StudyService: database,
+		FileTransferService: application.NewFileTransferService(
+			database, database.Imports(), runtime.DataDir(),
+		),
 		SignalReadService: database, SignalWriteService: database,
 		EventService: database.Events(), QualityService: database.Quality(),
 		MaintenanceService: database.Maintenance(), RuntimeService: runtime,

@@ -3,10 +3,7 @@ package httpapi
 import (
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -25,7 +22,6 @@ type ImportEDFResponse struct {
 	NumSamples          int64                       `json:"num_samples" example:"153600"`
 	StartIndex          uint64                      `json:"start_index"`
 	EndIndex            uint64                      `json:"end_index"`
-	SSTablePath         string                      `json:"sstable_path,omitempty"`
 	Attributes          domain.StudyAttrs           `json:"attributes"`
 	SourceFileFormat    string                      `json:"source_file_format" example:"bdfplus"` // from EDFlib content, not filename
 	SourceFormatWarning string                      `json:"source_format_warning,omitempty"`
@@ -48,9 +44,6 @@ func toImportEDFResponse(study *domain.Study) ImportEDFResponse {
 	if metadata := newStudyResponse(study).SourceFile; metadata != nil {
 		resp.SourceFile = metadata
 	}
-	if len(study.SSTableFiles) > 0 {
-		resp.SSTablePath = study.SSTableFiles[0].FilePath
-	}
 	return resp
 }
 
@@ -71,7 +64,11 @@ func toImportEDFResponse(study *domain.Study) ImportEDFResponse {
 // @Router       /api/v1/databases/{databaseID}/import/edf [post]
 func (s *databaseScope) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportEDFUploadBytes)
-	if err := r.ParseMultipartForm(100 << 20); err != nil {
+	err := r.ParseMultipartForm(100 << 20)
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid multipart form: "+err.Error())
 		return
 	}
@@ -105,34 +102,14 @@ func (s *databaseScope) finishImportEDF(w http.ResponseWriter, r *http.Request) 
 	}
 	defer file.Close()
 
-	tmpDir := filepath.Join(s.services.DataDir(), "tmp")
-	if err := os.MkdirAll(tmpDir, 0755); err != nil {
-		writeError(w, http.StatusInternalServerError, "create tmp dir: "+err.Error())
-		return
-	}
-	// Use Base to strip any directory components and prevent path traversal.
-	tmpPath := filepath.Join(tmpDir, filepath.Base(header.Filename))
-
-	out, err := os.Create(tmpPath)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "save file: "+err.Error())
-		return
-	}
-	if _, err := io.Copy(out, file); err != nil {
-		out.Close()
-		writeError(w, http.StatusInternalServerError, "save file: "+err.Error())
-		return
-	}
-	out.Close()
-
 	attrs := domain.StudyAttrs{
 		Lab:        r.FormValue("lab"),
 		DeviceType: r.FormValue("device_type"),
 		Paradigm:   r.FormValue("paradigm"),
 	}
 
-	source := sourceFileFromRequest(r, header.Filename, tmpPath)
-	study, err := s.services.ImportEDFWithSource(r.Context(), tmpPath, attrs, source)
+	source := sourceFileFromRequest(r, header.Filename)
+	study, err := s.services.ImportEDF(r.Context(), file, header.Filename, attrs, source)
 	if err != nil {
 		var inc *ingest.IncompleteError
 		if errors.As(err, &inc) {
@@ -167,38 +144,21 @@ func (s *databaseScope) handleExportEDF(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	study, err := s.services.GetStudy(r.Context(), studyID)
+	artifact, err := s.services.ExportEDF(r.Context(), studyID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeServiceError(w, err)
 		return
 	}
-
-	tmpDir := filepath.Join(s.services.DataDir(), "tmp")
-	_ = os.MkdirAll(tmpDir, 0755)
-
-	source, err := ingest.RequireSourceFileType(study)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	ext := ingest.ExportFileExtension(source)
-	outputPath := filepath.Join(tmpDir, studyID+ext)
-
-	exporter := ingest.NewEDFExporter()
-	result, err := exporter.Export(study, outputPath)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "export failed: "+err.Error())
-		return
-	}
+	defer artifact.Cleanup()
 
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("X-EEGDB-Source-File-Format", result.SourceFileFormat)
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s%s\"", studyID, ext))
+	w.Header().Set("X-EEGDB-Source-File-Format", artifact.SourceFileFormat)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", artifact.Filename))
 	s.auditRequest(r, "export_edf", studyID, map[string]interface{}{
-		"format": result.SourceFileFormat,
-		"output": filepath.Base(outputPath),
+		"format": artifact.SourceFileFormat,
+		"output": artifact.Filename,
 	})
-	http.ServeFile(w, r, outputPath)
+	http.ServeFile(w, r, artifact.Path)
 }
 
 // --- Data query handlers ---

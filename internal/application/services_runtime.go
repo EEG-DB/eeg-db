@@ -26,7 +26,6 @@ type HTTPAuthService interface {
 // RuntimeService exposes operational data used by HTTP endpoints.
 type RuntimeService interface {
 	Audit(action, studyID string, detail map[string]interface{})
-	DataDir() string
 	Stats(ctx context.Context) (map[string]interface{}, error)
 	StorageStats(ctx context.Context) (map[string]interface{}, error)
 	MemTableStats() map[string]interface{}
