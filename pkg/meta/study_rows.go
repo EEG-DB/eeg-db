@@ -79,6 +79,25 @@ func insertStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
 }
 
 func updateStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
+	if err := updateStudyBaseTx(ctx, tx, study); err != nil {
+		return err
+	}
+	if err := replaceStudyAttrsTx(ctx, tx, study.StudyID, study.Attributes.ToMap()); err != nil {
+		return err
+	}
+	if err := replaceStudyChannelsTx(ctx, tx, study.StudyID, study.Channels); err != nil {
+		return err
+	}
+	if err := replaceStudyEventsTx(ctx, tx, study.StudyID, study.Events); err != nil {
+		return err
+	}
+	if err := replaceStudySSTableFilesTx(ctx, tx, study.StudyID, study.SSTableFiles); err != nil {
+		return err
+	}
+	return replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile)
+}
+
+func updateStudyBaseTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
 	res, err := tx.ExecContext(ctx,
 		`UPDATE studies SET
 			name = ?,
@@ -115,22 +134,6 @@ func updateStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
 	}
 	if n == 0 {
 		return errStudyNotFound
-	}
-
-	if err := replaceStudyAttrsTx(ctx, tx, study.StudyID, study.Attributes.ToMap()); err != nil {
-		return err
-	}
-	if err := replaceStudyChannelsTx(ctx, tx, study.StudyID, study.Channels); err != nil {
-		return err
-	}
-	if err := replaceStudyEventsTx(ctx, tx, study.StudyID, study.Events); err != nil {
-		return err
-	}
-	if err := replaceStudySSTableFilesTx(ctx, tx, study.StudyID, study.SSTableFiles); err != nil {
-		return err
-	}
-	if err := replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile); err != nil {
-		return err
 	}
 	return nil
 }
@@ -484,6 +487,10 @@ func replaceStudyEventsTx(ctx context.Context, tx *sql.Tx, studyID string, event
 	if _, err := tx.ExecContext(ctx, `DELETE FROM study_events WHERE study_id = ?`, studyID); err != nil {
 		return fmt.Errorf("delete study events: %w", err)
 	}
+	return insertStudyEventsTx(ctx, tx, studyID, events)
+}
+
+func insertStudyEventsTx(ctx context.Context, tx *sql.Tx, studyID string, events []domain.Event) error {
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO study_events(
 			study_id, onset_us, channel_id, code, duration_us, description,

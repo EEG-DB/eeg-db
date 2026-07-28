@@ -97,11 +97,6 @@ func (s *Store) Create(ctx context.Context, study *domain.Study) error {
 	return nil
 }
 
-// CreateWithIndex creates a study and indexes its attributes atomically.
-func (s *Store) CreateWithIndex(ctx context.Context, study *domain.Study, idx *Index) error {
-	return s.Create(ctx, study)
-}
-
 // Get retrieves a study by ID.
 func (s *Store) Get(ctx context.Context, studyID string) (*domain.Study, error) {
 	s.mu.RLock()
@@ -150,9 +145,36 @@ func (s *Store) Update(ctx context.Context, study *domain.Study) error {
 	return nil
 }
 
-// UpdateWithIndex updates a study and its attribute index atomically.
-func (s *Store) UpdateWithIndex(ctx context.Context, study *domain.Study, idx *Index) error {
-	return s.Update(ctx, study)
+// UpdateCatalog updates only user-managed Study metadata. Event rows and
+// physical SSTable references are intentionally outside this mutation.
+func (s *Store) UpdateCatalog(ctx context.Context, study *domain.Study) error {
+	if study.StudyID == "" {
+		return errdefs.InvalidArgument("study ID is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin catalog update: %w", err)
+	}
+	defer tx.Rollback()
+	if err := updateStudyBaseTx(ctx, tx, study); err != nil {
+		if err == errStudyNotFound {
+			return errdefs.NotFound("study", study.StudyID)
+		}
+		return err
+	}
+	if err := replaceStudyAttrsTx(ctx, tx, study.StudyID, study.Attributes.ToMap()); err != nil {
+		return err
+	}
+	if err := replaceStudyChannelsTx(ctx, tx, study.StudyID, study.Channels); err != nil {
+		return err
+	}
+	if err := replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Delete removes a study and its dependent rows.
@@ -176,11 +198,6 @@ func (s *Store) Delete(ctx context.Context, studyID string) error {
 
 	storeLog.Debug("study deleted from store", "study_id", studyID)
 	return nil
-}
-
-// DeleteWithIndex removes a study and its index entries atomically.
-func (s *Store) DeleteWithIndex(ctx context.Context, studyID string, idx *Index) error {
-	return s.Delete(ctx, studyID)
 }
 
 // List returns all study IDs.

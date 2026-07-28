@@ -35,7 +35,7 @@ func (db *Database) createStudy(ctx context.Context, study *domain.Study) error 
 	if study.CreatedAt.IsZero() {
 		study.CreatedAt = time.Now().UTC()
 	}
-	if err := db.store.CreateWithIndex(ctx, study, db.index); err != nil {
+	if err := db.store.Create(ctx, study); err != nil {
 		db.logger.Error("create study failed", "study_id", study.StudyID, "err", err)
 		return fmt.Errorf("store study: %w", err)
 	}
@@ -85,7 +85,7 @@ func (db *Database) UpdateStudy(ctx context.Context, study *domain.Study) error 
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	if err := db.store.UpdateWithIndex(ctx, study, db.index); err != nil {
+	if err := db.store.UpdateCatalog(ctx, study); err != nil {
 		db.logger.Error("update study failed", "study_id", study.StudyID, "err", err)
 		return err
 	}
@@ -152,7 +152,7 @@ func (db *Database) DeleteStudyWithAuditDetail(ctx context.Context, studyID stri
 			return fmt.Errorf("remove wal: %w", err)
 		}
 	}
-	if err := db.store.DeleteWithIndex(ctx, studyID, db.index); err != nil {
+	if err := db.store.Delete(ctx, studyID); err != nil {
 		db.logger.Error("delete study failed", "study_id", studyID, "err", err)
 		return err
 	}

@@ -2,11 +2,10 @@ package db
 
 import (
 	"context"
-	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 )
 
 func (s *Events) AppendEvents(ctx context.Context, studyID string, events []domain.Event) error {
@@ -14,52 +13,24 @@ func (s *Events) AppendEvents(ctx context.Context, studyID string, events []doma
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	study, err := db.store.Get(ctx, studyID)
+	events, err := domain.ValidateEvents(events)
 	if err != nil {
-		return err
+		return errdefs.InvalidArgument(err.Error())
 	}
-	events, err = domain.ValidateEvents(events)
-	if err != nil {
-		return err
-	}
-	study.Events = append(study.Events, events...)
-	sort.Slice(study.Events, func(i, j int) bool {
-		return study.Events[i].Onset < study.Events[j].Onset
-	})
-	if err := db.store.Update(ctx, study); err != nil {
-		return err
-	}
-	return db.eventIndex.ReplaceStudyEvents(ctx, studyID, study.Events)
+	return db.store.AppendEvents(ctx, studyID, events)
 }
 
 // ReplaceEventsBySource replaces events for a study that match an exact source.
 func (s *Events) ReplaceEventsBySource(ctx context.Context, studyID, source string, events []domain.Event) error {
 	db := s.database
 	if source == "" {
-		return fmt.Errorf("source is required")
+		return errdefs.InvalidArgument("source is required")
 	}
-	study, err := db.store.Get(ctx, studyID)
+	events, err := domain.ValidateEvents(events)
 	if err != nil {
-		return err
+		return errdefs.InvalidArgument(err.Error())
 	}
-	events, err = domain.ValidateEvents(events)
-	if err != nil {
-		return err
-	}
-	kept := study.Events[:0]
-	for _, event := range study.Events {
-		if event.Source != source {
-			kept = append(kept, event)
-		}
-	}
-	study.Events = append(kept, events...)
-	sort.Slice(study.Events, func(i, j int) bool {
-		return study.Events[i].Onset < study.Events[j].Onset
-	})
-	if err := db.store.Update(ctx, study); err != nil {
-		return err
-	}
-	return db.eventIndex.ReplaceStudyEvents(ctx, studyID, study.Events)
+	return db.store.ReplaceEventsBySource(ctx, studyID, source, events)
 }
 
 // ReplaceEventsBySourceAlgorithm replaces automatic events matching source,
@@ -67,31 +38,13 @@ func (s *Events) ReplaceEventsBySource(ctx context.Context, studyID, source stri
 func (s *Events) ReplaceEventsBySourceAlgorithm(ctx context.Context, studyID, source, algorithm, version string, events []domain.Event) error {
 	db := s.database
 	if source == "" || algorithm == "" || version == "" {
-		return fmt.Errorf("source, algorithm, and version are required")
+		return errdefs.InvalidArgument("source, algorithm, and version are required")
 	}
-	study, err := db.store.Get(ctx, studyID)
+	events, err := domain.ValidateEvents(events)
 	if err != nil {
-		return err
+		return errdefs.InvalidArgument(err.Error())
 	}
-	events, err = domain.ValidateEvents(events)
-	if err != nil {
-		return err
-	}
-	kept := study.Events[:0]
-	for _, event := range study.Events {
-		if event.Source == source && event.Attributes["algorithm"] == algorithm && event.Attributes["algorithm_version"] == version {
-			continue
-		}
-		kept = append(kept, event)
-	}
-	study.Events = append(kept, events...)
-	sort.Slice(study.Events, func(i, j int) bool {
-		return study.Events[i].Onset < study.Events[j].Onset
-	})
-	if err := db.store.Update(ctx, study); err != nil {
-		return err
-	}
-	return db.eventIndex.ReplaceStudyEvents(ctx, studyID, study.Events)
+	return db.store.ReplaceEventsBySourceAlgorithm(ctx, studyID, source, algorithm, version, events)
 }
 
 // QueryEvents returns study events matching filter.
