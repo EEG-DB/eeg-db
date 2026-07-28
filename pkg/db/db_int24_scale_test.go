@@ -15,6 +15,9 @@ func TestInt24FlushScale67Channels(t *testing.T) {
 	if testing.Short() {
 		t.Skip("scale test")
 	}
+	if raceDetectorEnabled {
+		t.Skip("performance threshold is not meaningful under the race detector")
+	}
 	const (
 		numChannels     = 67
 		samplesPerBlock = 10000

@@ -56,6 +56,10 @@ cp config.example.yaml eegdb.yaml
 - TCP 二进制协议：`localhost:8081`
 - Swagger UI：`http://localhost:8080/swagger/index.html`
 
+进程数据目录是 Server 根目录；每个 Database 位于
+`databases/<name>`，拥有独立的 SQLite 元数据、WAL、SSTable、token
+和删除/GC 状态。HTTP/TCP 请求必须显式选择 Database。
+
 也可以使用封装脚本：
 
 ```bash
@@ -84,7 +88,7 @@ CLI 导入：
 HTTP 导入：
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/import/edf \
+curl -X POST http://localhost:8080/api/v1/databases/default/import/edf \
   -F "file=@/path/to/recording.edf" \
   -F "lab=NeuroLab" \
   -F "paradigm=RestingState"
@@ -97,47 +101,47 @@ curl -X POST http://localhost:8080/api/v1/import/edf \
 按采样点索引查询单通道：
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
 ```
 
 返回微伏物理值：
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
 ```
 
 查询时降采样：
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
 ```
 
 多通道查询：
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
 ```
 
 查询时重参考：
 
 ```bash
 # 通道 0 减去参考通道 1
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
 
 # 通道 0 减去通道 1 和 2 的平均参考
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
 ```
 
 查询事件：
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/events?start=0&end=10000000"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/events?start=0&end=10000000"
 ```
 
 导出 EDF：
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/export \
+curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/export \
   -o exported.edf
 ```
 
@@ -146,7 +150,7 @@ curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/export \
 创建 Study：
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/studies \
+curl -X POST http://localhost:8080/api/v1/databases/default/studies \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Realtime EEG",
@@ -171,7 +175,7 @@ curl -X POST http://localhost:8080/api/v1/studies \
 批量写入采样点：
 
 ```bash
-curl -X POST "http://localhost:8080/api/v1/studies/STUDY_ID/batch?channel=0" \
+curl -X POST "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/batch?channel=0" \
   -H "Content-Type: application/json" \
   -d '{"start_index":0,"values":[10,11,12,13,14]}'
 ```
@@ -179,7 +183,7 @@ curl -X POST "http://localhost:8080/api/v1/studies/STUDY_ID/batch?channel=0" \
 将内存数据 flush 到磁盘：
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/flush
+curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/flush
 ```
 
 高吞吐写入建议使用 [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md) 中的 TCP 协议。Python uploader 可以在本地读取 EDF/FIF，并将转换后的通道数据上传到服务端。

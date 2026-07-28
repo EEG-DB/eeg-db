@@ -6,19 +6,25 @@
 
 ```text
 cmd/eegdb/main.go
-  -> config.Load / db.DefaultOptions
-  -> db.Open
+  -> config.Load / bootstrap.DBOptions
+  -> server.Open
+      -> catalog: 扫描 databases/<name>
+      -> runtime registry: 打开 default Database
+      -> db.Open
       -> meta.NewStore: 打开 SQLite 元数据
       -> meta.NewIndex / meta.NewEventIndex: 建查询索引
       -> engine.NewWAL: 打开写前日志
       -> engine.NewMemTableManager: 准备热写入缓冲
       -> ingest.NewEDFImporter: 准备服务端 EDF 导入器
       -> recoverAllStudies: 从 WAL 恢复未 flush 的热数据
+      -> resumeStudyDeletions: 续跑未完成删除
   -> httpapi.NewHTTPServer: 注册 HTTP API
   -> tcpapi.NewTCPServer: 注册 TCP 上传/查询协议
 ```
 
-`db.DB` 是核心门面。API 层不直接操作 SSTable、WAL 或 SQLite 表，而是调用 `db.DB` 暴露出来的方法。
+`db.Database` 是存储门面。HTTP 请求和 TCP 会话先从 `server.Server`
+获取 Database 租约，再通过 `application.HTTPServices/TCPServices` 调用窄接口。
+租约释放前 Database 不会被删除或关闭。
 
 ## 2. HTTP 路由链条
 
@@ -29,7 +35,9 @@ httpapi.NewHTTPServer
       -> /api/v1/databases/{database}/studies/{id}/...
       -> /api/v1/databases/{database}/import/edf
       -> /api/v1/databases/{database}/admin/...
-  -> auth.HTTPMiddleware
+  -> server.AcquireDatabase(database_id)
+  -> bootstrap.HTTPServices
+  -> auth.HTTPMiddleware（使用目标 Database 的 token catalog）
   -> loggingMiddleware
   -> ipAllowMiddleware
 ```
@@ -90,6 +98,7 @@ API/TCP
 
 ```text
 HTTP import EDF
+  -> application.FileTransferService（唯一临时文件与清理）
   -> ingest.EDFImporter.Import
       -> 解析 EDF/BDF 头和信号
       -> sstable.Writer
@@ -120,9 +129,19 @@ HTTP/TCP query
 ```text
 AppendEvents
   -> domain.ValidateEvents
-  -> meta.EventIndex.AddEvents
+  -> meta.Store.AppendEvents（独立事务，不覆盖 Study/SSTable）
   -> QueryEvents 使用 type/code/trial/source/channel/time 过滤
 ```
+
+MemTable flush、断点续传和 compaction 不再把整条 Study 读出后覆盖：
+
+```text
+flush/import -> PublishSSTable / PublishImportProgress
+compaction   -> CommitCompaction
+delete       -> active -> deleting -> gc_pending -> removed
+```
+
+这些操作在 SQLite 事务中只修改自己拥有的字段；删除和 GC 在重启后可恢复。
 
 Trial/ERP 调用链：
 

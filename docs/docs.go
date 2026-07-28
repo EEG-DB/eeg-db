@@ -3177,9 +3177,6 @@ const docTemplate = `{
                 "source_format_warning": {
                     "type": "string"
                 },
-                "sstable_path": {
-                    "type": "string"
-                },
                 "start_index": {
                     "type": "integer"
                 },

@@ -110,9 +110,9 @@ test: test-fixtures test-unit test-integration
 # Run package-level unit tests without regenerating fixtures.
 test-unit:
 ifeq ($(OS),Windows_NT)
-	$(PS) -Command "$$env:CGO_ENABLED='1'; go test -v ./cmd/... ./pkg/... ./testing"
+	$(PS) -Command "$$env:CGO_ENABLED='1'; go test -v ./cmd/... ./internal/... ./pkg/..."
 else
-	CGO_ENABLED=1 go test -v ./cmd/... ./pkg/... ./testing
+	CGO_ENABLED=1 go test -v ./cmd/... ./internal/... ./pkg/...
 endif
 
 # Run black-box transport integration tests.

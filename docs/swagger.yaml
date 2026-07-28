@@ -417,8 +417,6 @@ definitions:
         type: string
       source_format_warning:
         type: string
-      sstable_path:
-        type: string
       start_index:
         type: integer
       study_id:

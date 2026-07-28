@@ -87,6 +87,8 @@ the server is stopped:
 
 Database names contain letters, digits, `-`, or `_`, start with a letter or
 digit, and are at most 64 characters. The `default` Database cannot be deleted.
+HTTP requests, TCP sessions, and background admin jobs hold runtime leases, so
+a Database cannot be closed or deleted while work is using it.
 
 The enabled protocols and their ports are configured under `server` in
 `eegdb.yaml`. The example configuration enables both protocols:
@@ -315,6 +317,10 @@ curl -X POST "http://localhost:8080/api/v1/databases/default/admin/jobs" \
   -H "Content-Type: application/json" \
   -d '{"type":"quality_scan","study_id":"STUDY_ID","detector_options":{"window_samples":512}}'
 ```
+
+Database catalog, memtable, and SSTable metrics include a `database_id` label
+and cover every persisted Database. Authentication tokens are stored per
+Database, and audit details always include the selected `database_id`.
 
 Manual compaction:
 

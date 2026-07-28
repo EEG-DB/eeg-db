@@ -23,8 +23,10 @@ application bootstrap code rather than transport handlers.
   does not import the database package.
 - `internal/gen/eegdb/v1`: generated Protobuf messages shared by TCP and HTTP binary write endpoints.
 
-Transport packages must not own log-file creation or storage paths. They receive
-configured loggers from process bootstrap.
+Transport packages must not own log-file creation, database storage paths, or
+transfer temporary files. They receive configured loggers and application
+services from process bootstrap. `application.FileTransferService` owns unique
+upload/export files, cleanup, and resumable-upload retention.
 
 HTTP routes are versioned by path. Add a separate `registerV2Routes` function
 when v2 is introduced; do not branch on the API version inside handlers.
@@ -44,10 +46,12 @@ code and golden fixtures must change together.
 composes transport service collections. Its `runtime.go` owns the
 process-wide logging and cluster initialization side effects.
 
-`pkg/server` owns the Server data root and the explicit Database lifecycle.
-Each Database lives under `databases/<name>` and has an independent SQLite
-catalog, WAL, and SSTable tree. HTTP requests and TCP handshakes select an
-existing Database; transport traffic never creates one implicitly.
+`pkg/server` separates the persistent database catalog from the runtime handle
+registry. Each Database lives under `databases/<name>` and has an independent
+SQLite catalog, WAL, and SSTable tree. HTTP requests, TCP sessions, and
+background admin jobs acquire a runtime lease; deletion is rejected while a
+lease is active, and Server shutdown waits for leases to drain. Filesystem and
+Database open/close I/O run outside the registry mutex.
 
 ## Storage and domain services
 
@@ -60,11 +64,13 @@ existing Database; transport traffic never creates one implicitly.
 - `pkg/quality`: signal-quality analysis.
 - `pkg/coldstorage`: cold-storage backends.
 
-`pkg/db.DB` owns storage resources and implements storage operations without
+`pkg/db.Database` owns storage resources and implements storage operations without
 importing the application package. Authentication, auditing, paths, and
 runtime statistics are exposed through `db.Runtime`, so those process-facing
-capabilities do not expand the storage facade. Background GC and compaction
-share a dedicated worker-lifecycle component.
+capabilities do not expand the storage facade. Open failures release every
+acquired resource, Close is idempotent and returns aggregated errors, and the
+codec's process-wide segment setting is initialized once. Background GC and
+compaction share a dedicated worker-lifecycle component.
 
 At the composition root, storage operations and the runtime view are assigned
 to the narrow interfaces in `application.HTTPServices` and
@@ -80,19 +86,32 @@ Asynchronous integrity checks and quality scans are owned by
 serializes job responses; task state, execution, cancellation, and shutdown
 cleanup remain inside the application layer.
 
+Public Study payloads are transport DTOs rather than serialized storage
+models. Events have their own endpoints; SSTable paths, remote keys, and local
+source paths never appear in Study responses.
+
+Metadata mutations are ownership-oriented and transactional:
+
+- catalog edits update only user-managed Study fields;
+- event append/replace operations update only event rows;
+- flush/import publication atomically updates SSTable references and high-water
+  marks;
+- compaction atomically publishes its output, retires inputs, and queues GC;
+- deletion follows `active -> deleting -> gc_pending -> removed` and resumes
+  after restart.
+
 PSD and quality helpers live in `internal/application/analysis.go`; complete
 epoch and ERP use cases live in `analysis_queries.go`. HTTP handlers retain
 only transport validation, auditing, error mapping, and response serialization.
 
 The database package keeps configuration in `options.go`, operational statistics
-in `stats.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery
+in `runtime.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery
 coordination in `recovery.go`, and explicit flush orchestration in `flush.go`.
 Study catalog operations live in `study_catalog.go`. `db.go` owns the database
 lifecycle and the compact set of core signal reads. EDF import orchestration
 lives in `edf_import.go`, and streaming/batch writes live in `signal_write.go`.
-Typed queries, event operations, import resume, and compaction in
-`extended_operations.go` remain a later split because those sections share more
-storage-specific helpers.
+Typed queries, events, import resume, compaction, retention, and storage GC have
+their own focused files.
 
 ## Cross-cutting services
 
@@ -104,6 +123,11 @@ storage-specific helpers.
 - `pkg/domain`: EEG domain models, storage data types, and value conversions.
 - `pkg/idgen`: process-wide study identifier generation.
 - `pkg/requestctx`: request correlation values carried by `context.Context`.
+
+Database identity is carried through request context and `db.Options`.
+Authentication uses the selected Database's token catalog, audit records always
+include `database_id`, and Prometheus storage/catalog metrics are emitted for
+every persisted Database with a `database_id` label.
 
 Avoid adding unrelated shared helpers. Prefer a focused package and keep
 dependencies pointing from orchestration toward lower-level mechanisms.
