@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"sync"
-	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
@@ -227,54 +226,12 @@ func (s *Store) List(ctx context.Context) ([]string, error) {
 
 // AddSSTableRef adds an SSTable reference to a study.
 func (s *Store) AddSSTableRef(ctx context.Context, studyID string, ref domain.SSTableRef) error {
-	if ref.FilePath == "" {
-		return fmt.Errorf("sstable file path is required")
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	exists, err := studyExists(ctx, tx, studyID)
-	if err != nil {
-		return fmt.Errorf("check study exists: %w", err)
-	}
-	if !exists {
-		return errdefs.NotFound("study", studyID)
-	}
-
-	createdAt := ref.CreatedAt
-	if createdAt.IsZero() {
-		createdAt = time.Now().UTC()
-	}
-	tombstone := 0
-	if ref.Tombstone {
-		tombstone = 1
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT OR REPLACE INTO study_sstable_files(
-			study_id, file_path, shard_id, start_index, end_index,
-			num_blocks, data_size, level, remote_key, created_at, tombstone
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		studyID, ref.FilePath, ref.ShardID, ref.IndexRange.Start, ref.IndexRange.End,
-		ref.NumBlocks, ref.DataSize, ref.Level, ref.RemoteKey,
-		createdAt.UTC().Format(time.RFC3339Nano), tombstone,
-	); err != nil {
-		return fmt.Errorf("insert sstable ref: %w", err)
-	}
-	if err := touchStudyTx(ctx, tx, studyID); err != nil {
-		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit add sstable ref: %w", err)
-	}
-	return nil
+	return s.mutateStorage(ctx, studyID, func(tx *sql.Tx) error {
+		if err := insertSSTableRefTx(ctx, tx, studyID, ref); err != nil {
+			return err
+		}
+		return touchStudyTx(ctx, tx, studyID)
+	})
 }
 
 // GetAll returns a copy of all studies.

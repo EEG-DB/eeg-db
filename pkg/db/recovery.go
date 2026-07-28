@@ -40,12 +40,6 @@ func (db *Database) recoverAllStudies() error {
 // onMemTableFlushed records the SSTable created by a memtable flush.
 func (db *Database) onMemTableFlushed(studyID string, path string) error {
 	ctx := context.Background()
-	study, err := db.store.Get(ctx, studyID)
-	if err != nil {
-		dbLog.Error("flush callback: study not found, SSTable metadata not updated", "study_id", studyID, "path", path, "err", err)
-		return err
-	}
-
 	ref := domain.SSTableRef{FilePath: path, Level: 0, CreatedAt: time.Now().UTC()}
 	if reader, err := sstable.NewReader(path); err == nil {
 		header := reader.Header()
@@ -57,14 +51,7 @@ func (db *Database) onMemTableFlushed(studyID string, path string) error {
 		ref.DataSize = fi.Size()
 	}
 
-	study.SSTableFiles = append(study.SSTableFiles, ref)
-	if ref.IndexRange.End > study.EndIndex {
-		study.EndIndex = ref.IndexRange.End
-	}
-	if study.NumSamples < int64(ref.IndexRange.End) {
-		study.NumSamples = int64(ref.IndexRange.End)
-	}
-	if err := db.store.Update(ctx, study); err != nil {
+	if err := db.store.PublishSSTable(ctx, studyID, ref, ref.IndexRange.End, int64(ref.IndexRange.End)); err != nil {
 		dbLog.Error("flush callback: update study failed", "study_id", studyID, "err", err)
 		return err
 	}

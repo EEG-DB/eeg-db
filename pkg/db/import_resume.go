@@ -59,32 +59,29 @@ func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.St
 	if err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(ctx, job.StudyID)
-	if err != nil {
-		return nil, err
-	}
+	var ref *domain.SSTableRef
 	if result.SSTablePath != "" {
-		ref := domain.SSTableRef{
+		published := domain.SSTableRef{
 			FilePath:  result.SSTablePath,
 			Level:     0,
 			CreatedAt: time.Now().UTC(),
 		}
 		if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
-			ref.DataSize = fi.Size()
+			published.DataSize = fi.Size()
 		}
-		ref.IndexRange = domain.IndexRange{Start: result.StartIndex, End: result.EndIndex}
-		ref.NumBlocks = result.NumBlocks
-		study.SSTableFiles = append(study.SSTableFiles, ref)
+		published.IndexRange = domain.IndexRange{Start: result.StartIndex, End: result.EndIndex}
+		published.NumBlocks = result.NumBlocks
+		ref = &published
 	}
-	study.Events = append(study.Events, result.Events...)
-	if result.EndIndex > study.EndIndex {
-		study.EndIndex = result.EndIndex
-	}
+	endIndex := result.EndIndex
 	if result.Completed {
-		study.EndIndex = uint64(result.NumSamples)
+		endIndex = uint64(result.NumSamples)
 	}
-	study.NumSamples = result.NumSamples
-	if err := db.store.Update(ctx, study); err != nil {
+	if err := db.store.PublishImportProgress(ctx, job.StudyID, ref, result.Events, endIndex, result.NumSamples); err != nil {
+		return nil, err
+	}
+	study, err := db.store.Get(ctx, job.StudyID)
+	if err != nil {
 		return nil, err
 	}
 	if len(study.Events) > 0 {

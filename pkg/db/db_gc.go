@@ -59,8 +59,18 @@ func (m *Maintenance) RunStorageGC(ctx context.Context) error {
 			continue
 		}
 		if !tombstoned {
-			db.logger.Warn("skip gc for non-tombstoned sstable", "path", path)
-			continue
+			retired, err := db.store.IsSSTableRetired(ctx, path)
+			if err != nil {
+				return err
+			}
+			if !retired {
+				db.logger.Warn("skip gc for active sstable", "path", path)
+				continue
+			}
+			if err := sstable.MarkTombstone(path); err != nil {
+				db.logger.Warn("mark pending gc sstable tombstone failed", "path", path, "err", err)
+				continue
+			}
 		}
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			db.logger.Warn("remove sstable failed", "path", path, "err", err)

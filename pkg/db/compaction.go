@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"time"
 
@@ -42,31 +41,16 @@ func (db *Database) compactStudyAtLevel(ctx context.Context, studyID string, com
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	for i := range study.SSTableFiles {
-		for _, p := range removed {
-			if study.SSTableFiles[i].FilePath == p {
-				study.SSTableFiles[i].Tombstone = true
-			}
-		}
-	}
-	study.SSTableFiles = append(study.SSTableFiles, newRef)
-	refIdx := len(study.SSTableFiles) - 1
-	if err := db.maybeOffloadSSTable(ctx, studyID, &study.SSTableFiles[refIdx]); err != nil {
-		return err
-	}
-	if err := db.store.Update(ctx, study); err != nil {
+	if err := db.maybeOffloadSSTable(ctx, studyID, &newRef); err != nil {
 		return err
 	}
 	deletedAt := time.Now().UTC()
+	if err := db.store.CommitCompaction(ctx, studyID, newRef, removed, deletedAt); err != nil {
+		return err
+	}
 	for _, p := range removed {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
 		if err := sstable.MarkTombstone(p); err != nil {
-			return fmt.Errorf("tombstone compacted sstable %s: %w", p, err)
-		}
-		if err := db.store.EnqueueGC(ctx, p, deletedAt); err != nil {
-			return fmt.Errorf("enqueue compacted sstable gc %s: %w", p, err)
+			db.logger.Warn("defer compacted sstable tombstone to gc", "path", p, "err", err)
 		}
 	}
 	return nil
