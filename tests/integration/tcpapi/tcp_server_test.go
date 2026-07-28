@@ -95,6 +95,10 @@ func TestProtobufTCPDatabasesAreIsolated(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	_, err = databaseServer.CreateDatabase("alpha")
+	require.NoError(t, err)
+	_, err = databaseServer.CreateDatabase("beta")
+	require.NoError(t, err)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	server := tcpapi.NewTCPServer(databaseServer, tcpapi.TCPServerConfig{}, nil)
@@ -151,7 +155,9 @@ func TestProtobufTCPDatabasesAreIsolated(t *testing.T) {
 	alphaStudies := exchange(t, alphaConn, alphaReader, alphaListRequest).GetListStudiesResponse().GetStudies()
 	require.Len(t, alphaStudies, 1)
 	require.Equal(t, created.GetStudyId(), alphaStudies[0].GetStudyId())
-	require.ElementsMatch(t, []string{"alpha", "beta", "default"}, databaseServer.ListDatabases())
+	databaseNames, err := databaseServer.ListDatabases()
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"alpha", "beta", "default"}, databaseNames)
 }
 
 func TestAuthenticatedSessionRecoversFromMalformedFrames(t *testing.T) {

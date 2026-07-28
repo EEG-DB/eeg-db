@@ -30,6 +30,10 @@ func TestDatabaseRoutesKeepStudiesIsolated(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	_, err = databaseServer.CreateDatabase("alpha")
+	require.NoError(t, err)
+	_, err = databaseServer.CreateDatabase("beta")
+	require.NoError(t, err)
 	server := NewHTTPServer(databaseServer, HTTPServerConfig{}, nil)
 
 	body := bytes.NewBufferString(`{"name":"Alpha"}`)
@@ -59,5 +63,13 @@ func TestDatabaseRoutesKeepStudiesIsolated(t *testing.T) {
 
 	require.Equal(t, []string{created.StudyID}, list("alpha"))
 	require.Empty(t, list("beta"))
-	require.ElementsMatch(t, []string{"alpha", "beta", "default"}, databaseServer.ListDatabases())
+
+	missing := httptest.NewRequest(http.MethodGet, "/api/v1/databases/missing/studies", nil)
+	missingRecorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(missingRecorder, missing)
+	require.Equal(t, http.StatusNotFound, missingRecorder.Code)
+
+	databaseNames, err := databaseServer.ListDatabases()
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"alpha", "beta", "default"}, databaseNames)
 }

@@ -19,21 +19,95 @@ func TestOpenCreatesDefaultDatabaseUnderDatabasesDir(t *testing.T) {
 	require.NotNil(t, srv.Database())
 	_, err = os.Stat(filepath.Join(root, databasesDirName, defaultDatabaseName, "meta", "meta.db"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{defaultDatabaseName}, srv.ListDatabases())
+	names, err := srv.ListDatabases()
+	require.NoError(t, err)
+	assert.Equal(t, []string{defaultDatabaseName}, names)
 }
 
-func TestOpenDatabaseCreatesIndependentDirectory(t *testing.T) {
+func TestCreateAndOpenDatabase(t *testing.T) {
 	root := t.TempDir()
 	srv, err := Open(db.Options{DataDir: root})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
 
-	other, err := srv.OpenDatabase("lab2")
+	other, err := srv.CreateDatabase("lab2")
 	require.NoError(t, err)
 	require.NotNil(t, other)
 
 	_, err = os.Stat(filepath.Join(root, databasesDirName, "lab2", "meta", "meta.db"))
 	require.NoError(t, err)
 	assert.Equal(t, other, srv.DatabaseByName("lab2"))
-	assert.ElementsMatch(t, []string{defaultDatabaseName, "lab2"}, srv.ListDatabases())
+	names, err := srv.ListDatabases()
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{defaultDatabaseName, "lab2"}, names)
+
+	_, err = srv.CreateDatabase("lab2")
+	require.ErrorIs(t, err, ErrDatabaseExists)
+	assert.Equal(t, other, mustOpenDatabase(t, srv, "lab2"))
+}
+
+func TestOpenDatabaseDoesNotCreateMissingDatabase(t *testing.T) {
+	srv, err := Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, srv.Close()) })
+
+	_, err = srv.OpenDatabase("missing")
+	require.ErrorIs(t, err, ErrDatabaseNotFound)
+}
+
+func TestListDatabasesIncludesClosedPersistentDatabases(t *testing.T) {
+	root := t.TempDir()
+	srv, err := Open(db.Options{DataDir: root})
+	require.NoError(t, err)
+	_, err = srv.CreateDatabase("lab2")
+	require.NoError(t, err)
+	require.NoError(t, srv.Close())
+
+	reopened, err := Open(db.Options{DataDir: root})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, reopened.Close()) })
+
+	names, err := reopened.ListDatabases()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"default", "lab2"}, names)
+	assert.Nil(t, reopened.DatabaseByName("lab2"))
+	require.NotNil(t, mustOpenDatabase(t, reopened, "lab2"))
+}
+
+func TestDeleteDatabase(t *testing.T) {
+	root := t.TempDir()
+	srv, err := Open(db.Options{DataDir: root})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, srv.Close()) })
+	_, err = srv.CreateDatabase("lab2")
+	require.NoError(t, err)
+
+	require.NoError(t, srv.DeleteDatabase("lab2"))
+	assert.Nil(t, srv.DatabaseByName("lab2"))
+	_, err = os.Stat(filepath.Join(root, databasesDirName, "lab2"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.ErrorIs(t, srv.DeleteDatabase("lab2"), ErrDatabaseNotFound)
+	require.ErrorIs(t, srv.DeleteDatabase(defaultDatabaseName), ErrCannotDeleteDefault)
+}
+
+func TestDatabaseNameValidation(t *testing.T) {
+	srv, err := Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, srv.Close()) })
+
+	for _, name := range []string{"", "../escape", "_hidden", "with space", "a.b"} {
+		_, err := srv.CreateDatabase(name)
+		require.ErrorIs(t, err, ErrInvalidDatabaseName, name)
+	}
+	for _, name := range []string{"lab", "lab-2", "lab_2", "Lab2"} {
+		_, err := srv.CreateDatabase(name)
+		require.NoError(t, err, name)
+	}
+}
+
+func mustOpenDatabase(t *testing.T, srv *Server, name string) *db.Database {
+	t.Helper()
+	database, err := srv.OpenDatabase(name)
+	require.NoError(t, err)
+	return database
 }
