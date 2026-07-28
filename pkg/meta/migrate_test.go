@@ -28,11 +28,28 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	var tableCount int
 	require.NoError(t, db.QueryRow(
 		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
-			'studies','study_attrs','meta_kv','pending_gc','study_events',
-			'api_tokens','quality_annotations','quality_summaries'
+			'studies','study_attrs','study_channels','study_sstable_files','study_source_files',
+			'meta_kv','pending_gc','study_events','api_tokens','quality_annotations','quality_summaries'
 		)`,
 	).Scan(&tableCount))
-	assert.Equal(t, 8, tableCount)
+	assert.Equal(t, 11, tableCount)
+
+	var studyColumnCount int
+	require.NoError(t, db.QueryRow(
+		`SELECT COUNT(*) FROM pragma_table_info('studies')
+		 WHERE name IN (
+			'study_id','name','created_at','updated_at','start_index','end_index',
+			'num_samples','subject_id','patient_id','data_record_dur_sec',
+			'record_start_time','source_file_format','source_format_warning'
+		)`,
+	).Scan(&studyColumnCount))
+	assert.Equal(t, 13, studyColumnCount)
+
+	var payloadColumnCount int
+	require.NoError(t, db.QueryRow(
+		`SELECT COUNT(*) FROM pragma_table_info('studies') WHERE name = 'payload'`,
+	).Scan(&payloadColumnCount))
+	assert.Equal(t, 0, payloadColumnCount)
 
 	var eventColumnCount int
 	require.NoError(t, db.QueryRow(
@@ -49,11 +66,11 @@ func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	_, err = db.Exec(`PRAGMA user_version = 2`)
+	_, err = db.Exec(`PRAGMA user_version = 3`)
 	require.NoError(t, err)
 
 	err = migrate(context.Background(), db)
-	require.ErrorContains(t, err, "unsupported metadata schema version 2")
+	require.ErrorContains(t, err, "unsupported metadata schema version 3")
 }
 
 func TestNewStoreRunsMigrate(t *testing.T) {

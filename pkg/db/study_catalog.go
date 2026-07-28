@@ -39,11 +39,6 @@ func (db *DB) createStudy(ctx context.Context, study *domain.Study) error {
 		db.logger.Error("create study failed", "study_id", study.StudyID, "err", err)
 		return fmt.Errorf("store study: %w", err)
 	}
-	if len(study.Events) > 0 {
-		if err := db.eventIndex.ReplaceStudyEvents(ctx, study.StudyID, study.Events); err != nil {
-			return fmt.Errorf("index events: %w", err)
-		}
-	}
 	if len(study.Channels) > 0 {
 		db.memtables.SetStudyChannels(study.StudyID, study.Channels)
 	}
@@ -161,7 +156,6 @@ func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, de
 		db.logger.Error("delete study failed", "study_id", studyID, "err", err)
 		return err
 	}
-	_ = db.eventIndex.DeleteStudy(ctx, studyID)
 	db.logger.Info("study deleted", "study_id", studyID)
 	auditDetail := map[string]interface{}{"sstable_count": sstableCount}
 	if sourceHash != "" {

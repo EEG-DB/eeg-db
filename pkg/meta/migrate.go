@@ -6,14 +6,23 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 1
+const schemaVersion = 2
 
 const currentSchema = `
 CREATE TABLE IF NOT EXISTS studies (
     study_id    TEXT PRIMARY KEY NOT NULL,
-    payload     BLOB NOT NULL,
+    name        TEXT NOT NULL DEFAULT '',
     created_at  TEXT NOT NULL,
-    updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    updated_at  TEXT NOT NULL,
+    start_index INTEGER NOT NULL DEFAULT 0,
+    end_index   INTEGER NOT NULL DEFAULT 0,
+    num_samples INTEGER NOT NULL DEFAULT 0,
+    subject_id  TEXT NOT NULL DEFAULT '',
+    patient_id  TEXT NOT NULL DEFAULT '',
+    data_record_dur_sec REAL NOT NULL DEFAULT 0,
+    record_start_time   TEXT NOT NULL DEFAULT '',
+    source_file_format   TEXT NOT NULL DEFAULT '',
+    source_format_warning TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_studies_created_at ON studies(created_at);
@@ -26,6 +35,28 @@ CREATE TABLE IF NOT EXISTS study_attrs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_study_attrs_kv ON study_attrs(attr_key, attr_value, study_id);
+
+CREATE TABLE IF NOT EXISTS study_channels (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    study_id            TEXT NOT NULL,
+    channel_id          INTEGER NOT NULL,
+    label               TEXT NOT NULL,
+    type                TEXT NOT NULL,
+    unit                TEXT NOT NULL DEFAULT '',
+    data_type           INTEGER NOT NULL,
+    sample_rate         REAL NOT NULL,
+    samples_per_record   INTEGER NOT NULL DEFAULT 0,
+    physical_min        REAL NOT NULL,
+    physical_max        REAL NOT NULL,
+    digital_min         INTEGER NOT NULL,
+    digital_max         INTEGER NOT NULL,
+    scale_factor        REAL NOT NULL,
+    offset              REAL NOT NULL,
+    transducer          TEXT NOT NULL DEFAULT '',
+    prefilter           TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_study_channels_study ON study_channels(study_id, channel_id, id);
 
 CREATE TABLE IF NOT EXISTS meta_kv (
     key   TEXT PRIMARY KEY,
@@ -59,6 +90,38 @@ CREATE INDEX IF NOT EXISTS idx_study_events_study_onset ON study_events(study_id
 CREATE INDEX IF NOT EXISTS idx_study_events_study_code ON study_events(study_id, code);
 CREATE INDEX IF NOT EXISTS idx_study_events_study_type ON study_events(study_id, event_type, onset_us);
 CREATE INDEX IF NOT EXISTS idx_study_events_study_trial ON study_events(study_id, trial_id, onset_us);
+
+CREATE TABLE IF NOT EXISTS study_sstable_files (
+    study_id    TEXT NOT NULL,
+    file_path   TEXT NOT NULL,
+    shard_id    TEXT NOT NULL DEFAULT '',
+    start_index INTEGER NOT NULL DEFAULT 0,
+    end_index   INTEGER NOT NULL DEFAULT 0,
+    num_blocks  INTEGER NOT NULL DEFAULT 0,
+    data_size   INTEGER NOT NULL DEFAULT 0,
+    level       INTEGER NOT NULL DEFAULT 0,
+    remote_key  TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    tombstone   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (study_id, file_path)
+);
+
+CREATE INDEX IF NOT EXISTS idx_study_sstable_files_study_created
+    ON study_sstable_files(study_id, created_at);
+
+CREATE TABLE IF NOT EXISTS study_source_files (
+    study_id        TEXT PRIMARY KEY NOT NULL,
+    original_name   TEXT NOT NULL DEFAULT '',
+    source_uri      TEXT NOT NULL DEFAULT '',
+    stored_path     TEXT NOT NULL DEFAULT '',
+    format          TEXT NOT NULL DEFAULT '',
+    sha256          TEXT NOT NULL DEFAULT '',
+    size_bytes      INTEGER NOT NULL DEFAULT 0,
+    modified_at     TEXT NOT NULL DEFAULT '',
+    imported_at     TEXT NOT NULL DEFAULT '',
+    imported_by     TEXT NOT NULL DEFAULT '',
+    software_version TEXT NOT NULL DEFAULT ''
+);
 
 CREATE TABLE IF NOT EXISTS api_tokens (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
