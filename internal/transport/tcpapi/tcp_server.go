@@ -73,19 +73,15 @@ func NewTCPServer(databaseServer *server.Server, cfg TCPServerConfig, accessLogg
 	}
 }
 
-func (s *TCPServer) servicesForDatabase(databaseID string) (application.TCPServices, error) {
+func (s *TCPServer) servicesForDatabase(databaseID string) (application.TCPServices, *server.Lease, error) {
 	if s.databaseServer == nil {
-		return application.TCPServices{}, fmt.Errorf("database server is not configured")
+		return application.TCPServices{}, nil, fmt.Errorf("database server is not configured")
 	}
-	database := s.databaseServer.DatabaseByName(databaseID)
-	if database == nil {
-		var err error
-		database, err = s.databaseServer.OpenDatabase(databaseID)
-		if err != nil {
-			return application.TCPServices{}, err
-		}
+	lease, err := s.databaseServer.AcquireDatabase(databaseID)
+	if err != nil {
+		return application.TCPServices{}, nil, err
 	}
-	return bootstrap.TCPServices(database), nil
+	return bootstrap.TCPServices(lease.Database), lease, nil
 }
 
 // Start starts the TCP server (blocking).

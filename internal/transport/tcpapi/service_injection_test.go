@@ -26,12 +26,13 @@ func TestNewTCPServerResolvesDatabaseServices(t *testing.T) {
 	server := NewTCPServer(databaseServer, TCPServerConfig{}, nil)
 
 	require.NotNil(t, server)
-	services, err := server.servicesForDatabase("lab")
+	services, lease, err := server.servicesForDatabase("lab")
 	require.NoError(t, err)
+	defer lease.Release()
 	require.NotNil(t, services.TCPStudyService)
 	require.NotNil(t, databaseServer.DatabaseByName("lab"))
 
-	_, err = server.servicesForDatabase("missing")
+	_, _, err = server.servicesForDatabase("missing")
 	require.ErrorIs(t, err, dbserver.ErrDatabaseNotFound)
 }
 

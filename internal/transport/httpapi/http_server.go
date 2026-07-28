@@ -137,11 +137,10 @@ func (s *HTTPServer) adminJobsForDatabase(databaseID string) (*application.Admin
 	if jobs != nil {
 		return jobs, nil
 	}
-	services, err := s.servicesForDatabase(databaseID)
-	if err != nil {
-		return nil, err
-	}
-	jobs = application.NewAdminJobService(services)
+	jobs = application.NewAdminJobService(&databaseAdminOperations{
+		databaseServer: s.databaseServer,
+		databaseID:     databaseID,
+	})
 	s.databaseJobs.mu.Lock()
 	if existing := s.databaseJobs.jobs[databaseID]; existing != nil {
 		s.databaseJobs.mu.Unlock()

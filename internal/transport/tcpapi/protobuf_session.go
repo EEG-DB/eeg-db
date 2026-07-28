@@ -46,11 +46,12 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), "", protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "database_id is required", false)
 		return
 	}
-	services, err := s.servicesForDatabase(databaseID)
+	services, lease, err := s.servicesForDatabase(databaseID)
 	if err != nil {
 		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, err.Error(), false)
 		return
 	}
+	defer lease.Release()
 	session := &protobufSession{TCPServer: s, services: services, databaseID: databaseID}
 
 	authService := services.AuthService

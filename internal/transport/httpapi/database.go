@@ -1,14 +1,12 @@
 package httpapi
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/requestctx"
 )
 
@@ -26,11 +24,17 @@ type databaseHandlerFunc func(*databaseScope, http.ResponseWriter, *http.Request
 func (s *HTTPServer) databaseHandler(handler databaseHandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		databaseID := strings.TrimSpace(r.PathValue("databaseID"))
-		services, err := s.servicesForDatabase(databaseID)
+		if databaseID == "" {
+			writeError(w, http.StatusBadRequest, "database_id is required")
+			return
+		}
+		lease, err := s.databaseServer.AcquireDatabase(databaseID)
 		if err != nil {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
+		defer lease.Release()
+		services := bootstrap.HTTPServices(lease.Database)
 		jobs, err := s.adminJobsForDatabase(databaseID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -54,25 +58,4 @@ func (s *HTTPServer) databaseHandler(handler databaseHandlerFunc) http.HandlerFu
 		})
 		auth.HTTPMiddleware(services.AuthService, next).ServeHTTP(w, r)
 	}
-}
-
-func (s *HTTPServer) databaseForRequestID(databaseID string) (*db.Database, error) {
-	if databaseID == "" {
-		return nil, fmt.Errorf("database_id is required")
-	}
-	if s.databaseServer == nil {
-		return nil, fmt.Errorf("database server is not configured")
-	}
-	if database := s.databaseServer.DatabaseByName(databaseID); database != nil {
-		return database, nil
-	}
-	return s.databaseServer.OpenDatabase(databaseID)
-}
-
-func (s *HTTPServer) servicesForDatabase(databaseID string) (application.HTTPServices, error) {
-	database, err := s.databaseForRequestID(databaseID)
-	if err != nil {
-		return application.HTTPServices{}, err
-	}
-	return bootstrap.HTTPServices(database), nil
 }

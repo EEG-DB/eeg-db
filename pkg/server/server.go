@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -20,50 +19,83 @@ const (
 var (
 	ErrDatabaseExists      = errors.New("database already exists")
 	ErrDatabaseNotFound    = errors.New("database not found")
+	ErrDatabaseBusy        = errors.New("database is in use")
 	ErrCannotDeleteDefault = errors.New("default database cannot be deleted")
 	ErrInvalidDatabaseName = errors.New("invalid database name")
+	ErrServerClosed        = errors.New("database server is closed")
 )
 
-// Server owns one or more database instances rooted under a single data directory.
+type registryEntry struct {
+	database *db.Database
+	opening  chan struct{}
+	leases   int
+	closing  bool
+}
+
+// Lease pins one database handle until Release is called.
+type Lease struct {
+	Database *db.Database
+	server   *Server
+	name     string
+	once     sync.Once
+}
+
+func (l *Lease) Release() {
+	if l == nil {
+		return
+	}
+	l.once.Do(func() {
+		l.server.release(l.name)
+	})
+}
+
+// Server separates the persistent database catalog from the runtime handle registry.
 type Server struct {
 	rootDir     string
 	template    db.Options
 	defaultName string
-	mu          sync.RWMutex
-	databases   map[string]*db.Database
+	catalog     *catalog
+
+	mu       sync.Mutex
+	cond     *sync.Cond
+	registry map[string]*registryEntry
+	closed   bool
 }
 
-// Open opens the server root and the default database instance.
+// Open opens the server catalog and the default database instance.
 func Open(opts db.Options) (*Server, error) {
-	rootDir := opts.DataDir
-	if strings.TrimSpace(rootDir) == "" {
+	rootDir := strings.TrimSpace(opts.DataDir)
+	if rootDir == "" {
 		rootDir = db.DefaultOptions().DataDir
 	}
-	if err := os.MkdirAll(filepath.Join(rootDir, databasesDirName), 0755); err != nil {
-		return nil, fmt.Errorf("create server data dir: %w", err)
+	catalog, err := openCatalog(rootDir)
+	if err != nil {
+		return nil, err
 	}
-
 	s := &Server{
 		rootDir:     rootDir,
 		template:    opts,
 		defaultName: defaultDatabaseName,
-		databases:   make(map[string]*db.Database),
+		catalog:     catalog,
+		registry:    make(map[string]*registryEntry),
 	}
-	if _, err := os.Stat(s.databaseDir(defaultDatabaseName)); errors.Is(err, os.ErrNotExist) {
-		if _, err := s.createDatabaseLocked(defaultDatabaseName); err != nil {
-			_ = s.Close()
-			return nil, err
-		}
-	} else if err != nil {
-		return nil, fmt.Errorf("inspect default database: %w", err)
-	} else if _, err := s.openDatabaseLocked(defaultDatabaseName); err != nil {
+	s.cond = sync.NewCond(&s.mu)
+	exists, err := catalog.Exists(defaultDatabaseName)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		_, err = s.OpenDatabase(defaultDatabaseName)
+	} else {
+		_, err = s.CreateDatabase(defaultDatabaseName)
+	}
+	if err != nil {
 		_ = s.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-// Database returns the default database instance.
 func (s *Server) Database() *db.Database {
 	if s == nil {
 		return nil
@@ -71,54 +103,61 @@ func (s *Server) Database() *db.Database {
 	return s.DatabaseByName(s.defaultName)
 }
 
-// DatabaseByName returns an already-open database instance by name.
+// DatabaseByName returns an already-open handle. Request paths should use AcquireDatabase.
 func (s *Server) DatabaseByName(name string) *db.Database {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.databases[strings.TrimSpace(name)]
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry := s.registry[strings.TrimSpace(name)]
+	if entry == nil || entry.opening != nil || entry.closing {
+		return nil
+	}
+	return entry.database
 }
 
-// CreateDatabase creates and opens a named database under the server root.
 func (s *Server) CreateDatabase(name string) (*db.Database, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.createDatabaseLocked(name)
-}
-
-// OpenDatabase opens an existing named database under the server root.
-func (s *Server) OpenDatabase(name string) (*db.Database, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.openDatabaseLocked(name)
-}
-
-// ListDatabases returns the persisted databases, sorted by name.
-func (s *Server) ListDatabases() ([]string, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	entries, err := os.ReadDir(filepath.Join(s.rootDir, databasesDirName))
+	name = strings.TrimSpace(name)
+	if !validDatabaseName(name) {
+		return nil, ErrInvalidDatabaseName
+	}
+	entry, err := s.reserveOpening(name, true)
 	if err != nil {
-		return nil, fmt.Errorf("list databases: %w", err)
+		return nil, err
 	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() || !validDatabaseName(entry.Name()) {
-			continue
-		}
-		if info, err := os.Stat(s.databaseMetadataPath(entry.Name())); err == nil && !info.IsDir() {
-			names = append(names, entry.Name())
-		}
+	dbDir, err := s.catalog.CreateDir(name)
+	if err == nil {
+		entry.database, err = s.openDatabaseAt(name, dbDir)
 	}
-	sort.Strings(names)
-	return names, nil
+	if err != nil && dbDir != "" {
+		_ = s.catalog.Delete(name)
+	}
+	return s.finishOpening(name, entry, err)
 }
 
-// DeleteDatabase closes and permanently removes a named database.
-func (s *Server) DeleteDatabase(name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Server) OpenDatabase(name string) (*db.Database, error) {
+	return s.getOrOpen(name, false)
+}
 
+// AcquireDatabase opens and pins a database for the lifetime of one request or session.
+func (s *Server) AcquireDatabase(name string) (*Lease, error) {
+	database, err := s.getOrOpen(name, true)
+	if err != nil {
+		return nil, err
+	}
+	return &Lease{Database: database, server: s, name: strings.TrimSpace(name)}, nil
+}
+
+func (s *Server) ListDatabases() ([]string, error) {
+	if s == nil {
+		return nil, ErrServerClosed
+	}
+	return s.catalog.List()
+}
+
+// DeleteDatabase refuses deletion while a request/session lease is active.
+func (s *Server) DeleteDatabase(name string) error {
 	name = strings.TrimSpace(name)
 	if !validDatabaseName(name) {
 		return ErrInvalidDatabaseName
@@ -126,93 +165,217 @@ func (s *Server) DeleteDatabase(name string) error {
 	if name == s.defaultName {
 		return ErrCannotDeleteDefault
 	}
-	dbDir := s.databaseDir(name)
-	if _, err := os.Stat(s.databaseMetadataPath(name)); errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: %s", ErrDatabaseNotFound, name)
-	} else if err != nil {
-		return fmt.Errorf("inspect database %s: %w", name, err)
-	}
-	if database := s.databases[name]; database != nil {
-		if err := database.Close(); err != nil {
-			return fmt.Errorf("close database %s: %w", name, err)
+	for {
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return ErrServerClosed
 		}
-		delete(s.databases, name)
+		entry := s.registry[name]
+		if entry != nil && entry.opening != nil {
+			ready := entry.opening
+			s.mu.Unlock()
+			<-ready
+			continue
+		}
+		if entry != nil && entry.leases > 0 {
+			s.mu.Unlock()
+			return fmt.Errorf("%w: %s", ErrDatabaseBusy, name)
+		}
+		if entry == nil {
+			entry = &registryEntry{}
+			s.registry[name] = entry
+		}
+		entry.closing = true
+		s.mu.Unlock()
+
+		exists, err := s.catalog.Exists(name)
+		if err == nil && !exists {
+			err = fmt.Errorf("%w: %s", ErrDatabaseNotFound, name)
+		}
+		if err == nil && entry.database != nil {
+			err = entry.database.Close()
+		}
+		if err == nil {
+			err = s.catalog.Delete(name)
+		}
+		s.mu.Lock()
+		delete(s.registry, name)
+		s.cond.Broadcast()
+		s.mu.Unlock()
+		return err
 	}
-	if err := os.RemoveAll(dbDir); err != nil {
-		return fmt.Errorf("delete database %s: %w", name, err)
-	}
-	return nil
 }
 
-// Close closes all open databases owned by the server.
+// Close blocks until leases drain, then closes all registered databases without
+// holding the registry lock during database I/O.
 func (s *Server) Close() error {
 	if s == nil {
 		return nil
 	}
-
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	names := make([]string, 0, len(s.databases))
-	for name := range s.databases {
-		names = append(names, name)
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
+	s.closed = true
+	for s.hasOpeningOrLeasedEntries() {
+		s.cond.Wait()
+	}
+	names := make([]string, 0, len(s.registry))
+	for name, entry := range s.registry {
+		if entry.database != nil {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
+	databases := make([]*db.Database, 0, len(names))
+	for _, name := range names {
+		databases = append(databases, s.registry[name].database)
+	}
+	s.registry = make(map[string]*registryEntry)
+	s.mu.Unlock()
 
 	var errs []error
-	for _, name := range names {
-		if err := s.databases[name].Close(); err != nil {
-			errs = append(errs, fmt.Errorf("close database %s: %w", name, err))
+	for i, database := range databases {
+		if err := database.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("close database %s: %w", names[i], err))
 		}
-		delete(s.databases, name)
 	}
-	if len(errs) > 0 {
-		return fmt.Errorf("server close: %v", errs)
-	}
-	return nil
+	return errors.Join(errs...)
 }
 
-func (s *Server) openDatabaseLocked(name string) (*db.Database, error) {
+func (s *Server) getOrOpen(name string, lease bool) (*db.Database, error) {
 	name = strings.TrimSpace(name)
 	if !validDatabaseName(name) {
 		return nil, ErrInvalidDatabaseName
 	}
-	if existing, ok := s.databases[name]; ok {
-		return existing, nil
-	}
+	for {
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return nil, ErrServerClosed
+		}
+		if entry := s.registry[name]; entry != nil {
+			if entry.closing {
+				s.mu.Unlock()
+				return nil, fmt.Errorf("%w: %s", ErrDatabaseBusy, name)
+			}
+			if entry.opening != nil {
+				ready := entry.opening
+				s.mu.Unlock()
+				<-ready
+				continue
+			}
+			if lease {
+				entry.leases++
+			}
+			database := entry.database
+			s.mu.Unlock()
+			return database, nil
+		}
+		entry := &registryEntry{opening: make(chan struct{})}
+		s.registry[name] = entry
+		s.mu.Unlock()
 
-	dbDir := s.databaseDir(name)
-	if _, err := os.Stat(s.databaseMetadataPath(name)); errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%w: %s", ErrDatabaseNotFound, name)
-	} else if err != nil {
-		return nil, fmt.Errorf("inspect database %s: %w", name, err)
+		exists, err := s.catalog.Exists(name)
+		if err == nil && !exists {
+			err = fmt.Errorf("%w: %s", ErrDatabaseNotFound, name)
+		}
+		if err == nil {
+			entry.database, err = s.openDatabaseAt(name, s.catalog.databaseDir(name))
+		}
+		database, err := s.finishOpening(name, entry, err)
+		if err != nil {
+			return nil, err
+		}
+		if lease {
+			s.mu.Lock()
+			current := s.registry[name]
+			if current == entry && !entry.closing && !s.closed {
+				entry.leases++
+				s.mu.Unlock()
+				return database, nil
+			}
+			s.mu.Unlock()
+			return nil, ErrServerClosed
+		}
+		return database, nil
 	}
-	return s.openDatabaseAtLocked(name, dbDir)
 }
 
-func (s *Server) createDatabaseLocked(name string) (*db.Database, error) {
-	name = strings.TrimSpace(name)
-	if !validDatabaseName(name) {
-		return nil, ErrInvalidDatabaseName
+func (s *Server) reserveOpening(name string, create bool) (*registryEntry, error) {
+	for {
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return nil, ErrServerClosed
+		}
+		if entry := s.registry[name]; entry != nil {
+			if entry.opening != nil {
+				ready := entry.opening
+				s.mu.Unlock()
+				<-ready
+				continue
+			}
+			s.mu.Unlock()
+			if create {
+				return nil, fmt.Errorf("%w: %s", ErrDatabaseExists, name)
+			}
+			return entry, nil
+		}
+		entry := &registryEntry{opening: make(chan struct{})}
+		s.registry[name] = entry
+		s.mu.Unlock()
+		return entry, nil
 	}
-	dbDir := s.databaseDir(name)
-	if _, err := os.Stat(dbDir); err == nil {
-		return nil, fmt.Errorf("%w: %s", ErrDatabaseExists, name)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("inspect database %s: %w", name, err)
+}
+
+func (s *Server) finishOpening(name string, entry *registryEntry, openErr error) (*db.Database, error) {
+	s.mu.Lock()
+	if openErr != nil {
+		delete(s.registry, name)
 	}
-	if err := os.Mkdir(dbDir, 0755); err != nil {
-		return nil, fmt.Errorf("create database dir %s: %w", name, err)
+	ready := entry.opening
+	entry.opening = nil
+	if ready != nil {
+		close(ready)
 	}
-	database, err := s.openDatabaseAtLocked(name, dbDir)
-	if err != nil {
-		_ = os.RemoveAll(dbDir)
-		return nil, err
+	s.cond.Broadcast()
+	closed := s.closed
+	database := entry.database
+	if closed && openErr == nil {
+		delete(s.registry, name)
+	}
+	s.mu.Unlock()
+	if closed && openErr == nil {
+		openErr = errors.Join(ErrServerClosed, database.Close())
+	}
+	if openErr != nil {
+		return nil, openErr
 	}
 	return database, nil
 }
 
-func (s *Server) openDatabaseAtLocked(name, dbDir string) (*db.Database, error) {
+func (s *Server) release(name string) {
+	s.mu.Lock()
+	if entry := s.registry[name]; entry != nil && entry.leases > 0 {
+		entry.leases--
+	}
+	s.cond.Broadcast()
+	s.mu.Unlock()
+}
+
+func (s *Server) hasOpeningOrLeasedEntries() bool {
+	for _, entry := range s.registry {
+		if entry.opening != nil || entry.leases > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) openDatabaseAt(name, dbDir string) (*db.Database, error) {
 	opts := s.template
 	opts.DataDir = dbDir
 	if opts.ColdStorage.Enabled {
@@ -221,21 +384,11 @@ func (s *Server) openDatabaseAtLocked(name, dbDir string) (*db.Database, error) 
 			opts.ColdStorage.LocalDir = filepath.Join(dbDir, "cold")
 		}
 	}
-
 	database, err := db.Open(opts)
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", name, err)
 	}
-	s.databases[name] = database
 	return database, nil
-}
-
-func (s *Server) databaseDir(name string) string {
-	return filepath.Join(s.rootDir, databasesDirName, name)
-}
-
-func (s *Server) databaseMetadataPath(name string) string {
-	return filepath.Join(s.databaseDir(name), "meta", "meta.db")
 }
 
 func validDatabaseName(name string) bool {
@@ -254,7 +407,6 @@ func validDatabaseName(name string) bool {
 	return true
 }
 
-// ValidateDatabaseName validates a database name used in a server data path.
 func ValidateDatabaseName(name string) error {
 	if !validDatabaseName(strings.TrimSpace(name)) {
 		return ErrInvalidDatabaseName
