@@ -42,7 +42,7 @@ func settingsToResponse(s logging.LogSettings) loggingSettingsResponse {
 // @Success      200  {object}  loggingSettingsResponse
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/logging [get]
-func (s *HTTPServer) getAdminLogging(w http.ResponseWriter, _ *http.Request) {
+func (s *databaseScope) getAdminLogging(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, settingsToResponse(logging.GetLogSettings()))
 }
 
@@ -58,7 +58,7 @@ func (s *HTTPServer) getAdminLogging(w http.ResponseWriter, _ *http.Request) {
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/logging [put]
 // @Router       /api/v1/databases/{databaseID}/admin/logging [patch]
-func (s *HTTPServer) updateAdminLogging(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) updateAdminLogging(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "read body failed")

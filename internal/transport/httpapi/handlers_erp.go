@@ -34,7 +34,7 @@ import (
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/erp [get]
-func (s *HTTPServer) handleQueryERP(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
 		return

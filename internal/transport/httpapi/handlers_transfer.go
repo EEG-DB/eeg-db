@@ -67,7 +67,7 @@ func toImportEDFResponse(study *domain.Study) ImportEDFResponse {
 // @Failure      409          {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/import/edf [post]
-func (s *HTTPServer) handleImportEDF(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportEDFUploadBytes)
 	if err := r.ParseMultipartForm(100 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid multipart form: "+err.Error())
@@ -81,7 +81,7 @@ func (s *HTTPServer) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 }
 
 // finishImportEDF saves the uploaded file and runs ImportEDF.
-func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 	jobID := strings.TrimSpace(r.Header.Get("X-Resume-Job"))
 	if jobID == "" {
 		jobID = strings.TrimSpace(r.FormValue("resume_job_id"))
@@ -157,7 +157,7 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/export [post]
-func (s *HTTPServer) handleExportEDF(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")
 	if studyID == "" {

@@ -29,7 +29,7 @@ type eventsWriteRequest struct {
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/events [get]
-func (s *HTTPServer) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
 		return
@@ -113,7 +113,7 @@ func (s *HTTPServer) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/events [post]
-func (s *HTTPServer) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
 		writeError(w, http.StatusBadRequest, "study_id is required")
@@ -158,7 +158,7 @@ func (s *HTTPServer) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Reques
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/arrow [get]
-func (s *HTTPServer) handleExportChannelArrow(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleExportChannelArrow(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
 		return
@@ -222,7 +222,7 @@ func (s *HTTPServer) handleExportChannelArrow(w http.ResponseWriter, r *http.Req
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/compact [post]
-func (s *HTTPServer) handleAdminCompact(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleAdminCompact(w http.ResponseWriter, r *http.Request) {
 	studyID := r.URL.Query().Get("study_id")
 	if studyID == "" {
 		writeError(w, http.StatusBadRequest, "study_id is required")

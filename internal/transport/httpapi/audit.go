@@ -38,7 +38,7 @@ func requestAuditDetail(r *http.Request) map[string]interface{} {
 	return detail
 }
 
-func (s *HTTPServer) auditRequest(r *http.Request, action, studyID string, detail map[string]interface{}) {
+func (s *databaseScope) auditRequest(r *http.Request, action, studyID string, detail map[string]interface{}) {
 	auditDetail := requestAuditDetail(r)
 	for k, v := range detail {
 		auditDetail[k] = v

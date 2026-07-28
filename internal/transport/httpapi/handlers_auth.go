@@ -16,7 +16,7 @@ import (
 // @Success      200  {object}  map[string]interface{}
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/tokens [get]
-func (s *HTTPServer) listAPITokens(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) listAPITokens(w http.ResponseWriter, r *http.Request) {
 	tokens, err := s.services.AuthService.ListTokens(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -54,7 +54,7 @@ func (s *HTTPServer) listAPITokens(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/tokens [post]
-func (s *HTTPServer) createAPIToken(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) createAPIToken(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 		Role string `json:"role"`
@@ -86,7 +86,7 @@ func (s *HTTPServer) createAPIToken(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/tokens/{tokenID} [delete]
-func (s *HTTPServer) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("tokenID"), 10, 64)
 	if err != nil || id <= 0 {
 		writeError(w, http.StatusBadRequest, "invalid token id")
@@ -107,7 +107,7 @@ func (s *HTTPServer) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Reque
 // @Success      200  {object}  map[string]interface{}
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/auth/nonce [get]
-func (s *HTTPServer) handleAuthNonce(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleAuthNonce(w http.ResponseWriter, r *http.Request) {
 	svc := s.services.AuthService
 	if svc == nil || !svc.Enabled() {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"auth_enabled": false})

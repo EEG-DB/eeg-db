@@ -12,7 +12,16 @@ import (
 	"github.com/eegdb/eegdb/pkg/requestctx"
 )
 
-type databaseHandlerFunc func(*HTTPServer, http.ResponseWriter, *http.Request)
+// databaseScope contains the per-database dependencies selected for one
+// request. It embeds only a pointer to the process-wide HTTP server so request
+// routing never copies mutexes or atomic counters.
+type databaseScope struct {
+	*HTTPServer
+	services  application.HTTPServices
+	adminJobs *application.AdminJobService
+}
+
+type databaseHandlerFunc func(*databaseScope, http.ResponseWriter, *http.Request)
 
 func (s *HTTPServer) databaseHandler(handler databaseHandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -28,18 +37,20 @@ func (s *HTTPServer) databaseHandler(handler databaseHandlerFunc) http.HandlerFu
 			return
 		}
 
-		scoped := *s
-		scoped.services = services
-		scoped.adminJobs = jobs
+		scoped := &databaseScope{
+			HTTPServer: s,
+			services:   services,
+			adminJobs:  jobs,
+		}
 		ctx := requestctx.WithDatabaseID(r.Context(), databaseID)
 		r = r.WithContext(ctx)
 
 		if strings.HasSuffix(r.URL.Path, "/auth/nonce") {
-			handler(&scoped, w, r)
+			handler(scoped, w, r)
 			return
 		}
 		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			handler(&scoped, w, r)
+			handler(scoped, w, r)
 		})
 		auth.HTTPMiddleware(services.AuthService, next).ServeHTTP(w, r)
 	}

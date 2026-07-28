@@ -30,7 +30,7 @@ type CreateStudyRequest struct {
 // @Failure      409      {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies [post]
-func (s *HTTPServer) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		StudyID *string `json:"study_id"`
 		CreateStudyRequest
@@ -80,7 +80,7 @@ func (s *HTTPServer) handleCreateStudy(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  map[string]interface{}  "{\"study_ids\":[],\"count\":0}"
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies [get]
-func (s *HTTPServer) handleListStudies(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleListStudies(w http.ResponseWriter, r *http.Request) {
 	ids := s.services.ListStudies(r.Context())
 	s.auditRequest(r, "list_studies", "", map[string]interface{}{
 		"count": len(ids),
@@ -103,7 +103,7 @@ func (s *HTTPServer) handleListStudies(w http.ResponseWriter, r *http.Request) {
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID} [get]
-func (s *HTTPServer) handleGetStudy(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	studyID = strings.Split(studyID, "/")[0]
 	if studyID == "" {
@@ -142,7 +142,7 @@ type UpdateStudyRequest struct {
 // @Failure      404      {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID} [put]
-func (s *HTTPServer) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	studyID = strings.Split(studyID, "/")[0]
 	if studyID == "" {
@@ -196,7 +196,7 @@ func (s *HTTPServer) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID} [delete]
-func (s *HTTPServer) handleDeleteStudy(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleDeleteStudy(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	studyID = strings.Split(studyID, "/")[0]
 	if studyID == "" {
@@ -228,7 +228,7 @@ func (s *HTTPServer) handleDeleteStudy(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/search [get]
-func (s *HTTPServer) handleSearchStudies(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleSearchStudies(w http.ResponseWriter, r *http.Request) {
 	// Parse query parameters as attribute filters
 	attrs := make(map[string]string)
 	for key, values := range r.URL.Query() {

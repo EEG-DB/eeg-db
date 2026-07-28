@@ -32,7 +32,7 @@ type WriteSampleRequest struct {
 // @Failure      400      {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data [post]
-func (s *HTTPServer) handleWriteSample(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 
 	studyID, channelID, ok := pathStudyAndChannel(r)
 	if !ok {
@@ -125,7 +125,7 @@ type WriteBatchResponse struct {
 // @Failure      400      {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/batch [post]
-func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -224,7 +224,7 @@ func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 // @Failure      500  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/flush [post]
-func (s *HTTPServer) handleFlushMemTable(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleFlushMemTable(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")
 	if studyID == "" {

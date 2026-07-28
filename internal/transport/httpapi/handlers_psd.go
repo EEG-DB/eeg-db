@@ -35,7 +35,7 @@ import (
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/psd [get]
-func (s *HTTPServer) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
 		return

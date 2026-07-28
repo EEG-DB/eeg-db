@@ -16,7 +16,7 @@ import (
 // @Success      200  {object}  map[string]interface{}
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/jobs [get]
-func (s *HTTPServer) listAdminJobs(w http.ResponseWriter, _ *http.Request) {
+func (s *databaseScope) listAdminJobs(w http.ResponseWriter, _ *http.Request) {
 	jobs := s.adminJobs.List()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"count": len(jobs),
@@ -35,7 +35,7 @@ func (s *HTTPServer) listAdminJobs(w http.ResponseWriter, _ *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/jobs [post]
-func (s *HTTPServer) createAdminJob(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) createAdminJob(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Type            string                  `json:"type"`
 		Quick           bool                    `json:"quick"`
@@ -75,7 +75,7 @@ func (s *HTTPServer) createAdminJob(w http.ResponseWriter, r *http.Request) {
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/jobs/{jobID} [get]
-func (s *HTTPServer) getAdminJob(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) getAdminJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobID")
 	if id == "" {
 		writeError(w, http.StatusBadRequest, "job_id is required")
@@ -99,7 +99,7 @@ func (s *HTTPServer) getAdminJob(w http.ResponseWriter, r *http.Request) {
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/jobs/{jobID} [delete]
-func (s *HTTPServer) cancelAdminJob(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) cancelAdminJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobID")
 	if id == "" {
 		writeError(w, http.StatusBadRequest, "job_id is required")

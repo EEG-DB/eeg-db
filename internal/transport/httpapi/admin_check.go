@@ -19,7 +19,7 @@ import (
 // @Failure      409  {object}  maintenance.CheckResult
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/check [get]
-func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 	quick := r.URL.Query().Get("quick")
 	quickMode := quick == "1" || strings.EqualFold(quick, "true")
 	async := r.URL.Query().Get("async")
@@ -50,7 +50,7 @@ func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/check/jobs/{jobID} [get]
-func (s *HTTPServer) handleAdminCheckJob(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleAdminCheckJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobID")
 	if id == "" {
 		writeError(w, http.StatusBadRequest, "job_id is required")

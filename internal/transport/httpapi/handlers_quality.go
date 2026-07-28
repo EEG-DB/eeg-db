@@ -39,7 +39,7 @@ type qualityScoresResponse struct {
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality [get]
-func (s *HTTPServer) handleQueryQuality(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleQueryQuality(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
 		writeError(w, http.StatusBadRequest, "study_id is required")
@@ -83,7 +83,7 @@ func (s *HTTPServer) handleQueryQuality(w http.ResponseWriter, r *http.Request) 
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality [post]
-func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleAddQualityAnnotation(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
 		writeError(w, http.StatusBadRequest, "study_id is required")
@@ -127,7 +127,7 @@ func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.R
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality/scan [post]
-func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
 		writeError(w, http.StatusBadRequest, "study_id is required")
@@ -170,7 +170,7 @@ func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality/score [get]
-func (s *HTTPServer) handleQualityScore(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleQualityScore(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
 		writeError(w, http.StatusBadRequest, "study_id is required")
@@ -226,7 +226,7 @@ func (s *HTTPServer) handleQualityScore(w http.ResponseWriter, r *http.Request) 
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality/scores [get]
-func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request) {
+func (s *databaseScope) handleQualityScores(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
 		writeError(w, http.StatusBadRequest, "study_id is required")
@@ -415,7 +415,7 @@ func qualityScoreIndexBounds(study *domain.Study, filter domain.QueryQualityFilt
 	return start, end
 }
 
-func (s *HTTPServer) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.Request, studyID string, channelID uint16, useIndex bool, startIndex, endIndex uint64, startTime, endTime int64) ([]domain.QualityAnnotation, bool, bool) {
+func (s *databaseScope) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.Request, studyID string, channelID uint16, useIndex bool, startIndex, endIndex uint64, startTime, endTime int64) ([]domain.QualityAnnotation, bool, bool) {
 	q := r.URL.Query()
 	includeMarks := q.Get("include_quality_marks") == "1" || strings.EqualFold(q.Get("include_quality_marks"), "true")
 	filterMode := strings.TrimSpace(q.Get("quality_filter"))
