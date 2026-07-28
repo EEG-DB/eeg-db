@@ -27,7 +27,14 @@ func (r *Runtime) Auth() *auth.Service {
 
 // Audit records an operation in the configured audit log.
 func (r *Runtime) Audit(action, studyID string, detail map[string]interface{}) {
-	r.auditLog.Log(action, studyID, detail)
+	enriched := make(map[string]interface{}, len(detail)+1)
+	for key, value := range detail {
+		enriched[key] = value
+	}
+	if _, ok := enriched["database_id"]; !ok {
+		enriched["database_id"] = r.database.opts.DatabaseID
+	}
+	r.auditLog.Log(action, studyID, enriched)
 }
 
 // DataDir returns the database data directory.

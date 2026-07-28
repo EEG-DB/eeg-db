@@ -378,6 +378,7 @@ func (s *Server) hasOpeningOrLeasedEntries() bool {
 func (s *Server) openDatabaseAt(name, dbDir string) (*db.Database, error) {
 	opts := s.template
 	opts.DataDir = dbDir
+	opts.DatabaseID = name
 	if opts.ColdStorage.Enabled {
 		defaultColdDir := filepath.Join(s.rootDir, "cold")
 		if strings.TrimSpace(opts.ColdStorage.LocalDir) == "" || opts.ColdStorage.LocalDir == defaultColdDir {

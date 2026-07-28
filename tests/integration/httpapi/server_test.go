@@ -90,14 +90,14 @@ func TestMetricsEndpoint(t *testing.T) {
 	rr := makeRequest(t, server, http.MethodGet, "/metrics", nil)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 	assert.Contains(t, rr.Header().Get("Content-Type"), "text/plain")
-	assert.Contains(t, rr.Body.String(), "eegdb_studies_total 1")
+	assert.Contains(t, rr.Body.String(), `eegdb_studies_total{database_id="default"} 1`)
 	assert.Contains(t, rr.Body.String(), "eegdb_query_max_samples 0")
 	assert.Contains(t, rr.Body.String(), `eegdb_http_requests_total{status="201"} 1`)
 	assert.Contains(t, rr.Body.String(), "eegdb_http_response_bytes_total")
 	assert.Contains(t, rr.Body.String(), "go_goroutines")
 	assert.Contains(t, rr.Body.String(), "go_memstats_alloc_bytes")
-	assert.Contains(t, rr.Body.String(), "eegdb_sstables_referenced_total 0")
-	assert.Contains(t, rr.Body.String(), "eegdb_sstable_referenced_bytes 0")
+	assert.Contains(t, rr.Body.String(), `eegdb_sstables_referenced_total{database_id="default"} 0`)
+	assert.Contains(t, rr.Body.String(), `eegdb_sstable_referenced_bytes{database_id="default"} 0`)
 }
 
 func TestAdminCheckEndpoint(t *testing.T) {

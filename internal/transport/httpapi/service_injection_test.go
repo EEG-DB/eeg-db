@@ -64,6 +64,13 @@ func TestDatabaseRoutesKeepStudiesIsolated(t *testing.T) {
 	require.Equal(t, []string{created.StudyID}, list("alpha"))
 	require.Empty(t, list("beta"))
 
+	metrics := httptest.NewRecorder()
+	server.Handler().ServeHTTP(metrics, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	require.Equal(t, http.StatusOK, metrics.Code, metrics.Body.String())
+	require.Contains(t, metrics.Body.String(), `eegdb_studies_total{database_id="alpha"} 1`)
+	require.Contains(t, metrics.Body.String(), `eegdb_studies_total{database_id="beta"} 0`)
+	require.Contains(t, metrics.Body.String(), `eegdb_studies_total{database_id="default"} 0`)
+
 	missing := httptest.NewRequest(http.MethodGet, "/api/v1/databases/missing/studies", nil)
 	missingRecorder := httptest.NewRecorder()
 	server.Handler().ServeHTTP(missingRecorder, missing)

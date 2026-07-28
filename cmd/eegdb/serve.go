@@ -41,8 +41,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		return fmt.Errorf("open server: %w", err)
 	}
 	defer serverInstance.Close()
-	dbInstance := serverInstance.Database()
-	if err := ensureAuthReady(ctx, dbInstance); err != nil {
+	if err := ensureServerAuthReady(ctx, serverInstance); err != nil {
 		return err
 	}
 	allowed, err := cfg.AllowedIPList()
@@ -179,6 +178,25 @@ func ensureAuthReady(ctx context.Context, d *db.Database) error {
 	}
 	if n == 0 {
 		return fmt.Errorf("auth enabled but no API tokens; create one: eegdb token create bootstrap --role admin --config <file>")
+	}
+	return nil
+}
+
+func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) error {
+	names, err := databaseServer.ListDatabases()
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		lease, err := databaseServer.AcquireDatabase(name)
+		if err != nil {
+			return err
+		}
+		authErr := ensureAuthReady(ctx, lease.Database)
+		lease.Release()
+		if authErr != nil {
+			return fmt.Errorf("database %s: %w", name, authErr)
+		}
 	}
 	return nil
 }

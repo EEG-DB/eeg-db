@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/server"
@@ -33,7 +32,6 @@ type HTTPServerConfig struct {
 // HTTPServer is the HTTP API server for EEGDB.
 type HTTPServer struct {
 	databaseServer  *server.Server
-	services        application.HTTPServices
 	logger          *slog.Logger
 	accessLogger    *slog.Logger
 	httpServer      *http.Server
@@ -68,7 +66,6 @@ func NewHTTPServer(databaseServer *server.Server, cfg HTTPServerConfig, accessLo
 
 	s := &HTTPServer{
 		databaseServer:  databaseServer,
-		services:        bootstrap.HTTPServices(databaseServer.Database()),
 		logger:          logger,
 		accessLogger:    accessLogger,
 		maxQuerySamples: cfg.MaxQuerySamples,

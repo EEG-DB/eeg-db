@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"runtime"
@@ -19,37 +20,40 @@ import (
 // @Success      200  {string}  string
 // @Router       /metrics [get]
 func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	stats, err := s.services.Stats(r.Context())
+	databases, err := s.databaseMetricSnapshots(r.Context())
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	storage, err := s.services.StorageStats(r.Context())
-	if err != nil {
-		writeServiceError(w, err)
-		return
-	}
-	mem := s.services.MemTableStats()
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	fmt.Fprintln(w, "# HELP eegdb_studies_total Number of studies in the catalog.")
 	fmt.Fprintln(w, "# TYPE eegdb_studies_total gauge")
-	fmt.Fprintf(w, "eegdb_studies_total %d\n", asInt(stats["studies"]))
+	for _, database := range databases {
+		fmt.Fprintf(w, "eegdb_studies_total{database_id=\"%s\"} %d\n",
+			escapeLabel(database.id), asInt(database.stats["studies"]))
+	}
 
 	fmt.Fprintln(w, "# HELP eegdb_memtable_studies Number of studies with active memtables.")
 	fmt.Fprintln(w, "# TYPE eegdb_memtable_studies gauge")
-	fmt.Fprintf(w, "eegdb_memtable_studies %d\n", asInt(mem["study_count"]))
+	for _, database := range databases {
+		fmt.Fprintf(w, "eegdb_memtable_studies{database_id=\"%s\"} %d\n",
+			escapeLabel(database.id), asInt(database.mem["study_count"]))
+	}
 
 	fmt.Fprintln(w, "# HELP eegdb_memtable_bytes Active memtable bytes by study.")
 	fmt.Fprintln(w, "# TYPE eegdb_memtable_bytes gauge")
-	if sizes, ok := mem["sizes"].(map[string]int64); ok {
-		ids := make([]string, 0, len(sizes))
-		for id := range sizes {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		for _, id := range ids {
-			fmt.Fprintf(w, "eegdb_memtable_bytes{study_id=\"%s\"} %d\n", escapeLabel(id), sizes[id])
+	for _, database := range databases {
+		if sizes, ok := database.mem["sizes"].(map[string]int64); ok {
+			ids := make([]string, 0, len(sizes))
+			for id := range sizes {
+				ids = append(ids, id)
+			}
+			sort.Strings(ids)
+			for _, id := range ids {
+				fmt.Fprintf(w, "eegdb_memtable_bytes{database_id=\"%s\",study_id=\"%s\"} %d\n",
+					escapeLabel(database.id), escapeLabel(id), sizes[id])
+			}
 		}
 	}
 
@@ -125,19 +129,67 @@ func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 	fmt.Fprintln(w, "# HELP eegdb_sstables_referenced_total Active SSTable references in metadata.")
 	fmt.Fprintln(w, "# TYPE eegdb_sstables_referenced_total gauge")
-	fmt.Fprintf(w, "eegdb_sstables_referenced_total %d\n", asInt(storage["referenced_sstables"]))
+	for _, database := range databases {
+		fmt.Fprintf(w, "eegdb_sstables_referenced_total{database_id=\"%s\"} %d\n",
+			escapeLabel(database.id), asInt(database.storage["referenced_sstables"]))
+	}
 
 	fmt.Fprintln(w, "# HELP eegdb_sstable_referenced_bytes Total DataSize bytes recorded for active SSTable references.")
 	fmt.Fprintln(w, "# TYPE eegdb_sstable_referenced_bytes gauge")
-	fmt.Fprintf(w, "eegdb_sstable_referenced_bytes %d\n", asInt64(storage["referenced_bytes"]))
+	for _, database := range databases {
+		fmt.Fprintf(w, "eegdb_sstable_referenced_bytes{database_id=\"%s\"} %d\n",
+			escapeLabel(database.id), asInt64(database.storage["referenced_bytes"]))
+	}
 
 	fmt.Fprintln(w, "# HELP eegdb_sstables_remote_only_total Active SSTable references with a remote_key.")
 	fmt.Fprintln(w, "# TYPE eegdb_sstables_remote_only_total gauge")
-	fmt.Fprintf(w, "eegdb_sstables_remote_only_total %d\n", asInt(storage["remote_only_sstables"]))
+	for _, database := range databases {
+		fmt.Fprintf(w, "eegdb_sstables_remote_only_total{database_id=\"%s\"} %d\n",
+			escapeLabel(database.id), asInt(database.storage["remote_only_sstables"]))
+	}
 
 	fmt.Fprintln(w, "# HELP eegdb_sstables_tombstoned_total Tombstoned SSTable references in metadata.")
 	fmt.Fprintln(w, "# TYPE eegdb_sstables_tombstoned_total gauge")
-	fmt.Fprintf(w, "eegdb_sstables_tombstoned_total %d\n", asInt(storage["tombstoned_sstables"]))
+	for _, database := range databases {
+		fmt.Fprintf(w, "eegdb_sstables_tombstoned_total{database_id=\"%s\"} %d\n",
+			escapeLabel(database.id), asInt(database.storage["tombstoned_sstables"]))
+	}
+}
+
+type databaseMetricSnapshot struct {
+	id      string
+	stats   map[string]interface{}
+	storage map[string]interface{}
+	mem     map[string]interface{}
+}
+
+func (s *HTTPServer) databaseMetricSnapshots(ctx context.Context) ([]databaseMetricSnapshot, error) {
+	names, err := s.databaseServer.ListDatabases()
+	if err != nil {
+		return nil, err
+	}
+	snapshots := make([]databaseMetricSnapshot, 0, len(names))
+	for _, name := range names {
+		lease, err := s.databaseServer.AcquireDatabase(name)
+		if err != nil {
+			return nil, err
+		}
+		runtime := lease.Database.Runtime()
+		stats, statsErr := runtime.Stats(ctx)
+		storage, storageErr := runtime.StorageStats(ctx)
+		mem := runtime.MemTableStats()
+		lease.Release()
+		if statsErr != nil {
+			return nil, statsErr
+		}
+		if storageErr != nil {
+			return nil, storageErr
+		}
+		snapshots = append(snapshots, databaseMetricSnapshot{
+			id: name, stats: stats, storage: storage, mem: mem,
+		})
+	}
+	return snapshots, nil
 }
 
 func asInt(v interface{}) int {

@@ -11,6 +11,7 @@ import (
 // Options configures the database.
 type Options struct {
 	DataDir               string
+	DatabaseID            string              // logical database identifier for audit and metrics
 	MemTableSize          int64               // max memtable size in bytes
 	BlockDurationMs       uint32              // max memtable/stream block span (ms); continuous data fills one block up to this
 	ImportBlockDurationMs uint32              // max EDF import block span (ms); continuous import uses one block up to this
@@ -56,6 +57,9 @@ func applyOptionsDefaults(opts *Options) {
 	def := DefaultOptions()
 	if opts.DataDir == "" {
 		opts.DataDir = def.DataDir
+	}
+	if opts.DatabaseID == "" {
+		opts.DatabaseID = "default"
 	}
 	if opts.MemTableSize == 0 {
 		opts.MemTableSize = def.MemTableSize
