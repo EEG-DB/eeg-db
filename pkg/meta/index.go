@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -62,16 +63,16 @@ func (idx *Index) RemoveStudy(ctx context.Context, studyID string) {
 }
 
 // FindStudies returns study IDs matching ALL given attributes (AND semantics).
-func (idx *Index) FindStudies(ctx context.Context, attrs map[string]string) []string {
+func (idx *Index) FindStudies(ctx context.Context, attrs map[string]string) ([]string, error) {
 	if len(attrs) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	query, args := buildFindStudiesQuery(attrs)
 	rows, err := idx.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		indexLog.Error("find studies failed", "err", err)
-		return nil
+		return nil, fmt.Errorf("find studies: %w", err)
 	}
 	defer rows.Close()
 
@@ -79,19 +80,19 @@ func (idx *Index) FindStudies(ctx context.Context, attrs map[string]string) []st
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			return ids
+			return nil, fmt.Errorf("scan study ID: %w", err)
 		}
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	if len(ids) == 0 {
-		return nil
+		return nil, rows.Err()
 	}
-	return ids
+	return ids, rows.Err()
 }
 
 // FindStudiesByAttr finds studies by a single attribute.
-func (idx *Index) FindStudiesByAttr(ctx context.Context, key, value string) []string {
+func (idx *Index) FindStudiesByAttr(ctx context.Context, key, value string) ([]string, error) {
 	return idx.FindStudies(ctx, map[string]string{key: value})
 }
 
@@ -156,19 +157,23 @@ func (idx *Index) Rebuild(ctx context.Context, studies []*domain.Study) {
 }
 
 // Stats returns index statistics.
-func (idx *Index) Stats(ctx context.Context) map[string]interface{} {
+func (idx *Index) Stats(ctx context.Context) (map[string]interface{}, error) {
 	var numStudies int
-	_ = idx.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT study_id) FROM study_attrs`).Scan(&numStudies)
+	if err := idx.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT study_id) FROM study_attrs`).Scan(&numStudies); err != nil {
+		return nil, fmt.Errorf("count indexed studies: %w", err)
+	}
 
 	var numPostings int
-	_ = idx.db.QueryRowContext(ctx,
+	if err := idx.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM (SELECT DISTINCT attr_key, attr_value FROM study_attrs)`,
-	).Scan(&numPostings)
+	).Scan(&numPostings); err != nil {
+		return nil, fmt.Errorf("count index postings: %w", err)
+	}
 
 	return map[string]interface{}{
 		"num_studies":  numStudies,
 		"num_postings": numPostings,
-	}
+	}, nil
 }
 
 func (idx *Index) indexStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
@@ -227,10 +232,10 @@ HAVING COUNT(*) = ?`, strings.Join(parts, " OR "))
 
 func ValidateAttrKey(key string) error {
 	if key == "" {
-		return fmt.Errorf("attribute key cannot be empty")
+		return errdefs.InvalidArgument("attribute key cannot be empty")
 	}
 	if strings.Contains(key, "=") {
-		return fmt.Errorf("attribute key cannot contain '='")
+		return errdefs.InvalidArgument("attribute key cannot contain '='")
 	}
 	return nil
 }

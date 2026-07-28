@@ -10,7 +10,7 @@ import (
 type StudyService interface {
 	CreateStudy(ctx context.Context, study *domain.Study) error
 	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
-	ListStudies(ctx context.Context) []string
+	ListStudies(ctx context.Context) ([]string, error)
 	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
 	UpdateStudy(ctx context.Context, study *domain.Study) error
 	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
@@ -26,7 +26,7 @@ type ImportService interface {
 type TCPStudyService interface {
 	CreateStudy(ctx context.Context, study *domain.Study) error
 	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
-	ListStudies(ctx context.Context) []string
+	ListStudies(ctx context.Context) ([]string, error)
 	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
 	UpdateStudy(ctx context.Context, study *domain.Study) error
 	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error

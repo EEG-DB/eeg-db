@@ -64,7 +64,7 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := s.services.CreateStudy(r.Context(), study); err != nil {
-		writeError(w, http.StatusConflict, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 
@@ -81,7 +81,11 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies [get]
 func (s *databaseScope) handleListStudies(w http.ResponseWriter, r *http.Request) {
-	ids := s.services.ListStudies(r.Context())
+	ids, err := s.services.ListStudies(r.Context())
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
 	s.auditRequest(r, "list_studies", "", map[string]interface{}{
 		"count": len(ids),
 	})
@@ -113,7 +117,7 @@ func (s *databaseScope) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 
 	study, err := s.services.GetStudy(r.Context(), studyID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 
@@ -162,7 +166,7 @@ func (s *databaseScope) handleUpdateStudy(w http.ResponseWriter, r *http.Request
 
 	study, err := s.services.GetStudy(r.Context(), studyID)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 
@@ -177,7 +181,7 @@ func (s *databaseScope) handleUpdateStudy(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := s.services.UpdateStudy(r.Context(), study); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 
@@ -205,7 +209,7 @@ func (s *databaseScope) handleDeleteStudy(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := s.services.DeleteStudyWithAuditDetail(r.Context(), studyID, requestAuditDetail(r)); err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 
@@ -244,7 +248,7 @@ func (s *databaseScope) handleSearchStudies(w http.ResponseWriter, r *http.Reque
 
 	results, err := s.services.FindStudies(r.Context(), attrs)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 

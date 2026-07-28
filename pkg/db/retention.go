@@ -8,7 +8,10 @@ import (
 
 func (db *Database) ensureEventIndex() error {
 	ctx := context.Background()
-	studies := db.store.GetAll(ctx)
+	studies, err := db.store.GetAll(ctx)
+	if err != nil {
+		return err
+	}
 	for _, s := range studies {
 		if len(s.Events) == 0 {
 			continue
@@ -37,7 +40,11 @@ func (m *Maintenance) RunRetentionPolicy(ctx context.Context) error {
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -db.opts.RetentionDays)
 	var expired []string
-	for _, study := range db.store.GetAll(ctx) {
+	studies, err := db.store.GetAll(ctx)
+	if err != nil {
+		return err
+	}
+	for _, study := range studies {
 		if study.CreatedAt.Before(cutoff) {
 			expired = append(expired, study.StudyID)
 		}

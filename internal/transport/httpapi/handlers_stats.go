@@ -16,7 +16,11 @@ import (
 // @Router       /api/v1/databases/{databaseID}/stats [get]
 func (s *databaseScope) handleStats(w http.ResponseWriter, r *http.Request) {
 
-	stats := s.services.Stats(r.Context())
+	stats, err := s.services.Stats(r.Context())
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
 	memtableStats := s.services.MemTableStats()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"db":       stats,

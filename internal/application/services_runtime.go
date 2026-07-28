@@ -27,8 +27,8 @@ type HTTPAuthService interface {
 type RuntimeService interface {
 	Audit(action, studyID string, detail map[string]interface{})
 	DataDir() string
-	Stats(ctx context.Context) map[string]interface{}
-	StorageStats(ctx context.Context) map[string]interface{}
+	Stats(ctx context.Context) (map[string]interface{}, error)
+	StorageStats(ctx context.Context) (map[string]interface{}, error)
 	MemTableStats() map[string]interface{}
 }
 
@@ -41,7 +41,7 @@ type TCPAuthService interface {
 // TCPRuntimeService is the operational subset used by TCP sessions.
 type TCPRuntimeService interface {
 	Audit(action, studyID string, detail map[string]interface{})
-	Stats(ctx context.Context) map[string]interface{}
-	StorageStats(ctx context.Context) map[string]interface{}
+	Stats(ctx context.Context) (map[string]interface{}, error)
+	StorageStats(ctx context.Context) (map[string]interface{}, error)
 	MemTableStats() map[string]interface{}
 }

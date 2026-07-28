@@ -171,7 +171,10 @@ func (db *Database) DeleteStudyWithAuditDetail(ctx context.Context, studyID stri
 // FindStudies finds studies by attributes.
 func (db *Database) FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error) {
 	defer logging.StartTimer(db.logger, "find_studies", "attrs", attrs)()
-	ids := db.index.FindStudies(ctx, attrs)
+	ids, err := db.index.FindStudies(ctx, attrs)
+	if err != nil {
+		return nil, err
+	}
 	studies := make([]*domain.Study, 0, len(ids))
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
@@ -185,6 +188,6 @@ func (db *Database) FindStudies(ctx context.Context, attrs map[string]string) ([
 }
 
 // ListStudies returns all study IDs.
-func (db *Database) ListStudies(ctx context.Context) []string {
+func (db *Database) ListStudies(ctx context.Context) ([]string, error) {
 	return db.store.List(ctx)
 }

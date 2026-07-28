@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 )
 
 type studyExecutor interface {
@@ -155,7 +156,7 @@ func deleteStudyTx(ctx context.Context, tx *sql.Tx, studyID string) error {
 		return fmt.Errorf("delete study: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return nil
+		return errdefs.NotFound("study", studyID)
 	}
 	return nil
 }

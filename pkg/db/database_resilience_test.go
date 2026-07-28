@@ -40,11 +40,8 @@ func TestDBUpdateStudyNotFound(t *testing.T) {
 func TestDBDeleteStudyNotFound(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	// DeleteStudy on non-existent study may succeed silently
-	// (Store.Delete ignores os.IsNotExist errors)
 	err := db.DeleteStudy(context.Background(), "nonexistent")
-	// The behavior is that it doesn't error for non-existent studies
-	assert.NoError(t, err)
+	assert.Error(t, err)
 }
 
 func TestDBGetStudyNotFound(t *testing.T) {
@@ -87,7 +84,8 @@ func TestDBFlushMemTableNonexistentStudy(t *testing.T) {
 func TestDBListStudiesEmpty(t *testing.T) {
 	db, _ := openTestDBExtra(t)
 
-	ids := db.ListStudies(context.Background())
+	ids, err := db.ListStudies(context.Background())
+	require.NoError(t, err)
 	assert.Empty(t, ids)
 }
 
@@ -107,7 +105,8 @@ func TestDBStatsExtra(t *testing.T) {
 		},
 	})
 
-	stats := db.Runtime().Stats(context.Background())
+	stats, err := db.Runtime().Stats(context.Background())
+	require.NoError(t, err)
 	assert.Equal(t, 2, stats["studies"])
 	assert.Contains(t, stats, "index_stats")
 	assert.Contains(t, stats, "storage_stats")

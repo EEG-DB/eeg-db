@@ -119,7 +119,9 @@ func TestStoreDelete(t *testing.T) {
 
 	_, err = store.Get(context.Background(), "study_del")
 	assert.Error(t, err)
-	assert.Equal(t, 0, store.Count(context.Background()))
+	count, err := store.Count(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 0, count)
 }
 
 func TestStoreList(t *testing.T) {
@@ -130,7 +132,8 @@ func TestStoreList(t *testing.T) {
 	store.Create(context.Background(), makeTestStudy("s2"))
 	store.Create(context.Background(), makeTestStudy("s3"))
 
-	ids := store.List(context.Background())
+	ids, err := store.List(context.Background())
+	require.NoError(t, err)
 	assert.Len(t, ids, 3)
 }
 
@@ -138,11 +141,29 @@ func TestStoreCount(t *testing.T) {
 	dir := t.TempDir()
 	store := newStoreForTest(t, dir)
 
-	assert.Equal(t, 0, store.Count(context.Background()))
+	count, err := store.Count(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 0, count)
 	store.Create(context.Background(), makeTestStudy("s1"))
-	assert.Equal(t, 1, store.Count(context.Background()))
+	count, err = store.Count(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
 	store.Create(context.Background(), makeTestStudy("s2"))
-	assert.Equal(t, 2, store.Count(context.Background()))
+	count, err = store.Count(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
+}
+
+func TestStoreCatalogQueriesReturnErrorsAfterClose(t *testing.T) {
+	store := newStoreForTest(t, t.TempDir())
+	require.NoError(t, store.Close())
+
+	_, err := store.List(context.Background())
+	require.Error(t, err)
+	_, err = store.GetAll(context.Background())
+	require.Error(t, err)
+	_, err = store.Count(context.Background())
+	require.Error(t, err)
 }
 
 func TestStoreAddSSTableRef(t *testing.T) {
@@ -175,7 +196,9 @@ func TestStorePersistence(t *testing.T) {
 
 	// Reopen should load from disk.
 	store2 := newStoreForTest(t, dir)
-	assert.Equal(t, 2, store2.Count(context.Background()))
+	count, err := store2.Count(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
 
 	got, err := store2.Get(context.Background(), "persist_001")
 	require.NoError(t, err)

@@ -10,6 +10,7 @@ import (
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -101,19 +102,19 @@ func TestDispatchProtobufPassesSessionContext(t *testing.T) {
 
 func TestProtobufServiceErrorClassification(t *testing.T) {
 	tests := []struct {
-		message   string
+		err       error
 		code      protocolv1.ErrorCode
 		retryable bool
 	}{
-		{"study s1 not found", protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, false},
-		{"study s1 already exists", protocolv1.ErrorCode_ERROR_CODE_CONFLICT, false},
-		{"sample limit exceeded", protocolv1.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED, false},
-		{"channel out of range", protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, false},
-		{"disk temporarily unavailable", protocolv1.ErrorCode_ERROR_CODE_INTERNAL, true},
+		{errdefs.NotFound("study", "s1"), protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, false},
+		{errdefs.AlreadyExists("study", "s1"), protocolv1.ErrorCode_ERROR_CODE_CONFLICT, false},
+		{errdefs.LimitExceeded("sample limit exceeded"), protocolv1.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED, false},
+		{errdefs.InvalidArgument("channel out of range"), protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, false},
+		{errors.New("disk temporarily unavailable"), protocolv1.ErrorCode_ERROR_CODE_INTERNAL, true},
 	}
 	for _, test := range tests {
-		t.Run(test.message, func(t *testing.T) {
-			converted, ok := protobufServiceError(errors.New(test.message)).(*protobufRequestError)
+		t.Run(test.err.Error(), func(t *testing.T) {
+			converted, ok := protobufServiceError(test.err).(*protobufRequestError)
 			require.True(t, ok)
 			assert.Equal(t, test.code, converted.code)
 			assert.Equal(t, test.retryable, converted.retryable)

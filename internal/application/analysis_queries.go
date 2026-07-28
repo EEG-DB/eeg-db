@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 	querymodel "github.com/eegdb/eegdb/pkg/query"
 )
 
@@ -24,9 +25,16 @@ type AnalysisValidationError struct {
 
 func (e *AnalysisValidationError) Error() string { return e.Cause.Error() }
 func (e *AnalysisValidationError) Unwrap() error { return e.Cause }
+func (e *AnalysisValidationError) Is(target error) bool {
+	return target == errdefs.ErrInvalidArgument
+}
 
 func (e *QueryLimitError) Error() string {
 	return fmt.Sprintf("query requests %d samples, exceeding query.max_samples=%d", e.Requested, e.Max)
+}
+
+func (e *QueryLimitError) Is(target error) bool {
+	return target == errdefs.ErrLimitExceeded
 }
 
 // EpochQuery contains transport-independent event-window query parameters.

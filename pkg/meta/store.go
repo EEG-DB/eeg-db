@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -62,7 +63,7 @@ func (s *Store) Close() error {
 // Create creates a new study.
 func (s *Store) Create(ctx context.Context, study *domain.Study) error {
 	if study.StudyID == "" {
-		return fmt.Errorf("study ID is required")
+		return errdefs.InvalidArgument("study ID is required")
 	}
 
 	s.mu.Lock()
@@ -80,7 +81,7 @@ func (s *Store) Create(ctx context.Context, study *domain.Study) error {
 	}
 	if exists {
 		storeLog.Warn("create study failed: already exists", "study_id", study.StudyID)
-		return fmt.Errorf("study %s already exists", study.StudyID)
+		return errdefs.AlreadyExists("study", study.StudyID)
 	}
 
 	if err := insertStudyTx(ctx, tx, study); err != nil {
@@ -110,7 +111,7 @@ func (s *Store) Get(ctx context.Context, studyID string) (*domain.Study, error) 
 	if err != nil {
 		if err == sql.ErrNoRows {
 			storeLog.Debug("study not found", "study_id", studyID)
-			return nil, fmt.Errorf("study %s not found", studyID)
+			return nil, errdefs.NotFound("study", studyID)
 		}
 		return nil, err
 	}
@@ -120,7 +121,7 @@ func (s *Store) Get(ctx context.Context, studyID string) (*domain.Study, error) 
 // Update updates an existing study.
 func (s *Store) Update(ctx context.Context, study *domain.Study) error {
 	if study.StudyID == "" {
-		return fmt.Errorf("study ID is required")
+		return errdefs.InvalidArgument("study ID is required")
 	}
 
 	s.mu.Lock()
@@ -135,7 +136,7 @@ func (s *Store) Update(ctx context.Context, study *domain.Study) error {
 	if err := updateStudyTx(ctx, tx, study); err != nil {
 		if err == errStudyNotFound {
 			storeLog.Warn("update study failed: not found", "study_id", study.StudyID)
-			return fmt.Errorf("study %s not found", study.StudyID)
+			return errdefs.NotFound("study", study.StudyID)
 		}
 		storeLog.Error("save study failed", "study_id", study.StudyID, "err", err)
 		return err
@@ -183,13 +184,13 @@ func (s *Store) DeleteWithIndex(ctx context.Context, studyID string, idx *Index)
 }
 
 // List returns all study IDs.
-func (s *Store) List(ctx context.Context) []string {
+func (s *Store) List(ctx context.Context) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.QueryContext(ctx, `SELECT study_id FROM studies ORDER BY created_at, study_id`)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("list studies: %w", err)
 	}
 	defer rows.Close()
 
@@ -197,11 +198,14 @@ func (s *Store) List(ctx context.Context) []string {
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			return ids
+			return nil, fmt.Errorf("scan study ID: %w", err)
 		}
 		ids = append(ids, id)
 	}
-	return ids
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate studies: %w", err)
+	}
+	return ids, nil
 }
 
 // AddSSTableRef adds an SSTable reference to a study.
@@ -224,7 +228,7 @@ func (s *Store) AddSSTableRef(ctx context.Context, studyID string, ref domain.SS
 		return fmt.Errorf("check study exists: %w", err)
 	}
 	if !exists {
-		return fmt.Errorf("study %s not found", studyID)
+		return errdefs.NotFound("study", studyID)
 	}
 
 	createdAt := ref.CreatedAt
@@ -257,13 +261,13 @@ func (s *Store) AddSSTableRef(ctx context.Context, studyID string, ref domain.SS
 }
 
 // GetAll returns a copy of all studies.
-func (s *Store) GetAll(ctx context.Context) []*domain.Study {
+func (s *Store) GetAll(ctx context.Context) ([]*domain.Study, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.QueryContext(ctx, `SELECT study_id FROM studies ORDER BY created_at, study_id`)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("list studies: %w", err)
 	}
 	defer rows.Close()
 
@@ -271,25 +275,28 @@ func (s *Store) GetAll(ctx context.Context) []*domain.Study {
 	for rows.Next() {
 		var studyID string
 		if err := rows.Scan(&studyID); err != nil {
-			continue
+			return nil, fmt.Errorf("scan study ID: %w", err)
 		}
 		study, err := loadStudy(ctx, s.db, studyID)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("load study %s: %w", studyID, err)
 		}
 		result = append(result, study)
 	}
-	return result
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate studies: %w", err)
+	}
+	return result, nil
 }
 
 // Count returns number of studies.
-func (s *Store) Count(ctx context.Context) int {
+func (s *Store) Count(ctx context.Context) (int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	count, err := studyCount(ctx, s.db)
 	if err != nil {
-		return 0
+		return 0, fmt.Errorf("count studies: %w", err)
 	}
-	return count
+	return count, nil
 }

@@ -9,11 +9,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func mustGetAll(t *testing.T, store *Store, ctx context.Context) []*domain.Study {
+	t.Helper()
+	studies, err := store.GetAll(ctx)
+	require.NoError(t, err)
+	return studies
+}
+
 func TestStoreGetAllEmpty(t *testing.T) {
 	dir := t.TempDir()
 	store := newStoreForTest(t, dir)
 
-	all := store.GetAll(context.Background())
+	all := mustGetAll(t, store, context.Background())
 	assert.Empty(t, all)
 }
 
@@ -25,7 +32,7 @@ func TestStoreGetAllMultiple(t *testing.T) {
 	store.Create(context.Background(), makeTestStudy("s2"))
 	store.Create(context.Background(), makeTestStudy("s3"))
 
-	all := store.GetAll(context.Background())
+	all := mustGetAll(t, store, context.Background())
 	assert.Len(t, all, 3)
 
 	// Verify all studies are present
@@ -44,7 +51,7 @@ func TestStoreGetAllReturnsCopies(t *testing.T) {
 
 	store.Create(context.Background(), makeTestStudy("s1"))
 
-	all := store.GetAll(context.Background())
+	all := mustGetAll(t, store, context.Background())
 	assert.Len(t, all, 1)
 
 	// Mutate the returned study
@@ -72,7 +79,7 @@ func TestStoreGetAllWithSSTableRefs(t *testing.T) {
 		NumBlocks: 10,
 	})
 
-	all := store.GetAll(context.Background())
+	all := mustGetAll(t, store, context.Background())
 	assert.Len(t, all, 2)
 
 	for _, s := range all {
@@ -96,7 +103,7 @@ func TestStoreGetAllAfterDelete(t *testing.T) {
 
 	store.Delete(context.Background(), "s2")
 
-	all := store.GetAll(context.Background())
+	all := mustGetAll(t, store, context.Background())
 	assert.Len(t, all, 2)
 
 	ids := make(map[string]bool)
@@ -120,6 +127,6 @@ func TestStoreGetAllPersistence(t *testing.T) {
 	// Reopen and verify GetAll works
 	store2 := newStoreForTest(t, dir)
 
-	all := store2.GetAll(context.Background())
+	all := mustGetAll(t, store2, context.Background())
 	assert.Len(t, all, 2)
 }

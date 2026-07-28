@@ -36,22 +36,38 @@ func (r *Runtime) DataDir() string {
 }
 
 // Stats returns database statistics.
-func (r *Runtime) Stats(ctx context.Context) map[string]interface{} {
-	return map[string]interface{}{
-		"studies":       r.database.store.Count(ctx),
-		"index_stats":   r.database.index.Stats(ctx),
-		"storage_stats": r.StorageStats(ctx),
-		"data_dir":      r.database.dataDir,
+func (r *Runtime) Stats(ctx context.Context) (map[string]interface{}, error) {
+	studies, err := r.database.store.Count(ctx)
+	if err != nil {
+		return nil, err
 	}
+	indexStats, err := r.database.index.Stats(ctx)
+	if err != nil {
+		return nil, err
+	}
+	storageStats, err := r.StorageStats(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{
+		"studies":       studies,
+		"index_stats":   indexStats,
+		"storage_stats": storageStats,
+		"data_dir":      r.database.dataDir,
+	}, nil
 }
 
 // StorageStats returns lightweight SSTable reference statistics from metadata.
-func (r *Runtime) StorageStats(ctx context.Context) map[string]interface{} {
+func (r *Runtime) StorageStats(ctx context.Context) (map[string]interface{}, error) {
 	referenced := 0
 	tombstoned := 0
 	remoteOnly := 0
 	var bytes int64
-	for _, study := range r.database.store.GetAll(ctx) {
+	studies, err := r.database.store.GetAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, study := range studies {
 		for _, ref := range study.SSTableFiles {
 			if ref.Tombstone {
 				tombstoned++
@@ -69,7 +85,7 @@ func (r *Runtime) StorageStats(ctx context.Context) map[string]interface{} {
 		"tombstoned_sstables":  tombstoned,
 		"remote_only_sstables": remoteOnly,
 		"referenced_bytes":     bytes,
-	}
+	}, nil
 }
 
 // MemTableStats returns memtable statistics for all studies.

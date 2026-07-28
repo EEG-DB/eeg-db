@@ -18,6 +18,27 @@ func newTestIndex(t *testing.T) *Index {
 	return NewIndex(store.Database())
 }
 
+func mustFindStudies(t *testing.T, idx *Index, ctx context.Context, attrs map[string]string) []string {
+	t.Helper()
+	studies, err := idx.FindStudies(ctx, attrs)
+	require.NoError(t, err)
+	return studies
+}
+
+func mustFindStudiesByAttr(t *testing.T, idx *Index, ctx context.Context, key, value string) []string {
+	t.Helper()
+	studies, err := idx.FindStudiesByAttr(ctx, key, value)
+	require.NoError(t, err)
+	return studies
+}
+
+func mustIndexStats(t *testing.T, idx *Index, ctx context.Context) map[string]interface{} {
+	t.Helper()
+	stats, err := idx.Stats(ctx)
+	require.NoError(t, err)
+	return stats
+}
+
 func TestIndexSingleAttribute(t *testing.T) {
 	idx := newTestIndex(t)
 
@@ -36,13 +57,13 @@ func TestIndexSingleAttribute(t *testing.T) {
 		Attributes: domain.StudyAttrs{Lab: "THU"},
 	})
 
-	results := idx.FindStudies(context.Background(), map[string]string{"lab": "PKU"})
+	results := mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "PKU"})
 	assert.Equal(t, []string{"s1", "s2"}, results)
 
-	results = idx.FindStudies(context.Background(), map[string]string{"lab": "THU"})
+	results = mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "THU"})
 	assert.Equal(t, []string{"s3"}, results)
 
-	results = idx.FindStudies(context.Background(), map[string]string{"lab": "MIT"})
+	results = mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "MIT"})
 	assert.Nil(t, results)
 }
 
@@ -65,17 +86,17 @@ func TestIndexANDSemantics(t *testing.T) {
 	})
 
 	// lab=PKU AND paradigm=oddball => s1
-	results := idx.FindStudies(context.Background(), map[string]string{"lab": "PKU", "paradigm": "oddball"})
+	results := mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "PKU", "paradigm": "oddball"})
 	assert.Equal(t, []string{"s1"}, results)
 
 	// lab=THU AND paradigm=resting => none
-	results = idx.FindStudies(context.Background(), map[string]string{"lab": "THU", "paradigm": "resting"})
+	results = mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "THU", "paradigm": "resting"})
 	assert.Nil(t, results)
 }
 
 func TestIndexFindStudiesEmpty(t *testing.T) {
 	idx := newTestIndex(t)
-	results := idx.FindStudies(context.Background(), map[string]string{})
+	results := mustFindStudies(t, idx, context.Background(), map[string]string{})
 	assert.Nil(t, results)
 }
 
@@ -85,11 +106,11 @@ func TestIndexRemoveStudy(t *testing.T) {
 	idx.IndexStudy(context.Background(), &domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "PKU"}})
 	idx.IndexStudy(context.Background(), &domain.Study{StudyID: "s2", Attributes: domain.StudyAttrs{Lab: "PKU"}})
 
-	results := idx.FindStudies(context.Background(), map[string]string{"lab": "PKU"})
+	results := mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "PKU"})
 	assert.Equal(t, []string{"s1", "s2"}, results)
 
 	idx.RemoveStudy(context.Background(), "s1")
-	results = idx.FindStudies(context.Background(), map[string]string{"lab": "PKU"})
+	results = mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "PKU"})
 	assert.Equal(t, []string{"s2"}, results)
 }
 
@@ -97,16 +118,16 @@ func TestIndexUpdateStudy(t *testing.T) {
 	idx := newTestIndex(t)
 
 	idx.IndexStudy(context.Background(), &domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "PKU"}})
-	results := idx.FindStudies(context.Background(), map[string]string{"lab": "PKU"})
+	results := mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "PKU"})
 	assert.Equal(t, []string{"s1"}, results)
 
 	// Update: change lab
 	idx.IndexStudy(context.Background(), &domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "THU"}})
 
-	results = idx.FindStudies(context.Background(), map[string]string{"lab": "PKU"})
+	results = mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "PKU"})
 	assert.Nil(t, results)
 
-	results = idx.FindStudies(context.Background(), map[string]string{"lab": "THU"})
+	results = mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "THU"})
 	assert.Equal(t, []string{"s1"}, results)
 }
 
@@ -115,7 +136,7 @@ func TestIndexFindStudiesByAttr(t *testing.T) {
 
 	idx.IndexStudy(context.Background(), &domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Paradigm: "oddball"}})
 
-	results := idx.FindStudiesByAttr(context.Background(), "paradigm", "oddball")
+	results := mustFindStudiesByAttr(t, idx, context.Background(), "paradigm", "oddball")
 	assert.Equal(t, []string{"s1"}, results)
 }
 
@@ -149,10 +170,10 @@ func TestIndexRebuild(t *testing.T) {
 	}
 	idx.Rebuild(context.Background(), studies)
 
-	results := idx.FindStudies(context.Background(), map[string]string{"lab": "MIT"})
+	results := mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "MIT"})
 	assert.Equal(t, []string{"x1", "x2"}, results)
 
-	results = idx.FindStudies(context.Background(), map[string]string{"lab": "PKU"})
+	results = mustFindStudies(t, idx, context.Background(), map[string]string{"lab": "PKU"})
 	assert.Nil(t, results)
 }
 
@@ -162,7 +183,7 @@ func TestIndexStats(t *testing.T) {
 	idx.IndexStudy(context.Background(), &domain.Study{StudyID: "s1", Attributes: domain.StudyAttrs{Lab: "PKU", Paradigm: "oddball"}})
 	idx.IndexStudy(context.Background(), &domain.Study{StudyID: "s2", Attributes: domain.StudyAttrs{Lab: "PKU", Condition: "baseline"}})
 
-	stats := idx.Stats(context.Background())
+	stats := mustIndexStats(t, idx, context.Background())
 	assert.Equal(t, 2, stats["num_studies"])
 	// postings: lab=PKU, paradigm=oddball, condition=baseline
 	assert.Equal(t, 3, stats["num_postings"])
@@ -178,7 +199,7 @@ func TestIndexCustomAttributes(t *testing.T) {
 		},
 	})
 
-	results := idx.FindStudies(context.Background(), map[string]string{"project": "alpha"})
+	results := mustFindStudies(t, idx, context.Background(), map[string]string{"project": "alpha"})
 	assert.Equal(t, []string{"s1"}, results)
 }
 

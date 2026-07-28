@@ -11,7 +11,10 @@ import (
 
 // recoverAllStudies recovers WAL data for all existing studies.
 func (db *Database) recoverAllStudies() error {
-	studies := db.store.GetAll(context.Background())
+	studies, err := db.store.GetAll(context.Background())
+	if err != nil {
+		return err
+	}
 	if len(studies) == 0 {
 		return nil
 	}

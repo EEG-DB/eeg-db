@@ -19,8 +19,16 @@ import (
 // @Success      200  {string}  string
 // @Router       /metrics [get]
 func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	stats := s.services.Stats(r.Context())
-	storage := s.services.StorageStats(r.Context())
+	stats, err := s.services.Stats(r.Context())
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	storage, err := s.services.StorageStats(r.Context())
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
 	mem := s.services.MemTableStats()
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")

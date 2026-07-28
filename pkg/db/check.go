@@ -26,7 +26,10 @@ func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.Che
 	res := &maintenance.CheckResult{OK: true}
 	referenced := make(map[string]struct{})
 
-	studies := db.store.GetAll(ctx)
+	studies, err := db.store.GetAll(ctx)
+	if err != nil {
+		return nil, err
+	}
 	res.Studies = len(studies)
 
 	for _, study := range studies {

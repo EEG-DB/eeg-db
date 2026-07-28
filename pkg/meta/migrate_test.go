@@ -79,5 +79,7 @@ func TestNewStoreRunsMigrate(t *testing.T) {
 
 	_, err := os.Stat(filepath.Join(dir, "meta.db"))
 	require.NoError(t, err)
-	assert.Equal(t, 0, store.Count(context.Background()))
+	count, err := store.Count(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 0, count)
 }

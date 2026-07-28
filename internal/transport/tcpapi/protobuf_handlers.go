@@ -51,7 +51,10 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, request
 }
 
 func (s *protobufSession) handleProtobufListStudies(ctx context.Context, conn net.Conn) (*protocolv1.Envelope, error) {
-	ids := s.services.ListStudies(ctx)
+	ids, err := s.services.ListStudies(ctx)
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
 	studies := make([]*protocolv1.Study, 0, len(ids))
 	for _, id := range ids {
 		study, err := s.services.GetStudy(ctx, id)
@@ -279,27 +282,34 @@ func eventFilterFromProto(filter *protocolv1.EventFilter) (domain.QueryEventsFil
 }
 
 func (s *protobufSession) handleProtobufStats(ctx context.Context) (*protocolv1.Envelope, error) {
-	response := &protocolv1.StatsResponse{StudyCount: uint64(len(s.services.ListStudies(ctx)))}
-	storage := s.services.StorageStats(ctx)
+	ids, err := s.services.ListStudies(ctx)
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
+	response := &protocolv1.StatsResponse{StudyCount: uint64(len(ids))}
+	storage, err := s.services.StorageStats(ctx)
+	if err != nil {
+		return nil, protobufServiceError(err)
+	}
 	response.ReferencedSstableCount = nonNegativeUint64(numberFromMap(storage, "referenced_sstables"))
 	response.ReferencedSstableBytes = nonNegativeUint64(numberFromMap(storage, "referenced_bytes"))
 
 	memtables := s.services.MemTableStats()
 	sizes := stringInt64Map(memtables["sizes"])
 	records := stringInt64Map(memtables["records"])
-	ids := make([]string, 0, len(sizes)+len(records))
+	memtableIDs := make([]string, 0, len(sizes)+len(records))
 	seen := make(map[string]struct{}, len(sizes)+len(records))
 	for id := range sizes {
 		seen[id] = struct{}{}
-		ids = append(ids, id)
+		memtableIDs = append(memtableIDs, id)
 	}
 	for id := range records {
 		if _, ok := seen[id]; !ok {
-			ids = append(ids, id)
+			memtableIDs = append(memtableIDs, id)
 		}
 	}
-	sort.Strings(ids)
-	for _, id := range ids {
+	sort.Strings(memtableIDs)
+	for _, id := range memtableIDs {
 		response.Memtables = append(response.Memtables, &protocolv1.MemTableStats{
 			StudyId: id, SizeBytes: sizes[id], RecordCount: records[id],
 		})
