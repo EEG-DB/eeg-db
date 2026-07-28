@@ -19,6 +19,7 @@ func TestParseCLIServeAndConfigPrecedence(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, commandServe, cmd.kind)
 	assert.Equal(t, "from-env.yaml", cmd.configPath)
+	assert.Equal(t, defaultDatabase, cmd.databaseName)
 
 	cmd, err = parseCLI([]string{"serve", "--config", "from-cli.yaml"}, getenv)
 	require.NoError(t, err)
@@ -28,6 +29,24 @@ func TestParseCLIServeAndConfigPrecedence(t *testing.T) {
 	cmd, err = parseCLI(nil, func(string) string { return "" })
 	require.NoError(t, err)
 	assert.Equal(t, "eegdb.yaml", cmd.configPath)
+
+	cmd, err = parseCLI([]string{"query", "--study", "s1", "--channel", "F3"}, func(key string) string {
+		if key == "EEGDB_DATABASE" {
+			return "from-env"
+		}
+		return ""
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "from-env", cmd.databaseName)
+
+	cmd, err = parseCLI([]string{"query", "--database", "from-cli", "--study", "s1", "--channel", "F3"}, func(key string) string {
+		if key == "EEGDB_DATABASE" {
+			return "from-env"
+		}
+		return ""
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "from-cli", cmd.databaseName)
 }
 
 func TestParseCLICommands(t *testing.T) {
@@ -76,6 +95,21 @@ func TestParseCLICommands(t *testing.T) {
 			args: []string{"token", "revoke", "42"},
 			want: cliCommand{kind: commandToken, tokenAction: tokenRevoke, tokenID: 42},
 		},
+		{
+			name: "database create",
+			args: []string{"database", "create", "lab"},
+			want: cliCommand{kind: commandDatabase, databaseAction: databaseCreate, databaseTarget: "lab"},
+		},
+		{
+			name: "database list",
+			args: []string{"database", "list"},
+			want: cliCommand{kind: commandDatabase, databaseAction: databaseList},
+		},
+		{
+			name: "database delete",
+			args: []string{"database", "delete", "lab"},
+			want: cliCommand{kind: commandDatabase, databaseAction: databaseDelete, databaseTarget: "lab"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -83,6 +117,7 @@ func TestParseCLICommands(t *testing.T) {
 			got, err := parseCLI(tt.args, func(string) string { return "" })
 			require.NoError(t, err)
 			tt.want.configPath = "eegdb.yaml"
+			tt.want.databaseName = defaultDatabase
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -98,6 +133,15 @@ func TestParseCLIRejectsInvalidAndLegacyArguments(t *testing.T) {
 		{"token"},
 		{"token", "create", "name", "--role", "owner"},
 		{"token", "revoke", "0"},
+		{"database"},
+		{"database", "create"},
+		{"database", "list", "extra"},
+		{"database", "delete"},
+		{"database", "unknown"},
+		{"database", "list", "--database", "lab"},
+		{"serve", "--database", "lab"},
+		{"query", "--database=", "--study", "study-1", "--channel", "F3"},
+		{"query", "--database", "one", "--database", "two", "--study", "study-1", "--channel", "F3"},
 		{"--config="},
 		{"--config", "one.yaml", "--config", "two.yaml"},
 	}

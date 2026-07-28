@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
+	"path/filepath"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/config"
@@ -14,7 +16,17 @@ import (
 // withCommandDatabase owns the database lifecycle for one-shot CLI commands.
 // Background maintenance is disabled because these commands have a bounded
 // lifetime and perform their work synchronously.
-func withCommandDatabase(cfg config.Config, logFiles *logging.Manager, action func(*db.Database) error) (err error) {
+func withCommandDatabase(cfg config.Config, logFiles *logging.Manager, databaseName string, action func(*db.Database) error) error {
+	return withCommandServer(cfg, logFiles, func(serverInstance *server.Server) error {
+		database, err := serverInstance.OpenDatabase(databaseName)
+		if err != nil {
+			return err
+		}
+		return action(database)
+	})
+}
+
+func withCommandServer(cfg config.Config, logFiles *logging.Manager, action func(*server.Server) error) (err error) {
 	opts, err := bootstrap.DBOptions(cfg)
 	if err != nil {
 		return err
@@ -31,5 +43,38 @@ func withCommandDatabase(cfg config.Config, logFiles *logging.Manager, action fu
 	defer func() {
 		err = errors.Join(err, serverInstance.Close())
 	}()
-	return action(serverInstance.Database())
+	return action(serverInstance)
+}
+
+func runDatabaseCLI(databaseServer *server.Server, action databaseAction, name string, out io.Writer) error {
+	switch action {
+	case databaseCreate:
+		if _, err := databaseServer.CreateDatabase(name); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Database created: %s\n", name)
+	case databaseList:
+		names, err := databaseServer.ListDatabases()
+		if err != nil {
+			return err
+		}
+		for _, databaseName := range names {
+			fmt.Fprintln(out, databaseName)
+		}
+	case databaseDelete:
+		if err := databaseServer.DeleteDatabase(name); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Database deleted: %s\n", name)
+	default:
+		return fmt.Errorf("unknown database action %q", action)
+	}
+	return nil
+}
+
+func databaseRestoreDir(rootDir, databaseName string) (string, error) {
+	if err := server.ValidateDatabaseName(databaseName); err != nil {
+		return "", err
+	}
+	return filepath.Join(rootDir, "databases", databaseName), nil
 }

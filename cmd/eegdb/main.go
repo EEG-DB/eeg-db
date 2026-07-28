@@ -12,6 +12,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/server"
 
 	_ "github.com/eegdb/eegdb/docs"
 )
@@ -97,17 +98,23 @@ func main() {
 			log.Error("restore config failed", "err", err)
 			exit(1)
 		}
-		manifest, err := db.RestoreBackup(ctx, cmd.path, dbOpts.DataDir)
+		restoreDir, err := databaseRestoreDir(dbOpts.DataDir, cmd.databaseName)
+		if err != nil {
+			log.Error("restore database name invalid", "err", err)
+			exit(1)
+		}
+		manifest, err := db.RestoreBackup(ctx, cmd.path, restoreDir)
 		if err != nil {
 			log.Error("restore failed", "err", err)
 			exit(1)
 		}
 		fmt.Printf("Restore complete:\n")
 		fmt.Printf("  Backup: %s\n", cmd.path)
-		fmt.Printf("  Data dir: %s\n", dbOpts.DataDir)
+		fmt.Printf("  Database: %s\n", cmd.databaseName)
+		fmt.Printf("  Data dir: %s\n", restoreDir)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandImport:
-		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
+		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
 			return runImport(ctx, database.Imports(), cmd.path)
 		})
 		if err != nil {
@@ -116,7 +123,7 @@ func main() {
 		}
 		log.Info("import completed successfully")
 	case commandQuery:
-		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
+		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
 			return runQuery(ctx, database, cmd.studyID, cmd.channel)
 		})
 		if err != nil {
@@ -126,7 +133,7 @@ func main() {
 		log.Info("query completed successfully")
 	case commandCheck:
 		ok := false
-		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
+		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
 			var checkErr error
 			ok, checkErr = runCheck(ctx, database.Maintenance())
 			return checkErr
@@ -140,7 +147,7 @@ func main() {
 		}
 	case commandBackup:
 		var manifest *db.BackupManifest
-		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
+		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
 			var backupErr error
 			manifest, backupErr = runBackup(ctx, database.Maintenance(), cmd.path)
 			return backupErr
@@ -153,11 +160,19 @@ func main() {
 		fmt.Printf("  Destination: %s\n", cmd.path)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandToken:
-		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
+		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
 			return runAuthCLI(ctx, database.Runtime().Auth(), cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID)
 		})
 		if err != nil {
 			log.Error("auth command failed", "err", err)
+			exit(1)
+		}
+	case commandDatabase:
+		err := withCommandServer(cfg, logFiles, func(databaseServer *server.Server) error {
+			return runDatabaseCLI(databaseServer, cmd.databaseAction, cmd.databaseTarget, os.Stdout)
+		})
+		if err != nil {
+			log.Error("database command failed", "err", err)
 			exit(1)
 		}
 	}

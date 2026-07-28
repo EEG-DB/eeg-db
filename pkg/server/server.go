@@ -253,3 +253,11 @@ func validDatabaseName(name string) bool {
 	}
 	return true
 }
+
+// ValidateDatabaseName validates a database name used in a server data path.
+func ValidateDatabaseName(name string) error {
+	if !validDatabaseName(strings.TrimSpace(name)) {
+		return ErrInvalidDatabaseName
+	}
+	return nil
+}

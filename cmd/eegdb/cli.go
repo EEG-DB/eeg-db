@@ -10,15 +10,18 @@ import (
 type commandKind string
 
 const (
-	commandHelp    commandKind = "help"
-	commandServe   commandKind = "serve"
-	commandImport  commandKind = "import"
-	commandQuery   commandKind = "query"
-	commandCheck   commandKind = "check"
-	commandBackup  commandKind = "backup"
-	commandRestore commandKind = "restore"
-	commandToken   commandKind = "token"
+	commandHelp     commandKind = "help"
+	commandServe    commandKind = "serve"
+	commandImport   commandKind = "import"
+	commandQuery    commandKind = "query"
+	commandCheck    commandKind = "check"
+	commandBackup   commandKind = "backup"
+	commandRestore  commandKind = "restore"
+	commandToken    commandKind = "token"
+	commandDatabase commandKind = "database"
 )
+
+const defaultDatabase = "default"
 
 type tokenAction string
 
@@ -28,16 +31,27 @@ const (
 	tokenRevoke tokenAction = "revoke"
 )
 
+type databaseAction string
+
+const (
+	databaseCreate databaseAction = "create"
+	databaseList   databaseAction = "list"
+	databaseDelete databaseAction = "delete"
+)
+
 type cliCommand struct {
-	kind        commandKind
-	configPath  string
-	path        string
-	studyID     string
-	channel     string
-	tokenAction tokenAction
-	tokenName   string
-	tokenRole   string
-	tokenID     int64
+	kind           commandKind
+	configPath     string
+	databaseName   string
+	path           string
+	studyID        string
+	channel        string
+	tokenAction    tokenAction
+	tokenName      string
+	tokenRole      string
+	tokenID        int64
+	databaseAction databaseAction
+	databaseTarget string
 }
 
 func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
@@ -51,9 +65,22 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	if configPath == "" {
 		configPath = "eegdb.yaml"
 	}
+	databaseName, databaseSpecified, args, err := extractDatabaseName(args)
+	if err != nil {
+		return cliCommand{}, err
+	}
+	if databaseName == "" {
+		databaseName = strings.TrimSpace(getenv("EEGDB_DATABASE"))
+	}
+	if databaseName == "" {
+		databaseName = defaultDatabase
+	}
 
-	cmd := cliCommand{kind: commandServe, configPath: configPath}
+	cmd := cliCommand{kind: commandServe, configPath: configPath, databaseName: databaseName}
 	if len(args) == 0 {
+		if databaseSpecified {
+			return cliCommand{}, fmt.Errorf("--database is not valid with serve")
+		}
 		return cmd, nil
 	}
 	if args[0] == "help" {
@@ -69,6 +96,9 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 
 	switch args[0] {
 	case "serve":
+		if databaseSpecified {
+			return cliCommand{}, fmt.Errorf("--database is not valid with serve")
+		}
 		if err := requireNoArgs("serve", args[1:]); err != nil {
 			return cliCommand{}, err
 		}
@@ -90,6 +120,12 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	case "token":
 		cmd.kind = commandToken
 		cmd.tokenAction, cmd.tokenName, cmd.tokenRole, cmd.tokenID, err = parseTokenArgs(args[1:])
+	case "database":
+		if databaseSpecified {
+			return cliCommand{}, fmt.Errorf("--database is not valid with database management commands")
+		}
+		cmd.kind = commandDatabase
+		cmd.databaseAction, cmd.databaseTarget, err = parseDatabaseArgs(args[1:])
 	default:
 		err = fmt.Errorf("unknown command %q", args[0])
 	}
@@ -136,6 +172,39 @@ func extractConfigPath(args []string) (string, []string, error) {
 		return "", nil, fmt.Errorf("config path cannot be empty")
 	}
 	return configPath, remaining, nil
+}
+
+func extractDatabaseName(args []string) (string, bool, []string, error) {
+	var databaseName string
+	databaseSeen := false
+	remaining := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--database":
+			if databaseSeen {
+				return "", false, nil, fmt.Errorf("database specified more than once")
+			}
+			if i+1 >= len(args) {
+				return "", false, nil, fmt.Errorf("--database requires a name")
+			}
+			i++
+			databaseName = args[i]
+			databaseSeen = true
+		case strings.HasPrefix(arg, "--database="):
+			if databaseSeen {
+				return "", false, nil, fmt.Errorf("database specified more than once")
+			}
+			databaseName = strings.TrimPrefix(arg, "--database=")
+			databaseSeen = true
+		default:
+			remaining = append(remaining, arg)
+		}
+	}
+	if databaseSeen && strings.TrimSpace(databaseName) == "" {
+		return "", false, nil, fmt.Errorf("database name cannot be empty")
+	}
+	return strings.TrimSpace(databaseName), databaseSeen, remaining, nil
 }
 
 func parseQueryArgs(args []string) (string, string, error) {
@@ -248,6 +317,24 @@ func parseTokenCreateArgs(args []string) (string, string, error) {
 	return name, role, nil
 }
 
+func parseDatabaseArgs(args []string) (databaseAction, string, error) {
+	if len(args) == 0 {
+		return "", "", fmt.Errorf("database: expected create, list, or delete")
+	}
+	switch args[0] {
+	case "create":
+		name, err := requireOneArg("database create", "database name", args[1:])
+		return databaseCreate, name, err
+	case "list":
+		return databaseList, "", requireNoArgs("database list", args[1:])
+	case "delete":
+		name, err := requireOneArg("database delete", "database name", args[1:])
+		return databaseDelete, name, err
+	default:
+		return "", "", fmt.Errorf("database: unknown action %q", args[0])
+	}
+}
+
 func optionValue(args []string, i int, option string) (string, int, error) {
 	if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
 		return "", i, fmt.Errorf("%s requires a value", option)
@@ -281,14 +368,18 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [serve]")
-	fmt.Fprintln(w, "  eegdb [--config FILE] import EDF_FILE")
-	fmt.Fprintln(w, "  eegdb [--config FILE] query --study ID --channel LABEL")
-	fmt.Fprintln(w, "  eegdb [--config FILE] check")
-	fmt.Fprintln(w, "  eegdb [--config FILE] backup DEST")
-	fmt.Fprintln(w, "  eegdb [--config FILE] restore SOURCE")
-	fmt.Fprintln(w, "  eegdb [--config FILE] token create NAME [--role read|write|admin]")
-	fmt.Fprintln(w, "  eegdb [--config FILE] token list")
-	fmt.Fprintln(w, "  eegdb [--config FILE] token revoke ID")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] import EDF_FILE")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] query --study ID --channel LABEL")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] check")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] backup DEST")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] restore SOURCE")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] token create NAME [--role read|write|admin]")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] token list")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] token revoke ID")
+	fmt.Fprintln(w, "  eegdb [--config FILE] database create NAME")
+	fmt.Fprintln(w, "  eegdb [--config FILE] database list")
+	fmt.Fprintln(w, "  eegdb [--config FILE] database delete NAME")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Config path: --config/-config, then EEGDB_CONFIG, then ./eegdb.yaml")
+	fmt.Fprintln(w, "Database: --database, then EEGDB_DATABASE, then default")
 }

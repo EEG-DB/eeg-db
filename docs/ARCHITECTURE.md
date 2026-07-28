@@ -44,6 +44,11 @@ code and golden fixtures must change together.
 composes transport service collections. Its `runtime.go` owns the
 process-wide logging and cluster initialization side effects.
 
+`pkg/server` owns the Server data root and the explicit Database lifecycle.
+Each Database lives under `databases/<name>` and has an independent SQLite
+catalog, WAL, and SSTable tree. HTTP requests and TCP handshakes select an
+existing Database; transport traffic never creates one implicitly.
+
 ## Storage and domain services
 
 - `pkg/db`: current application-facing database facade.

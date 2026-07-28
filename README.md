@@ -74,6 +74,20 @@ cp config.example.yaml eegdb.yaml
 `serve` is the default command. The configuration path is resolved from
 `--config`, then `EEGDB_CONFIG`, then `./eegdb.yaml`.
 
+The process data directory is a Server root. Each Database has an independent
+SQLite catalog, WAL, and SSTable tree under `databases/<name>`. The `default`
+Database is created with a new Server root. Manage additional Databases while
+the server is stopped:
+
+```bash
+./bin/eegdb database create research --config eegdb.yaml
+./bin/eegdb database list --config eegdb.yaml
+./bin/eegdb database delete research --config eegdb.yaml
+```
+
+Database names contain letters, digits, `-`, or `_`, start with a letter or
+digit, and are at most 64 characters. The `default` Database cannot be deleted.
+
 The enabled protocols and their ports are configured under `server` in
 `eegdb.yaml`. The example configuration enables both protocols:
 
@@ -103,7 +117,7 @@ python -m pip install dist/python/eegdb_codec-*.whl
 CLI import:
 
 ```bash
-./bin/eegdb import /path/to/recording.edf --config eegdb.yaml
+./bin/eegdb import /path/to/recording.edf --database research --config eegdb.yaml
 ```
 
 HTTP import:
@@ -280,7 +294,7 @@ auth:
 Create a token:
 
 ```bash
-./bin/eegdb token create myclient --role write --config eegdb.yaml
+./bin/eegdb token create myclient --role write --database research --config eegdb.yaml
 ```
 
 The plaintext token is printed once. Clients authenticate by signing a server
@@ -311,11 +325,12 @@ curl -X POST "http://localhost:8080/api/v1/databases/default/admin/compact?study
 Backup and restore:
 
 ```bash
-./bin/eegdb backup ./backup-20260701 --config eegdb.yaml
-./bin/eegdb restore ./backup-20260701 --config restored.yaml
+./bin/eegdb backup ./backup-20260701 --database research --config eegdb.yaml
+./bin/eegdb restore ./backup-20260701 --database restored --config eegdb.yaml
 ```
 
-The restore target from `restored.yaml` must be empty.
+The restore target Database must not already contain data. One-shot commands
+resolve the Database from `--database`, then `EEGDB_DATABASE`, then `default`.
 
 ## Use As A Go Library
 
