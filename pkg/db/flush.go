@@ -8,7 +8,7 @@ import (
 )
 
 // FlushMemTable flushes a study's memtable to SSTable.
-func (db *DB) FlushMemTable(ctx context.Context, studyID string) error {
+func (db *Database) FlushMemTable(ctx context.Context, studyID string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

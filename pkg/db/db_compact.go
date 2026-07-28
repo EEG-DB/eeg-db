@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func (db *DB) startBackgroundCompaction(interval time.Duration) {
+func (db *Database) startBackgroundCompaction(interval time.Duration) {
 	db.background.compaction.wg.Add(1)
 	go func() {
 		defer db.background.compaction.wg.Done()
@@ -27,7 +27,7 @@ func (db *DB) startBackgroundCompaction(interval time.Duration) {
 	}()
 }
 
-func (db *DB) stopBackgroundCompaction() {
+func (db *Database) stopBackgroundCompaction() {
 	db.background.compaction.stopAndWait()
 }
 

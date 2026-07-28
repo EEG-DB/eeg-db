@@ -46,8 +46,8 @@ func NewStore(basePath string) (*Store, error) {
 	return s, nil
 }
 
-// DB returns the underlying SQLite handle for sharing with Index.
-func (s *Store) DB() *sql.DB {
+// Database returns the underlying SQLite handle for sharing with Index.
+func (s *Store) Database() *sql.DB {
 	return s.db
 }
 

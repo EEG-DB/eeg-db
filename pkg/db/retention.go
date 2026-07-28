@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func (db *DB) ensureEventIndex() error {
+func (db *Database) ensureEventIndex() error {
 	ctx := context.Background()
 	studies := db.store.GetAll(ctx)
 	for _, s := range studies {
@@ -14,7 +14,7 @@ func (db *DB) ensureEventIndex() error {
 			continue
 		}
 		var count int
-		if err := db.store.DB().QueryRowContext(ctx,
+		if err := db.store.Database().QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM study_events WHERE study_id = ?`, s.StudyID,
 		).Scan(&count); err != nil {
 			return fmt.Errorf("count events for %s: %w", s.StudyID, err)

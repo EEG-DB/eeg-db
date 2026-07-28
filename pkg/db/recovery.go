@@ -10,7 +10,7 @@ import (
 )
 
 // recoverAllStudies recovers WAL data for all existing studies.
-func (db *DB) recoverAllStudies() error {
+func (db *Database) recoverAllStudies() error {
 	studies := db.store.GetAll(context.Background())
 	if len(studies) == 0 {
 		return nil
@@ -35,7 +35,7 @@ func (db *DB) recoverAllStudies() error {
 }
 
 // onMemTableFlushed records the SSTable created by a memtable flush.
-func (db *DB) onMemTableFlushed(studyID string, path string) error {
+func (db *Database) onMemTableFlushed(studyID string, path string) error {
 	ctx := context.Background()
 	study, err := db.store.Get(ctx, studyID)
 	if err != nil {

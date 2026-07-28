@@ -59,7 +59,7 @@ func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
 	assert.Contains(t, recorder.Body.String(), "too many concurrent queries")
 }
 
-func testHTTPServices(database *db.DB) application.HTTPServices {
+func testHTTPServices(database *db.Database) application.HTTPServices {
 	return application.HTTPServices{
 		StudyService:       database,
 		ImportService:      database.Imports(),

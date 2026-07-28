@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func tcpServices(database *db.DB) application.TCPServices {
+func tcpServices(database *db.Database) application.TCPServices {
 	return application.TCPServices{
 		TCPStudyService:       database,
 		TCPSignalReadService:  database,
@@ -205,13 +205,13 @@ func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
 	assert.Error(t, readErr)
 }
 
-func startProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.ProtobufFrameReader) {
+func startProtobufServer(t *testing.T) (*db.Database, net.Conn, *tcpapi.ProtobufFrameReader) {
 	t.Helper()
 	database, _, conn, reader := startProtobufServerWithConfig(t, tcpapi.TCPServerConfig{})
 	return database, conn, reader
 }
 
-func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) (*db.DB, *tcpapi.TCPServer, net.Conn, *tcpapi.ProtobufFrameReader) {
+func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) (*db.Database, *tcpapi.TCPServer, net.Conn, *tcpapi.ProtobufFrameReader) {
 	t.Helper()
 	database, err := db.Open(db.Options{DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024})
 	require.NoError(t, err)
@@ -235,7 +235,7 @@ func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) 
 	return database, server, conn, reader
 }
 
-func startAuthenticatedProtobufServer(t *testing.T) (*db.DB, net.Conn, *tcpapi.ProtobufFrameReader) {
+func startAuthenticatedProtobufServer(t *testing.T) (*db.Database, net.Conn, *tcpapi.ProtobufFrameReader) {
 	t.Helper()
 	database, err := db.Open(db.Options{
 		DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024, AuthEnabled: true,

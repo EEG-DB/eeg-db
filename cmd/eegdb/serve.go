@@ -10,6 +10,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/server"
 )
 
 type serverProcess struct {
@@ -35,11 +36,12 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		return err
 	}
 	dbOpts.AuditLogger = logFiles.AuditLogger()
-	dbInstance, err := db.Open(dbOpts)
+	serverInstance, err := server.Open(dbOpts)
 	if err != nil {
-		return fmt.Errorf("open db: %w", err)
+		return fmt.Errorf("open server: %w", err)
 	}
-	defer dbInstance.Close()
+	defer serverInstance.Close()
+	dbInstance := serverInstance.Database()
 	if err := ensureAuthReady(ctx, dbInstance); err != nil {
 		return err
 	}
@@ -168,7 +170,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 	}
 }
 
-func ensureAuthReady(ctx context.Context, d *db.DB) error {
+func ensureAuthReady(ctx context.Context, d *db.Database) error {
 	svc := d.Runtime().Auth()
 	if svc == nil || !svc.Enabled() {
 		return nil

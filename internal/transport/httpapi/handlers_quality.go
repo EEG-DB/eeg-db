@@ -110,7 +110,7 @@ func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.R
 // handleQualityScan runs the built-in detector with optional JSON thresholds.
 //
 // Request body is decoded directly into quality.DetectorOptions, then normalized
-// and validated before DB work starts. This makes the scan response reproducible:
+// and validated before Database work starts. This makes the scan response reproducible:
 // report.detector_options is the exact option set used by db.ScanQuality.
 // @Summary      Scan study quality
 // @Description  Run the built-in artifact and signal-quality detector

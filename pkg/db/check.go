@@ -105,7 +105,7 @@ func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.Che
 	return res, nil
 }
 
-func (db *DB) checkStudyMetadata(study *domain.Study, res *maintenance.CheckResult) {
+func (db *Database) checkStudyMetadata(study *domain.Study, res *maintenance.CheckResult) {
 	if study.StudyID == "" {
 		res.InvalidStudies++
 		res.AddIssue("error", "", "", "study has empty study_id")
@@ -151,7 +151,7 @@ func (db *DB) checkStudyMetadata(study *domain.Study, res *maintenance.CheckResu
 	}
 }
 
-func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *maintenance.CheckResult) {
+func (db *Database) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *maintenance.CheckResult) {
 	if ref.IndexRange.End != 0 && ref.IndexRange.End <= ref.IndexRange.Start {
 		res.IndexRangeMismatches++
 		res.AddIssue("error", studyID, ref.FilePath, fmt.Sprintf("sstable ref index range is invalid: [%d,%d)", ref.IndexRange.Start, ref.IndexRange.End))
@@ -164,7 +164,7 @@ func (db *DB) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res
 	}
 }
 
-func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *maintenance.CheckResult) {
+func (db *Database) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *maintenance.CheckResult) {
 	if header.NumBlocks > 0 && header.MaxIndex <= header.MinIndex {
 		res.IndexRangeMismatches++
 		res.AddIssue("error", studyID, path, fmt.Sprintf("sstable header index range is invalid: [%d,%d)", header.MinIndex, header.MaxIndex))
@@ -178,7 +178,7 @@ func (db *DB) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, he
 	}
 }
 
-func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *maintenance.CheckResult) {
+func (db *Database) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *maintenance.CheckResult) {
 	entries := r.BlockIndexEntries()
 	res.CheckedBlocks += len(entries)
 	if checked, err := r.VerifyBlockCRCs(); err != nil {
@@ -207,7 +207,7 @@ func (db *DB) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *m
 	}
 }
 
-func (db *DB) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *maintenance.CheckResult) {
+func (db *Database) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *maintenance.CheckResult) {
 	if len(refs) == 0 {
 		if study.EndIndex > study.StartIndex || study.NumSamples > 0 {
 			res.IndexRangeMismatches++
@@ -246,7 +246,7 @@ func (db *DB) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTab
 	}
 }
 
-func (db *DB) resolveSSTablePath(path string) string {
+func (db *Database) resolveSSTablePath(path string) string {
 	if path == "" {
 		return ""
 	}
@@ -256,7 +256,7 @@ func (db *DB) resolveSSTablePath(path string) string {
 	return filepath.Clean(filepath.Join(db.dataDir, path))
 }
 
-func (db *DB) findOrphanSSTables(referenced map[string]struct{}, res *maintenance.CheckResult) error {
+func (db *Database) findOrphanSSTables(referenced map[string]struct{}, res *maintenance.CheckResult) error {
 	root := filepath.Join(db.dataDir, "sstables")
 	if _, err := os.Stat(root); err != nil {
 		if os.IsNotExist(err) {

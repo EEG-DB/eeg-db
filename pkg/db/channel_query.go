@@ -10,7 +10,7 @@ import (
 
 // ChunkIterator walks a channel in fixed-size overlapping windows for ML training.
 type ChunkIterator struct {
-	db            *DB
+	db            *Database
 	studyID       string
 	channelID     uint16
 	windowSamples int
@@ -20,7 +20,7 @@ type ChunkIterator struct {
 }
 
 // NewChunkIterator creates a sliding-window iterator over int16 channel data.
-func NewChunkIterator(database *DB, studyID string, channelID uint16, startIndex, endIndex uint64, windowSamples, stride int) (*ChunkIterator, error) {
+func NewChunkIterator(database *Database, studyID string, channelID uint16, startIndex, endIndex uint64, windowSamples, stride int) (*ChunkIterator, error) {
 	if windowSamples <= 0 {
 		return nil, fmt.Errorf("window_samples must be > 0")
 	}
@@ -72,7 +72,7 @@ func (it *ChunkIterator) Next(ctx context.Context) (Chunk, bool, error) {
 }
 
 // QueryChannelsByIndex loads multiple channels in parallel and honors cancellation.
-func (db *DB) QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]query.ChannelResult, error) {
+func (db *Database) QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]query.ChannelResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -155,7 +155,7 @@ func (db *DB) QueryChannelsByIndex(ctx context.Context, studyID string, channelI
 
 // QueryChannelRereferenceByIndex returns target channel physical values after
 // subtracting the average physical value of one or more reference channels.
-func (db *DB) QueryChannelRereferenceByIndex(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error) {
+func (db *Database) QueryChannelRereferenceByIndex(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error) {
 	if len(referenceIDs) == 0 {
 		return nil, "", fmt.Errorf("at least one reference channel is required")
 	}
@@ -217,7 +217,7 @@ func (db *DB) QueryChannelRereferenceByIndex(ctx context.Context, studyID string
 
 // QueryChannelRereferenceRange reads a time range in microseconds and applies
 // query-time re-referencing.
-func (db *DB) QueryChannelRereferenceRange(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error) {
+func (db *Database) QueryChannelRereferenceRange(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error) {
 	study, err := db.GetStudy(ctx, studyID)
 	if err != nil {
 		return nil, "", err

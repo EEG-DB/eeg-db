@@ -91,7 +91,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 }
 
 // HTTPServices composes the dependencies consumed by the HTTP transport.
-func HTTPServices(database *db.DB) application.HTTPServices {
+func HTTPServices(database *db.Database) application.HTTPServices {
 	runtime := database.Runtime()
 	return application.HTTPServices{
 		StudyService: database, ImportService: database.Imports(),
@@ -104,7 +104,7 @@ func HTTPServices(database *db.DB) application.HTTPServices {
 }
 
 // TCPServices composes the dependencies consumed by the TCP transport.
-func TCPServices(database *db.DB) application.TCPServices {
+func TCPServices(database *db.Database) application.TCPServices {
 	runtime := database.Runtime()
 	return application.TCPServices{
 		TCPStudyService: database, TCPSignalReadService: database, TCPSignalWriteService: database,

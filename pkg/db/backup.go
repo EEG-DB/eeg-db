@@ -52,7 +52,7 @@ func (m *Maintenance) Backup(ctx context.Context, destDir string) (*BackupManife
 			return nil, fmt.Errorf("flush %s before backup: %w", studyID, err)
 		}
 	}
-	if _, err := db.store.DB().ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+	if _, err := db.store.Database().ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		return nil, fmt.Errorf("sqlite checkpoint: %w", err)
 	}
 	check, err := m.Check(ctx)

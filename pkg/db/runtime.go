@@ -10,13 +10,13 @@ import (
 // Runtime exposes process-facing database capabilities without adding
 // operational concerns to the storage facade.
 type Runtime struct {
-	database *DB
+	database *Database
 	auditLog *audit.Logger
 	auth     *auth.Service
 }
 
 // Runtime returns the operational view associated with this database.
-func (db *DB) Runtime() *Runtime {
+func (db *Database) Runtime() *Runtime {
 	return db.runtime
 }
 

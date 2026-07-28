@@ -5,7 +5,7 @@ import "context"
 import "github.com/eegdb/eegdb/pkg/domain"
 
 // GetChannelDataType returns the DataType for a channel in a study.
-func (db *DB) GetChannelDataType(ctx context.Context, studyID string, channelID uint16) (uint8, error) {
+func (db *Database) GetChannelDataType(ctx context.Context, studyID string, channelID uint16) (uint8, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}

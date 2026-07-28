@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func openTestDBExtra(t *testing.T) (*DB, string) {
+func openTestDBExtra(t *testing.T) (*Database, string) {
 	t.Helper()
 	dir := t.TempDir()
 	opts := Options{

@@ -21,12 +21,12 @@ import (
 
 var dbLog = logging.L("db")
 
-// DB is the top-level database handle.
+// Database is the top-level database handle.
 //
-// DB coordinates the metadata and signal-storage core. File imports, events,
+// Database coordinates the metadata and signal-storage core. File imports, events,
 // quality analysis, maintenance, and process operations are exposed through
 // dedicated services.
-type DB struct {
+type Database struct {
 	dataDir     string
 	opts        Options
 	store       *meta.Store
@@ -56,7 +56,7 @@ type DB struct {
 //   - create SSTable importer for file import paths
 //   - recover WAL-backed hot data
 //   - start optional flush, GC, and compaction loops
-func Open(opts Options) (*DB, error) {
+func Open(opts Options) (*Database, error) {
 	defer logging.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
 
 	applyOptionsDefaults(&opts)
@@ -81,14 +81,14 @@ func Open(opts Options) (*DB, error) {
 		return nil, fmt.Errorf("open meta store: %w", err)
 	}
 
-	index := meta.NewIndex(store.DB())
-	eventIndex := meta.NewEventIndex(store.DB())
+	index := meta.NewIndex(store.Database())
+	eventIndex := meta.NewEventIndex(store.Database())
 	wal, err := engine.NewWAL(walDir)
 	if err != nil {
 		return nil, fmt.Errorf("open wal: %w", err)
 	}
 
-	db := &DB{
+	db := &Database{
 		dataDir:    opts.DataDir,
 		opts:       opts,
 		store:      store,
@@ -113,7 +113,7 @@ func Open(opts Options) (*DB, error) {
 	db.runtime = &Runtime{
 		database: db,
 		auditLog: opts.AuditLogger,
-		auth:     auth.NewService(store.DB(), opts.AuthEnabled),
+		auth:     auth.NewService(store.Database(), opts.AuthEnabled),
 	}
 	db.maintenance = &Maintenance{database: db}
 	db.events = &Events{database: db}
@@ -133,7 +133,7 @@ func Open(opts Options) (*DB, error) {
 		db.logger.Info("ring buffer enabled", "window_ms", opts.RingBufferWindowMs, "window_samples", window)
 	}
 
-	// When a MemTable flush writes a new SSTable file, DB must attach that file
+	// When a MemTable flush writes a new SSTable file, Database must attach that file
 	// to the study metadata; otherwise later reads cannot discover the chunk.
 	db.memtables.SetFlushCallback(func(studyID string, path string) error {
 		return db.onMemTableFlushed(studyID, path)
@@ -167,7 +167,7 @@ func Open(opts Options) (*DB, error) {
 }
 
 // Close closes the database
-func (db *DB) Close() error {
+func (db *Database) Close() error {
 	db.logger.Info("closing database")
 
 	db.stopBackgroundGC()
@@ -201,7 +201,7 @@ func (db *DB) Close() error {
 }
 
 // QueryChannel reads all samples for a channel from a study's SSTables and memtable
-func (db *DB) QueryChannel(ctx context.Context, studyID string, channelID uint16) ([]int16, error) {
+func (db *Database) QueryChannel(ctx context.Context, studyID string, channelID uint16) ([]int16, error) {
 	db.logger.Debug("query channel", "study_id", studyID, "channel_id", channelID)
 	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
@@ -216,7 +216,7 @@ func (db *DB) QueryChannel(ctx context.Context, studyID string, channelID uint16
 }
 
 // QueryChannelByIndex reads samples for a channel within a sample index range [startIndex, endIndex).
-func (db *DB) QueryChannelByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error) {
+func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int16, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -309,7 +309,7 @@ func (db *DB) QueryChannelByIndex(ctx context.Context, studyID string, channelID
 
 // QueryChannelRange reads samples for a channel within a time range (in microseconds).
 // Converts time to sample index using the channel's sample rate, then delegates to QueryChannelByIndex.
-func (db *DB) QueryChannelRange(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
+func (db *Database) QueryChannelRange(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int16, error) {
 	db.logger.Debug("query channel range",
 		"study_id", studyID,
 		"channel_id", channelID,
@@ -338,7 +338,7 @@ func (db *DB) QueryChannelRange(ctx context.Context, studyID string, channelID u
 }
 
 // QueryChannelInt24 reads all int24 samples for a channel.
-func (db *DB) QueryChannelInt24(ctx context.Context, studyID string, channelID uint16) ([]int32, error) {
+func (db *Database) QueryChannelInt24(ctx context.Context, studyID string, channelID uint16) ([]int32, error) {
 	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err
@@ -351,7 +351,7 @@ func (db *DB) QueryChannelInt24(ctx context.Context, studyID string, channelID u
 }
 
 // QueryChannelInt24ByIndex reads int24 samples in sample index range [startIndex, endIndex).
-func (db *DB) QueryChannelInt24ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int32, error) {
+func (db *Database) QueryChannelInt24ByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]int32, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -422,7 +422,7 @@ func (db *DB) QueryChannelInt24ByIndex(ctx context.Context, studyID string, chan
 }
 
 // QueryChannelInt24Range reads int24 samples in a time range (microseconds).
-func (db *DB) QueryChannelInt24Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int32, error) {
+func (db *Database) QueryChannelInt24Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int32, error) {
 	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return nil, err

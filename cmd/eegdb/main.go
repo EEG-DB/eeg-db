@@ -107,7 +107,7 @@ func main() {
 		fmt.Printf("  Data dir: %s\n", dbOpts.DataDir)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandImport:
-		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
 			return runImport(ctx, database.Imports(), cmd.path)
 		})
 		if err != nil {
@@ -116,7 +116,7 @@ func main() {
 		}
 		log.Info("import completed successfully")
 	case commandQuery:
-		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
 			return runQuery(ctx, database, cmd.studyID, cmd.channel)
 		})
 		if err != nil {
@@ -126,7 +126,7 @@ func main() {
 		log.Info("query completed successfully")
 	case commandCheck:
 		ok := false
-		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
 			var checkErr error
 			ok, checkErr = runCheck(ctx, database.Maintenance())
 			return checkErr
@@ -140,7 +140,7 @@ func main() {
 		}
 	case commandBackup:
 		var manifest *db.BackupManifest
-		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
 			var backupErr error
 			manifest, backupErr = runBackup(ctx, database.Maintenance(), cmd.path)
 			return backupErr
@@ -153,7 +153,7 @@ func main() {
 		fmt.Printf("  Destination: %s\n", cmd.path)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandToken:
-		err := withCommandDatabase(cfg, logFiles, func(database *db.DB) error {
+		err := withCommandDatabase(cfg, logFiles, func(database *db.Database) error {
 			return runAuthCLI(ctx, database.Runtime().Auth(), cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID)
 		})
 		if err != nil {

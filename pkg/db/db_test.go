@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func openTestDB(t *testing.T) *DB {
+func openTestDB(t *testing.T) *Database {
 	t.Helper()
 	dir := t.TempDir()
 	opts := DefaultOptions()
@@ -27,7 +27,7 @@ func openTestDB(t *testing.T) *DB {
 	return db
 }
 
-func mustCreateStudy(t *testing.T, db *DB, study *domain.Study) *domain.Study {
+func mustCreateStudy(t *testing.T, db *Database, study *domain.Study) *domain.Study {
 	t.Helper()
 	require.NoError(t, db.CreateStudy(context.Background(), study))
 	return study
@@ -320,7 +320,7 @@ func TestDBStats(t *testing.T) {
 	assert.Equal(t, 2, stats["studies"])
 }
 
-// --- DB 重启持久化 ---
+// --- Database 重启持久化 ---
 
 func TestDBPersistenceAcrossReopen(t *testing.T) {
 	dir := t.TempDir()

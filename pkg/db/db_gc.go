@@ -9,7 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-func (db *DB) startBackgroundGC(interval time.Duration) {
+func (db *Database) startBackgroundGC(interval time.Duration) {
 	db.background.gc.wg.Add(1)
 	go func() {
 		defer db.background.gc.wg.Done()
@@ -34,7 +34,7 @@ func (db *DB) startBackgroundGC(interval time.Duration) {
 	}()
 }
 
-func (db *DB) stopBackgroundGC() {
+func (db *Database) stopBackgroundGC() {
 	db.background.gc.stopAndWait()
 }
 

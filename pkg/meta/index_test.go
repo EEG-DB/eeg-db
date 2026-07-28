@@ -15,7 +15,7 @@ func newTestIndex(t *testing.T) *Index {
 	store, err := NewStore(dir)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
-	return NewIndex(store.DB())
+	return NewIndex(store.Database())
 }
 
 func TestIndexSingleAttribute(t *testing.T) {

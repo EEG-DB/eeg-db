@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func openTestDBWithGC(t *testing.T) *DB {
+func openTestDBWithGC(t *testing.T) *Database {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := Open(Options{

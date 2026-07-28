@@ -24,7 +24,7 @@ func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
 	return db.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL1)
 }
 
-func (db *DB) compactStudyAtLevel(ctx context.Context, studyID string, compactFn func(*domain.Study, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
+func (db *Database) compactStudyAtLevel(ctx context.Context, studyID string, compactFn func(*domain.Study, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

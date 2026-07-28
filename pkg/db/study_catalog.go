@@ -14,7 +14,7 @@ import (
 )
 
 // CreateStudy creates a study, assigning an ID when one is not supplied.
-func (db *DB) CreateStudy(ctx context.Context, study *domain.Study) error {
+func (db *Database) CreateStudy(ctx context.Context, study *domain.Study) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -23,7 +23,7 @@ func (db *DB) CreateStudy(ctx context.Context, study *domain.Study) error {
 	return db.createStudy(ctx, study)
 }
 
-func (db *DB) createStudy(ctx context.Context, study *domain.Study) error {
+func (db *Database) createStudy(ctx context.Context, study *domain.Study) error {
 	if study.StudyID == "" {
 		studyID, err := idgen.GenerateStudyID()
 		if err != nil {
@@ -65,7 +65,7 @@ func (db *DB) createStudy(ctx context.Context, study *domain.Study) error {
 }
 
 // GetStudy retrieves a study by ID.
-func (db *DB) GetStudy(ctx context.Context, studyID string) (*domain.Study, error) {
+func (db *Database) GetStudy(ctx context.Context, studyID string) (*domain.Study, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func (db *DB) GetStudy(ctx context.Context, studyID string) (*domain.Study, erro
 }
 
 // UpdateStudy updates a study.
-func (db *DB) UpdateStudy(ctx context.Context, study *domain.Study) error {
+func (db *Database) UpdateStudy(ctx context.Context, study *domain.Study) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -97,12 +97,12 @@ func (db *DB) UpdateStudy(ctx context.Context, study *domain.Study) error {
 }
 
 // DeleteStudy logically deletes a study and schedules physical cleanup.
-func (db *DB) DeleteStudy(ctx context.Context, studyID string) error {
+func (db *Database) DeleteStudy(ctx context.Context, studyID string) error {
 	return db.DeleteStudyWithAuditDetail(ctx, studyID, nil)
 }
 
 // DeleteStudyWithAuditDetail deletes a study with extra audit context.
-func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error {
+func (db *Database) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -169,7 +169,7 @@ func (db *DB) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, de
 }
 
 // FindStudies finds studies by attributes.
-func (db *DB) FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error) {
+func (db *Database) FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error) {
 	defer logging.StartTimer(db.logger, "find_studies", "attrs", attrs)()
 	ids := db.index.FindStudies(ctx, attrs)
 	studies := make([]*domain.Study, 0, len(ids))
@@ -185,6 +185,6 @@ func (db *DB) FindStudies(ctx context.Context, attrs map[string]string) ([]*doma
 }
 
 // ListStudies returns all study IDs.
-func (db *DB) ListStudies(ctx context.Context) []string {
+func (db *Database) ListStudies(ctx context.Context) []string {
 	return db.store.List(ctx)
 }

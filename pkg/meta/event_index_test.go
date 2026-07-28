@@ -21,7 +21,7 @@ func openTestStore(t *testing.T) *Store {
 
 func TestEventIndexQueryFilter(t *testing.T) {
 	store := openTestStore(t)
-	idx := NewEventIndex(store.DB())
+	idx := NewEventIndex(store.Database())
 
 	events := []domain.Event{
 		{Onset: 100, Code: "stim_A", Type: domain.EventTypeStimulus, TrialID: "t1", Source: "bids", ChannelID: 0xFFFF},
@@ -50,7 +50,7 @@ func TestEventIndexQueryFilter(t *testing.T) {
 
 func TestEventIndexDeleteStudy(t *testing.T) {
 	store := openTestStore(t)
-	idx := NewEventIndex(store.DB())
+	idx := NewEventIndex(store.Database())
 	require.NoError(t, idx.ReplaceStudyEvents(context.Background(), "s1", []domain.Event{{Type: domain.EventTypeMarker, Onset: 1, Code: "x"}}))
 	require.NoError(t, idx.DeleteStudy(context.Background(), "s1"))
 	got, err := idx.Query(context.Background(), "s1", domain.QueryEventsFilter{})

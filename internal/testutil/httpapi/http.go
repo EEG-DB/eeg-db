@@ -23,7 +23,7 @@ import (
 // HTTPHarness owns an isolated database and an in-memory HTTP server.
 type HTTPHarness struct {
 	Server   *httpapi.HTTPServer
-	Database *db.DB
+	Database *db.Database
 	DataDir  string
 }
 

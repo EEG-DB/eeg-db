@@ -7,7 +7,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func (db *DB) validateWriteTarget(ctx context.Context, studyID string, channelID uint16, dataType uint8) error {
+func (db *Database) validateWriteTarget(ctx context.Context, studyID string, channelID uint16, dataType uint8) error {
 	study, err := db.store.Get(ctx, studyID)
 	if err != nil {
 		return err
@@ -33,7 +33,7 @@ func isContiguousIndices(indices []uint64) bool {
 }
 
 // WriteSample writes one int16 sample.
-func (db *DB) WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+func (db *Database) WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -55,7 +55,7 @@ func (db *DB) WriteSample(ctx context.Context, studyID string, channelID uint16,
 }
 
 // WriteSampleBatch writes int16 samples with explicit indices.
-func (db *DB) WriteSampleBatch(ctx context.Context, studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error) {
+func (db *Database) WriteSampleBatch(ctx context.Context, studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -88,7 +88,7 @@ func (db *DB) WriteSampleBatch(ctx context.Context, studyID string, channelID ui
 }
 
 // WriteContinuousBatch writes a contiguous typed sample block.
-func (db *DB) WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
+func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}

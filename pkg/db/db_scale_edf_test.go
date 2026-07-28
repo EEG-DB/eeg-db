@@ -31,9 +31,9 @@ func sstableTotalSize(study *domain.Study) int64 {
 	return total
 }
 
-// assertImportMatchesEDFDigital reads every channel from the DB and compares digital
+// assertImportMatchesEDFDigital reads every channel from the Database and compares digital
 // samples against the source EDF (record-by-record via edflib).
-func assertImportMatchesEDFDigital(t *testing.T, db *DB, study *domain.Study, edfPath string, numChannels, samplesPerChannel int) {
+func assertImportMatchesEDFDigital(t *testing.T, db *Database, study *domain.Study, edfPath string, numChannels, samplesPerChannel int) {
 	t.Helper()
 
 	edfReader, err := edflib.OpenRead(edfPath, false)
@@ -77,7 +77,7 @@ func assertImportMatchesEDFDigital(t *testing.T, db *DB, study *domain.Study, ed
 	t.Logf("digital integrity: %d channels x %d samples verified", numChannels, samplesPerChannel)
 }
 
-func openScaleImportTestDB(t *testing.T, durationSec int) *DB {
+func openScaleImportTestDB(t *testing.T, durationSec int) *Database {
 	t.Helper()
 	dir := t.TempDir()
 	opts := DefaultOptions()

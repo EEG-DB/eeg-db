@@ -10,7 +10,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-func (db *DB) openSSTableReader(ref domain.SSTableRef) (*sstable.Reader, error) {
+func (db *Database) openSSTableReader(ref domain.SSTableRef) (*sstable.Reader, error) {
 	path, err := db.ensureSSTableLocal(ref)
 	if err != nil {
 		return nil, err
@@ -18,7 +18,7 @@ func (db *DB) openSSTableReader(ref domain.SSTableRef) (*sstable.Reader, error) 
 	return sstable.NewReader(path)
 }
 
-func (db *DB) ensureSSTableLocal(ref domain.SSTableRef) (string, error) {
+func (db *Database) ensureSSTableLocal(ref domain.SSTableRef) (string, error) {
 	if ref.FilePath != "" {
 		if _, err := os.Stat(ref.FilePath); err == nil {
 			return ref.FilePath, nil
@@ -47,7 +47,7 @@ func (db *DB) ensureSSTableLocal(ref domain.SSTableRef) (string, error) {
 	return localPath, nil
 }
 
-func (db *DB) maybeOffloadSSTable(ctx context.Context, studyID string, ref *domain.SSTableRef) error {
+func (db *Database) maybeOffloadSSTable(ctx context.Context, studyID string, ref *domain.SSTableRef) error {
 	if db.coldStore == nil || db.opts.ColdOffloadLevel <= 0 {
 		return nil
 	}

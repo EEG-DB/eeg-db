@@ -16,7 +16,7 @@ type ColdStorageOptions struct {
 	S3           coldstorage.S3Config
 }
 
-func (db *DB) initColdStorage(opts ColdStorageOptions) error {
+func (db *Database) initColdStorage(opts ColdStorageOptions) error {
 	if !opts.Enabled {
 		return nil
 	}
@@ -33,7 +33,7 @@ func (db *DB) initColdStorage(opts ColdStorageOptions) error {
 	return nil
 }
 
-func (db *DB) writeInt16Direct(studyID string, channelID uint16, startIndex uint64, values []int16) error {
+func (db *Database) writeInt16Direct(studyID string, channelID uint16, startIndex uint64, values []int16) error {
 	if len(values) == 0 {
 		return nil
 	}
