@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,7 +16,85 @@ type CreateStudyRequest struct {
 	Name       string                     `json:"name" example:"Baseline Recording"`
 	Attributes domain.StudyAttrs          `json:"attributes"`
 	Channels   []domain.ChannelDef        `json:"channels"`
-	SourceFile *domain.SourceFileMetadata `json:"source_file,omitempty"`
+	SourceFile *SourceFileMetadataRequest `json:"source_file,omitempty"`
+}
+
+type SourceFileMetadataRequest struct {
+	OriginalName string `json:"original_name,omitempty"`
+	SourceURI    string `json:"source_uri,omitempty"`
+	Format       string `json:"format,omitempty"`
+	SHA256       string `json:"sha256,omitempty"`
+	SizeBytes    int64  `json:"size_bytes,omitempty"`
+}
+
+// StudyResponse is the public Study representation. Physical storage
+// references, event collections, and server-local source paths are exposed
+// only through their dedicated APIs.
+type StudyResponse struct {
+	StudyID             string                      `json:"study_id"`
+	Name                string                      `json:"name"`
+	CreatedAt           time.Time                   `json:"created_at"`
+	Attributes          domain.StudyAttrs           `json:"attributes"`
+	StartIndex          uint64                      `json:"start_index"`
+	EndIndex            uint64                      `json:"end_index"`
+	NumSamples          int64                       `json:"num_samples"`
+	SubjectID           string                      `json:"subject_id"`
+	PatientID           string                      `json:"patient_id"`
+	Channels            []domain.ChannelDef         `json:"channels"`
+	DataRecordDurSec    float64                     `json:"data_record_dur_sec,omitempty"`
+	RecordStartTime     time.Time                   `json:"record_start_time,omitempty"`
+	SourceFileFormat    string                      `json:"source_file_format,omitempty"`
+	SourceFormatWarning string                      `json:"source_format_warning,omitempty"`
+	SourceFile          *SourceFileMetadataResponse `json:"source_file,omitempty"`
+}
+
+type SourceFileMetadataResponse struct {
+	OriginalName    string    `json:"original_name,omitempty"`
+	SourceURI       string    `json:"source_uri,omitempty"`
+	Format          string    `json:"format,omitempty"`
+	SHA256          string    `json:"sha256,omitempty"`
+	SizeBytes       int64     `json:"size_bytes,omitempty"`
+	ModifiedAt      time.Time `json:"modified_at,omitempty"`
+	ImportedAt      time.Time `json:"imported_at,omitempty"`
+	ImportedBy      string    `json:"imported_by,omitempty"`
+	SoftwareVersion string    `json:"software_version,omitempty"`
+}
+
+func newStudyResponse(study *domain.Study) StudyResponse {
+	response := StudyResponse{
+		StudyID:             study.StudyID,
+		Name:                study.Name,
+		CreatedAt:           study.CreatedAt,
+		Attributes:          study.Attributes,
+		StartIndex:          study.StartIndex,
+		EndIndex:            study.EndIndex,
+		NumSamples:          study.NumSamples,
+		SubjectID:           study.SubjectID,
+		PatientID:           study.PatientID,
+		Channels:            study.Channels,
+		DataRecordDurSec:    study.DataRecordDurSec,
+		RecordStartTime:     study.RecordStartTime,
+		SourceFileFormat:    study.SourceFileFormat,
+		SourceFormatWarning: study.SourceFormatWarning,
+	}
+	if study.SourceFile != nil {
+		sourceURI := study.SourceFile.SourceURI
+		if sourceURI == study.SourceFile.StoredPath || filepath.IsAbs(sourceURI) {
+			sourceURI = ""
+		}
+		response.SourceFile = &SourceFileMetadataResponse{
+			OriginalName:    study.SourceFile.OriginalName,
+			SourceURI:       sourceURI,
+			Format:          study.SourceFile.Format,
+			SHA256:          study.SourceFile.SHA256,
+			SizeBytes:       study.SourceFile.SizeBytes,
+			ModifiedAt:      study.SourceFile.ModifiedAt,
+			ImportedAt:      study.SourceFile.ImportedAt,
+			ImportedBy:      study.SourceFile.ImportedBy,
+			SoftwareVersion: study.SourceFile.SoftwareVersion,
+		}
+	}
+	return response
 }
 
 // handleCreateStudy creates a new study
@@ -25,7 +104,7 @@ type CreateStudyRequest struct {
 // @Accept       json
 // @Produce      json
 // @Param        request  body      CreateStudyRequest  true  "Study creation request"
-// @Success      201      {object}  domain.Study
+// @Success      201      {object}  StudyResponse
 // @Failure      400      {object}  map[string]string
 // @Failure      409      {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
@@ -48,8 +127,16 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 		Name:       req.CreateStudyRequest.Name,
 		Attributes: req.CreateStudyRequest.Attributes,
 		Channels:   req.CreateStudyRequest.Channels,
-		SourceFile: req.CreateStudyRequest.SourceFile,
 		CreatedAt:  time.Now().UTC(),
+	}
+	if source := req.CreateStudyRequest.SourceFile; source != nil {
+		study.SourceFile = &domain.SourceFileMetadata{
+			OriginalName: source.OriginalName,
+			SourceURI:    source.SourceURI,
+			Format:       source.Format,
+			SHA256:       source.SHA256,
+			SizeBytes:    source.SizeBytes,
+		}
 	}
 	if study.SourceFile != nil {
 		if study.SourceFile.ImportedBy == "" {
@@ -68,7 +155,7 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, study)
+	writeJSON(w, http.StatusCreated, newStudyResponse(study))
 }
 
 // handleListStudies returns a list of all study IDs
@@ -102,7 +189,7 @@ func (s *databaseScope) handleListStudies(w http.ResponseWriter, r *http.Request
 // @Accept       json
 // @Produce      json
 // @Param        studyID  path      string  true  "Study ID"
-// @Success      200  {object}  domain.Study
+// @Success      200  {object}  StudyResponse
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
@@ -122,7 +209,7 @@ func (s *databaseScope) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.auditRequest(r, "get_study", studyID, nil)
-	writeJSON(w, http.StatusOK, study)
+	writeJSON(w, http.StatusOK, newStudyResponse(study))
 }
 
 // UpdateStudyRequest represents the request body for updating a study
@@ -141,7 +228,7 @@ type UpdateStudyRequest struct {
 // @Produce      json
 // @Param        studyID  path      string             true  "Study ID"
 // @Param        request  body      UpdateStudyRequest  true  "Study update request"
-// @Success      200      {object}  domain.Study
+// @Success      200      {object}  StudyResponse
 // @Failure      400      {object}  map[string]string
 // @Failure      404      {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
@@ -185,7 +272,7 @@ func (s *databaseScope) handleUpdateStudy(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeJSON(w, http.StatusOK, study)
+	writeJSON(w, http.StatusOK, newStudyResponse(study))
 }
 
 // handleDeleteStudy deletes a study
@@ -256,8 +343,12 @@ func (s *databaseScope) handleSearchStudies(w http.ResponseWriter, r *http.Reque
 		"attrs": attrs,
 		"count": len(results),
 	})
+	responses := make([]StudyResponse, 0, len(results))
+	for _, study := range results {
+		responses = append(responses, newStudyResponse(study))
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"studies": results,
+		"studies": responses,
 		"count":   len(results),
 	})
 }

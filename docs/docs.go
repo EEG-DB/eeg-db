@@ -796,7 +796,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/domain.Study"
+                            "$ref": "#/definitions/httpapi.StudyResponse"
                         }
                     },
                     "400": {
@@ -931,7 +931,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/domain.Study"
+                            "$ref": "#/definitions/httpapi.StudyResponse"
                         }
                     },
                     "400": {
@@ -995,7 +995,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/domain.Study"
+                            "$ref": "#/definitions/httpapi.StudyResponse"
                         }
                     },
                     "400": {
@@ -2873,17 +2873,6 @@ const docTemplate = `{
                 }
             }
         },
-        "domain.IndexRange": {
-            "type": "object",
-            "properties": {
-                "end": {
-                    "type": "integer"
-                },
-                "start": {
-                    "type": "integer"
-                }
-            }
-        },
         "domain.QualityAnnotation": {
             "type": "object",
             "properties": {
@@ -3004,7 +2993,8 @@ const docTemplate = `{
                 "issue_breakdown": {
                     "type": "object",
                     "additionalProperties": {
-                        "type": "number"
+                        "type": "number",
+                        "format": "float64"
                     }
                 },
                 "score": {
@@ -3058,144 +3048,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "worst_severity": {
-                    "type": "string"
-                }
-            }
-        },
-        "domain.SSTableRef": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "data_size": {
-                    "type": "integer"
-                },
-                "file_path": {
-                    "type": "string"
-                },
-                "index_range": {
-                    "$ref": "#/definitions/domain.IndexRange"
-                },
-                "level": {
-                    "description": "0=L0 flush, 1=L1 compact, ...",
-                    "type": "integer"
-                },
-                "num_blocks": {
-                    "type": "integer"
-                },
-                "remote_key": {
-                    "description": "cold tier object key (S3/local cold dir)",
-                    "type": "string"
-                },
-                "shard_id": {
-                    "type": "string"
-                },
-                "tombstone": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "domain.SourceFileMetadata": {
-            "type": "object",
-            "properties": {
-                "format": {
-                    "type": "string"
-                },
-                "imported_at": {
-                    "type": "string"
-                },
-                "imported_by": {
-                    "type": "string"
-                },
-                "modified_at": {
-                    "type": "string"
-                },
-                "original_name": {
-                    "type": "string"
-                },
-                "sha256": {
-                    "type": "string"
-                },
-                "size_bytes": {
-                    "type": "integer"
-                },
-                "software_version": {
-                    "type": "string"
-                },
-                "source_uri": {
-                    "type": "string"
-                },
-                "stored_path": {
-                    "type": "string"
-                }
-            }
-        },
-        "domain.Study": {
-            "type": "object",
-            "properties": {
-                "attributes": {
-                    "$ref": "#/definitions/domain.StudyAttrs"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.ChannelDef"
-                    }
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "data_record_dur_sec": {
-                    "description": "EDF data record duration (seconds)",
-                    "type": "number"
-                },
-                "end_index": {
-                    "type": "integer"
-                },
-                "events": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.Event"
-                    }
-                },
-                "name": {
-                    "type": "string"
-                },
-                "num_samples": {
-                    "type": "integer"
-                },
-                "patient_id": {
-                    "type": "string"
-                },
-                "record_start_time": {
-                    "description": "EDF recording start (UTC)",
-                    "type": "string"
-                },
-                "source_file": {
-                    "$ref": "#/definitions/domain.SourceFileMetadata"
-                },
-                "source_file_format": {
-                    "description": "edf|edfplus|bdf|bdfplus (from EDFlib, not extension)",
-                    "type": "string"
-                },
-                "source_format_warning": {
-                    "description": "set when extension mismatches content",
-                    "type": "string"
-                },
-                "sstable_files": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.SSTableRef"
-                    }
-                },
-                "start_index": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "subject_id": {
                     "type": "string"
                 }
             }
@@ -3283,7 +3135,7 @@ const docTemplate = `{
                     "example": "Baseline Recording"
                 },
                 "source_file": {
-                    "$ref": "#/definitions/domain.SourceFileMetadata"
+                    "$ref": "#/definitions/httpapi.SourceFileMetadataRequest"
                 }
             }
         },
@@ -3315,7 +3167,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source_file": {
-                    "$ref": "#/definitions/domain.SourceFileMetadata"
+                    "$ref": "#/definitions/httpapi.SourceFileMetadataResponse"
                 },
                 "source_file_format": {
                     "description": "from EDFlib content, not filename",
@@ -3334,6 +3186,111 @@ const docTemplate = `{
                 "study_id": {
                     "type": "string",
                     "example": "1792181234567892992"
+                }
+            }
+        },
+        "httpapi.SourceFileMetadataRequest": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "original_name": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "source_uri": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpapi.SourceFileMetadataResponse": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "imported_at": {
+                    "type": "string"
+                },
+                "imported_by": {
+                    "type": "string"
+                },
+                "modified_at": {
+                    "type": "string"
+                },
+                "original_name": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "software_version": {
+                    "type": "string"
+                },
+                "source_uri": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpapi.StudyResponse": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/definitions/domain.StudyAttrs"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.ChannelDef"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "data_record_dur_sec": {
+                    "type": "number"
+                },
+                "end_index": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "num_samples": {
+                    "type": "integer"
+                },
+                "patient_id": {
+                    "type": "string"
+                },
+                "record_start_time": {
+                    "type": "string"
+                },
+                "source_file": {
+                    "$ref": "#/definitions/httpapi.SourceFileMetadataResponse"
+                },
+                "source_file_format": {
+                    "type": "string"
+                },
+                "source_format_warning": {
+                    "type": "string"
+                },
+                "start_index": {
+                    "type": "integer"
+                },
+                "study_id": {
+                    "type": "string"
+                },
+                "subject_id": {
+                    "type": "string"
                 }
             }
         },

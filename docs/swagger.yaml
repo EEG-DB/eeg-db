@@ -211,13 +211,6 @@ definitions:
       type:
         type: string
     type: object
-  domain.IndexRange:
-    properties:
-      end:
-        type: integer
-      start:
-        type: integer
-    type: object
   domain.QualityAnnotation:
     properties:
       algorithm:
@@ -298,6 +291,7 @@ definitions:
         type: string
       issue_breakdown:
         additionalProperties:
+          format: float64
           type: number
         type: object
       score:
@@ -334,99 +328,6 @@ definitions:
       updated_at:
         type: string
       worst_severity:
-        type: string
-    type: object
-  domain.SSTableRef:
-    properties:
-      created_at:
-        type: string
-      data_size:
-        type: integer
-      file_path:
-        type: string
-      index_range:
-        $ref: '#/definitions/domain.IndexRange'
-      level:
-        description: 0=L0 flush, 1=L1 compact, ...
-        type: integer
-      num_blocks:
-        type: integer
-      remote_key:
-        description: cold tier object key (S3/local cold dir)
-        type: string
-      shard_id:
-        type: string
-      tombstone:
-        type: boolean
-    type: object
-  domain.SourceFileMetadata:
-    properties:
-      format:
-        type: string
-      imported_at:
-        type: string
-      imported_by:
-        type: string
-      modified_at:
-        type: string
-      original_name:
-        type: string
-      sha256:
-        type: string
-      size_bytes:
-        type: integer
-      software_version:
-        type: string
-      source_uri:
-        type: string
-      stored_path:
-        type: string
-    type: object
-  domain.Study:
-    properties:
-      attributes:
-        $ref: '#/definitions/domain.StudyAttrs'
-      channels:
-        items:
-          $ref: '#/definitions/domain.ChannelDef'
-        type: array
-      created_at:
-        type: string
-      data_record_dur_sec:
-        description: EDF data record duration (seconds)
-        type: number
-      end_index:
-        type: integer
-      events:
-        items:
-          $ref: '#/definitions/domain.Event'
-        type: array
-      name:
-        type: string
-      num_samples:
-        type: integer
-      patient_id:
-        type: string
-      record_start_time:
-        description: EDF recording start (UTC)
-        type: string
-      source_file:
-        $ref: '#/definitions/domain.SourceFileMetadata'
-      source_file_format:
-        description: edf|edfplus|bdf|bdfplus (from EDFlib, not extension)
-        type: string
-      source_format_warning:
-        description: set when extension mismatches content
-        type: string
-      sstable_files:
-        items:
-          $ref: '#/definitions/domain.SSTableRef'
-        type: array
-      start_index:
-        type: integer
-      study_id:
-        type: string
-      subject_id:
         type: string
     type: object
   domain.StudyAttrs:
@@ -486,7 +387,7 @@ definitions:
         example: Baseline Recording
         type: string
       source_file:
-        $ref: '#/definitions/domain.SourceFileMetadata'
+        $ref: '#/definitions/httpapi.SourceFileMetadataRequest'
     type: object
   httpapi.ImportEDFResponse:
     description: Import result; study_id is always server-generated and returned in
@@ -509,7 +410,7 @@ definitions:
       resume_job_id:
         type: string
       source_file:
-        $ref: '#/definitions/domain.SourceFileMetadata'
+        $ref: '#/definitions/httpapi.SourceFileMetadataResponse'
       source_file_format:
         description: from EDFlib content, not filename
         example: bdfplus
@@ -522,6 +423,75 @@ definitions:
         type: integer
       study_id:
         example: "1792181234567892992"
+        type: string
+    type: object
+  httpapi.SourceFileMetadataRequest:
+    properties:
+      format:
+        type: string
+      original_name:
+        type: string
+      sha256:
+        type: string
+      size_bytes:
+        type: integer
+      source_uri:
+        type: string
+    type: object
+  httpapi.SourceFileMetadataResponse:
+    properties:
+      format:
+        type: string
+      imported_at:
+        type: string
+      imported_by:
+        type: string
+      modified_at:
+        type: string
+      original_name:
+        type: string
+      sha256:
+        type: string
+      size_bytes:
+        type: integer
+      software_version:
+        type: string
+      source_uri:
+        type: string
+    type: object
+  httpapi.StudyResponse:
+    properties:
+      attributes:
+        $ref: '#/definitions/domain.StudyAttrs'
+      channels:
+        items:
+          $ref: '#/definitions/domain.ChannelDef'
+        type: array
+      created_at:
+        type: string
+      data_record_dur_sec:
+        type: number
+      end_index:
+        type: integer
+      name:
+        type: string
+      num_samples:
+        type: integer
+      patient_id:
+        type: string
+      record_start_time:
+        type: string
+      source_file:
+        $ref: '#/definitions/httpapi.SourceFileMetadataResponse'
+      source_file_format:
+        type: string
+      source_format_warning:
+        type: string
+      start_index:
+        type: integer
+      study_id:
+        type: string
+      subject_id:
         type: string
     type: object
   httpapi.UpdateStudyRequest:
@@ -1258,7 +1228,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/domain.Study'
+            $ref: '#/definitions/httpapi.StudyResponse'
         "400":
           description: Bad Request
           schema:
@@ -1335,7 +1305,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/domain.Study'
+            $ref: '#/definitions/httpapi.StudyResponse'
         "400":
           description: Bad Request
           schema:
@@ -1378,7 +1348,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/domain.Study'
+            $ref: '#/definitions/httpapi.StudyResponse'
         "400":
           description: Bad Request
           schema:

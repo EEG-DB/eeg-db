@@ -19,18 +19,18 @@ const maxImportEDFUploadBytes int64 = 2 << 30 // 2 GiB
 // study_id is assigned by the server in the response body (not a required upload field).
 // @Description Import result; study_id is always server-generated and returned in the response.
 type ImportEDFResponse struct {
-	StudyID             string                     `json:"study_id" example:"1792181234567892992"`
-	Name                string                     `json:"name" example:"1792181234567892992"`
-	Channels            []domain.ChannelDef        `json:"channels"`
-	NumSamples          int64                      `json:"num_samples" example:"153600"`
-	StartIndex          uint64                     `json:"start_index"`
-	EndIndex            uint64                     `json:"end_index"`
-	SSTablePath         string                     `json:"sstable_path,omitempty"`
-	Attributes          domain.StudyAttrs          `json:"attributes"`
-	SourceFileFormat    string                     `json:"source_file_format" example:"bdfplus"` // from EDFlib content, not filename
-	SourceFormatWarning string                     `json:"source_format_warning,omitempty"`
-	SourceFile          *domain.SourceFileMetadata `json:"source_file,omitempty"`
-	ResumeJobID         string                     `json:"resume_job_id,omitempty"`
+	StudyID             string                      `json:"study_id" example:"1792181234567892992"`
+	Name                string                      `json:"name" example:"1792181234567892992"`
+	Channels            []domain.ChannelDef         `json:"channels"`
+	NumSamples          int64                       `json:"num_samples" example:"153600"`
+	StartIndex          uint64                      `json:"start_index"`
+	EndIndex            uint64                      `json:"end_index"`
+	SSTablePath         string                      `json:"sstable_path,omitempty"`
+	Attributes          domain.StudyAttrs           `json:"attributes"`
+	SourceFileFormat    string                      `json:"source_file_format" example:"bdfplus"` // from EDFlib content, not filename
+	SourceFormatWarning string                      `json:"source_format_warning,omitempty"`
+	SourceFile          *SourceFileMetadataResponse `json:"source_file,omitempty"`
+	ResumeJobID         string                      `json:"resume_job_id,omitempty"`
 }
 
 func toImportEDFResponse(study *domain.Study) ImportEDFResponse {
@@ -44,7 +44,9 @@ func toImportEDFResponse(study *domain.Study) ImportEDFResponse {
 		Attributes:          study.Attributes,
 		SourceFileFormat:    study.SourceFileFormat,
 		SourceFormatWarning: study.SourceFormatWarning,
-		SourceFile:          study.SourceFile,
+	}
+	if metadata := newStudyResponse(study).SourceFile; metadata != nil {
+		resp.SourceFile = metadata
 	}
 	if len(study.SSTableFiles) > 0 {
 		resp.SSTablePath = study.SSTableFiles[0].FilePath
