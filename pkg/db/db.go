@@ -2,13 +2,13 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 
-	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -39,6 +39,8 @@ type Database struct {
 	edfImporter *ingest.EDFImporter
 	logger      *slog.Logger
 	opMu        sync.RWMutex
+	closeOnce   sync.Once
+	closeErr    error
 	background  backgroundWorkers
 	runtime     *Runtime
 	maintenance *Maintenance
@@ -56,11 +58,13 @@ type Database struct {
 //   - create SSTable importer for file import paths
 //   - recover WAL-backed hot data
 //   - start optional flush, GC, and compaction loops
-func Open(opts Options) (*Database, error) {
+func Open(opts Options) (result *Database, err error) {
 	defer logging.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
 
 	applyOptionsDefaults(&opts)
-	eegcodec.SetSegmentDurationSec(opts.SegmentDurationSec)
+	if err := configureSegmentDuration(opts.SegmentDurationSec); err != nil {
+		return nil, err
+	}
 
 	if err := os.MkdirAll(opts.DataDir, 0755); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
@@ -85,7 +89,7 @@ func Open(opts Options) (*Database, error) {
 	eventIndex := meta.NewEventIndex(store.Database())
 	wal, err := engine.NewWAL(walDir)
 	if err != nil {
-		return nil, fmt.Errorf("open wal: %w", err)
+		return nil, errors.Join(fmt.Errorf("open wal: %w", err), store.Close())
 	}
 
 	db := &Database{
@@ -110,6 +114,11 @@ func Open(opts Options) (*Database, error) {
 		logger:      dbLog,
 		background:  newBackgroundWorkers(),
 	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, db.closeResources(false))
+		}
+	}()
 	db.runtime = &Runtime{
 		database: db,
 		auditLog: opts.AuditLogger,
@@ -169,22 +178,38 @@ func Open(opts Options) (*Database, error) {
 	return db, nil
 }
 
-// Close closes the database
+// Close closes the database and returns every flush or resource-release error.
 func (db *Database) Close() error {
+	if db == nil {
+		return nil
+	}
+	db.closeOnce.Do(func() {
+		db.closeErr = db.closeResources(true)
+	})
+	return db.closeErr
+}
+
+func (db *Database) closeResources(flush bool) error {
 	db.logger.Info("closing database")
 
 	db.stopBackgroundGC()
 	db.stopBackgroundCompaction()
 
-	// Stop background flush
-	db.memtables.StopBackgroundFlush()
+	if db.memtables != nil {
+		db.memtables.StopBackgroundFlush()
+	}
 
-	if !db.opts.SkipFlushOnClose {
+	db.opMu.Lock()
+	defer db.opMu.Unlock()
+
+	var errs []error
+	if flush && !db.opts.SkipFlushOnClose && db.memtables != nil {
 		db.logger.Info("flushing all memtables before close")
 		studyIDs := db.memtables.GetAllStudyIDs()
 		for _, studyID := range studyIDs {
 			if err := db.FlushMemTable(context.Background(), studyID); err != nil {
 				db.logger.Warn("flush on close failed", "study_id", studyID, "err", err)
+				errs = append(errs, fmt.Errorf("flush study %s: %w", studyID, err))
 			}
 		}
 	}
@@ -192,15 +217,17 @@ func (db *Database) Close() error {
 	if db.wal != nil {
 		if err := db.wal.Close(); err != nil {
 			db.logger.Warn("wal close error", "err", err)
+			errs = append(errs, fmt.Errorf("close WAL: %w", err))
 		}
 	}
 	if db.store != nil {
 		if err := db.store.Close(); err != nil {
 			db.logger.Warn("meta store close error", "err", err)
+			errs = append(errs, fmt.Errorf("close metadata store: %w", err))
 		}
 	}
 	db.logger.Info("database closed")
-	return nil
+	return errors.Join(errs...)
 }
 
 // QueryChannel reads all samples for a channel from a study's SSTables and memtable
