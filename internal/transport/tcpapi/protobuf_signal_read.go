@@ -13,7 +13,7 @@ import (
 
 const maxReadBatchSamples = 65536
 
-func (s *TCPServer) handleProtobufReadBatch(ctx context.Context, conn net.Conn, request *protocolv1.ReadBatchRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufReadBatch(ctx context.Context, conn net.Conn, request *protocolv1.ReadBatchRequest) (*protocolv1.Envelope, error) {
 	channelID, endIndex, err := validateProtobufRead(request.GetStudyId(), request.GetChannelId(), request.GetStartIndex(), request.GetSampleCount())
 	if err != nil {
 		return nil, err
@@ -35,7 +35,7 @@ func (s *TCPServer) handleProtobufReadBatch(ctx context.Context, conn net.Conn, 
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufReadCompressedBatch(ctx context.Context, conn net.Conn, request *protocolv1.ReadCompressedBatchRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufReadCompressedBatch(ctx context.Context, conn net.Conn, request *protocolv1.ReadCompressedBatchRequest) (*protocolv1.Envelope, error) {
 	channelID, endIndex, err := validateProtobufRead(request.GetStudyId(), request.GetChannelId(), request.GetStartIndex(), request.GetSampleCount())
 	if err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func (s *TCPServer) handleProtobufReadCompressedBatch(ctx context.Context, conn 
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufQueryChannel(ctx context.Context, conn net.Conn, request *protocolv1.QueryChannelRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn net.Conn, request *protocolv1.QueryChannelRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -129,7 +129,7 @@ func (s *TCPServer) handleProtobufQueryChannel(ctx context.Context, conn net.Con
 		return nil, protobufServiceError(err)
 	}
 	s.services.Audit("query_channel", request.GetStudyId(), map[string]interface{}{
-		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
+		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
 		"sample_count": count, "data_type": dataType, "physical": physical, "references": references,
 	})
 	return queryChannelEnvelope(request, startIndex, raw, count, wireType, physical, unit, request.GetReferenceChannelIds(), 0, 0), nil
@@ -152,7 +152,7 @@ func validateProtobufRead(studyID string, rawChannelID uint32, startIndex uint64
 	return uint16(rawChannelID), endIndex, nil
 }
 
-func (s *TCPServer) queryTypedByIndex(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType, startIndex, endIndex uint64) (any, error) {
+func (s *protobufSession) queryTypedByIndex(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType, startIndex, endIndex uint64) (any, error) {
 	switch dataType {
 	case protocolv1.DataType_DATA_TYPE_INT16:
 		return s.services.QueryChannelByIndex(ctx, studyID, channelID, startIndex, endIndex)
@@ -191,7 +191,7 @@ func encodeCompressedSamples(samples any, codec eegcodec.BlockCodec, sampleRate 
 	}
 }
 
-func (s *TCPServer) queryProtobufChannel(ctx context.Context, request *protocolv1.QueryChannelRequest, channelID uint16, refs []uint16, dataType uint8, useIndex, useTime bool) (any, bool, string, error) {
+func (s *protobufSession) queryProtobufChannel(ctx context.Context, request *protocolv1.QueryChannelRequest, channelID uint16, refs []uint16, dataType uint8, useIndex, useTime bool) (any, bool, string, error) {
 	startIndex, endIndex := request.GetStartIndex(), request.GetEndIndex()
 	startTime, endTime := request.GetStartTimeUs(), request.GetEndTimeUs()
 	if len(refs) > 0 {
@@ -247,7 +247,7 @@ func (s *TCPServer) queryProtobufChannel(ctx context.Context, request *protocolv
 	return samples, false, "", nil
 }
 
-func (s *TCPServer) queryTypedByTime(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType, startTime, endTime int64) (any, error) {
+func (s *protobufSession) queryTypedByTime(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType, startTime, endTime int64) (any, error) {
 	switch dataType {
 	case protocolv1.DataType_DATA_TYPE_INT16:
 		return s.services.QueryChannelRange(ctx, studyID, channelID, startTime, endTime)
@@ -264,7 +264,7 @@ func (s *TCPServer) queryTypedByTime(ctx context.Context, studyID string, channe
 	}
 }
 
-func (s *TCPServer) queryTypedAll(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType) (any, error) {
+func (s *protobufSession) queryTypedAll(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType) (any, error) {
 	switch dataType {
 	case protocolv1.DataType_DATA_TYPE_INT16:
 		return s.services.QueryChannel(ctx, studyID, channelID)
@@ -318,14 +318,14 @@ func physicalSamples(study *domain.Study, channelID uint16, samples []int16) ([]
 	return domain.Int16SamplesToPhysical(samples, physicalMin, physicalMax), unit
 }
 
-func (s *TCPServer) auditProtobufRead(conn net.Conn, studyID string, channelID uint16, startIndex, endIndex uint64, count uint32, dataType protocolv1.DataType, mode string) {
+func (s *protobufSession) auditProtobufRead(conn net.Conn, studyID string, channelID uint16, startIndex, endIndex uint64, count uint32, dataType protocolv1.DataType, mode string) {
 	s.services.Audit("query_channel", studyID, map[string]interface{}{
-		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
+		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
 		"idx_start": startIndex, "idx_end": endIndex, "sample_count": count, "data_type": dataType.String(), "mode": mode,
 	})
 }
 
-func (s *TCPServer) channelSampleRate(ctx context.Context, studyID string, channelID uint16) float64 {
+func (s *protobufSession) channelSampleRate(ctx context.Context, studyID string, channelID uint16) float64 {
 	study, err := s.services.GetStudy(ctx, studyID)
 	if err != nil {
 		return 0

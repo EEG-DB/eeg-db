@@ -13,7 +13,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/idgen"
 )
 
-func (s *TCPServer) handleProtobufCreateStudy(ctx context.Context, request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {
 	if request.GetName() == "" {
 		return nil, invalidProtobufRequest("name is required")
 	}
@@ -50,7 +50,7 @@ func (s *TCPServer) handleProtobufCreateStudy(ctx context.Context, request *prot
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufListStudies(ctx context.Context, conn net.Conn) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufListStudies(ctx context.Context, conn net.Conn) (*protocolv1.Envelope, error) {
 	ids := s.services.ListStudies(ctx)
 	studies := make([]*protocolv1.Study, 0, len(ids))
 	for _, id := range ids {
@@ -62,14 +62,14 @@ func (s *TCPServer) handleProtobufListStudies(ctx context.Context, conn net.Conn
 		studies = append(studies, studyToProto(study))
 	}
 	s.services.Audit("list_studies", "", map[string]interface{}{
-		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "count": len(studies),
+		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "count": len(studies),
 	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ListStudiesResponse{
 		ListStudiesResponse: &protocolv1.ListStudiesResponse{Studies: studies},
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufGetStudy(ctx context.Context, conn net.Conn, request *protocolv1.GetStudyRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufGetStudy(ctx context.Context, conn net.Conn, request *protocolv1.GetStudyRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -78,14 +78,14 @@ func (s *TCPServer) handleProtobufGetStudy(ctx context.Context, conn net.Conn, r
 		return nil, protobufServiceError(err)
 	}
 	s.services.Audit("get_study", request.GetStudyId(), map[string]interface{}{
-		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(),
+		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(),
 	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_GetStudyResponse{
 		GetStudyResponse: &protocolv1.GetStudyResponse{Study: studyToProto(study)},
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufSearchStudies(ctx context.Context, conn net.Conn, request *protocolv1.SearchStudiesRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufSearchStudies(ctx context.Context, conn net.Conn, request *protocolv1.SearchStudiesRequest) (*protocolv1.Envelope, error) {
 	studies, err := s.services.FindStudies(ctx, request.GetAttributes())
 	if err != nil {
 		return nil, protobufServiceError(err)
@@ -95,14 +95,14 @@ func (s *TCPServer) handleProtobufSearchStudies(ctx context.Context, conn net.Co
 		out = append(out, studyToProto(study))
 	}
 	s.services.Audit("search_studies", "", map[string]interface{}{
-		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "attrs": request.GetAttributes(), "count": len(out),
+		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "attrs": request.GetAttributes(), "count": len(out),
 	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_SearchStudiesResponse{
 		SearchStudiesResponse: &protocolv1.SearchStudiesResponse{Studies: out},
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufUpdateStudy(ctx context.Context, request *protocolv1.UpdateStudyRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, request *protocolv1.UpdateStudyRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -131,12 +131,12 @@ func (s *TCPServer) handleProtobufUpdateStudy(ctx context.Context, request *prot
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufDeleteStudy(ctx context.Context, conn net.Conn, request *protocolv1.DeleteStudyRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufDeleteStudy(ctx context.Context, conn net.Conn, request *protocolv1.DeleteStudyRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
 	if err := s.services.DeleteStudyWithAuditDetail(ctx, request.GetStudyId(), map[string]interface{}{
-		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(),
+		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(),
 	}); err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -145,7 +145,7 @@ func (s *TCPServer) handleProtobufDeleteStudy(ctx context.Context, conn net.Conn
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufWriteSample(ctx context.Context, request *protocolv1.WriteSampleRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufWriteSample(ctx context.Context, request *protocolv1.WriteSampleRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -166,7 +166,7 @@ func (s *TCPServer) handleProtobufWriteSample(ctx context.Context, request *prot
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufWriteBatch(ctx context.Context, request *protocolv1.WriteBatchRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufWriteBatch(ctx context.Context, request *protocolv1.WriteBatchRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -193,7 +193,7 @@ func (s *TCPServer) handleProtobufWriteBatch(ctx context.Context, request *proto
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufFlushStudy(ctx context.Context, request *protocolv1.FlushStudyRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufFlushStudy(ctx context.Context, request *protocolv1.FlushStudyRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -205,7 +205,7 @@ func (s *TCPServer) handleProtobufFlushStudy(ctx context.Context, request *proto
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufWriteEvents(ctx context.Context, request *protocolv1.WriteEventsRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufWriteEvents(ctx context.Context, request *protocolv1.WriteEventsRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -228,7 +228,7 @@ func (s *TCPServer) handleProtobufWriteEvents(ctx context.Context, request *prot
 	}}, nil
 }
 
-func (s *TCPServer) handleProtobufReadEvents(ctx context.Context, conn net.Conn, request *protocolv1.ReadEventsRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufReadEvents(ctx context.Context, conn net.Conn, request *protocolv1.ReadEventsRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -245,7 +245,7 @@ func (s *TCPServer) handleProtobufReadEvents(ctx context.Context, conn net.Conn,
 		out = append(out, eventToProto(event))
 	}
 	s.services.Audit("query_events", request.GetStudyId(), map[string]interface{}{
-		"protocol": "tcp", "remote_addr": conn.RemoteAddr().String(), "count": len(out),
+		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "count": len(out),
 	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadEventsResponse{
 		ReadEventsResponse: &protocolv1.ReadEventsResponse{Events: out},
@@ -278,7 +278,7 @@ func eventFilterFromProto(filter *protocolv1.EventFilter) (domain.QueryEventsFil
 	return out, nil
 }
 
-func (s *TCPServer) handleProtobufStats(ctx context.Context) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufStats(ctx context.Context) (*protocolv1.Envelope, error) {
 	response := &protocolv1.StatsResponse{StudyCount: uint64(len(s.services.ListStudies(ctx)))}
 	storage := s.services.StorageStats(ctx)
 	response.ReferencedSstableCount = nonNegativeUint64(numberFromMap(storage, "referenced_sstables"))

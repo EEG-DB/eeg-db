@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -16,6 +17,12 @@ type protobufRequestError struct {
 	code      protocolv1.ErrorCode
 	message   string
 	retryable bool
+}
+
+type protobufSession struct {
+	*TCPServer
+	services   application.TCPServices
+	databaseID string
 }
 
 func (e *protobufRequestError) Error() string { return e.message }
@@ -57,7 +64,7 @@ func protobufServiceError(err error) error {
 	}
 }
 
-func (s *TCPServer) dispatchProtobufEnvelope(ctx context.Context, conn net.Conn, request *protocolv1.Envelope) (*protocolv1.Envelope, bool) {
+func (s *protobufSession) dispatchProtobufEnvelope(ctx context.Context, conn net.Conn, request *protocolv1.Envelope) (*protocolv1.Envelope, bool) {
 	var (
 		response *protocolv1.Envelope
 		err      error
@@ -112,7 +119,7 @@ func (s *TCPServer) dispatchProtobufEnvelope(ctx context.Context, conn net.Conn,
 		}
 		response = protobufErrorEnvelope(requestErr.code, requestErr.message, requestErr.retryable)
 	}
-	return protobufResponse(request.GetRequestId(), response), false
+	return protobufResponse(request.GetRequestId(), request.GetDatabaseId(), response), false
 }
 
 func protobufErrorEnvelope(code protocolv1.ErrorCode, message string, retryable bool) *protocolv1.Envelope {
@@ -191,7 +198,7 @@ func protobufMessageName(envelope *protocolv1.Envelope) string {
 	}
 }
 
-func (s *TCPServer) logProtobufRequest(connectionID string, requestID uint64, remote, client, messageName string, payloadBytes int, outcome string, started time.Time) {
+func (s *TCPServer) logProtobufRequest(connectionID string, requestID uint64, databaseID, remote, client, messageName string, payloadBytes int, outcome string, started time.Time) {
 	elapsed := time.Since(started)
 	operation := "tcp_" + messageName
 	logging.ObserveOperation(operation, elapsed)
@@ -199,6 +206,7 @@ func (s *TCPServer) logProtobufRequest(connectionID string, requestID uint64, re
 		"protocol", "tcp",
 		"connection_id", connectionID,
 		"request_id", requestID,
+		"database_id", databaseID,
 		"remote", remote,
 		"client", client,
 		"message", messageName,

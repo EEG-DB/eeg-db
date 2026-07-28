@@ -91,6 +91,7 @@ func main() {
 func envelope(requestID uint64, value *protocolv1.Envelope) *protocolv1.Envelope {
 	value.ProtocolVersion = tcpapi.ProtobufProtocolVersion
 	value.RequestId = requestID
+	value.DatabaseId = "default"
 	return value
 }
 

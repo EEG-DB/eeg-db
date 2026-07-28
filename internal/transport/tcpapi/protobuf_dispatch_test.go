@@ -26,10 +26,11 @@ func TestProtobufMessageAuthorization(t *testing.T) {
 }
 
 func TestDispatchProtobufHeartbeatCorrelatesRequest(t *testing.T) {
-	server := NewTCPServer(tcpTestServices(), TCPServerConfig{}, nil)
+	server := &protobufSession{TCPServer: NewTCPServer(nil, TCPServerConfig{}, nil), services: tcpTestServices(), databaseID: "default"}
 	request := &protocolv1.Envelope{
 		ProtocolVersion: ProtobufProtocolVersion,
 		RequestId:       42,
+		DatabaseId:      "default",
 		Body: &protocolv1.Envelope_HeartbeatRequest{
 			HeartbeatRequest: &protocolv1.HeartbeatRequest{},
 		},
@@ -45,10 +46,11 @@ func TestDispatchProtobufHeartbeatCorrelatesRequest(t *testing.T) {
 }
 
 func TestDispatchProtobufUnsupportedResponseDoesNotClose(t *testing.T) {
-	server := NewTCPServer(tcpTestServices(), TCPServerConfig{}, nil)
+	server := &protobufSession{TCPServer: NewTCPServer(nil, TCPServerConfig{}, nil), services: tcpTestServices(), databaseID: "default"}
 	request := &protocolv1.Envelope{
 		ProtocolVersion: ProtobufProtocolVersion,
 		RequestId:       7,
+		DatabaseId:      "default",
 		Body: &protocolv1.Envelope_HandshakeResponse{
 			HandshakeResponse: &protocolv1.HandshakeResponse{},
 		},
@@ -78,12 +80,13 @@ func TestDispatchProtobufPassesSessionContext(t *testing.T) {
 		TCPStudyService: services.TCPStudyService,
 		received:        received,
 	}
-	server := NewTCPServer(services, TCPServerConfig{}, nil)
+	server := &protobufSession{TCPServer: NewTCPServer(nil, TCPServerConfig{}, nil), services: services, databaseID: "default"}
 	type contextKey struct{}
 	sessionCtx := context.WithValue(context.Background(), contextKey{}, "session")
 	request := &protocolv1.Envelope{
 		ProtocolVersion: ProtobufProtocolVersion,
 		RequestId:       8,
+		DatabaseId:      "default",
 		Body: &protocolv1.Envelope_CreateStudyRequest{
 			CreateStudyRequest: &protocolv1.CreateStudyRequest{Name: "context-test"},
 		},

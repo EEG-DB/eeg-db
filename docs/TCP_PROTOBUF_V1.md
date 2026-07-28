@@ -24,6 +24,13 @@ The receiver must validate the length before allocating the envelope buffer
 and must calculate CRC over the received bytes rather than a reserialized
 message.
 
+## Database selection
+
+Every request `Envelope` must set `database_id`. The handshake selects and
+authenticates one database for the connection. Every later request must repeat
+the same value; attempts to switch databases return `ERROR_CODE_INVALID_REQUEST`
+without closing the connection. Responses echo the selected `database_id`.
+
 ## Recovery after authentication
 
 An authenticated connection is not closed because of a bad magic value,

@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/stretchr/testify/require"
 )
@@ -18,13 +17,14 @@ func TestTCPAccessLogCanUseSeparateFile(t *testing.T) {
 		AccessPath:    path,
 	})
 	require.NoError(t, err)
-	server := NewTCPServer(application.TCPServices{}, TCPServerConfig{
+	server := NewTCPServer(nil, TCPServerConfig{
 		AccessLogEnabled: true,
 	}, logFiles.AccessLogger("tcp.access"))
 
 	server.logProtobufRequest(
 		"connection-1",
 		1,
+		"default",
 		"127.0.0.1:1234",
 		"test-client",
 		"write_batch",
@@ -41,6 +41,7 @@ func TestTCPAccessLogCanUseSeparateFile(t *testing.T) {
 	require.Contains(t, string(data), "component=tcp.access")
 	require.Contains(t, string(data), "connection_id=connection-1")
 	require.Contains(t, string(data), "request_id=1")
+	require.Contains(t, string(data), "database_id=default")
 	require.Contains(t, string(data), "message=write_batch")
 	require.Contains(t, string(data), "payload_bytes=3")
 }

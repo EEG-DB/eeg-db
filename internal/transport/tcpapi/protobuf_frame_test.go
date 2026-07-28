@@ -86,6 +86,7 @@ func handshakeEnvelope(requestID uint64, clientName string) *protocolv1.Envelope
 	return &protocolv1.Envelope{
 		ProtocolVersion: ProtobufProtocolVersion,
 		RequestId:       requestID,
+		DatabaseId:      "default",
 		Body: &protocolv1.Envelope_HandshakeRequest{
 			HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: clientName},
 		},

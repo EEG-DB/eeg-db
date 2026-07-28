@@ -45,8 +45,6 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 	if err := ensureAuthReady(ctx, dbInstance); err != nil {
 		return err
 	}
-	tcpServices := bootstrap.TCPServices(dbInstance)
-
 	allowed, err := cfg.AllowedIPList()
 	if err != nil {
 		return err
@@ -107,7 +105,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 			return err
 		}
 		port := tcpCfg.Port
-		tcpSrv := tcpapi.NewTCPServer(tcpServices, tcpapi.TCPServerConfig{
+		tcpSrv := tcpapi.NewTCPServer(serverInstance, tcpapi.TCPServerConfig{
 			AllowedIPs:       allowed,
 			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
 			ReadTimeout:      tcpCfg.ReadTimeout,

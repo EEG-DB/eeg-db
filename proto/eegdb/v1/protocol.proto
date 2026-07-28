@@ -43,6 +43,9 @@ enum ErrorCode {
 message Envelope {
   uint32 protocol_version = 1;
   uint64 request_id = 2;
+  // Selects the database for the connection. It is required on the handshake
+  // and every later request, and cannot change during a connection.
+  string database_id = 3;
 
   oneof body {
     HandshakeRequest handshake_request = 10;

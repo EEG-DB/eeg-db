@@ -211,6 +211,9 @@ type Envelope struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ProtocolVersion uint32                 `protobuf:"varint,1,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
 	RequestId       uint64                 `protobuf:"varint,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// Selects the database for the connection. It is required on the handshake
+	// and every later request, and cannot change during a connection.
+	DatabaseId string `protobuf:"bytes,3,opt,name=database_id,json=databaseId,proto3" json:"database_id,omitempty"`
 	// Types that are valid to be assigned to Body:
 	//
 	//	*Envelope_HandshakeRequest
@@ -298,6 +301,13 @@ func (x *Envelope) GetRequestId() uint64 {
 		return x.RequestId
 	}
 	return 0
+}
+
+func (x *Envelope) GetDatabaseId() string {
+	if x != nil {
+		return x.DatabaseId
+	}
+	return ""
 }
 
 func (x *Envelope) GetBody() isEnvelope_Body {
@@ -3809,11 +3819,13 @@ var File_eegdb_v1_protocol_proto protoreflect.FileDescriptor
 
 const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\n" +
-	"\x17eegdb/v1/protocol.proto\x12\beegdb.v1\"\xc1\x18\n" +
+	"\x17eegdb/v1/protocol.proto\x12\beegdb.v1\"\xe2\x18\n" +
 	"\bEnvelope\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x02 \x01(\x04R\trequestId\x12I\n" +
+	"request_id\x18\x02 \x01(\x04R\trequestId\x12\x1f\n" +
+	"\vdatabase_id\x18\x03 \x01(\tR\n" +
+	"databaseId\x12I\n" +
 	"\x11handshake_request\x18\n" +
 	" \x01(\v2\x1a.eegdb.v1.HandshakeRequestH\x00R\x10handshakeRequest\x12L\n" +
 	"\x12handshake_response\x18\v \x01(\v2\x1b.eegdb.v1.HandshakeResponseH\x00R\x11handshakeResponse\x12:\n" +

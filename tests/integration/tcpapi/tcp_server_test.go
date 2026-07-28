@@ -11,27 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ipallow"
+	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func tcpServices(database *db.Database) application.TCPServices {
-	return application.TCPServices{
-		TCPStudyService:       database,
-		TCPSignalReadService:  database,
-		TCPSignalWriteService: database,
-		TCPEventService:       database.Events(),
-		TCPRuntimeService:     database.Runtime(),
-		AuthService:           database.Runtime().Auth(),
-	}
-}
 
 func TestProtobufTCPWriteReadAndEvents(t *testing.T) {
 	database, conn, reader := startProtobufServer(t)
@@ -102,6 +91,69 @@ func TestProtobufTCPWriteReadAndEvents(t *testing.T) {
 	assert.Equal(t, samples, got)
 }
 
+func TestProtobufTCPDatabasesAreIsolated(t *testing.T) {
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	server := tcpapi.NewTCPServer(databaseServer, tcpapi.TCPServerConfig{}, nil)
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { require.NoError(t, server.Stop()) })
+
+	connect := func(databaseID string) (net.Conn, *tcpapi.ProtobufFrameReader) {
+		t.Helper()
+		conn, err := net.Dial("tcp", listener.Addr().String())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conn.Close() })
+		reader := tcpapi.NewProtobufFrameReader(conn)
+		handshakeRequest := envelope(1, &protocolv1.Envelope{
+			Body: &protocolv1.Envelope_HandshakeRequest{HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: "isolation-test"}},
+		})
+		handshakeRequest.DatabaseId = databaseID
+		handshake := exchange(t, conn, reader, handshakeRequest)
+		require.NotNil(t, handshake.GetHandshakeResponse())
+		return conn, reader
+	}
+
+	alphaConn, alphaReader := connect("alpha")
+	createRequest := envelope(2, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_CreateStudyRequest{
+			CreateStudyRequest: &protocolv1.CreateStudyRequest{Name: "Alpha"},
+		},
+	})
+	createRequest.DatabaseId = "alpha"
+	created := exchange(t, alphaConn, alphaReader, createRequest).GetCreateStudyResponse().GetStudy()
+	require.NotEmpty(t, created.GetStudyId())
+
+	switchRequest := envelope(3, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_ListStudiesRequest{ListStudiesRequest: &protocolv1.ListStudiesRequest{}},
+	})
+	switchRequest.DatabaseId = "beta"
+	require.NoError(t, tcpapi.WriteProtobufEnvelope(alphaConn, switchRequest))
+	switchResponse, err := alphaReader.ReadEnvelope()
+	require.NoError(t, err)
+	require.Equal(t, protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, switchResponse.GetErrorResponse().GetCode())
+	require.Equal(t, "alpha", switchResponse.GetDatabaseId())
+
+	betaConn, betaReader := connect("beta")
+	betaListRequest := envelope(2, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_ListStudiesRequest{ListStudiesRequest: &protocolv1.ListStudiesRequest{}},
+	})
+	betaListRequest.DatabaseId = "beta"
+	betaStudies := exchange(t, betaConn, betaReader, betaListRequest).GetListStudiesResponse().GetStudies()
+	require.Empty(t, betaStudies)
+
+	alphaListRequest := envelope(4, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_ListStudiesRequest{ListStudiesRequest: &protocolv1.ListStudiesRequest{}},
+	})
+	alphaListRequest.DatabaseId = "alpha"
+	alphaStudies := exchange(t, alphaConn, alphaReader, alphaListRequest).GetListStudiesResponse().GetStudies()
+	require.Len(t, alphaStudies, 1)
+	require.Equal(t, created.GetStudyId(), alphaStudies[0].GetStudyId())
+	require.ElementsMatch(t, []string{"alpha", "beta", "default"}, databaseServer.ListDatabases())
+}
+
 func TestAuthenticatedSessionRecoversFromMalformedFrames(t *testing.T) {
 	_, conn, reader := startAuthenticatedProtobufServer(t)
 	requestID := uint64(10)
@@ -150,7 +202,7 @@ func TestAuthenticatedSessionRecoversFromMalformedFrames(t *testing.T) {
 }
 
 func TestTCPServerStopBeforeStart(t *testing.T) {
-	server := tcpapi.NewTCPServer(application.TCPServices{}, tcpapi.TCPServerConfig{}, nil)
+	server := tcpapi.NewTCPServer(nil, tcpapi.TCPServerConfig{}, nil)
 	require.NoError(t, server.Stop())
 	require.NoError(t, server.Stop())
 
@@ -178,9 +230,9 @@ func TestProtobufSessionSurvivesIdleReadTimeout(t *testing.T) {
 }
 
 func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
-	database, err := db.Open(db.Options{DataDir: t.TempDir()})
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = database.Close() })
+	t.Cleanup(func() { _ = databaseServer.Close() })
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -192,7 +244,7 @@ func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
 
 	allowed, err := ipallow.New([]string{"10.0.0.0/8"})
 	require.NoError(t, err)
-	server := tcpapi.NewTCPServer(tcpServices(database), tcpapi.TCPServerConfig{AllowedIPs: allowed}, nil)
+	server := tcpapi.NewTCPServer(databaseServer, tcpapi.TCPServerConfig{AllowedIPs: allowed}, nil)
 	go func() { _ = server.Start(port) }()
 	t.Cleanup(func() { _ = server.Stop() })
 	time.Sleep(50 * time.Millisecond)
@@ -213,13 +265,14 @@ func startProtobufServer(t *testing.T) (*db.Database, net.Conn, *tcpapi.Protobuf
 
 func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) (*db.Database, *tcpapi.TCPServer, net.Conn, *tcpapi.ProtobufFrameReader) {
 	t.Helper()
-	database, err := db.Open(db.Options{DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024})
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = database.Close() })
+	t.Cleanup(func() { _ = databaseServer.Close() })
+	database := databaseServer.Database()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
-	server := tcpapi.NewTCPServer(tcpServices(database), config, nil)
+	server := tcpapi.NewTCPServer(databaseServer, config, nil)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Stop() })
 
@@ -237,18 +290,19 @@ func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) 
 
 func startAuthenticatedProtobufServer(t *testing.T) (*db.Database, net.Conn, *tcpapi.ProtobufFrameReader) {
 	t.Helper()
-	database, err := db.Open(db.Options{
+	databaseServer, err := dbserver.Open(db.Options{
 		DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024, AuthEnabled: true,
 	})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = database.Close() })
+	t.Cleanup(func() { _ = databaseServer.Close() })
+	database := databaseServer.Database()
 	plaintext, _, err := database.Runtime().Auth().CreateToken(context.Background(), "integration-writer", auth.RoleWrite)
 	require.NoError(t, err)
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
-	server := tcpapi.NewTCPServer(tcpServices(database), tcpapi.TCPServerConfig{}, nil)
+	server := tcpapi.NewTCPServer(databaseServer, tcpapi.TCPServerConfig{}, nil)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Stop() })
 
@@ -278,12 +332,14 @@ func exchange(t *testing.T, conn net.Conn, reader *tcpapi.ProtobufFrameReader, r
 	require.NoError(t, err)
 	require.Nil(t, response.GetErrorResponse(), "server error: %s", response.GetErrorResponse().GetMessage())
 	require.Equal(t, request.GetRequestId(), response.GetRequestId())
+	require.Equal(t, request.GetDatabaseId(), response.GetDatabaseId())
 	return response
 }
 
 func envelope(requestID uint64, value *protocolv1.Envelope) *protocolv1.Envelope {
 	value.ProtocolVersion = tcpapi.ProtobufProtocolVersion
 	value.RequestId = requestID
+	value.DatabaseId = "default"
 	return value
 }
 

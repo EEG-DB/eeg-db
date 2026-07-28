@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/server"
 )
 
 // TCPServerConfig configures the TCP server.
@@ -25,50 +27,65 @@ type TCPServerConfig struct {
 
 // TCPServer is a TCP server for high-throughput EEG data ingestion.
 type TCPServer struct {
-	services      application.TCPServices
-	allowed       ipallow.List
-	listener      net.Listener
-	listenerMu    sync.Mutex
-	stopped       bool
-	logger        *slog.Logger
-	accessLogger  *slog.Logger
-	stopCh        chan struct{}
-	wg            sync.WaitGroup
-	connections   map[net.Conn]struct{}
-	connCount     int64
-	connMu        sync.RWMutex
-	writeCount    uint64
-	writeMu       sync.RWMutex
-	accessLog     bool
-	readTimeout   time.Duration
-	writeTimeout  time.Duration
-	lifecycleCtx  context.Context
-	lifecycleStop context.CancelFunc
-	invalidFrames atomic.Uint64
-	readTimeouts  atomic.Uint64
-	writeTimeouts atomic.Uint64
+	databaseServer *server.Server
+	allowed        ipallow.List
+	listener       net.Listener
+	listenerMu     sync.Mutex
+	stopped        bool
+	logger         *slog.Logger
+	accessLogger   *slog.Logger
+	stopCh         chan struct{}
+	wg             sync.WaitGroup
+	connections    map[net.Conn]struct{}
+	connCount      int64
+	connMu         sync.RWMutex
+	writeCount     uint64
+	writeMu        sync.RWMutex
+	accessLog      bool
+	readTimeout    time.Duration
+	writeTimeout   time.Duration
+	lifecycleCtx   context.Context
+	lifecycleStop  context.CancelFunc
+	invalidFrames  atomic.Uint64
+	readTimeouts   atomic.Uint64
+	writeTimeouts  atomic.Uint64
 }
 
 // NewTCPServer creates a new TCP server.
-func NewTCPServer(services application.TCPServices, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
+func NewTCPServer(databaseServer *server.Server, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
 	logger := logging.L("tcp")
 	if accessLogger == nil {
 		accessLogger = logging.L("tcp.access")
 	}
 	lifecycleCtx, lifecycleStop := context.WithCancel(context.Background())
 	return &TCPServer{
-		services:      services,
-		allowed:       cfg.AllowedIPs,
-		logger:        logger,
-		accessLogger:  accessLogger,
-		accessLog:     cfg.AccessLogEnabled,
-		readTimeout:   cfg.ReadTimeout,
-		writeTimeout:  cfg.WriteTimeout,
-		lifecycleCtx:  lifecycleCtx,
-		lifecycleStop: lifecycleStop,
-		stopCh:        make(chan struct{}),
-		connections:   make(map[net.Conn]struct{}),
+		databaseServer: databaseServer,
+		allowed:        cfg.AllowedIPs,
+		logger:         logger,
+		accessLogger:   accessLogger,
+		accessLog:      cfg.AccessLogEnabled,
+		readTimeout:    cfg.ReadTimeout,
+		writeTimeout:   cfg.WriteTimeout,
+		lifecycleCtx:   lifecycleCtx,
+		lifecycleStop:  lifecycleStop,
+		stopCh:         make(chan struct{}),
+		connections:    make(map[net.Conn]struct{}),
 	}
+}
+
+func (s *TCPServer) servicesForDatabase(databaseID string) (application.TCPServices, error) {
+	if s.databaseServer == nil {
+		return application.TCPServices{}, fmt.Errorf("database server is not configured")
+	}
+	database := s.databaseServer.DatabaseByName(databaseID)
+	if database == nil {
+		var err error
+		database, err = s.databaseServer.OpenDatabase(databaseID)
+		if err != nil {
+			return application.TCPServices{}, err
+		}
+	}
+	return bootstrap.TCPServices(database), nil
 }
 
 // Start starts the TCP server (blocking).

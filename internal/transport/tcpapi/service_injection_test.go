@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/db"
+	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,12 +17,17 @@ type tcpServiceStub struct {
 	application.TCPRuntimeService
 }
 
-func TestNewTCPServerInjectsServices(t *testing.T) {
-	services := tcpTestServices()
-	server := NewTCPServer(services, TCPServerConfig{}, nil)
+func TestNewTCPServerResolvesDatabaseServices(t *testing.T) {
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	server := NewTCPServer(databaseServer, TCPServerConfig{}, nil)
 
 	require.NotNil(t, server)
-	require.Equal(t, services, server.services)
+	services, err := server.servicesForDatabase("lab")
+	require.NoError(t, err)
+	require.NotNil(t, services.TCPStudyService)
+	require.NotNil(t, databaseServer.DatabaseByName("lab"))
 }
 
 func tcpTestServices() application.TCPServices {

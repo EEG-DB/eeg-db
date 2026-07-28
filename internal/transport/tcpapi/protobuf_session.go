@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"time"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
@@ -37,11 +38,22 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	}
 	handshake := handshakeEnvelope.GetHandshakeRequest()
 	if handshake == nil {
-		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "expected handshake request", false)
+		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), handshakeEnvelope.GetDatabaseId(), protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "expected handshake request", false)
 		return
 	}
+	databaseID := strings.TrimSpace(handshakeEnvelope.GetDatabaseId())
+	if databaseID == "" {
+		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), "", protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "database_id is required", false)
+		return
+	}
+	services, err := s.servicesForDatabase(databaseID)
+	if err != nil {
+		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, err.Error(), false)
+		return
+	}
+	session := &protobufSession{TCPServer: s, services: services, databaseID: databaseID}
 
-	authService := s.services.AuthService
+	authService := services.AuthService
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
 	var nonce []byte
@@ -52,7 +64,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			return
 		}
 	}
-	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), &protocolv1.Envelope{
+	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_HandshakeResponse{HandshakeResponse: &protocolv1.HandshakeResponse{
 			ServerVersion: domain.EEGDBVersion,
 			AuthRequired:  authRequired,
@@ -69,20 +81,20 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			return
 		}
 		authRequest := authEnvelope.GetAuthRequest()
-		if authRequest == nil {
-			_ = s.writeProtobufError(conn, authEnvelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "expected auth request", false)
+		if authRequest == nil || authEnvelope.GetDatabaseId() != databaseID {
+			_ = s.writeProtobufError(conn, authEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "expected auth request for the selected database", false)
 			return
 		}
 		record, authErr := authService.ValidateTCPProof(ctx, authRequest.GetTokenName(), nonce, authRequest.GetProof())
 		if authErr != nil {
 			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "token_name", authRequest.GetTokenName(), "err", authErr)
-			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), &protocolv1.Envelope{
+			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 				Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{Authenticated: false}},
 			}))
 			return
 		}
 		role = record.Role
-		if err := s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), &protocolv1.Envelope{
+		if err := s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 			Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{
 				Authenticated: true,
 				Role:          string(role),
@@ -97,6 +109,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		"connection_id", connectionID,
 		"remote", remoteAddr,
 		"client", handshake.GetClientName(),
+		"database_id", databaseID,
 		"version", ProtobufProtocolVersion)
 
 	consecutiveInvalid := 0
@@ -127,7 +140,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 						"total", totalInvalid,
 						"err", readErr)
 				}
-				if err := s.writeProtobufError(conn, 0, protocolv1.ErrorCode_ERROR_CODE_INVALID_FRAME, readErr.Error(), true); err != nil && !isNetworkTimeout(err) {
+				if err := s.writeProtobufError(conn, 0, databaseID, protocolv1.ErrorCode_ERROR_CODE_INVALID_FRAME, readErr.Error(), true); err != nil && !isNetworkTimeout(err) {
 					return
 				}
 				time.Sleep(invalidFrameBackoff(consecutiveInvalid))
@@ -142,13 +155,18 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 
 		requestStarted := time.Now()
 		messageName := protobufMessageName(envelope)
+		if envelope.GetDatabaseId() != databaseID {
+			_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "database_id must match the handshake database", false)
+			s.logProtobufRequest(connectionID, envelope.GetRequestId(), databaseID, remoteAddr, handshake.GetClientName(), messageName, proto.Size(envelope), "invalid_database", requestStarted)
+			continue
+		}
 		if !allowsProtobufMessage(role, envelope) {
-			_ = s.writeProtobufError(conn, envelope.GetRequestId(), protocolv1.ErrorCode_ERROR_CODE_FORBIDDEN, "forbidden", false)
-			s.logProtobufRequest(connectionID, envelope.GetRequestId(), remoteAddr, handshake.GetClientName(), messageName, proto.Size(envelope), "forbidden", requestStarted)
+			_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_FORBIDDEN, "forbidden", false)
+			s.logProtobufRequest(connectionID, envelope.GetRequestId(), databaseID, remoteAddr, handshake.GetClientName(), messageName, proto.Size(envelope), "forbidden", requestStarted)
 			continue
 		}
 
-		response, closeConnection := s.dispatchProtobufEnvelope(ctx, conn, envelope)
+		response, closeConnection := session.dispatchProtobufEnvelope(ctx, conn, envelope)
 		outcome := "handled"
 		if response != nil {
 			if err := s.writeProtobufEnvelope(conn, response); err != nil {
@@ -163,7 +181,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 				outcome = "error"
 			}
 		}
-		s.logProtobufRequest(connectionID, envelope.GetRequestId(), remoteAddr, handshake.GetClientName(), messageName, proto.Size(envelope), outcome, requestStarted)
+		s.logProtobufRequest(connectionID, envelope.GetRequestId(), databaseID, remoteAddr, handshake.GetClientName(), messageName, proto.Size(envelope), outcome, requestStarted)
 		if closeConnection {
 			return
 		}
@@ -192,8 +210,8 @@ func (s *TCPServer) writeProtobufEnvelope(conn net.Conn, envelope *protocolv1.En
 	return err
 }
 
-func (s *TCPServer) writeProtobufError(conn net.Conn, requestID uint64, code protocolv1.ErrorCode, message string, retryable bool) error {
-	return s.writeProtobufEnvelope(conn, protobufResponse(requestID, protobufErrorEnvelope(code, message, retryable)))
+func (s *TCPServer) writeProtobufError(conn net.Conn, requestID uint64, databaseID string, code protocolv1.ErrorCode, message string, retryable bool) error {
+	return s.writeProtobufEnvelope(conn, protobufResponse(requestID, databaseID, protobufErrorEnvelope(code, message, retryable)))
 }
 
 func isNetworkTimeout(err error) bool {
@@ -215,8 +233,9 @@ func invalidFrameBackoff(consecutive int) time.Duration {
 	return time.Duration(1<<(consecutive-1)) * time.Millisecond
 }
 
-func protobufResponse(requestID uint64, envelope *protocolv1.Envelope) *protocolv1.Envelope {
+func protobufResponse(requestID uint64, databaseID string, envelope *protocolv1.Envelope) *protocolv1.Envelope {
 	envelope.ProtocolVersion = ProtobufProtocolVersion
 	envelope.RequestId = requestID
+	envelope.DatabaseId = databaseID
 	return envelope
 }
