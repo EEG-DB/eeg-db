@@ -165,7 +165,11 @@ func deleteStudyTx(ctx context.Context, tx *sql.Tx, studyID string) error {
 }
 
 func loadStudy(ctx context.Context, q studyExecutor, studyID string) (*domain.Study, error) {
-	study, err := loadStudyBase(ctx, q, studyID)
+	return loadStudyWithState(ctx, q, studyID, true)
+}
+
+func loadStudyWithState(ctx context.Context, q studyExecutor, studyID string, activeOnly bool) (*domain.Study, error) {
+	study, err := loadStudyBase(ctx, q, studyID, activeOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +207,7 @@ func loadStudy(ctx context.Context, q studyExecutor, studyID string) (*domain.St
 	return study, nil
 }
 
-func loadStudyBase(ctx context.Context, q studyExecutor, studyID string) (*domain.Study, error) {
+func loadStudyBase(ctx context.Context, q studyExecutor, studyID string, activeOnly bool) (*domain.Study, error) {
 	var (
 		name                string
 		createdAt           string
@@ -217,11 +221,15 @@ func loadStudyBase(ctx context.Context, q studyExecutor, studyID string) (*domai
 		sourceFileFormat    string
 		sourceFormatWarning string
 	)
-	err := q.QueryRowContext(ctx, `
+	query := `
 		SELECT name, created_at, start_index, end_index, num_samples,
 		       subject_id, patient_id, data_record_dur_sec, record_start_time,
 		       source_file_format, source_format_warning
-		FROM studies WHERE study_id = ?`, studyID).Scan(
+		FROM studies WHERE study_id = ?`
+	if activeOnly {
+		query += ` AND deletion_state = 'active'`
+	}
+	err := q.QueryRowContext(ctx, query, studyID).Scan(
 		&name, &createdAt, &startIndex, &endIndex, &numSamples,
 		&subjectID, &patientID, &dataRecordDurSec, &recordStartTime,
 		&sourceFileFormat, &sourceFormatWarning,

@@ -54,6 +54,6 @@ func configureDB(ctx context.Context, db *sql.DB) error {
 
 func studyCount(ctx context.Context, db *sql.DB) (int, error) {
 	var count int
-	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM studies`).Scan(&count)
+	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM studies WHERE deletion_state = 'active'`).Scan(&count)
 	return count, err
 }

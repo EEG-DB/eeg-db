@@ -160,3 +160,42 @@ func TestRunStorageGCSkipsNonTombstonedFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 }
+
+func TestStudyDeletionResumesAfterReopen(t *testing.T) {
+	dataDir := t.TempDir()
+	options := Options{
+		DataDir:          dataDir,
+		MemTableSize:     64 * 1024 * 1024,
+		FlushInterval:    0,
+		GCInterval:       0,
+		GCGracePeriod:    0,
+		SkipFlushOnClose: true,
+	}
+	database, err := Open(options)
+	require.NoError(t, err)
+
+	edfPath := createEDFFile(t, 1, 2, 5)
+	study, err := database.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{})
+	require.NoError(t, err)
+	require.NoError(t, database.DeleteStudy(context.Background(), study.StudyID))
+
+	var state string
+	require.NoError(t, database.store.Database().QueryRow(
+		`SELECT deletion_state FROM studies WHERE study_id = ?`, study.StudyID,
+	).Scan(&state))
+	assert.Equal(t, "gc_pending", state)
+	require.NoError(t, database.Close())
+
+	database, err = Open(options)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, database.Close()) })
+	_, err = database.GetStudy(context.Background(), study.StudyID)
+	require.Error(t, err)
+
+	require.NoError(t, database.Maintenance().RunStorageGC(context.Background()))
+	var count int
+	require.NoError(t, database.store.Database().QueryRow(
+		`SELECT COUNT(*) FROM studies WHERE study_id = ?`, study.StudyID,
+	).Scan(&count))
+	assert.Zero(t, count)
+}

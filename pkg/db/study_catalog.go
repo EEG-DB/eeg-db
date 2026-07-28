@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
@@ -106,55 +106,27 @@ func (db *Database) DeleteStudyWithAuditDetail(ctx context.Context, studyID stri
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	db.opMu.RLock()
-	defer db.opMu.RUnlock()
+	db.opMu.Lock()
+	defer db.opMu.Unlock()
 	study, err := db.store.Get(ctx, studyID)
-	sstableCount := 0
-	var sourceHash string
 	if err == nil {
-		sstableCount = len(study.SSTableFiles)
-		if study.SourceFile != nil {
-			sourceHash = study.SourceFile.SHA256
-		}
 		if err := db.FlushMemTable(ctx, studyID); err != nil {
 			db.logger.Error("flush before delete failed", "study_id", studyID, "err", err)
 			return fmt.Errorf("flush before delete: %w", err)
 		}
-		study, err = db.store.Get(ctx, studyID)
-		if err != nil {
-			return err
-		}
-		deletedAt := time.Now().UTC()
-		for _, ref := range study.SSTableFiles {
-			if ref.FilePath == "" {
-				continue
-			}
-			if _, statErr := os.Stat(ref.FilePath); statErr == nil {
-				if err := sstable.MarkTombstone(ref.FilePath); err != nil {
-					db.logger.Error("tombstone sstable failed", "study_id", studyID, "path", ref.FilePath, "err", err)
-					return fmt.Errorf("tombstone sstable: %w", err)
-				}
-			} else if !errors.Is(statErr, os.ErrNotExist) {
-				return fmt.Errorf("stat sstable: %w", statErr)
-			}
-			if err := db.store.EnqueueGC(ctx, ref.FilePath, deletedAt); err != nil {
-				return fmt.Errorf("enqueue gc: %w", err)
-			}
-		}
 	}
-	db.memtables.DropStudy(studyID)
-	if db.ringbuf != nil {
-		db.ringbuf.DropStudy(studyID)
-	}
-	if db.wal != nil {
-		if err := db.wal.RemoveStudy(studyID); err != nil {
-			db.logger.Error("remove wal failed", "study_id", studyID, "err", err)
-			return fmt.Errorf("remove wal: %w", err)
-		}
-	}
-	if err := db.store.Delete(ctx, studyID); err != nil {
-		db.logger.Error("delete study failed", "study_id", studyID, "err", err)
+	candidate, err := db.store.PrepareStudyDeletion(ctx, studyID, time.Now().UTC())
+	if err != nil {
 		return err
+	}
+	if err := db.finishStudyDeletion(ctx, candidate); err != nil {
+		return err
+	}
+	study = candidate.Study
+	sstableCount := len(study.SSTableFiles)
+	var sourceHash string
+	if study.SourceFile != nil {
+		sourceHash = study.SourceFile.SHA256
 	}
 	db.logger.Info("study deleted", "study_id", studyID)
 	auditDetail := map[string]interface{}{"sstable_count": sstableCount}
@@ -165,6 +137,48 @@ func (db *Database) DeleteStudyWithAuditDetail(ctx context.Context, studyID stri
 		auditDetail[key] = value
 	}
 	db.runtime.Audit("delete_study", studyID, auditDetail)
+	return nil
+}
+
+func (db *Database) finishStudyDeletion(ctx context.Context, candidate *meta.DeletionCandidate) error {
+	studyID := candidate.Study.StudyID
+	db.memtables.DropStudy(studyID)
+	if db.ringbuf != nil {
+		db.ringbuf.DropStudy(studyID)
+	}
+	if db.wal != nil {
+		if err := db.wal.RemoveStudy(studyID); err != nil {
+			return fmt.Errorf("remove study WAL: %w", err)
+		}
+	}
+	for _, ref := range candidate.Study.SSTableFiles {
+		if ref.FilePath == "" {
+			continue
+		}
+		if _, err := os.Stat(ref.FilePath); err == nil {
+			if err := sstable.MarkTombstone(ref.FilePath); err != nil {
+				db.logger.Warn("defer deleted sstable tombstone to gc", "study_id", studyID, "path", ref.FilePath, "err", err)
+			}
+		} else if !os.IsNotExist(err) {
+			db.logger.Warn("stat deleted sstable failed", "study_id", studyID, "path", ref.FilePath, "err", err)
+		}
+	}
+	if err := db.store.MarkStudyGCPending(ctx, studyID); err != nil {
+		return err
+	}
+	return db.store.FinalizeStudyDeletions(ctx)
+}
+
+func (db *Database) resumeStudyDeletions(ctx context.Context) error {
+	candidates, err := db.store.ListStudyDeletions(ctx)
+	if err != nil {
+		return err
+	}
+	for _, candidate := range candidates {
+		if err := db.finishStudyDeletion(ctx, candidate); err != nil {
+			return fmt.Errorf("resume study deletion %s: %w", candidate.Study.StudyID, err)
+		}
+	}
 	return nil
 }
 

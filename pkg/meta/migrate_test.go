@@ -40,10 +40,10 @@ func TestMigrateCreatesSchema(t *testing.T) {
 		 WHERE name IN (
 			'study_id','name','created_at','updated_at','start_index','end_index',
 			'num_samples','subject_id','patient_id','data_record_dur_sec',
-			'record_start_time','source_file_format','source_format_warning'
+			'record_start_time','source_file_format','source_format_warning','deletion_state'
 		)`,
 	).Scan(&studyColumnCount))
-	assert.Equal(t, 13, studyColumnCount)
+	assert.Equal(t, 14, studyColumnCount)
 
 	var payloadColumnCount int
 	require.NoError(t, db.QueryRow(
@@ -66,11 +66,27 @@ func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	_, err = db.Exec(`PRAGMA user_version = 3`)
+	_, err = db.Exec(`PRAGMA user_version = 99`)
 	require.NoError(t, err)
 
 	err = migrate(context.Background(), db)
-	require.ErrorContains(t, err, "unsupported metadata schema version 3")
+	require.ErrorContains(t, err, "unsupported metadata schema version 99")
+}
+
+func TestMigrateAddsDeletionStateToVersionTwo(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "meta.db"))
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.Exec(`CREATE TABLE studies (study_id TEXT PRIMARY KEY); PRAGMA user_version = 2`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrate(context.Background(), db))
+
+	var columns int
+	require.NoError(t, db.QueryRow(
+		`SELECT COUNT(*) FROM pragma_table_info('studies') WHERE name = 'deletion_state'`,
+	).Scan(&columns))
+	assert.Equal(t, 1, columns)
 }
 
 func TestNewStoreRunsMigrate(t *testing.T) {

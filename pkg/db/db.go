@@ -144,6 +144,9 @@ func Open(opts Options) (*Database, error) {
 		dbLog.Warn("WAL recovery failed", "err", err)
 		// Don't fail open - recovery is best-effort
 	}
+	if err := db.resumeStudyDeletions(context.Background()); err != nil {
+		dbLog.Warn("resume study deletions failed", "err", err)
+	}
 
 	// Start background flush if interval is set
 	if opts.FlushInterval > 0 {

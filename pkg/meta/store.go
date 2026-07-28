@@ -204,7 +204,7 @@ func (s *Store) List(ctx context.Context) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.QueryContext(ctx, `SELECT study_id FROM studies ORDER BY created_at, study_id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT study_id FROM studies WHERE deletion_state = 'active' ORDER BY created_at, study_id`)
 	if err != nil {
 		return nil, fmt.Errorf("list studies: %w", err)
 	}
@@ -239,7 +239,7 @@ func (s *Store) GetAll(ctx context.Context) ([]*domain.Study, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.QueryContext(ctx, `SELECT study_id FROM studies ORDER BY created_at, study_id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT study_id FROM studies WHERE deletion_state = 'active' ORDER BY created_at, study_id`)
 	if err != nil {
 		return nil, fmt.Errorf("list studies: %w", err)
 	}

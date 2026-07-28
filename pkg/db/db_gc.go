@@ -81,5 +81,5 @@ func (m *Maintenance) RunStorageGC(ctx context.Context) error {
 		}
 		db.logger.Debug("sstable physically removed", "path", path)
 	}
-	return nil
+	return db.store.FinalizeStudyDeletions(ctx)
 }

@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 2
+const schemaVersion = 3
 
 const currentSchema = `
 CREATE TABLE IF NOT EXISTS studies (
@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS studies (
     data_record_dur_sec REAL NOT NULL DEFAULT 0,
     record_start_time   TEXT NOT NULL DEFAULT '',
     source_file_format   TEXT NOT NULL DEFAULT '',
-    source_format_warning TEXT NOT NULL DEFAULT ''
+    source_format_warning TEXT NOT NULL DEFAULT '',
+    deletion_state TEXT NOT NULL DEFAULT 'active'
 );
 
 CREATE INDEX IF NOT EXISTS idx_studies_created_at ON studies(created_at);
@@ -192,6 +193,22 @@ func migrate(ctx context.Context, db *sql.DB) error {
 
 	if userVersion == schemaVersion {
 		return nil
+	}
+	if userVersion == 2 {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin schema migration: %w", err)
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(ctx,
+			`ALTER TABLE studies ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'`,
+		); err != nil {
+			return fmt.Errorf("add study deletion state: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+			return fmt.Errorf("set metadata schema version: %w", err)
+		}
+		return tx.Commit()
 	}
 	if userVersion != 0 {
 		return fmt.Errorf("unsupported metadata schema version %d; expected %d", userVersion, schemaVersion)
