@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/server"
 )
 
 // HTTPServerConfig configures the HTTP API server.
@@ -30,6 +32,7 @@ type HTTPServerConfig struct {
 
 // HTTPServer is the HTTP API server for EEGDB.
 type HTTPServer struct {
+	databaseServer  *server.Server
 	services        application.HTTPServices
 	logger          *slog.Logger
 	accessLogger    *slog.Logger
@@ -37,12 +40,18 @@ type HTTPServer struct {
 	maxQuerySamples int
 	querySem        chan struct{}
 	adminJobs       *application.AdminJobService
+	databaseJobs    *databaseJobRegistry
 	observability   observabilityConfig
 	httpMetrics     httpMetrics
 }
 
+type databaseJobRegistry struct {
+	mu   sync.RWMutex
+	jobs map[string]*application.AdminJobService
+}
+
 // NewHTTPServer creates a new HTTP API server.
-func NewHTTPServer(services application.HTTPServices, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
+func NewHTTPServer(databaseServer *server.Server, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
 	logger := logging.L("api")
 	if accessLogger == nil {
 		accessLogger = logging.L("http.access")
@@ -58,11 +67,14 @@ func NewHTTPServer(services application.HTTPServices, cfg HTTPServerConfig, acce
 	}
 
 	s := &HTTPServer{
-		services:        services,
+		databaseServer:  databaseServer,
+		services:        bootstrap.HTTPServices(databaseServer.Database()),
 		logger:          logger,
 		accessLogger:    accessLogger,
 		maxQuerySamples: cfg.MaxQuerySamples,
-		adminJobs:       application.NewAdminJobService(services),
+		databaseJobs: &databaseJobRegistry{
+			jobs: make(map[string]*application.AdminJobService),
+		},
 		observability: observabilityConfig{
 			accessLogEnabled:      cfg.AccessLogEnabled,
 			accessLogIncludeQuery: cfg.AccessLogIncludeQuery,
@@ -75,7 +87,7 @@ func NewHTTPServer(services application.HTTPServices, cfg HTTPServerConfig, acce
 	mux := http.NewServeMux()
 	s.registerRoutes(mux, cfg)
 
-	handler := auth.HTTPMiddleware(services.AuthService, mux)
+	handler := http.Handler(mux)
 	handler = ipAllowMiddleware(cfg.AllowedIPs, handler)
 	handler = s.loggingMiddleware(handler)
 	handler = requestIDMiddleware(handler)
@@ -107,8 +119,36 @@ func (s *HTTPServer) Handler() http.Handler {
 // Stop gracefully shuts down the HTTP server.
 func (s *HTTPServer) Stop() error {
 	s.logger.Info("API server shutting down")
-	s.adminJobs.Close()
+	s.databaseJobs.mu.Lock()
+	for _, jobs := range s.databaseJobs.jobs {
+		jobs.Close()
+	}
+	s.databaseJobs.jobs = make(map[string]*application.AdminJobService)
+	s.databaseJobs.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return s.httpServer.Shutdown(ctx)
+}
+
+func (s *HTTPServer) adminJobsForDatabase(databaseID string) (*application.AdminJobService, error) {
+	s.databaseJobs.mu.RLock()
+	jobs := s.databaseJobs.jobs[databaseID]
+	s.databaseJobs.mu.RUnlock()
+	if jobs != nil {
+		return jobs, nil
+	}
+	services, err := s.servicesForDatabase(databaseID)
+	if err != nil {
+		return nil, err
+	}
+	jobs = application.NewAdminJobService(services)
+	s.databaseJobs.mu.Lock()
+	if existing := s.databaseJobs.jobs[databaseID]; existing != nil {
+		s.databaseJobs.mu.Unlock()
+		jobs.Close()
+		return existing, nil
+	}
+	s.databaseJobs.jobs[databaseID] = jobs
+	s.databaseJobs.mu.Unlock()
+	return jobs, nil
 }

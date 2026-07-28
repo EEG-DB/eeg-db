@@ -9,22 +9,38 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 
 // HTTPHarness owns an isolated database and an in-memory HTTP server.
 type HTTPHarness struct {
-	Server   *httpapi.HTTPServer
+	Server   *HarnessServer
 	Database *db.Database
 	DataDir  string
+}
+
+// HarnessServer exposes the production server through the default database
+// route so integration tests can focus on endpoint behavior.
+type HarnessServer struct {
+	*httpapi.HTTPServer
+}
+
+// Handler returns the server handler with default-database paths applied.
+func (s *HarnessServer) Handler() http.Handler {
+	next := s.HTTPServer.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = defaultDatabasePath(r.URL.Path)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // NewHTTPHarness creates an isolated HTTP integration-test environment.
@@ -44,20 +60,21 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 	})
 	require.NoError(t, err)
 
-	database, err := db.Open(db.Options{
+	databaseServer, err := server.Open(db.Options{
 		DataDir:      dataDir,
 		MemTableSize: 64 * 1024 * 1024,
 		AuditLogger:  logFiles.AuditLogger(),
 	})
 	require.NoError(t, err)
+	database := databaseServer.Database()
 
-	server := httpapi.NewHTTPServer(bootstrap.HTTPServices(database), cfg, accessLogger)
+	httpServer := httpapi.NewHTTPServer(databaseServer, cfg, accessLogger)
 	t.Cleanup(func() {
-		require.NoError(t, database.Close())
+		require.NoError(t, databaseServer.Close())
 		require.NoError(t, logFiles.Close())
 	})
 	return &HTTPHarness{
-		Server:   server,
+		Server:   &HarnessServer{HTTPServer: httpServer},
 		Database: database,
 		DataDir:  dataDir,
 	}
@@ -66,6 +83,7 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 // Request sends one JSON request through the complete HTTP middleware stack.
 func (h *HTTPHarness) Request(t testing.TB, method, path string, body interface{}) *httptest.ResponseRecorder {
 	t.Helper()
+	path = defaultDatabasePath(path)
 	var bodyReader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -79,6 +97,16 @@ func (h *HTTPHarness) Request(t testing.TB, method, path string, body interface{
 	recorder := httptest.NewRecorder()
 	h.Server.Handler().ServeHTTP(recorder, req)
 	return recorder
+}
+
+func defaultDatabasePath(path string) string {
+	if strings.HasPrefix(path, "/api/v1/databases/") {
+		return path
+	}
+	if strings.HasPrefix(path, "/api/v1/") {
+		return "/api/v1/databases/default" + strings.TrimPrefix(path, "/api/v1")
+	}
+	return path
 }
 
 // PostStudy creates a study through the public HTTP API.

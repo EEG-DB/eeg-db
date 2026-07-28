@@ -12,7 +12,8 @@ import (
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}
-// @Router       /api/v1/stats [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/stats [get]
 func (s *HTTPServer) handleStats(w http.ResponseWriter, r *http.Request) {
 
 	stats := s.services.Stats(r.Context())

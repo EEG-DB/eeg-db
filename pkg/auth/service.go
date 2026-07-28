@@ -214,13 +214,26 @@ func Allows(role Role, method, path string) bool {
 	if role == RoleAdmin {
 		return true
 	}
-	if strings.HasPrefix(path, "/api/v1/admin/") {
+	if isAdminAPIPath(path) {
 		return false
 	}
 	if method == httpMethodGet || method == httpMethodHead {
 		return role == RoleRead || role == RoleWrite
 	}
 	return role == RoleWrite
+}
+
+func isAdminAPIPath(path string) bool {
+	if strings.HasPrefix(path, "/api/v1/admin/") {
+		return true
+	}
+	const databasesPrefix = "/api/v1/databases/"
+	if !strings.HasPrefix(path, databasesPrefix) {
+		return false
+	}
+	rest := strings.TrimPrefix(path, databasesPrefix)
+	slash := strings.IndexByte(rest, '/')
+	return slash >= 0 && strings.HasPrefix(rest[slash:], "/admin/")
 }
 
 const httpMethodGet = "GET"

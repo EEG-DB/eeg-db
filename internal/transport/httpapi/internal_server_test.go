@@ -12,6 +12,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/quality"
+	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,14 +30,15 @@ func (blockingAdminJobOperations) ScanQuality(ctx context.Context, _ string, _ q
 }
 
 func TestAdminJobsCanCancelPendingJob(t *testing.T) {
-	database, err := db.Open(db.Options{DataDir: t.TempDir()})
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, database.Close()) })
-	server := NewHTTPServer(testHTTPServices(database), HTTPServerConfig{Port: 0}, nil)
-	server.adminJobs = application.NewAdminJobService(blockingAdminJobOperations{})
-	job := server.adminJobs.SubmitCheck(true)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	server := NewHTTPServer(databaseServer, HTTPServerConfig{Port: 0}, nil)
+	jobs := application.NewAdminJobService(blockingAdminJobOperations{})
+	server.databaseJobs.jobs["default"] = jobs
+	job := jobs.SubmitCheck(true)
 
-	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/jobs/"+job.ID, nil)
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/databases/default/admin/jobs/"+job.ID, nil)
 	recorder := httptest.NewRecorder()
 	server.Handler().ServeHTTP(recorder, req)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
@@ -46,13 +48,13 @@ func TestAdminJobsCanCancelPendingJob(t *testing.T) {
 }
 
 func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
-	database, err := db.Open(db.Options{DataDir: t.TempDir()})
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, database.Close()) })
-	server := NewHTTPServer(testHTTPServices(database), HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1}, nil)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	server := NewHTTPServer(databaseServer, HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1}, nil)
 	server.querySem <- struct{}{}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/studies/study/channels/0/data", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/databases/default/studies/study/channels/0/data", nil)
 	recorder := httptest.NewRecorder()
 	server.Handler().ServeHTTP(recorder, req)
 	require.Equal(t, http.StatusTooManyRequests, recorder.Code, recorder.Body.String())

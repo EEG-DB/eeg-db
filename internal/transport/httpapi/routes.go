@@ -24,49 +24,54 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 // registerV1Routes keeps all v1 endpoints together so a future v2 can coexist
 // without method or path checks inside handlers.
 func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/v1/import/edf", s.handleImportEDF)
+	const prefix = "/api/v1/databases/{databaseID}"
+	handle := func(pattern string, handler databaseHandlerFunc) {
+		mux.HandleFunc(pattern, s.databaseHandler(handler))
+	}
 
-	mux.HandleFunc("GET /api/v1/studies/search", s.handleSearchStudies)
-	mux.HandleFunc("GET /api/v1/studies", s.handleListStudies)
-	mux.HandleFunc("POST /api/v1/studies", s.handleCreateStudy)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}", s.handleGetStudy)
-	mux.HandleFunc("PUT /api/v1/studies/{studyID}", s.handleUpdateStudy)
-	mux.HandleFunc("DELETE /api/v1/studies/{studyID}", s.handleDeleteStudy)
+	handle("POST "+prefix+"/import/edf", (*HTTPServer).handleImportEDF)
 
-	mux.HandleFunc("POST /api/v1/studies/{studyID}/export", s.handleExportEDF)
-	mux.HandleFunc("POST /api/v1/studies/{studyID}/flush", s.handleFlushMemTable)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/events", s.handleReadEventsHTTP)
-	mux.HandleFunc("POST /api/v1/studies/{studyID}/events", s.handleWriteEventsHTTP)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/trials", s.handleQueryTrials)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/epochs", s.handleQueryEpochs)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/erp", s.handleQueryERP)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/psd", s.handleQueryMultiPSD)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/quality", s.handleQueryQuality)
-	mux.HandleFunc("POST /api/v1/studies/{studyID}/quality", s.handleAddQualityAnnotation)
-	mux.HandleFunc("POST /api/v1/studies/{studyID}/quality/scan", s.handleQualityScan)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/quality/score", s.handleQualityScore)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/quality/scores", s.handleQualityScores)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/channels/data", s.handleQueryMultiChannel)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/channels/{channelID}/data", s.handleQueryChannel)
-	mux.HandleFunc("POST /api/v1/studies/{studyID}/channels/{channelID}/data", s.handleWriteSample)
-	mux.HandleFunc("GET /api/v1/studies/{studyID}/channels/{channelID}/arrow", s.handleExportChannelArrow)
-	mux.HandleFunc("POST /api/v1/studies/{studyID}/batch", s.handleWriteBatch)
+	handle("GET "+prefix+"/studies/search", (*HTTPServer).handleSearchStudies)
+	handle("GET "+prefix+"/studies", (*HTTPServer).handleListStudies)
+	handle("POST "+prefix+"/studies", (*HTTPServer).handleCreateStudy)
+	handle("GET "+prefix+"/studies/{studyID}", (*HTTPServer).handleGetStudy)
+	handle("PUT "+prefix+"/studies/{studyID}", (*HTTPServer).handleUpdateStudy)
+	handle("DELETE "+prefix+"/studies/{studyID}", (*HTTPServer).handleDeleteStudy)
 
-	mux.HandleFunc("GET /api/v1/stats", s.handleStats)
-	mux.HandleFunc("GET /api/v1/admin/logging", s.getAdminLogging)
-	mux.HandleFunc("PUT /api/v1/admin/logging", s.updateAdminLogging)
-	mux.HandleFunc("PATCH /api/v1/admin/logging", s.updateAdminLogging)
-	mux.HandleFunc("GET /api/v1/admin/check", s.handleAdminCheck)
-	mux.HandleFunc("GET /api/v1/admin/check/jobs/{jobID}", s.handleAdminCheckJob)
-	mux.HandleFunc("GET /api/v1/admin/jobs", s.listAdminJobs)
-	mux.HandleFunc("POST /api/v1/admin/jobs", s.createAdminJob)
-	mux.HandleFunc("GET /api/v1/admin/jobs/{jobID}", s.getAdminJob)
-	mux.HandleFunc("DELETE /api/v1/admin/jobs/{jobID}", s.cancelAdminJob)
-	mux.HandleFunc("POST /api/v1/admin/compact", s.handleAdminCompact)
-	mux.HandleFunc("GET /api/v1/admin/tokens", s.listAPITokens)
-	mux.HandleFunc("POST /api/v1/admin/tokens", s.createAPIToken)
-	mux.HandleFunc("DELETE /api/v1/admin/tokens/{tokenID}", s.handleAdminTokenRevoke)
-	mux.HandleFunc("GET /api/v1/auth/nonce", s.handleAuthNonce)
+	handle("POST "+prefix+"/studies/{studyID}/export", (*HTTPServer).handleExportEDF)
+	handle("POST "+prefix+"/studies/{studyID}/flush", (*HTTPServer).handleFlushMemTable)
+	handle("GET "+prefix+"/studies/{studyID}/events", (*HTTPServer).handleReadEventsHTTP)
+	handle("POST "+prefix+"/studies/{studyID}/events", (*HTTPServer).handleWriteEventsHTTP)
+	handle("GET "+prefix+"/studies/{studyID}/trials", (*HTTPServer).handleQueryTrials)
+	handle("GET "+prefix+"/studies/{studyID}/epochs", (*HTTPServer).handleQueryEpochs)
+	handle("GET "+prefix+"/studies/{studyID}/erp", (*HTTPServer).handleQueryERP)
+	handle("GET "+prefix+"/studies/{studyID}/psd", (*HTTPServer).handleQueryMultiPSD)
+	handle("GET "+prefix+"/studies/{studyID}/quality", (*HTTPServer).handleQueryQuality)
+	handle("POST "+prefix+"/studies/{studyID}/quality", (*HTTPServer).handleAddQualityAnnotation)
+	handle("POST "+prefix+"/studies/{studyID}/quality/scan", (*HTTPServer).handleQualityScan)
+	handle("GET "+prefix+"/studies/{studyID}/quality/score", (*HTTPServer).handleQualityScore)
+	handle("GET "+prefix+"/studies/{studyID}/quality/scores", (*HTTPServer).handleQualityScores)
+	handle("GET "+prefix+"/studies/{studyID}/channels/data", (*HTTPServer).handleQueryMultiChannel)
+	handle("GET "+prefix+"/studies/{studyID}/channels/{channelID}/data", (*HTTPServer).handleQueryChannel)
+	handle("POST "+prefix+"/studies/{studyID}/channels/{channelID}/data", (*HTTPServer).handleWriteSample)
+	handle("GET "+prefix+"/studies/{studyID}/channels/{channelID}/arrow", (*HTTPServer).handleExportChannelArrow)
+	handle("POST "+prefix+"/studies/{studyID}/batch", (*HTTPServer).handleWriteBatch)
+
+	handle("GET "+prefix+"/stats", (*HTTPServer).handleStats)
+	handle("GET "+prefix+"/admin/logging", (*HTTPServer).getAdminLogging)
+	handle("PUT "+prefix+"/admin/logging", (*HTTPServer).updateAdminLogging)
+	handle("PATCH "+prefix+"/admin/logging", (*HTTPServer).updateAdminLogging)
+	handle("GET "+prefix+"/admin/check", (*HTTPServer).handleAdminCheck)
+	handle("GET "+prefix+"/admin/check/jobs/{jobID}", (*HTTPServer).handleAdminCheckJob)
+	handle("GET "+prefix+"/admin/jobs", (*HTTPServer).listAdminJobs)
+	handle("POST "+prefix+"/admin/jobs", (*HTTPServer).createAdminJob)
+	handle("GET "+prefix+"/admin/jobs/{jobID}", (*HTTPServer).getAdminJob)
+	handle("DELETE "+prefix+"/admin/jobs/{jobID}", (*HTTPServer).cancelAdminJob)
+	handle("POST "+prefix+"/admin/compact", (*HTTPServer).handleAdminCompact)
+	handle("GET "+prefix+"/admin/tokens", (*HTTPServer).listAPITokens)
+	handle("POST "+prefix+"/admin/tokens", (*HTTPServer).createAPIToken)
+	handle("DELETE "+prefix+"/admin/tokens/{tokenID}", (*HTTPServer).handleAdminTokenRevoke)
+	handle("GET "+prefix+"/auth/nonce", (*HTTPServer).handleAuthNonce)
 }
 
 // handleHealth godoc
@@ -81,14 +86,19 @@ func handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *HTTPServer) registerPprofRoutes(mux *http.ServeMux) {
-	const prefix = "/api/v1/admin/debug/pprof"
-	mux.HandleFunc("GET "+prefix+"/", pprof.Index)
-	mux.HandleFunc("GET "+prefix+"/cmdline", pprof.Cmdline)
-	mux.HandleFunc("GET "+prefix+"/profile", pprof.Profile)
-	mux.HandleFunc("GET "+prefix+"/symbol", pprof.Symbol)
-	mux.HandleFunc("POST "+prefix+"/symbol", pprof.Symbol)
-	mux.HandleFunc("GET "+prefix+"/trace", pprof.Trace)
-	mux.HandleFunc("GET "+prefix+"/{profile}", func(w http.ResponseWriter, r *http.Request) {
+	const prefix = "/api/v1/databases/{databaseID}/admin/debug/pprof"
+	register := func(pattern string, handler http.HandlerFunc) {
+		mux.HandleFunc(pattern, s.databaseHandler(func(_ *HTTPServer, w http.ResponseWriter, r *http.Request) {
+			handler(w, r)
+		}))
+	}
+	register("GET "+prefix+"/", pprof.Index)
+	register("GET "+prefix+"/cmdline", pprof.Cmdline)
+	register("GET "+prefix+"/profile", pprof.Profile)
+	register("GET "+prefix+"/symbol", pprof.Symbol)
+	register("POST "+prefix+"/symbol", pprof.Symbol)
+	register("GET "+prefix+"/trace", pprof.Trace)
+	register("GET "+prefix+"/{profile}", func(w http.ResponseWriter, r *http.Request) {
 		pprof.Handler(r.PathValue("profile")).ServeHTTP(w, r)
 	})
 }

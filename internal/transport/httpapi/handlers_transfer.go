@@ -65,7 +65,8 @@ func toImportEDFResponse(study *domain.Study) ImportEDFResponse {
 // @Success      201          {object}  ImportEDFResponse
 // @Failure      400          {object}  map[string]string
 // @Failure      409          {object}  map[string]string
-// @Router       /api/v1/import/edf [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/import/edf [post]
 func (s *HTTPServer) handleImportEDF(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportEDFUploadBytes)
 	if err := r.ParseMultipartForm(100 << 20); err != nil {
@@ -154,7 +155,8 @@ func (s *HTTPServer) finishImportEDF(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {file}    binary  "EDF file"
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/export [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/export [post]
 func (s *HTTPServer) handleExportEDF(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")

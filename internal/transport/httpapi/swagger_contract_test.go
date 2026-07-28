@@ -13,7 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var staticRoutePattern = regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+) ([^"]+)"`)
+var (
+	staticRoutePattern   = regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+) ([^"]+)"`)
+	databaseRoutePattern = regexp.MustCompile(`handle\("([A-Z]+) "\+prefix\+"([^"]+)"`)
+)
 
 func TestSwaggerDocumentsEveryStaticHTTPRoute(t *testing.T) {
 	_, filename, _, ok := runtime.Caller(0)
@@ -28,6 +31,10 @@ func TestSwaggerDocumentsEveryStaticHTTPRoute(t *testing.T) {
 		if key == "GET /swagger/" {
 			continue
 		}
+		expected[key] = struct{}{}
+	}
+	for _, match := range databaseRoutePattern.FindAllStringSubmatch(string(routesSource), -1) {
+		key := match[1] + " /api/v1/databases/{databaseID}" + match[2]
 		expected[key] = struct{}{}
 	}
 

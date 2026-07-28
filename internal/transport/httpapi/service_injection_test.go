@@ -1,39 +1,22 @@
 package httpapi
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/db"
+	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 
-type httpServiceStub struct {
-	application.StudyService
-	application.ImportService
-	application.SignalReadService
-	application.SignalWriteService
-	application.EventService
-	application.QualityService
-	application.MaintenanceService
-	application.RuntimeService
-	application.AnalysisService
-}
-
-func TestNewHTTPServerInjectsServices(t *testing.T) {
-	service := httpServiceStub{}
-	server := NewHTTPServer(application.HTTPServices{
-		StudyService:       service,
-		ImportService:      service,
-		SignalReadService:  service,
-		SignalWriteService: service,
-		EventService:       service,
-		QualityService:     service,
-		MaintenanceService: service,
-		RuntimeService:     service,
-		AnalysisService:    service,
-	}, HTTPServerConfig{}, nil)
+func TestNewHTTPServerUsesDatabaseServer(t *testing.T) {
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	server := NewHTTPServer(databaseServer, HTTPServerConfig{}, nil)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/health", nil)
 
@@ -41,4 +24,40 @@ func TestNewHTTPServerInjectsServices(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.JSONEq(t, `{"status":"ok"}`, recorder.Body.String())
+}
+
+func TestDatabaseRoutesKeepStudiesIsolated(t *testing.T) {
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	server := NewHTTPServer(databaseServer, HTTPServerConfig{}, nil)
+
+	body := bytes.NewBufferString(`{"name":"Alpha"}`)
+	create := httptest.NewRequest(http.MethodPost, "/api/v1/databases/alpha/studies", body)
+	create.Header.Set("Content-Type", "application/json")
+	createRecorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(createRecorder, create)
+	require.Equal(t, http.StatusCreated, createRecorder.Code, createRecorder.Body.String())
+	var created struct {
+		StudyID string `json:"study_id"`
+	}
+	require.NoError(t, json.Unmarshal(createRecorder.Body.Bytes(), &created))
+	require.NotEmpty(t, created.StudyID)
+
+	list := func(databaseID string) []string {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/databases/"+databaseID+"/studies", nil)
+		recorder := httptest.NewRecorder()
+		server.Handler().ServeHTTP(recorder, request)
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		var response struct {
+			StudyIDs []string `json:"study_ids"`
+		}
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+		return response.StudyIDs
+	}
+
+	require.Equal(t, []string{created.StudyID}, list("alpha"))
+	require.Empty(t, list("beta"))
+	require.ElementsMatch(t, []string{"alpha", "beta", "default"}, databaseServer.ListDatabases())
 }

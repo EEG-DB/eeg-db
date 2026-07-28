@@ -24,7 +24,7 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/api/v1/admin/check": {
+        "/api/v1/databases/{databaseID}/admin/check": {
             "get": {
                 "description": "Run a synchronous check or submit an asynchronous integrity job",
                 "produces": [
@@ -46,6 +46,13 @@ const docTemplate = `{
                         "description": "Submit as an asynchronous job",
                         "name": "async",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -70,7 +77,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/check/jobs/{jobID}": {
+        "/api/v1/databases/{databaseID}/admin/check/jobs/{jobID}": {
             "get": {
                 "description": "Return the status and result of an asynchronous integrity check",
                 "produces": [
@@ -85,6 +92,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Job ID",
                         "name": "jobID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
                         "in": "path",
                         "required": true
                     }
@@ -108,7 +122,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/compact": {
+        "/api/v1/databases/{databaseID}/admin/compact": {
             "post": {
                 "description": "Trigger storage compaction for one study",
                 "produces": [
@@ -124,6 +138,13 @@ const docTemplate = `{
                         "description": "Study ID",
                         "name": "study_id",
                         "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
                         "required": true
                     }
                 ],
@@ -149,7 +170,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/jobs": {
+        "/api/v1/databases/{databaseID}/admin/jobs": {
             "get": {
                 "description": "List integrity-check and quality-scan jobs",
                 "produces": [
@@ -159,6 +180,15 @@ const docTemplate = `{
                     "admin"
                 ],
                 "summary": "List admin jobs",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -191,6 +221,13 @@ const docTemplate = `{
                             "type": "object",
                             "additionalProperties": true
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -212,7 +249,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/jobs/{jobID}": {
+        "/api/v1/databases/{databaseID}/admin/jobs/{jobID}": {
             "get": {
                 "description": "Return one admin job by ID",
                 "produces": [
@@ -227,6 +264,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Job ID",
                         "name": "jobID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
                         "in": "path",
                         "required": true
                     }
@@ -265,6 +309,13 @@ const docTemplate = `{
                         "name": "jobID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -286,7 +337,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/logging": {
+        "/api/v1/databases/{databaseID}/admin/logging": {
             "get": {
                 "description": "Return the active log level and performance-log settings",
                 "produces": [
@@ -296,6 +347,15 @@ const docTemplate = `{
                     "admin"
                 ],
                 "summary": "Get runtime logging settings",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -326,6 +386,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpapi.loggingSettingsRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -367,6 +434,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpapi.loggingSettingsRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -388,7 +462,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/tokens": {
+        "/api/v1/databases/{databaseID}/admin/tokens": {
             "get": {
                 "description": "List token metadata without returning token secrets",
                 "produces": [
@@ -398,6 +472,15 @@ const docTemplate = `{
                     "auth"
                 ],
                 "summary": "List API tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -432,6 +515,13 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -454,7 +544,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/admin/tokens/{tokenID}": {
+        "/api/v1/databases/{databaseID}/admin/tokens/{tokenID}": {
             "delete": {
                 "description": "Revoke an API token by numeric ID",
                 "produces": [
@@ -469,6 +559,13 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "Token ID",
                         "name": "tokenID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
                         "in": "path",
                         "required": true
                     }
@@ -495,7 +592,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/auth/nonce": {
+        "/api/v1/databases/{databaseID}/auth/nonce": {
             "get": {
                 "description": "Return a short-lived nonce for challenge-response authentication",
                 "produces": [
@@ -505,6 +602,15 @@ const docTemplate = `{
                     "auth"
                 ],
                 "summary": "Issue an authentication nonce",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -516,7 +622,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/import/edf": {
+        "/api/v1/databases/{databaseID}/import/edf": {
             "post": {
                 "description": "Upload an EDF file. Study ID is auto-generated (snowflake) and returned in the response body. Only file is required.",
                 "consumes": [
@@ -554,6 +660,13 @@ const docTemplate = `{
                         "description": "Paradigm",
                         "name": "paradigm",
                         "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -584,7 +697,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/stats": {
+        "/api/v1/databases/{databaseID}/stats": {
             "get": {
                 "description": "Get database and memtable statistics",
                 "consumes": [
@@ -597,6 +710,15 @@ const docTemplate = `{
                     "system"
                 ],
                 "summary": "Get database stats",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -608,7 +730,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies": {
+        "/api/v1/databases/{databaseID}/studies": {
             "get": {
                 "description": "Get a list of all study IDs in the database",
                 "consumes": [
@@ -621,6 +743,15 @@ const docTemplate = `{
                     "studies"
                 ],
                 "summary": "List all studies",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "{\\\"study_ids\\\":[],\\\"count\\\":0}",
@@ -652,6 +783,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpapi.CreateStudyRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -682,7 +820,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/search": {
+        "/api/v1/databases/{databaseID}/studies/search": {
             "get": {
                 "description": "Search studies by attributes (lab, paradigm, device_type, etc.)",
                 "consumes": [
@@ -731,6 +869,13 @@ const docTemplate = `{
                         "description": "Session",
                         "name": "session",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -753,7 +898,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}": {
             "get": {
                 "description": "Get detailed information about a specific study",
                 "consumes": [
@@ -771,6 +916,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Study ID",
                         "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
                         "in": "path",
                         "required": true
                     }
@@ -830,6 +982,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpapi.UpdateStudyRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -878,6 +1037,13 @@ const docTemplate = `{
                         "name": "studyID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -911,7 +1077,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/batch": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/batch": {
             "post": {
                 "description": "Write multiple samples to a channel in batch (supports JSON and Protobuf)",
                 "consumes": [
@@ -947,6 +1113,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpapi.WriteBatchRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -968,7 +1141,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/channels/data": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/channels/data": {
             "get": {
                 "description": "Read aligned sample-index ranges from multiple channels",
                 "produces": [
@@ -1016,6 +1189,13 @@ const docTemplate = `{
                         "description": "Comma-separated reference channel IDs",
                         "name": "reference",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1038,7 +1218,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/channels/{channelID}/arrow": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/arrow": {
             "get": {
                 "description": "Export a channel sample-index range as an Apache Arrow IPC stream",
                 "produces": [
@@ -1074,6 +1254,13 @@ const docTemplate = `{
                         "description": "End sample index",
                         "name": "idx_end",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1104,7 +1291,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/channels/{channelID}/data": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data": {
             "get": {
                 "description": "Query EEG channel data by sample index range or timestamp range",
                 "consumes": [
@@ -1161,6 +1348,13 @@ const docTemplate = `{
                         "description": "Reference channel IDs for query-time rereference, e.g. 1 or 1,2",
                         "name": "reference",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1225,6 +1419,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpapi.WriteSampleRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1249,7 +1450,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/epochs": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/epochs": {
             "get": {
                 "description": "Read multi-channel windows around matching study events",
                 "produces": [
@@ -1334,6 +1535,13 @@ const docTemplate = `{
                         "description": "Include overlapping artifact events",
                         "name": "include_artifacts",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1364,7 +1572,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/erp": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/erp": {
             "get": {
                 "description": "Aggregate event-locked epochs into mean, standard deviation, and SEM",
                 "produces": [
@@ -1455,6 +1663,13 @@ const docTemplate = `{
                         "description": "Baseline end relative to event",
                         "name": "baseline_end_ms",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1485,7 +1700,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/events": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/events": {
             "get": {
                 "description": "Query events by time, channel, code, type, trial, or source",
                 "produces": [
@@ -1544,6 +1759,13 @@ const docTemplate = `{
                         "description": "Event source",
                         "name": "source",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1593,6 +1815,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/httpapi.eventsWriteRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1615,7 +1844,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/export": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/export": {
             "post": {
                 "description": "Export a study to EDF format for download",
                 "consumes": [
@@ -1633,6 +1862,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Study ID",
                         "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
                         "in": "path",
                         "required": true
                     }
@@ -1665,7 +1901,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/flush": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/flush": {
             "post": {
                 "description": "Force flush the in-memory data to persistent SSTable storage",
                 "consumes": [
@@ -1683,6 +1919,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Study ID",
                         "name": "studyID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
                         "in": "path",
                         "required": true
                     }
@@ -1718,7 +1961,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/psd": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/psd": {
             "get": {
                 "description": "Compute Welch PSD and EEG band-power summaries for one or more channels",
                 "produces": [
@@ -1791,6 +2034,13 @@ const docTemplate = `{
                         "description": "Maximum frequency",
                         "name": "fmax",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1822,7 +2072,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/quality": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/quality": {
             "get": {
                 "description": "Query quality annotations and summaries for a study",
                 "produces": [
@@ -1875,6 +2125,13 @@ const docTemplate = `{
                         "description": "End sample index",
                         "name": "idx_end",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1924,6 +2181,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/domain.QualityAnnotation"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -1945,7 +2209,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/quality/scan": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/quality/scan": {
             "post": {
                 "description": "Run the built-in artifact and signal-quality detector",
                 "consumes": [
@@ -1979,6 +2243,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/quality.DetectorOptions"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2006,7 +2277,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/quality/score": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/quality/score": {
             "get": {
                 "description": "Calculate one quality score for a study, channel, or index range",
                 "produces": [
@@ -2041,6 +2312,13 @@ const docTemplate = `{
                         "description": "End sample index",
                         "name": "idx_end",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2062,7 +2340,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/quality/scores": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/quality/scores": {
             "get": {
                 "description": "Return study, channel, and optional fixed-range quality scores",
                 "produces": [
@@ -2109,6 +2387,13 @@ const docTemplate = `{
                         "description": "Score window step",
                         "name": "range_step",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2139,7 +2424,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/studies/{studyID}/trials": {
+        "/api/v1/databases/{databaseID}/studies/{studyID}/trials": {
             "get": {
                 "description": "Group study events by trial ID and filter the resulting trials",
                 "produces": [
@@ -2204,6 +2489,13 @@ const docTemplate = `{
                         "description": "Artifact presence filter",
                         "name": "has_artifact",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2712,8 +3004,7 @@ const docTemplate = `{
                 "issue_breakdown": {
                     "type": "object",
                     "additionalProperties": {
-                        "type": "number",
-                        "format": "float64"
+                        "type": "number"
                     }
                 },
                 "score": {

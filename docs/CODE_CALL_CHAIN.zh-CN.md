@@ -25,10 +25,10 @@ cmd/eegdb/main.go
 ```text
 httpapi.NewHTTPServer
   -> registerRoutes
-      -> /api/v1/studies
-      -> /api/v1/studies/{id}/...
-      -> /api/v1/import/edf
-      -> /api/v1/admin/...
+      -> /api/v1/databases/{database}/studies
+      -> /api/v1/databases/{database}/studies/{id}/...
+      -> /api/v1/databases/{database}/import/edf
+      -> /api/v1/databases/{database}/admin/...
   -> auth.HTTPMiddleware
   -> loggingMiddleware
   -> ipAllowMiddleware
@@ -37,14 +37,14 @@ httpapi.NewHTTPServer
 `registerRoutes` 是 study 子资源的分发点：
 
 ```text
-/api/v1/studies/{id}/events        -> handleReadEventsHTTP / handleWriteEventsHTTP
-/api/v1/studies/{id}/trials        -> handleQueryTrials
-/api/v1/studies/{id}/epochs        -> handleQueryEpochs
-/api/v1/studies/{id}/erp           -> handleQueryERP
-/api/v1/studies/{id}/psd           -> handleQueryMultiPSD
-/api/v1/studies/{id}/quality       -> handleQueryQuality / handleAddQualityAnnotation
-/api/v1/studies/{id}/quality/scan  -> handleQualityScan
-/api/v1/studies/{id}/quality/score -> handleQualityScore
+/api/v1/databases/{database}/studies/{id}/events        -> handleReadEventsHTTP / handleWriteEventsHTTP
+/api/v1/databases/{database}/studies/{id}/trials        -> handleQueryTrials
+/api/v1/databases/{database}/studies/{id}/epochs        -> handleQueryEpochs
+/api/v1/databases/{database}/studies/{id}/erp           -> handleQueryERP
+/api/v1/databases/{database}/studies/{id}/psd           -> handleQueryMultiPSD
+/api/v1/databases/{database}/studies/{id}/quality       -> handleQueryQuality / handleAddQualityAnnotation
+/api/v1/databases/{database}/studies/{id}/quality/scan  -> handleQualityScan
+/api/v1/databases/{database}/studies/{id}/quality/score -> handleQualityScore
 ```
 
 新接口统一使用 study 级入口。比如 PSD 单通道也走 `/psd?channels=0`，不再维护旧式 `/channels/{ch}/psd`。

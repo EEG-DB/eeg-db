@@ -28,14 +28,14 @@ Important fields:
 List quality annotations and summaries:
 
 ```bash
-GET /api/v1/studies/{study_id}/quality
-GET /api/v1/studies/{study_id}/quality?channel=0&idx_start=0&idx_end=1024
+GET /api/v1/databases/{database}/studies/{study_id}/quality
+GET /api/v1/databases/{database}/studies/{study_id}/quality?channel=0&idx_start=0&idx_end=1024
 ```
 
 Create a manual annotation:
 
 ```bash
-POST /api/v1/studies/{study_id}/quality
+POST /api/v1/databases/{database}/studies/{study_id}/quality
 Content-Type: application/json
 
 {
@@ -52,7 +52,7 @@ Content-Type: application/json
 Run the built-in conservative int16 detector:
 
 ```bash
-POST /api/v1/studies/{study_id}/quality/scan
+POST /api/v1/databases/{database}/studies/{study_id}/quality/scan
 Content-Type: application/json
 
 {
@@ -71,8 +71,8 @@ Content-Type: application/json
 Run the same scan asynchronously:
 
 ```bash
-POST /api/v1/studies/{study_id}/quality/scan?async=1
-POST /api/v1/admin/jobs
+POST /api/v1/databases/{database}/studies/{study_id}/quality/scan?async=1
+POST /api/v1/databases/{database}/admin/jobs
 
 {
   "type": "quality_scan",
@@ -99,9 +99,9 @@ The detector marks:
 Compute quality scores at different scopes:
 
 ```bash
-GET /api/v1/studies/{study_id}/quality/score
-GET /api/v1/studies/{study_id}/quality/score?channel=0&idx_start=0&idx_end=1024
-GET /api/v1/studies/{study_id}/quality/scores?channels=0,1&idx_start=0&idx_end=4096&range_samples=1024
+GET /api/v1/databases/{database}/studies/{study_id}/quality/score
+GET /api/v1/databases/{database}/studies/{study_id}/quality/score?channel=0&idx_start=0&idx_end=1024
+GET /api/v1/databases/{database}/studies/{study_id}/quality/scores?channels=0,1&idx_start=0&idx_end=4096&range_samples=1024
 ```
 
 `/quality/score` returns one score for the requested study/channel/range.
@@ -119,13 +119,13 @@ sparser range scoring.
 Plain int16 channel reads can include overlapping quality annotations:
 
 ```bash
-GET /api/v1/studies/{study_id}/channels/0/data?idx_start=0&idx_end=1024&include_quality_marks=1
+GET /api/v1/databases/{database}/studies/{study_id}/channels/0/data?idx_start=0&idx_end=1024&include_quality_marks=1
 ```
 
 Reads can also reject ranges that overlap disallowed quality annotations:
 
 ```bash
-GET /api/v1/studies/{study_id}/channels/0/data?idx_start=0&idx_end=1024&quality_filter=exclude_unusable
+GET /api/v1/databases/{database}/studies/{study_id}/channels/0/data?idx_start=0&idx_end=1024&quality_filter=exclude_unusable
 ```
 
 Supported `quality_filter` values:

@@ -37,7 +37,8 @@ type qualityScoresResponse struct {
 // @Param        idx_end   query  int     false  "End sample index"
 // @Success      200  {object}  map[string]interface{}
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/quality [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality [get]
 func (s *HTTPServer) handleQueryQuality(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -80,7 +81,8 @@ func (s *HTTPServer) handleQueryQuality(w http.ResponseWriter, r *http.Request) 
 // @Param        annotation body  domain.QualityAnnotation  true  "Quality annotation"
 // @Success      201  {object}  domain.QualityAnnotation
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/quality [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality [post]
 func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -123,7 +125,8 @@ func (s *HTTPServer) handleAddQualityAnnotation(w http.ResponseWriter, r *http.R
 // @Success      200  {object}  domain.QualityScanReport
 // @Success      202  {object}  application.AdminJob
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/quality/scan [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality/scan [post]
 func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -165,7 +168,8 @@ func (s *HTTPServer) handleQualityScan(w http.ResponseWriter, r *http.Request) {
 // @Param        idx_end   query  int     false  "End sample index"
 // @Success      200  {object}  domain.QualityScore
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/quality/score [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality/score [get]
 func (s *HTTPServer) handleQualityScore(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -220,7 +224,8 @@ func (s *HTTPServer) handleQualityScore(w http.ResponseWriter, r *http.Request) 
 // @Success      200  {object}  qualityScoresResponse
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/quality/scores [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/quality/scores [get]
 func (s *HTTPServer) handleQualityScores(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {

@@ -22,6 +22,7 @@ func requestOperator(r *http.Request) string {
 
 func requestAuditDetail(r *http.Request) map[string]interface{} {
 	detail := map[string]interface{}{
+		"database_id": requestctx.DatabaseID(r.Context()),
 		"operator":    requestOperator(r),
 		"remote_addr": clientAddress(r),
 		"request_id":  requestctx.RequestID(r.Context()),

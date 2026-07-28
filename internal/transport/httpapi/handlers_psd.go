@@ -33,7 +33,8 @@ import (
 // @Success      200  {object}  map[string]interface{}
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/psd [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/psd [get]
 func (s *HTTPServer) handleQueryMultiPSD(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

@@ -33,7 +33,8 @@ type ChannelDataResponse struct {
 // @Success      200        {object}  ChannelDataResponse
 // @Failure      400        {object}  map[string]string
 // @Failure      404        {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/channels/{channelID}/data [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data [get]
 func (s *HTTPServer) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

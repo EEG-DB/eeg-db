@@ -17,7 +17,8 @@ import (
 // @Success      200  {object}  maintenance.CheckResult
 // @Success      202  {object}  application.AdminJob
 // @Failure      409  {object}  maintenance.CheckResult
-// @Router       /api/v1/admin/check [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/admin/check [get]
 func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 	quick := r.URL.Query().Get("quick")
 	quickMode := quick == "1" || strings.EqualFold(quick, "true")
@@ -47,7 +48,8 @@ func (s *HTTPServer) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
 // @Param        jobID  path  string  true  "Job ID"
 // @Success      200  {object}  application.AdminJob
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/admin/check/jobs/{jobID} [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/admin/check/jobs/{jobID} [get]
 func (s *HTTPServer) handleAdminCheckJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobID")
 	if id == "" {

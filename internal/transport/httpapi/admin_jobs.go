@@ -14,7 +14,8 @@ import (
 // @Tags         admin
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}
-// @Router       /api/v1/admin/jobs [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/admin/jobs [get]
 func (s *HTTPServer) listAdminJobs(w http.ResponseWriter, _ *http.Request) {
 	jobs := s.adminJobs.List()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -32,7 +33,8 @@ func (s *HTTPServer) listAdminJobs(w http.ResponseWriter, _ *http.Request) {
 // @Param        request  body  map[string]interface{}  true  "Job request"
 // @Success      202  {object}  application.AdminJob
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/admin/jobs [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/admin/jobs [post]
 func (s *HTTPServer) createAdminJob(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Type            string                  `json:"type"`
@@ -71,7 +73,8 @@ func (s *HTTPServer) createAdminJob(w http.ResponseWriter, r *http.Request) {
 // @Param        jobID  path  string  true  "Job ID"
 // @Success      200  {object}  application.AdminJob
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/admin/jobs/{jobID} [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/admin/jobs/{jobID} [get]
 func (s *HTTPServer) getAdminJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobID")
 	if id == "" {
@@ -94,7 +97,8 @@ func (s *HTTPServer) getAdminJob(w http.ResponseWriter, r *http.Request) {
 // @Param        jobID  path  string  true  "Job ID"
 // @Success      200  {object}  application.AdminJob
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/admin/jobs/{jobID} [delete]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/admin/jobs/{jobID} [delete]
 func (s *HTTPServer) cancelAdminJob(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("jobID")
 	if id == "" {

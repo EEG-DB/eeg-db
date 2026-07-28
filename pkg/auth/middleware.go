@@ -39,13 +39,13 @@ func HTTPMiddleware(svc HTTPAuthenticator, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Path == "/health" || r.URL.Path == "/api/v1/auth/nonce" {
+		if r.URL.Path == "/health" || strings.HasSuffix(r.URL.Path, "/auth/nonce") {
 			next.ServeHTTP(w, r)
 			return
 		}
 
 		if isPlaintextAuth(r) {
-			writeUnauthorizedMsg(w, "plaintext token not allowed; use /api/v1/auth/nonce and EEGDB-Proof")
+			writeUnauthorizedMsg(w, "plaintext token not allowed; use the database auth nonce endpoint and EEGDB-Proof")
 			return
 		}
 

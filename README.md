@@ -109,7 +109,7 @@ CLI import:
 HTTP import:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/import/edf \
+curl -X POST http://localhost:8080/api/v1/databases/default/import/edf \
   -F "file=@/path/to/recording.edf" \
   -F "lab=NeuroLab" \
   -F "paradigm=RestingState"
@@ -122,47 +122,47 @@ The server assigns the `study_id` and returns it in the response.
 Query one channel by index:
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
 ```
 
 Return physical values in microvolts:
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
 ```
 
 Downsample on read:
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
 ```
 
 Query multiple channels:
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
 ```
 
 Re-reference at query time:
 
 ```bash
 # Channel 0 minus reference channel 1
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
 
 # Channel 0 minus the average of channels 1 and 2
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
 ```
 
 Query events:
 
 ```bash
-curl "http://localhost:8080/api/v1/studies/STUDY_ID/events?start=0&end=10000000"
+curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/events?start=0&end=10000000"
 ```
 
 Export EDF:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/export \
+curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/export \
   -o exported.edf
 ```
 
@@ -171,7 +171,7 @@ curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/export \
 Create a study:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/studies \
+curl -X POST http://localhost:8080/api/v1/databases/default/studies \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Realtime EEG",
@@ -196,7 +196,7 @@ curl -X POST http://localhost:8080/api/v1/studies \
 Batch write samples:
 
 ```bash
-curl -X POST "http://localhost:8080/api/v1/studies/STUDY_ID/batch?channel=0" \
+curl -X POST "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/batch?channel=0" \
   -H "Content-Type: application/json" \
   -d '{"start_index":0,"values":[10,11,12,13,14]}'
 ```
@@ -204,7 +204,7 @@ curl -X POST "http://localhost:8080/api/v1/studies/STUDY_ID/batch?channel=0" \
 Flush in-memory data:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/studies/STUDY_ID/flush
+curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/flush
 ```
 
 For high-throughput ingestion, use the TCP protocol documented in
@@ -263,7 +263,7 @@ sections:
 Runtime logging can be changed without restarting:
 
 ```bash
-curl -X PUT http://localhost:8080/api/v1/admin/logging \
+curl -X PUT http://localhost:8080/api/v1/databases/default/admin/logging \
   -H "Content-Type: application/json" \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 ```
@@ -296,8 +296,8 @@ Health, metrics, and inspection:
 curl http://localhost:8080/health
 curl http://localhost:8080/metrics
 ./bin/eegdb check --config eegdb.yaml
-curl "http://localhost:8080/api/v1/admin/check?async=1&quick=1"
-curl -X POST "http://localhost:8080/api/v1/admin/jobs" \
+curl "http://localhost:8080/api/v1/databases/default/admin/check?async=1&quick=1"
+curl -X POST "http://localhost:8080/api/v1/databases/default/admin/jobs" \
   -H "Content-Type: application/json" \
   -d '{"type":"quality_scan","study_id":"STUDY_ID","detector_options":{"window_samples":512}}'
 ```
@@ -305,7 +305,7 @@ curl -X POST "http://localhost:8080/api/v1/admin/jobs" \
 Manual compaction:
 
 ```bash
-curl -X POST "http://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
+curl -X POST "http://localhost:8080/api/v1/databases/default/admin/compact?study_id=STUDY_ID"
 ```
 
 Backup and restore:

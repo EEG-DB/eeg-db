@@ -27,7 +27,8 @@ type eventsWriteRequest struct {
 // @Param        source   query  string  false  "Event source"
 // @Success      200  {object}  map[string]interface{}
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/events [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/events [get]
 func (s *HTTPServer) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
@@ -110,7 +111,8 @@ func (s *HTTPServer) handleReadEventsHTTP(w http.ResponseWriter, r *http.Request
 // @Param        request  body  eventsWriteRequest  true  "Events to append"
 // @Success      201  {object}  map[string]interface{}
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/events [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/events [post]
 func (s *HTTPServer) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	if studyID == "" {
@@ -154,7 +156,8 @@ func (s *HTTPServer) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Reques
 // @Success      200  {file}    binary
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/channels/{channelID}/arrow [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/arrow [get]
 func (s *HTTPServer) handleExportChannelArrow(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {
@@ -217,7 +220,8 @@ func (s *HTTPServer) handleExportChannelArrow(w http.ResponseWriter, r *http.Req
 // @Param        study_id  query  string  true  "Study ID"
 // @Success      200  {object}  map[string]string
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/admin/compact [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/admin/compact [post]
 func (s *HTTPServer) handleAdminCompact(w http.ResponseWriter, r *http.Request) {
 	studyID := r.URL.Query().Get("study_id")
 	if studyID == "" {

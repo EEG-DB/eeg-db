@@ -72,6 +72,8 @@ func TestAllowsRoles(t *testing.T) {
 	assert.True(t, Allows(RoleWrite, "POST", "/api/v1/studies"))
 	assert.False(t, Allows(RoleWrite, "POST", "/api/v1/admin/compact"))
 	assert.True(t, Allows(RoleAdmin, "POST", "/api/v1/admin/compact"))
+	assert.False(t, Allows(RoleWrite, "POST", "/api/v1/databases/lab/admin/compact"))
+	assert.True(t, Allows(RoleWrite, "POST", "/api/v1/databases/lab/studies"))
 }
 
 func stringsHasPrefix(s, prefix string) bool {

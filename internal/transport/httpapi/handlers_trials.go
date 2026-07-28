@@ -24,7 +24,8 @@ import (
 // @Param        has_artifact  query  bool    false  "Artifact presence filter"
 // @Success      200  {object}  map[string]interface{}
 // @Failure      400  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/trials [get]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/trials [get]
 func (s *HTTPServer) handleQueryTrials(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

@@ -30,7 +30,8 @@ type WriteSampleRequest struct {
 // @Param        request  body      WriteSampleRequest  true  "Sample data"
 // @Success      200      {object}  map[string]string   "{\"status\":\"ok\"}"
 // @Failure      400      {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/channels/{channelID}/data [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data [post]
 func (s *HTTPServer) handleWriteSample(w http.ResponseWriter, r *http.Request) {
 
 	studyID, channelID, ok := pathStudyAndChannel(r)
@@ -122,7 +123,8 @@ type WriteBatchResponse struct {
 // @Param        request  body      WriteBatchRequest  true  "Batch sample data"
 // @Success      200      {object}  WriteBatchResponse
 // @Failure      400      {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/batch [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/batch [post]
 func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")
@@ -220,7 +222,8 @@ func (s *HTTPServer) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  map[string]string  "{\"status\":\"flushed\"}"
 // @Failure      400  {object}  map[string]string
 // @Failure      500  {object}  map[string]string
-// @Router       /api/v1/studies/{studyID}/flush [post]
+// @Param        databaseID  path  string  true  "Database ID"
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/flush [post]
 func (s *HTTPServer) handleFlushMemTable(w http.ResponseWriter, r *http.Request) {
 
 	studyID := r.PathValue("studyID")

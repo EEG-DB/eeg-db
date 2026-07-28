@@ -45,7 +45,6 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 	if err := ensureAuthReady(ctx, dbInstance); err != nil {
 		return err
 	}
-	httpServices := bootstrap.HTTPServices(dbInstance)
 	tcpServices := bootstrap.TCPServices(dbInstance)
 
 	allowed, err := cfg.AllowedIPList()
@@ -60,7 +59,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		if err != nil {
 			return err
 		}
-		httpSrv := httpapi.NewHTTPServer(httpServices, httpapi.HTTPServerConfig{
+		httpSrv := httpapi.NewHTTPServer(serverInstance, httpapi.HTTPServerConfig{
 			Port:                  httpCfg.Port,
 			ReadTimeout:           httpCfg.ReadTimeout,
 			WriteTimeout:          httpCfg.WriteTimeout,
@@ -84,20 +83,21 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		fmt.Println("Endpoints:")
 		fmt.Println("  GET    /health")
 		fmt.Println("  GET    /metrics")
-		fmt.Println("  GET    /api/v1/stats")
-		fmt.Println("  GET    /api/v1/studies")
-		fmt.Println("  POST   /api/v1/studies")
-		fmt.Println("  GET    /api/v1/studies/search?lab=...")
-		fmt.Println("  GET    /api/v1/studies/{id}")
-		fmt.Println("  PUT    /api/v1/studies/{id}")
-		fmt.Println("  DELETE /api/v1/studies/{id}")
-		fmt.Println("  POST   /api/v1/import/edf              (EDF import, auto study ID)")
-		fmt.Println("  POST   /api/v1/studies/{id}/export")
-		fmt.Println("  GET    /api/v1/studies/{id}/channels/{ch}/data")
-		fmt.Println("  POST   /api/v1/studies/{id}/channels/{ch}/data")
-		fmt.Println("  POST   /api/v1/studies/{id}/flush")
-		fmt.Println("  GET/PUT /api/v1/admin/logging  (runtime debug/perf settings)")
-		fmt.Println("  GET    /api/v1/admin/check     (read-only integrity check)")
+		fmt.Println("  Database API base: /api/v1/databases/{database}")
+		fmt.Println("  GET    {base}/stats")
+		fmt.Println("  GET    {base}/studies")
+		fmt.Println("  POST   {base}/studies")
+		fmt.Println("  GET    {base}/studies/search?lab=...")
+		fmt.Println("  GET    {base}/studies/{id}")
+		fmt.Println("  PUT    {base}/studies/{id}")
+		fmt.Println("  DELETE {base}/studies/{id}")
+		fmt.Println("  POST   {base}/import/edf              (EDF import, auto study ID)")
+		fmt.Println("  POST   {base}/studies/{id}/export")
+		fmt.Println("  GET    {base}/studies/{id}/channels/{ch}/data")
+		fmt.Println("  POST   {base}/studies/{id}/channels/{ch}/data")
+		fmt.Println("  POST   {base}/studies/{id}/flush")
+		fmt.Println("  GET/PUT {base}/admin/logging  (runtime debug/perf settings)")
+		fmt.Println("  GET    {base}/admin/check     (read-only integrity check)")
 		fmt.Println()
 	}
 
