@@ -6,7 +6,6 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
-	"github.com/eegdb/eegdb/pkg/query"
 )
 
 // ChunkIterator walks a channel in fixed-size overlapping windows for ML training.
@@ -70,88 +69,6 @@ func (it *ChunkIterator) Next(ctx context.Context) (Chunk, bool, error) {
 	start := it.nextIndex
 	it.nextIndex += uint64(it.stride)
 	return Chunk{StartIndex: start, Samples: samples}, true, nil
-}
-
-// QueryChannelsByIndex loads multiple channels in parallel and honors cancellation.
-func (db *Database) QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]query.ChannelResult, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	type item struct {
-		idx    int
-		result query.ChannelResult
-		err    error
-	}
-	ch := make(chan item, len(channelIDs))
-	for i, cid := range channelIDs {
-		go func(idx int, channelID uint16) {
-			if err := ctx.Err(); err != nil {
-				ch <- item{idx: idx, err: err}
-				return
-			}
-			if len(referenceIDs) > 0 {
-				samples, unit, err := db.QueryChannelRereferenceByIndex(ctx, studyID, channelID, referenceIDs, startIndex, endIndex)
-				if err != nil {
-					ch <- item{idx: idx, err: err}
-					return
-				}
-				ch <- item{idx: idx, result: query.ChannelResult{
-					ChannelID:   channelID,
-					SampleCount: len(samples),
-					DataType:    "rereferenced",
-					Unit:        unit,
-					References:  append([]uint16(nil), referenceIDs...),
-					Samples:     query.Float64Values(samples),
-				}}
-				return
-			}
-
-			samples, err := db.QueryChannelByIndex(ctx, studyID, channelID, startIndex, endIndex)
-			if err != nil {
-				ch <- item{idx: idx, err: err}
-				return
-			}
-			res := query.ChannelResult{
-				ChannelID:   channelID,
-				SampleCount: len(samples),
-				DataType:    "int16",
-				Samples:     query.Int16Values(samples),
-			}
-			if physical {
-				study, stErr := db.GetStudy(ctx, studyID)
-				if stErr != nil {
-					ch <- item{idx: idx, err: stErr}
-					return
-				}
-				physMin, physMax := -500.0, 500.0
-				for _, c := range study.Channels {
-					if c.ChannelID == channelID {
-						physMin, physMax = c.PhysicalMin, c.PhysicalMax
-						break
-					}
-				}
-				phys := domain.Int16SamplesToPhysical(samples, physMin, physMax)
-				res.DataType = "physical"
-				res.Unit = "uV"
-				res.Samples = query.Float64Values(phys)
-			}
-			ch <- item{idx: idx, result: res}
-		}(i, cid)
-	}
-	out := make([]query.ChannelResult, len(channelIDs))
-	for range channelIDs {
-		var it item
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case it = <-ch:
-		}
-		if it.err != nil {
-			return nil, it.err
-		}
-		out[it.idx] = it.result
-	}
-	return out, nil
 }
 
 // QueryChannelRereferenceByIndex returns target channel physical values after

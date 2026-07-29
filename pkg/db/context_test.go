@@ -17,9 +17,6 @@ func TestCanceledContextStopsLongOperationsBeforeWork(t *testing.T) {
 	_, err := database.Maintenance().CheckWithOptions(ctx, maintenance.CheckOptions{})
 	require.ErrorIs(t, err, context.Canceled)
 
-	_, err = database.QueryChannelsByIndex(ctx, "missing", []uint16{0}, 0, 1, false, nil)
-	require.ErrorIs(t, err, context.Canceled)
-
 	_, err = database.QueryChannelByIndex(ctx, "missing", 0, 0, 1)
 	require.ErrorIs(t, err, context.Canceled)
 

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/query"
 )
 
 // SignalMetadataService resolves channel storage types.
@@ -39,11 +38,6 @@ type SignalTransformService interface {
 	QueryChannelRereferenceRange(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error)
 }
 
-// MultiChannelSignalReadService loads aligned channels for analysis queries.
-type MultiChannelSignalReadService interface {
-	QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]query.ChannelResult, error)
-}
-
 // SignalReadService is the complete database-facing signal read capability
 // used to compose higher-level application query services.
 type SignalReadService interface {
@@ -51,7 +45,6 @@ type SignalReadService interface {
 	Int16SignalReadService
 	TypedSignalReadService
 	SignalTransformService
-	MultiChannelSignalReadService
 }
 
 // TCPSignalReadService excludes HTTP-only multi-channel analysis queries.

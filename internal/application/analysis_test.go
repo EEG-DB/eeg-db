@@ -13,7 +13,7 @@ import (
 
 type analysisOperationsStub struct {
 	EventService
-	SignalReadService
+	MultiSignalQueryService
 	events  []domain.Event
 	reads   [][]query.ChannelResult
 	readIdx int
@@ -48,17 +48,17 @@ func (s *analysisOperationsStub) QueryEvents(_ context.Context, _ string, filter
 	return s.events, nil
 }
 
-func (s *analysisOperationsStub) QueryChannelsByIndex(
-	_ context.Context,
-	_ string,
-	_ []uint16,
-	_, _ uint64,
-	_ bool,
-	_ []uint16,
-) ([]query.ChannelResult, error) {
+func (s *analysisOperationsStub) QuerySignals(_ context.Context, request MultiSignalQuery) (MultiSignalQueryResult, error) {
 	result := s.reads[s.readIdx]
 	s.readIdx++
-	return result, nil
+	total := 0
+	for _, channel := range result {
+		total += channel.SampleCount
+	}
+	return MultiSignalQueryResult{
+		StudyID: request.StudyID, StartIndex: request.StartIndex, EndIndex: request.EndIndex,
+		SampleCount: total, Channels: result,
+	}, nil
 }
 
 func TestEpochAnalysisHelpers(t *testing.T) {

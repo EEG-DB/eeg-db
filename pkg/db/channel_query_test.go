@@ -42,26 +42,6 @@ func TestChunkIteratorWindows(t *testing.T) {
 	assert.Equal(t, []int16{0, 1, 2, 3}, chunks[0].Samples)
 }
 
-func TestQueryChannelsByIndexPhysical(t *testing.T) {
-	db := openTestDB(t)
-	study := mustCreateStudy(t, db, &domain.Study{
-		Channels: []domain.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -500, PhysicalMax: 500},
-			{ChannelID: 1, Label: "F4", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -500, PhysicalMax: 500},
-		},
-	})
-	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 0))
-	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 1, 0, 1000))
-	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
-
-	results, err := db.QueryChannelsByIndex(context.Background(), study.StudyID, []uint16{0, 1}, 0, 2, true, nil)
-	require.NoError(t, err)
-	require.Len(t, results, 2)
-	phys0 := results[0].Samples.Float64
-	require.NotNil(t, phys0)
-	assert.InDelta(t, 0, phys0[0], 0.01)
-}
-
 func TestQueryChannelRereferenceByIndex(t *testing.T) {
 	db := openTestDB(t)
 	study := mustCreateStudy(t, db, &domain.Study{

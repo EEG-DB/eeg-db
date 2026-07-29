@@ -133,13 +133,13 @@ type AnalysisService interface {
 
 type analysisService struct {
 	events  EventService
-	signals MultiChannelSignalReadService
+	signals MultiSignalQueryService
 	quality QualityScoreService
 }
 
 // NewAnalysisService composes event lookup and signal reads into analysis use
 // cases shared by transports.
-func NewAnalysisService(events EventService, signals MultiChannelSignalReadService, quality QualityScoreService) AnalysisService {
+func NewAnalysisService(events EventService, signals MultiSignalQueryService, quality QualityScoreService) AnalysisService {
 	return &analysisService{events: events, signals: signals, quality: quality}
 }
 
@@ -182,12 +182,16 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 		if err := enforceSampleLimit(endIndex-startIndex, len(query.Channels), query.MaxSamples); err != nil {
 			return EpochResult{}, err
 		}
-		channels, err := s.signals.QueryChannelsByIndex(
-			ctx, query.StudyID, query.Channels, startIndex, endIndex, query.Physical, query.References,
-		)
+		signalResult, err := s.signals.QuerySignals(ctx, MultiSignalQuery{
+			StudyID: query.StudyID, ChannelIDs: query.Channels,
+			StartIndex: startIndex, EndIndex: endIndex,
+			Physical: query.Physical, References: query.References,
+			MaxSamples: query.MaxSamples,
+		})
 		if err != nil {
 			return EpochResult{}, err
 		}
+		channels := signalResult.Channels
 		for _, channel := range channels {
 			result.TotalSamples += channel.SampleCount
 		}
@@ -248,12 +252,16 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 		if int(endIndex-startIndex) != expectedSamples {
 			continue
 		}
-		channels, err := s.signals.QueryChannelsByIndex(
-			ctx, query.StudyID, query.Channels, startIndex, endIndex, query.Physical, query.References,
-		)
+		signalResult, err := s.signals.QuerySignals(ctx, MultiSignalQuery{
+			StudyID: query.StudyID, ChannelIDs: query.Channels,
+			StartIndex: startIndex, EndIndex: endIndex,
+			Physical: query.Physical, References: query.References,
+			MaxSamples: query.MaxSamples,
+		})
 		if err != nil {
 			return ERPResult{}, err
 		}
+		channels := signalResult.Channels
 		for _, channel := range channels {
 			values, err := ChannelSamplesAsFloat64(channel)
 			if err != nil {

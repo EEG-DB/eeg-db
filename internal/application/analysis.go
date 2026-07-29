@@ -30,7 +30,7 @@ type PSDChannel struct {
 }
 
 // ComputePSDChannels loads aligned samples and computes one Welch result per channel.
-func ComputePSDChannels(ctx context.Context, signals MultiChannelSignalReadService, studyID string, study *domain.StudyMetadata, channelIDs []uint16, params PSDParams) ([]PSDChannel, error) {
+func ComputePSDChannels(ctx context.Context, signals MultiSignalQueryService, studyID string, study *domain.StudyMetadata, channelIDs []uint16, params PSDParams) ([]PSDChannel, error) {
 	for _, channelID := range channelIDs {
 		ch, ok := FindChannel(study, channelID)
 		if !ok {
@@ -40,10 +40,15 @@ func ComputePSDChannels(ctx context.Context, signals MultiChannelSignalReadServi
 			return nil, fmt.Errorf("psd currently supports int16 channels")
 		}
 	}
-	results, err := signals.QueryChannelsByIndex(ctx, studyID, channelIDs, params.StartIndex, params.EndIndex, params.Physical, params.References)
+	signalResult, err := signals.QuerySignals(ctx, MultiSignalQuery{
+		StudyID: studyID, ChannelIDs: channelIDs,
+		StartIndex: params.StartIndex, EndIndex: params.EndIndex,
+		Physical: params.Physical, References: params.References,
+	})
 	if err != nil {
 		return nil, err
 	}
+	results := signalResult.Channels
 	channels := make([]PSDChannel, 0, len(results))
 	for _, result := range results {
 		values, err := ChannelSamplesAsFloat64(result)
