@@ -3,7 +3,14 @@ package httpapi
 import (
 	"net/http"
 	"strconv"
+
+	"github.com/eegdb/eegdb/pkg/domain"
 )
+
+type statsResponse struct {
+	Database domain.RuntimeStats  `json:"db"`
+	MemTable domain.MemTableStats `json:"memtable"`
+}
 
 // handleStats returns database statistics.
 // @Summary      Get database stats
@@ -22,10 +29,7 @@ func (s *databaseScope) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	memtableStats := s.services.MemTableStats()
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"db":       stats,
-		"memtable": memtableStats,
-	})
+	writeJSON(w, http.StatusOK, statsResponse{Database: stats, MemTable: memtableStats})
 }
 
 // --- Helper functions ---

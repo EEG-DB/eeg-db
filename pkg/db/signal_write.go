@@ -88,49 +88,52 @@ func (db *Database) WriteSampleBatch(ctx context.Context, studyID string, channe
 }
 
 // WriteContinuousBatch writes a contiguous typed sample block.
-func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error) {
+func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, batch domain.SampleBatch) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	if err := db.validateWriteTarget(ctx, studyID, channelID, dataType); err != nil {
+	if err := batch.Validate(); err != nil {
 		return 0, err
 	}
-	if dataType == domain.DataTypeADC_RAW_INT16 {
-		if values, ok := data.([]int16); ok {
-			if db.ringbuf != nil {
-				return len(values), db.ringbuf.WriteInt16(studyID, channelID, startIndex, values)
-			}
-			indices := make([]uint64, len(values))
-			for i := range indices {
-				indices[i] = startIndex + uint64(i)
-			}
-			if db.wal != nil {
-				if err := db.wal.WriteBatch(studyID, channelID, indices, values); err != nil {
-					return 0, err
-				}
-			}
-			mt := db.memtables.GetMemTable(studyID)
-			if err := mt.WriteBatch(channelID, indices, values); err != nil {
+	if err := db.validateWriteTarget(ctx, studyID, channelID, batch.DataType); err != nil {
+		return 0, err
+	}
+	if batch.DataType == domain.DataTypeADC_RAW_INT16 {
+		values := batch.Int16
+		if db.ringbuf != nil {
+			return len(values), db.ringbuf.WriteInt16(studyID, channelID, startIndex, values)
+		}
+		indices := make([]uint64, len(values))
+		for i := range indices {
+			indices[i] = startIndex + uint64(i)
+		}
+		if db.wal != nil {
+			if err := db.wal.WriteBatch(studyID, channelID, indices, values); err != nil {
 				return 0, err
 			}
-			if mt.IsFull() {
-				if err := db.FlushMemTable(ctx, studyID); err != nil {
-					db.logger.Warn("auto-flush after continuous int16 write failed", "study_id", studyID, "err", err)
-				}
-			}
-			return len(values), nil
 		}
+		mt := db.memtables.GetMemTable(studyID)
+		if err := mt.WriteBatch(channelID, indices, values); err != nil {
+			return 0, err
+		}
+		if mt.IsFull() {
+			if err := db.FlushMemTable(ctx, studyID); err != nil {
+				db.logger.Warn("auto-flush after continuous int16 write failed", "study_id", studyID, "err", err)
+			}
+		}
+		return len(values), nil
 	}
+	values := batch.Values()
 	if db.wal != nil {
-		if err := db.wal.WriteTypedBatch(studyID, channelID, startIndex, dataType, data); err != nil {
+		if err := db.wal.WriteTypedBatch(studyID, channelID, startIndex, batch.DataType, values); err != nil {
 			return 0, err
 		}
 	}
-	n, err := db.memtables.WriteContinuousBatch(studyID, channelID, startIndex, dataType, data)
+	n, err := db.memtables.WriteContinuousBatch(studyID, channelID, startIndex, batch.DataType, values)
 	if err == nil {
-		db.logger.Debug("continuous batch written", "study_id", studyID, "channel_id", channelID, "count", n, "data_type", dataType)
+		db.logger.Debug("continuous batch written", "study_id", studyID, "channel_id", channelID, "count", n, "data_type", batch.DataType)
 	}
 	return n, err
 }

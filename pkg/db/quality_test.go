@@ -23,7 +23,9 @@ func TestDBScanQualityStoresAnnotations(t *testing.T) {
 			DigitalMax: 32767,
 		}},
 	})
-	_, err := database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, make([]int16, 256))
+	_, err := database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{
+		DataType: domain.DataTypeADC_RAW_INT16, Int16: make([]int16, 256),
+	})
 	require.NoError(t, err)
 	require.NoError(t, database.FlushMemTable(context.Background(), study.StudyID))
 

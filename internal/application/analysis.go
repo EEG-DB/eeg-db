@@ -122,23 +122,35 @@ func OverlappingArtifacts(artifacts []domain.Event, startUS, endUS int64) []doma
 
 // ChannelSamplesAsFloat64 copies supported sample representations to float64.
 func ChannelSamplesAsFloat64(result query.ChannelResult) ([]float64, error) {
-	switch samples := result.Samples.(type) {
-	case []float64:
-		return append([]float64(nil), samples...), nil
-	case []int16:
-		out := make([]float64, len(samples))
-		for i, sample := range samples {
+	switch {
+	case result.Samples.Float64 != nil:
+		return append([]float64(nil), result.Samples.Float64...), nil
+	case result.Samples.Float32 != nil:
+		out := make([]float64, len(result.Samples.Float32))
+		for i, sample := range result.Samples.Float32 {
 			out[i] = float64(sample)
 		}
 		return out, nil
-	case []int:
-		out := make([]float64, len(samples))
-		for i, sample := range samples {
+	case result.Samples.Int16 != nil:
+		out := make([]float64, len(result.Samples.Int16))
+		for i, sample := range result.Samples.Int16 {
+			out[i] = float64(sample)
+		}
+		return out, nil
+	case result.Samples.Int24 != nil:
+		out := make([]float64, len(result.Samples.Int24))
+		for i, sample := range result.Samples.Int24 {
+			out[i] = float64(sample)
+		}
+		return out, nil
+	case result.Samples.Int64 != nil:
+		out := make([]float64, len(result.Samples.Int64))
+		for i, sample := range result.Samples.Int64 {
 			out[i] = float64(sample)
 		}
 		return out, nil
 	default:
-		return nil, fmt.Errorf("unsupported sample type %T", result.Samples)
+		return nil, fmt.Errorf("sample values are empty")
 	}
 }
 

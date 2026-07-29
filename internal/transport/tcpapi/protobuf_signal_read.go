@@ -99,7 +99,7 @@ func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn n
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
-	raw, count, wireType, err := encodeSampleBytes(result.Samples)
+	raw, count, wireType, err := encodeSampleBytes(result.Samples.Values())
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}

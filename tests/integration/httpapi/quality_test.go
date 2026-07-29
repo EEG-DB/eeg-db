@@ -54,7 +54,9 @@ func TestAPIChannelQueryQualityMarksAndFilter(t *testing.T) {
 			{"channel_id": 0, "label": "Fp1", "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
 		},
 	})
-	_, err := server.Database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{1, 2, 3, 4})
+	_, err := server.Database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{
+		DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{1, 2, 3, 4},
+	})
 	require.NoError(t, err)
 	require.NoError(t, server.Database.FlushMemTable(context.Background(), study.StudyID))
 

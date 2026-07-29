@@ -100,7 +100,7 @@ func (db *Database) QueryChannelsByIndex(ctx context.Context, studyID string, ch
 					DataType:    "rereferenced",
 					Unit:        unit,
 					References:  append([]uint16(nil), referenceIDs...),
-					Samples:     samples,
+					Samples:     query.Float64Values(samples),
 				}}
 				return
 			}
@@ -114,7 +114,7 @@ func (db *Database) QueryChannelsByIndex(ctx context.Context, studyID string, ch
 				ChannelID:   channelID,
 				SampleCount: len(samples),
 				DataType:    "int16",
-				Samples:     samples,
+				Samples:     query.Int16Values(samples),
 			}
 			if physical {
 				study, stErr := db.GetStudy(ctx, studyID)
@@ -132,7 +132,7 @@ func (db *Database) QueryChannelsByIndex(ctx context.Context, studyID string, ch
 				phys := domain.Int16SamplesToPhysical(samples, physMin, physMax)
 				res.DataType = "physical"
 				res.Unit = "uV"
-				res.Samples = phys
+				res.Samples = query.Float64Values(phys)
 			}
 			ch <- item{idx: idx, result: res}
 		}(i, cid)

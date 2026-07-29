@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
@@ -50,26 +51,23 @@ func (s *Store) FindStudiesByAttr(ctx context.Context, key, value string) ([]str
 }
 
 // IndexStats returns attribute-index statistics.
-func (s *Store) IndexStats(ctx context.Context) (map[string]interface{}, error) {
+func (s *Store) IndexStats(ctx context.Context) (domain.AttributeIndexStats, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	var numStudies int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT study_id) FROM study_attrs`).Scan(&numStudies); err != nil {
-		return nil, fmt.Errorf("count indexed studies: %w", err)
+		return domain.AttributeIndexStats{}, fmt.Errorf("count indexed studies: %w", err)
 	}
 
 	var numPostings int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM (SELECT DISTINCT attr_key, attr_value FROM study_attrs)`,
 	).Scan(&numPostings); err != nil {
-		return nil, fmt.Errorf("count index postings: %w", err)
+		return domain.AttributeIndexStats{}, fmt.Errorf("count index postings: %w", err)
 	}
 
-	return map[string]interface{}{
-		"num_studies":  numStudies,
-		"num_postings": numPostings,
-	}, nil
+	return domain.AttributeIndexStats{NumStudies: numStudies, NumPostings: numPostings}, nil
 }
 
 func insertStudyAttrsTx(ctx context.Context, tx *sql.Tx, studyID string, attrs map[string]string) error {

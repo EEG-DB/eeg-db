@@ -21,7 +21,7 @@ func TestQueryChannelInt24RoundTrip(t *testing.T) {
 	})
 
 	want := []int32{10, -20, 30, -40}
-	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT24, want)
+	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT24, Int24: want})
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
@@ -41,7 +41,7 @@ func TestQueryChannelFloat64RoundTrip(t *testing.T) {
 	})
 
 	want := []float64{1.25, 2.5, 3.75}
-	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeFLOAT64, want)
+	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeFLOAT64, Float64: want})
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
@@ -61,7 +61,7 @@ func TestQueryChannelInt64RoundTrip(t *testing.T) {
 	})
 
 	want := []int64{100, -200, 300}
-	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeINT64, want)
+	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeINT64, Int64: want})
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
@@ -81,7 +81,7 @@ func TestQueryChannelFloat32RoundTrip(t *testing.T) {
 	})
 
 	want := []float32{1.5, 2.5, 3.5, 4.5}
-	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
+	n, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeFLOAT32, Float32: want})
 	require.NoError(t, err)
 	assert.Equal(t, len(want), n)
 
@@ -108,7 +108,7 @@ func TestFloat32BatchPersistsAfterReopen(t *testing.T) {
 	})
 
 	want := []float32{1.25, 2.25, 3.25}
-	n, err := d.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
+	n, err := d.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeFLOAT32, Float32: want})
 	require.NoError(t, err)
 	require.Equal(t, len(want), n)
 	// Typed batches accumulate in memtable/WAL; flush before close so SSTable is durable.
@@ -315,7 +315,7 @@ func TestQueryChannelFloat32Range(t *testing.T) {
 	})
 
 	want := []float32{1.0, 2.0, 3.0, 4.0, 5.0}
-	_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeFLOAT32, want)
+	_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeFLOAT32, Float32: want})
 	require.NoError(t, err)
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 

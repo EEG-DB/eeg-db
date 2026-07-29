@@ -70,7 +70,7 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 			ctx, request.StudyID, request.ChannelID, start, end, request.Downsample, request.DownsampleMethod,
 		)
 		return SignalQueryResult{
-			ChannelResult:    query.ChannelResult{ChannelID: request.ChannelID, SampleCount: len(values), DataType: "int16", Samples: values},
+			ChannelResult:    query.ChannelResult{ChannelID: request.ChannelID, SampleCount: len(values), DataType: "int16", Samples: query.Int16Values(values)},
 			DownsampleFactor: request.Downsample, EffectiveSampleRate: rate,
 		}, err
 	}
@@ -97,7 +97,7 @@ func (s *signalQueryService) queryNative(
 		} else {
 			values, unit, err = s.signals.QueryChannelRereferenceRange(ctx, request.StudyID, request.ChannelID, request.References, request.StartTimeUS, request.EndTimeUS)
 		}
-		return query.ChannelResult{ChannelID: request.ChannelID, SampleCount: len(values), DataType: "rereferenced", Unit: unit, References: request.References, Samples: values}, err
+		return query.ChannelResult{ChannelID: request.ChannelID, SampleCount: len(values), DataType: "rereferenced", Unit: unit, References: request.References, Samples: query.Float64Values(values)}, err
 	}
 	return s.queryUnreferenced(ctx, study, channel, request, start, end)
 }
@@ -114,7 +114,7 @@ func (s *signalQueryService) queryUnreferenced(ctx context.Context, study *domai
 		} else {
 			values, err = s.signals.QueryChannelInt24Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		result.DataType, result.Samples, result.SampleCount = "int24", values, len(values)
+		result.DataType, result.Samples, result.SampleCount = "int24", query.Int24Values(values), len(values)
 		return result, err
 	case domain.DataTypeFLOAT32:
 		var values []float32
@@ -124,7 +124,7 @@ func (s *signalQueryService) queryUnreferenced(ctx context.Context, study *domai
 		} else {
 			values, err = s.signals.QueryChannelFloat32Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		result.DataType, result.Samples, result.SampleCount = "float32", values, len(values)
+		result.DataType, result.Samples, result.SampleCount = "float32", query.Float32Values(values), len(values)
 		return result, err
 	case domain.DataTypeFLOAT64:
 		var values []float64
@@ -134,7 +134,7 @@ func (s *signalQueryService) queryUnreferenced(ctx context.Context, study *domai
 		} else {
 			values, err = s.signals.QueryChannelFloat64Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		result.DataType, result.Samples, result.SampleCount = "float64", values, len(values)
+		result.DataType, result.Samples, result.SampleCount = "float64", query.Float64Values(values), len(values)
 		return result, err
 	case domain.DataTypeINT64:
 		var values []int64
@@ -144,7 +144,7 @@ func (s *signalQueryService) queryUnreferenced(ctx context.Context, study *domai
 		} else {
 			values, err = s.signals.QueryChannelInt64Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		result.DataType, result.Samples, result.SampleCount = "int64", values, len(values)
+		result.DataType, result.Samples, result.SampleCount = "int64", query.Int64Values(values), len(values)
 		return result, err
 	default:
 		var values []int16
@@ -164,9 +164,9 @@ func (s *signalQueryService) queryUnreferenced(ctx context.Context, study *domai
 			if unit == "" {
 				unit = "uV"
 			}
-			result.DataType, result.Unit, result.Samples, result.SampleCount = "physical", unit, physical, len(physical)
+			result.DataType, result.Unit, result.Samples, result.SampleCount = "physical", unit, query.Float64Values(physical), len(physical)
 		} else {
-			result.DataType, result.Samples, result.SampleCount = "int16", values, len(values)
+			result.DataType, result.Samples, result.SampleCount = "int16", query.Int16Values(values), len(values)
 		}
 		return result, err
 	}

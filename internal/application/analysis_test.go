@@ -94,8 +94,8 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 	operations := &analysisOperationsStub{
 		events: []domain.Event{{Onset: 1000}, {Onset: 2000}},
 		reads: [][]query.ChannelResult{
-			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: []float64{1, 3}}},
-			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: []float64{3, 5}}},
+			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: query.Float64Values([]float64{1, 3})}},
+			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: query.Float64Values([]float64{3, 5})}},
 		},
 	}
 	service := NewAnalysisService(operations, operations, nil)

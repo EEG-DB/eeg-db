@@ -46,7 +46,8 @@ func TestAdminJobServiceCompletesCheck(t *testing.T) {
 	job, ok := service.Get(submitted.ID)
 	require.True(t, ok)
 	assert.Equal(t, float64(1), job.Progress)
-	assert.Equal(t, &maintenance.CheckResult{OK: true}, job.Result)
+	require.NotNil(t, job.Result)
+	assert.Equal(t, &maintenance.CheckResult{OK: true}, job.Result.Check)
 }
 
 func TestAdminJobServiceCancelsRunningWork(t *testing.T) {

@@ -63,8 +63,8 @@ func TestStoreIndexStats(t *testing.T) {
 
 	stats, err := store.IndexStats(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, 2, stats["num_studies"])
-	assert.Equal(t, 3, stats["num_postings"])
+	assert.Equal(t, 2, stats.NumStudies)
+	assert.Equal(t, 3, stats.NumPostings)
 }
 
 func TestValidateAttrKey(t *testing.T) {

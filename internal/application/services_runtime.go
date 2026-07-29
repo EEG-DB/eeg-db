@@ -5,6 +5,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/maintenance"
 )
 
@@ -27,9 +28,9 @@ type HTTPAuthService interface {
 // RuntimeService exposes operational data used by HTTP endpoints.
 type RuntimeService interface {
 	Audit(event audit.Event)
-	Stats(ctx context.Context) (map[string]interface{}, error)
-	StorageStats(ctx context.Context) (map[string]interface{}, error)
-	MemTableStats() map[string]interface{}
+	Stats(ctx context.Context) (domain.RuntimeStats, error)
+	StorageStats(ctx context.Context) (domain.StorageStats, error)
+	MemTableStats() domain.MemTableStats
 }
 
 // TCPAuthService is the proof-authentication capability used during a TCP handshake.
@@ -41,7 +42,7 @@ type TCPAuthService interface {
 // TCPRuntimeService is the operational subset used by TCP sessions.
 type TCPRuntimeService interface {
 	Audit(event audit.Event)
-	Stats(ctx context.Context) (map[string]interface{}, error)
-	StorageStats(ctx context.Context) (map[string]interface{}, error)
-	MemTableStats() map[string]interface{}
+	Stats(ctx context.Context) (domain.RuntimeStats, error)
+	StorageStats(ctx context.Context) (domain.StorageStats, error)
+	MemTableStats() domain.MemTableStats
 }

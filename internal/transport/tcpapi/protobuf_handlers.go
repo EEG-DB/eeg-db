@@ -170,7 +170,11 @@ func (s *protobufSession) handleProtobufWriteBatch(ctx context.Context, request 
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	written, err := s.services.WriteContinuousBatch(ctx, request.GetStudyId(), uint16(request.GetChannelId()), request.GetStartIndex(), dataType, samples)
+	batch, err := domain.NewSampleBatch(dataType, samples)
+	if err != nil {
+		return nil, invalidProtobufRequest("%v", err)
+	}
+	written, err := s.services.WriteContinuousBatch(ctx, request.GetStudyId(), uint16(request.GetChannelId()), request.GetStartIndex(), batch)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -277,12 +281,12 @@ func (s *protobufSession) handleProtobufStats(ctx context.Context) (*protocolv1.
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
-	response.ReferencedSstableCount = nonNegativeUint64(numberFromMap(storage, "referenced_sstables"))
-	response.ReferencedSstableBytes = nonNegativeUint64(numberFromMap(storage, "referenced_bytes"))
+	response.ReferencedSstableCount = uint64(storage.ReferencedSSTables)
+	response.ReferencedSstableBytes = nonNegativeUint64(storage.ReferencedBytes)
 
 	memtables := s.services.MemTableStats()
-	sizes := stringInt64Map(memtables["sizes"])
-	records := stringInt64Map(memtables["records"])
+	sizes := memtables.Sizes
+	records := memtables.Records
 	memtableIDs := make([]string, 0, len(sizes)+len(records))
 	seen := make(map[string]struct{}, len(sizes)+len(records))
 	for id := range sizes {
@@ -303,50 +307,9 @@ func (s *protobufSession) handleProtobufStats(ctx context.Context) (*protocolv1.
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_StatsResponse{StatsResponse: response}}, nil
 }
 
-func stringInt64Map(value any) map[string]int64 {
-	switch values := value.(type) {
-	case map[string]int64:
-		return values
-	case map[string]interface{}:
-		out := make(map[string]int64, len(values))
-		for key := range values {
-			out[key] = numberFromMap(values, key)
-		}
-		return out
-	default:
-		return map[string]int64{}
-	}
-}
-
 func nonNegativeUint64(value int64) uint64 {
 	if value < 0 {
 		return 0
 	}
 	return uint64(value)
-}
-
-func numberFromMap(values map[string]interface{}, key string) int64 {
-	switch value := values[key].(type) {
-	case int:
-		return int64(value)
-	case int32:
-		return int64(value)
-	case int64:
-		return value
-	case uint:
-		if uint64(value) <= math.MaxInt64 {
-			return int64(value)
-		}
-	case uint32:
-		return int64(value)
-	case uint64:
-		if value <= math.MaxInt64 {
-			return int64(value)
-		}
-	case float64:
-		if value >= 0 && value <= math.MaxInt64 {
-			return int64(value)
-		}
-	}
-	return 0
 }

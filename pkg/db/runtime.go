@@ -5,6 +5,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/meta"
 )
@@ -49,43 +50,40 @@ func (r *Runtime) DataDir() string {
 }
 
 // Stats returns database statistics.
-func (r *Runtime) Stats(ctx context.Context) (map[string]interface{}, error) {
+func (r *Runtime) Stats(ctx context.Context) (domain.RuntimeStats, error) {
 	studies, err := r.store.Count(ctx)
 	if err != nil {
-		return nil, err
+		return domain.RuntimeStats{}, err
 	}
 	indexStats, err := r.store.IndexStats(ctx)
 	if err != nil {
-		return nil, err
+		return domain.RuntimeStats{}, err
 	}
 	storageStats, err := r.StorageStats(ctx)
 	if err != nil {
-		return nil, err
+		return domain.RuntimeStats{}, err
 	}
-	return map[string]interface{}{
-		"studies":       studies,
-		"index_stats":   indexStats,
-		"storage_stats": storageStats,
-		"data_dir":      r.dataDir,
+	return domain.RuntimeStats{
+		Studies: studies, IndexStats: indexStats, StorageStats: storageStats, DataDir: r.dataDir,
 	}, nil
 }
 
 // StorageStats returns lightweight SSTable reference statistics from metadata.
-func (r *Runtime) StorageStats(ctx context.Context) (map[string]interface{}, error) {
+func (r *Runtime) StorageStats(ctx context.Context) (domain.StorageStats, error) {
 	stats, err := r.store.SSTableStats(ctx)
 	if err != nil {
-		return nil, err
+		return domain.StorageStats{}, err
 	}
-	return map[string]interface{}{
-		"referenced_sstables":  stats.Referenced,
-		"tombstoned_sstables":  stats.Tombstoned,
-		"remote_only_sstables": stats.RemoteOnly,
-		"referenced_bytes":     stats.ActiveBytes,
+	return domain.StorageStats{
+		ReferencedSSTables: stats.Referenced,
+		TombstonedSSTables: stats.Tombstoned,
+		RemoteOnlySSTables: stats.RemoteOnly,
+		ReferencedBytes:    stats.ActiveBytes,
 	}, nil
 }
 
 // MemTableStats returns memtable statistics for all studies.
-func (r *Runtime) MemTableStats() map[string]interface{} {
+func (r *Runtime) MemTableStats() domain.MemTableStats {
 	studyIDs := r.memtables.GetAllStudyIDs()
 	sizes := make(map[string]int64)
 	records := make(map[string]int64)
@@ -93,9 +91,5 @@ func (r *Runtime) MemTableStats() map[string]interface{} {
 		sizes[id] = r.memtables.GetMemTableSize(id)
 		records[id] = r.memtables.GetMemTableRecordCount(id)
 	}
-	return map[string]interface{}{
-		"study_count": len(studyIDs),
-		"sizes":       sizes,
-		"records":     records,
-	}
+	return domain.MemTableStats{StudyCount: len(studyIDs), Sizes: sizes, Records: records}
 }

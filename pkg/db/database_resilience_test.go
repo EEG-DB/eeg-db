@@ -107,10 +107,10 @@ func TestDBStatsExtra(t *testing.T) {
 
 	stats, err := db.Runtime().Stats(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, 2, stats["studies"])
-	assert.Contains(t, stats, "index_stats")
-	assert.Contains(t, stats, "storage_stats")
-	assert.Contains(t, stats, "data_dir")
+	assert.Equal(t, 2, stats.Studies)
+	assert.Equal(t, 2, stats.IndexStats.NumStudies)
+	assert.Empty(t, stats.StorageStats)
+	assert.NotEmpty(t, stats.DataDir)
 }
 
 func TestDBCheckValidReferencedSSTable(t *testing.T) {
@@ -181,7 +181,9 @@ func TestDBBackupRestoreRoundTrip(t *testing.T) {
 			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{7, 8, 9})
+	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{
+		DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{7, 8, 9},
+	})
 	require.NoError(t, err)
 	manifest, err := database.Maintenance().Backup(context.Background(), backupDir)
 	require.NoError(t, err)
@@ -228,7 +230,9 @@ func TestRestoreBackupRejectsChecksumMismatch(t *testing.T) {
 			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
 		},
 	})
-	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.DataTypeADC_RAW_INT16, []int16{1})
+	_, err = database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{
+		DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{1},
+	})
 	require.NoError(t, err)
 	manifest, err := database.Maintenance().Backup(context.Background(), backupDir)
 	require.NoError(t, err)

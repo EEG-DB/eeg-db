@@ -55,7 +55,9 @@ func TestInt24FlushScale67Channels(t *testing.T) {
 		start := uint64(block * samplesPerBlock)
 		blockStart := time.Now()
 		for ch := 0; ch < numChannels; ch++ {
-			_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, uint16(ch), start, domain.DataTypeADC_RAW_INT24, makeBlock())
+			_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, uint16(ch), start, domain.SampleBatch{
+				DataType: domain.DataTypeADC_RAW_INT24, Int24: makeBlock(),
+			})
 			require.NoError(t, err)
 		}
 		t.Logf("upload block %d: %v", block, time.Since(blockStart))

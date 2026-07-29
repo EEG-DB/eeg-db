@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -31,29 +32,27 @@ func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "# TYPE eegdb_studies_total gauge")
 	for _, database := range databases {
 		fmt.Fprintf(w, "eegdb_studies_total{database_id=\"%s\"} %d\n",
-			escapeLabel(database.id), asInt(database.stats["studies"]))
+			escapeLabel(database.id), database.stats.Studies)
 	}
 
 	fmt.Fprintln(w, "# HELP eegdb_memtable_studies Number of studies with active memtables.")
 	fmt.Fprintln(w, "# TYPE eegdb_memtable_studies gauge")
 	for _, database := range databases {
 		fmt.Fprintf(w, "eegdb_memtable_studies{database_id=\"%s\"} %d\n",
-			escapeLabel(database.id), asInt(database.mem["study_count"]))
+			escapeLabel(database.id), database.mem.StudyCount)
 	}
 
 	fmt.Fprintln(w, "# HELP eegdb_memtable_bytes Active memtable bytes by study.")
 	fmt.Fprintln(w, "# TYPE eegdb_memtable_bytes gauge")
 	for _, database := range databases {
-		if sizes, ok := database.mem["sizes"].(map[string]int64); ok {
-			ids := make([]string, 0, len(sizes))
-			for id := range sizes {
-				ids = append(ids, id)
-			}
-			sort.Strings(ids)
-			for _, id := range ids {
-				fmt.Fprintf(w, "eegdb_memtable_bytes{database_id=\"%s\",study_id=\"%s\"} %d\n",
-					escapeLabel(database.id), escapeLabel(id), sizes[id])
-			}
+		ids := make([]string, 0, len(database.mem.Sizes))
+		for id := range database.mem.Sizes {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			fmt.Fprintf(w, "eegdb_memtable_bytes{database_id=\"%s\",study_id=\"%s\"} %d\n",
+				escapeLabel(database.id), escapeLabel(id), database.mem.Sizes[id])
 		}
 	}
 
@@ -131,36 +130,36 @@ func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "# TYPE eegdb_sstables_referenced_total gauge")
 	for _, database := range databases {
 		fmt.Fprintf(w, "eegdb_sstables_referenced_total{database_id=\"%s\"} %d\n",
-			escapeLabel(database.id), asInt(database.storage["referenced_sstables"]))
+			escapeLabel(database.id), database.storage.ReferencedSSTables)
 	}
 
 	fmt.Fprintln(w, "# HELP eegdb_sstable_referenced_bytes Total DataSize bytes recorded for active SSTable references.")
 	fmt.Fprintln(w, "# TYPE eegdb_sstable_referenced_bytes gauge")
 	for _, database := range databases {
 		fmt.Fprintf(w, "eegdb_sstable_referenced_bytes{database_id=\"%s\"} %d\n",
-			escapeLabel(database.id), asInt64(database.storage["referenced_bytes"]))
+			escapeLabel(database.id), database.storage.ReferencedBytes)
 	}
 
 	fmt.Fprintln(w, "# HELP eegdb_sstables_remote_only_total Active SSTable references with a remote_key.")
 	fmt.Fprintln(w, "# TYPE eegdb_sstables_remote_only_total gauge")
 	for _, database := range databases {
 		fmt.Fprintf(w, "eegdb_sstables_remote_only_total{database_id=\"%s\"} %d\n",
-			escapeLabel(database.id), asInt(database.storage["remote_only_sstables"]))
+			escapeLabel(database.id), database.storage.RemoteOnlySSTables)
 	}
 
 	fmt.Fprintln(w, "# HELP eegdb_sstables_tombstoned_total Tombstoned SSTable references in metadata.")
 	fmt.Fprintln(w, "# TYPE eegdb_sstables_tombstoned_total gauge")
 	for _, database := range databases {
 		fmt.Fprintf(w, "eegdb_sstables_tombstoned_total{database_id=\"%s\"} %d\n",
-			escapeLabel(database.id), asInt(database.storage["tombstoned_sstables"]))
+			escapeLabel(database.id), database.storage.TombstonedSSTables)
 	}
 }
 
 type databaseMetricSnapshot struct {
 	id      string
-	stats   map[string]interface{}
-	storage map[string]interface{}
-	mem     map[string]interface{}
+	stats   domain.RuntimeStats
+	storage domain.StorageStats
+	mem     domain.MemTableStats
 }
 
 func (s *HTTPServer) databaseMetricSnapshots(ctx context.Context) ([]databaseMetricSnapshot, error) {
@@ -190,32 +189,6 @@ func (s *HTTPServer) databaseMetricSnapshots(ctx context.Context) ([]databaseMet
 		})
 	}
 	return snapshots, nil
-}
-
-func asInt(v interface{}) int {
-	switch n := v.(type) {
-	case int:
-		return n
-	case int64:
-		return int(n)
-	case uint64:
-		return int(n)
-	default:
-		return 0
-	}
-}
-
-func asInt64(v interface{}) int64 {
-	switch n := v.(type) {
-	case int:
-		return int64(n)
-	case int64:
-		return n
-	case uint64:
-		return int64(n)
-	default:
-		return 0
-	}
 }
 
 func escapeLabel(s string) string {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -168,7 +169,12 @@ func (s *databaseScope) handleWriteBatch(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		written, err = s.services.WriteContinuousBatch(r.Context(), studyID, channelID, req.GetStartIndex(), dataType, samples)
+		batch, err := domain.NewSampleBatch(dataType, samples)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		written, err = s.services.WriteContinuousBatch(r.Context(), studyID, channelID, req.GetStartIndex(), batch)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return

@@ -14,27 +14,46 @@ import (
 )
 
 const (
-	AdminJobStatusPending   = "pending"
-	AdminJobStatusRunning   = "running"
-	AdminJobStatusCompleted = "completed"
-	AdminJobStatusFailed    = "failed"
-	AdminJobStatusCanceled  = "canceled"
-	defaultAdminJobWorkers  = 2
-	defaultAdminJobHistory  = 1000
+	AdminJobStatusPending   AdminJobStatus = "pending"
+	AdminJobStatusRunning   AdminJobStatus = "running"
+	AdminJobStatusCompleted AdminJobStatus = "completed"
+	AdminJobStatusFailed    AdminJobStatus = "failed"
+	AdminJobStatusCanceled  AdminJobStatus = "canceled"
+	defaultAdminJobWorkers                 = 2
+	defaultAdminJobHistory                 = 1000
 )
+
+type AdminJobStatus string
+type AdminJobType string
+
+const (
+	AdminJobTypeCheck       AdminJobType = "check"
+	AdminJobTypeQualityScan AdminJobType = "quality_scan"
+)
+
+type AdminJobParams struct {
+	Quick           *bool                    `json:"quick,omitempty"`
+	StudyID         string                   `json:"study_id,omitempty"`
+	DetectorOptions *quality.DetectorOptions `json:"detector_options,omitempty"`
+}
+
+type AdminJobResult struct {
+	Check       *maintenance.CheckResult  `json:"check,omitempty"`
+	QualityScan *domain.QualityScanReport `json:"quality_scan,omitempty"`
+}
 
 // AdminJob describes one asynchronous administrative operation.
 type AdminJob struct {
-	ID         string                 `json:"job_id"`
-	Type       string                 `json:"type"`
-	Status     string                 `json:"status"`
-	Progress   float64                `json:"progress"`
-	Params     map[string]interface{} `json:"params,omitempty"`
-	CreatedAt  time.Time              `json:"created_at"`
-	StartedAt  *time.Time             `json:"started_at,omitempty"`
-	FinishedAt *time.Time             `json:"finished_at,omitempty"`
-	Result     interface{}            `json:"result,omitempty"`
-	Error      string                 `json:"error,omitempty"`
+	ID         string          `json:"job_id"`
+	Type       AdminJobType    `json:"type"`
+	Status     AdminJobStatus  `json:"status"`
+	Progress   float64         `json:"progress"`
+	Params     AdminJobParams  `json:"params"`
+	CreatedAt  time.Time       `json:"created_at"`
+	StartedAt  *time.Time      `json:"started_at,omitempty"`
+	FinishedAt *time.Time      `json:"finished_at,omitempty"`
+	Result     *AdminJobResult `json:"result,omitempty"`
+	Error      string          `json:"error,omitempty"`
 
 	cancel context.CancelFunc
 }
@@ -71,22 +90,23 @@ func NewAdminJobService(operations AdminJobOperations) *AdminJobService {
 }
 
 func (s *AdminJobService) SubmitCheck(quick bool) *AdminJob {
-	return s.submit("check", map[string]interface{}{"quick": quick}, func(ctx context.Context) (interface{}, error) {
-		return s.operations.CheckWithOptions(ctx, maintenance.CheckOptions{Quick: quick})
+	return s.submit(AdminJobTypeCheck, AdminJobParams{Quick: &quick}, func(ctx context.Context) (AdminJobResult, error) {
+		result, err := s.operations.CheckWithOptions(ctx, maintenance.CheckOptions{Quick: quick})
+		return AdminJobResult{Check: result}, err
 	})
 }
 
 func (s *AdminJobService) SubmitQualityScan(studyID string, opts quality.DetectorOptions) *AdminJob {
 	normalized := opts.Normalize()
-	return s.submit("quality_scan", map[string]interface{}{
-		"study_id":         studyID,
-		"detector_options": normalized,
-	}, func(ctx context.Context) (interface{}, error) {
-		return s.operations.ScanQuality(ctx, studyID, normalized)
+	return s.submit(AdminJobTypeQualityScan, AdminJobParams{
+		StudyID: studyID, DetectorOptions: &normalized,
+	}, func(ctx context.Context) (AdminJobResult, error) {
+		report, err := s.operations.ScanQuality(ctx, studyID, normalized)
+		return AdminJobResult{QualityScan: &report}, err
 	})
 }
 
-func (s *AdminJobService) submit(jobType string, params map[string]interface{}, task func(context.Context) (interface{}, error)) *AdminJob {
+func (s *AdminJobService) submit(jobType AdminJobType, params AdminJobParams, task func(context.Context) (AdminJobResult, error)) *AdminJob {
 	ctx, cancel := context.WithCancel(context.Background())
 	job := &AdminJob{
 		ID:        fmt.Sprintf("%s-%d", jobType, s.seq.Add(1)),
@@ -121,7 +141,7 @@ func (s *AdminJobService) submit(jobType string, params map[string]interface{}, 
 	return submitted
 }
 
-func (s *AdminJobService) run(id string, ctx context.Context, task func(context.Context) (interface{}, error)) {
+func (s *AdminJobService) run(id string, ctx context.Context, task func(context.Context) (AdminJobResult, error)) {
 	defer s.wg.Done()
 	select {
 	case s.slots <- struct{}{}:
@@ -160,7 +180,7 @@ func (s *AdminJobService) run(id string, ctx context.Context, task func(context.
 		job.Error = err.Error()
 	default:
 		job.Status = AdminJobStatusCompleted
-		job.Result = result
+		job.Result = &result
 	}
 }
 
@@ -263,7 +283,7 @@ func (s *AdminJobService) pruneTerminalJobsLocked() {
 	}
 }
 
-func isTerminalAdminJobStatus(status string) bool {
+func isTerminalAdminJobStatus(status AdminJobStatus) bool {
 	switch status {
 	case AdminJobStatusCompleted, AdminJobStatusFailed, AdminJobStatusCanceled:
 		return true
@@ -275,11 +295,17 @@ func isTerminalAdminJobStatus(status string) bool {
 func cloneAdminJob(job *AdminJob) *AdminJob {
 	copy := *job
 	copy.cancel = nil
-	if job.Params != nil {
-		copy.Params = make(map[string]interface{}, len(job.Params))
-		for key, value := range job.Params {
-			copy.Params[key] = value
-		}
+	if job.Params.Quick != nil {
+		quick := *job.Params.Quick
+		copy.Params.Quick = &quick
+	}
+	if job.Params.DetectorOptions != nil {
+		options := *job.Params.DetectorOptions
+		copy.Params.DetectorOptions = &options
+	}
+	if job.Result != nil {
+		result := *job.Result
+		copy.Result = &result
 	}
 	return &copy
 }

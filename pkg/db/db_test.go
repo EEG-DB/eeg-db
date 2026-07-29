@@ -319,7 +319,7 @@ func TestDBStats(t *testing.T) {
 
 	stats, err := db.Runtime().Stats(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, 2, stats["studies"])
+	assert.Equal(t, 2, stats.Studies)
 }
 
 // --- Database 重启持久化 ---

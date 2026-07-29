@@ -57,8 +57,8 @@ func TestQueryChannelsByIndexPhysical(t *testing.T) {
 	results, err := db.QueryChannelsByIndex(context.Background(), study.StudyID, []uint16{0, 1}, 0, 2, true, nil)
 	require.NoError(t, err)
 	require.Len(t, results, 2)
-	phys0, ok := results[0].Samples.([]float64)
-	require.True(t, ok)
+	phys0 := results[0].Samples.Float64
+	require.NotNil(t, phys0)
 	assert.InDelta(t, 0, phys0[0], 0.01)
 }
 

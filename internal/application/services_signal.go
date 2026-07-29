@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/query"
 )
 
@@ -64,13 +65,13 @@ type TCPSignalReadService interface {
 type SignalWriteService interface {
 	WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error
 	WriteSampleBatch(ctx context.Context, studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error)
-	WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error)
+	WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, batch domain.SampleBatch) (int, error)
 	FlushMemTable(ctx context.Context, studyID string) error
 }
 
 // TCPSignalWriteService is the write subset used by the TCP protocol.
 type TCPSignalWriteService interface {
 	WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error
-	WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (int, error)
+	WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, batch domain.SampleBatch) (int, error)
 	FlushMemTable(ctx context.Context, studyID string) error
 }
