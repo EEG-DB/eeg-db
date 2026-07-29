@@ -50,3 +50,12 @@ func (r *DatabaseServiceResolver) AcquireProcess() (application.ProcessServiceLe
 func (r *DatabaseServiceResolver) ListDatabases() ([]string, error) {
 	return r.databases.ListDatabases()
 }
+
+func (r *DatabaseServiceResolver) SubscribeDatabaseLifecycle(listener func(application.DatabaseLifecycleEvent)) func() {
+	return r.databases.SubscribeDatabaseLifecycle(func(event server.DatabaseLifecycleEvent) {
+		listener(application.DatabaseLifecycleEvent{
+			Type:       application.DatabaseLifecycleEventType(event.Type),
+			DatabaseID: event.Name,
+		})
+	})
+}

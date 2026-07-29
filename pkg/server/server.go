@@ -64,6 +64,10 @@ type Server struct {
 	closeOnce sync.Once
 	closeDone chan struct{}
 	closeErr  error
+
+	lifecycleMu           sync.RWMutex
+	lifecycleListeners    map[uint64]func(DatabaseLifecycleEvent)
+	nextLifecycleListener uint64
 }
 
 // Open opens the server catalog and the default database instance.
@@ -77,12 +81,13 @@ func Open(opts db.Options) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		rootDir:     rootDir,
-		template:    opts,
-		defaultName: defaultDatabaseName,
-		catalog:     catalog,
-		registry:    make(map[string]*registryEntry),
-		closeDone:   make(chan struct{}),
+		rootDir:            rootDir,
+		template:           opts,
+		defaultName:        defaultDatabaseName,
+		catalog:            catalog,
+		registry:           make(map[string]*registryEntry),
+		closeDone:          make(chan struct{}),
+		lifecycleListeners: make(map[uint64]func(DatabaseLifecycleEvent)),
 	}
 	s.cond = sync.NewCond(&s.mu)
 	exists, err := catalog.Exists(defaultDatabaseName)
@@ -118,6 +123,9 @@ func (s *Server) CreateDatabase(name string) error {
 		err = errors.Join(err, s.catalog.Delete(name))
 	}
 	_, err = s.finishOpening(name, entry, err)
+	if err == nil {
+		s.notifyDatabaseLifecycle(DatabaseLifecycleEvent{Type: DatabaseCreated, Name: name})
+	}
 	return err
 }
 
@@ -190,6 +198,9 @@ func (s *Server) DeleteDatabase(name string) error {
 		delete(s.registry, name)
 		s.cond.Broadcast()
 		s.mu.Unlock()
+		if err == nil {
+			s.notifyDatabaseLifecycle(DatabaseLifecycleEvent{Type: DatabaseDeleted, Name: name})
+		}
 		return err
 	}
 }

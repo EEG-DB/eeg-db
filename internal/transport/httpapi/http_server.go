@@ -39,6 +39,7 @@ type HTTPServer struct {
 	querySem        chan struct{}
 	adminJobs       *application.AdminJobService
 	databaseJobs    *databaseJobRegistry
+	stopLifecycle   func()
 	observability   observabilityConfig
 	httpMetrics     httpMetrics
 }
@@ -80,6 +81,9 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 	if cfg.MaxQueryConcurrent > 0 {
 		s.querySem = make(chan struct{}, cfg.MaxQueryConcurrent)
 	}
+	if lifecycle, ok := serviceResolver.(application.DatabaseLifecycleSource); ok {
+		s.stopLifecycle = lifecycle.SubscribeDatabaseLifecycle(s.handleDatabaseLifecycle)
+	}
 
 	mux := http.NewServeMux()
 	s.registerRoutes(mux, cfg)
@@ -118,6 +122,10 @@ func (s *HTTPServer) Stop() error {
 	s.logger.Info("API server shutting down")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	if s.stopLifecycle != nil {
+		s.stopLifecycle()
+		s.stopLifecycle = nil
+	}
 	s.databaseJobs.mu.Lock()
 	jobsByDatabase := s.databaseJobs.jobs
 	s.databaseJobs.jobs = make(map[string]*application.AdminJobService)
@@ -129,6 +137,19 @@ func (s *HTTPServer) Stop() error {
 		}
 	}
 	return errors.Join(jobErr, s.httpServer.Shutdown(ctx))
+}
+
+func (s *HTTPServer) handleDatabaseLifecycle(event application.DatabaseLifecycleEvent) {
+	if event.Type != application.DatabaseLifecycleDeleted {
+		return
+	}
+	s.databaseJobs.mu.Lock()
+	jobs := s.databaseJobs.jobs[event.DatabaseID]
+	delete(s.databaseJobs.jobs, event.DatabaseID)
+	s.databaseJobs.mu.Unlock()
+	if jobs != nil {
+		jobs.Close()
+	}
 }
 
 func (s *HTTPServer) adminJobsForDatabase(databaseID string) (*application.AdminJobService, error) {

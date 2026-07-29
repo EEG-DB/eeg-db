@@ -89,6 +89,22 @@ func TestDeleteDatabase(t *testing.T) {
 	require.ErrorIs(t, srv.DeleteDatabase(defaultDatabaseName), ErrCannotDeleteDefault)
 }
 
+func TestDatabaseLifecycleNotifications(t *testing.T) {
+	srv, err := Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, srv.Close()) })
+	events := make(chan DatabaseLifecycleEvent, 2)
+	unsubscribe := srv.SubscribeDatabaseLifecycle(func(event DatabaseLifecycleEvent) {
+		events <- event
+	})
+	defer unsubscribe()
+
+	require.NoError(t, srv.CreateDatabase("lifecycle"))
+	assert.Equal(t, DatabaseLifecycleEvent{Type: DatabaseCreated, Name: "lifecycle"}, <-events)
+	require.NoError(t, srv.DeleteDatabase("lifecycle"))
+	assert.Equal(t, DatabaseLifecycleEvent{Type: DatabaseDeleted, Name: "lifecycle"}, <-events)
+}
+
 func TestDatabaseNameValidation(t *testing.T) {
 	srv, err := Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)

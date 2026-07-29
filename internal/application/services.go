@@ -53,6 +53,22 @@ type ProcessServiceLease struct {
 	Release  func()
 }
 
+type DatabaseLifecycleEventType string
+
+const (
+	DatabaseLifecycleCreated DatabaseLifecycleEventType = "created"
+	DatabaseLifecycleDeleted DatabaseLifecycleEventType = "deleted"
+)
+
+type DatabaseLifecycleEvent struct {
+	Type       DatabaseLifecycleEventType
+	DatabaseID string
+}
+
+type DatabaseLifecycleSource interface {
+	SubscribeDatabaseLifecycle(listener func(DatabaseLifecycleEvent)) func()
+}
+
 // DatabaseServiceResolver selects per-database application services without
 // exposing database implementation or composition details to transports.
 type DatabaseServiceResolver interface {
