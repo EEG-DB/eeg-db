@@ -33,26 +33,25 @@ type BackupFile struct {
 
 // Backup creates a checked directory snapshot at destDir.
 func (m *Maintenance) Backup(ctx context.Context, destDir string) (*BackupManifest, error) {
-	db := m.database
 	if strings.TrimSpace(destDir) == "" {
 		return nil, fmt.Errorf("backup destination is required")
 	}
-	if isSubpath(db.dataDir, destDir) {
+	if isSubpath(m.dataDir, destDir) {
 		return nil, fmt.Errorf("backup destination must not be inside data_dir")
 	}
-	db.opMu.Lock()
-	defer db.opMu.Unlock()
+	m.operationMu.Lock()
+	defer m.operationMu.Unlock()
 
 	if err := ensureEmptyDir(destDir); err != nil {
 		return nil, err
 	}
 
-	for _, studyID := range db.memtables.GetAllStudyIDs() {
-		if err := db.FlushMemTable(ctx, studyID); err != nil {
+	for _, studyID := range m.memtables.GetAllStudyIDs() {
+		if err := m.flushMemTable(ctx, studyID); err != nil {
 			return nil, fmt.Errorf("flush %s before backup: %w", studyID, err)
 		}
 	}
-	if err := db.store.Checkpoint(ctx); err != nil {
+	if err := m.store.Checkpoint(ctx); err != nil {
 		return nil, fmt.Errorf("sqlite checkpoint: %w", err)
 	}
 	check, err := m.Check(ctx)
@@ -70,9 +69,9 @@ func (m *Maintenance) Backup(ctx context.Context, destDir string) (*BackupManife
 	manifest := &BackupManifest{
 		Version:       1,
 		CreatedAt:     time.Now().UTC(),
-		SourceDataDir: db.dataDir,
+		SourceDataDir: m.dataDir,
 	}
-	if err := copyBackupTree(ctx, db.dataDir, dataDest, manifest); err != nil {
+	if err := copyBackupTree(ctx, m.dataDir, dataDest, manifest); err != nil {
 		return nil, err
 	}
 	sort.Slice(manifest.Files, func(i, j int) bool {

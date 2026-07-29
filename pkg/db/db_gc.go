@@ -40,9 +40,8 @@ func (db *Database) stopBackgroundGC() {
 
 // RunStorageGC removes tombstoned SSTable files whose grace period has elapsed.
 func (m *Maintenance) RunStorageGC(ctx context.Context) error {
-	db := m.database
-	cutoff := time.Now().UTC().Add(-db.opts.GCGracePeriod)
-	paths, err := db.store.ListPendingGCBefore(ctx, cutoff)
+	cutoff := time.Now().UTC().Add(-m.gcGracePeriod)
+	paths, err := m.store.ListPendingGCBefore(ctx, cutoff)
 	if err != nil {
 		return err
 	}
@@ -50,36 +49,36 @@ func (m *Maintenance) RunStorageGC(ctx context.Context) error {
 		tombstoned, err := sstable.IsTombstone(path)
 		if err != nil {
 			if os.IsNotExist(err) {
-				if err := db.store.DequeueGC(ctx, path); err != nil {
+				if err := m.store.DequeueGC(ctx, path); err != nil {
 					return fmt.Errorf("dequeue missing gc %s: %w", path, err)
 				}
 				continue
 			}
-			db.logger.Warn("check sstable tombstone failed", "path", path, "err", err)
+			m.logger.Warn("check sstable tombstone failed", "path", path, "err", err)
 			continue
 		}
 		if !tombstoned {
-			retired, err := db.store.IsSSTableRetired(ctx, path)
+			retired, err := m.store.IsSSTableRetired(ctx, path)
 			if err != nil {
 				return err
 			}
 			if !retired {
-				db.logger.Warn("skip gc for active sstable", "path", path)
+				m.logger.Warn("skip gc for active sstable", "path", path)
 				continue
 			}
 			if err := sstable.MarkTombstone(path); err != nil {
-				db.logger.Warn("mark pending gc sstable tombstone failed", "path", path, "err", err)
+				m.logger.Warn("mark pending gc sstable tombstone failed", "path", path, "err", err)
 				continue
 			}
 		}
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			db.logger.Warn("remove sstable failed", "path", path, "err", err)
+			m.logger.Warn("remove sstable failed", "path", path, "err", err)
 			continue
 		}
-		if err := db.store.DequeueGC(ctx, path); err != nil {
+		if err := m.store.DequeueGC(ctx, path); err != nil {
 			return fmt.Errorf("dequeue gc %s: %w", path, err)
 		}
-		db.logger.Debug("sstable physically removed", "path", path)
+		m.logger.Debug("sstable physically removed", "path", path)
 	}
-	return db.store.FinalizeStudyDeletions(ctx)
+	return m.store.FinalizeStudyDeletions(ctx)
 }

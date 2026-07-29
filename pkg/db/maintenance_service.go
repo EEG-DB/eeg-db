@@ -1,10 +1,33 @@
 package db
 
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/engine"
+	"github.com/eegdb/eegdb/pkg/meta"
+)
+
 // Maintenance owns administrative operations that inspect or rewrite database
 // storage. Keeping it separate prevents routine data access from depending on
 // destructive or process-level capabilities.
 type Maintenance struct {
-	database *Database
+	dataDir           string
+	store             *meta.Store
+	memtables         *engine.MemTableManager
+	logger            *slog.Logger
+	operationMu       *sync.RWMutex
+	gcGracePeriod     time.Duration
+	retentionDays     int
+	compactBlockCodec eegcodec.BlockCodec
+	flushMemTable     func(context.Context, string) error
+	deleteStudy       func(context.Context, string) error
+	maybeOffload      func(context.Context, string, *domain.SSTableRef) error
+	audit             func(string, string, map[string]interface{})
 }
 
 // Maintenance returns the administrative service associated with this Database.

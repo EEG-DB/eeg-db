@@ -114,14 +114,45 @@ func Open(opts Options) (result *Database, err error) {
 		}
 	}()
 	db.runtime = &Runtime{
-		database: db,
-		auditLog: opts.AuditLogger,
-		auth:     auth.NewService(store.TokenRepository(), opts.AuthEnabled),
+		databaseID: opts.DatabaseID,
+		dataDir:    db.dataDir,
+		store:      store,
+		memtables:  db.memtables,
+		auditLog:   opts.AuditLogger,
+		auth:       auth.NewService(store.TokenRepository(), opts.AuthEnabled),
 	}
-	db.maintenance = &Maintenance{database: db}
-	db.events = &Events{database: db}
-	db.quality = &Quality{database: db}
-	db.imports = &Imports{database: db}
+	db.events = &Events{store: store}
+	db.quality = &Quality{
+		store:               store,
+		operationMu:         &db.opMu,
+		queryChannelByIndex: db.QueryChannelByIndex,
+		events:              db.events,
+		audit:               db.runtime.Audit,
+	}
+	db.imports = &Imports{
+		dataDir:     db.dataDir,
+		store:       store,
+		memtables:   db.memtables,
+		importer:    db.edfImporter,
+		logger:      db.logger,
+		operationMu: &db.opMu,
+		createStudy: db.createStudy,
+		audit:       db.runtime.Audit,
+	}
+	db.maintenance = &Maintenance{
+		dataDir:           db.dataDir,
+		store:             store,
+		memtables:         db.memtables,
+		logger:            db.logger,
+		operationMu:       &db.opMu,
+		gcGracePeriod:     opts.GCGracePeriod,
+		retentionDays:     opts.RetentionDays,
+		compactBlockCodec: opts.CompactBlockCodec,
+		flushMemTable:     db.FlushMemTable,
+		deleteStudy:       db.DeleteStudy,
+		maybeOffload:      db.maybeOffloadSSTable,
+		audit:             db.runtime.Audit,
+	}
 
 	if err := db.initColdStorage(opts.ColdStorage); err != nil {
 		return nil, fmt.Errorf("cold storage: %w", err)

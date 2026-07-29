@@ -19,14 +19,13 @@ func (m *Maintenance) Check(ctx context.Context) (*maintenance.CheckResult, erro
 
 // CheckWithOptions validates metadata references and optionally local SSTable readability.
 func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error) {
-	db := m.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	res := &maintenance.CheckResult{OK: true}
 	referenced := make(map[string]struct{})
 
-	studies, err := db.store.GetAll(ctx)
+	studies, err := m.store.GetAll(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +35,7 @@ func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.Che
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		db.checkStudyMetadata(study, res)
+		m.checkStudyMetadata(study, res)
 		var activeRefs []domain.SSTableRef
 		for _, ref := range study.SSTableFiles {
 			if err := ctx.Err(); err != nil {
@@ -46,9 +45,9 @@ func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.Che
 				continue
 			}
 			activeRefs = append(activeRefs, ref)
-			db.checkSSTableRefMetadata(study.StudyID, ref, res)
+			m.checkSSTableRefMetadata(study.StudyID, ref, res)
 			res.ReferencedSSTables++
-			path := db.resolveSSTablePath(ref.FilePath)
+			path := m.resolveSSTablePath(ref.FilePath)
 			if path != "" {
 				referenced[path] = struct{}{}
 			}
@@ -92,23 +91,23 @@ func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.Che
 					res.AddIssue("warning", study.StudyID, path,
 						fmt.Sprintf("study channels=%d but file header channels=%d", len(study.Channels), header.NumChannels))
 				}
-				db.checkSSTableHeader(study.StudyID, path, ref, header, res)
-				db.checkSSTableBlocks(study.StudyID, path, r, res)
+				m.checkSSTableHeader(study.StudyID, path, ref, header, res)
+				m.checkSSTableBlocks(study.StudyID, path, r, res)
 				_ = r.Close()
 				res.CheckedSSTables++
 			}
 		}
-		db.checkStudySSTableCoverage(study, activeRefs, res)
+		m.checkStudySSTableCoverage(study, activeRefs, res)
 	}
 
-	if err := db.findOrphanSSTables(referenced, res); err != nil {
+	if err := m.findOrphanSSTables(referenced, res); err != nil {
 		return nil, err
 	}
 	res.OK = res.OK && res.MissingSSTables == 0 && res.CorruptSSTables == 0
 	return res, nil
 }
 
-func (db *Database) checkStudyMetadata(study *domain.Study, res *maintenance.CheckResult) {
+func (m *Maintenance) checkStudyMetadata(study *domain.Study, res *maintenance.CheckResult) {
 	if study.StudyID == "" {
 		res.InvalidStudies++
 		res.AddIssue("error", "", "", "study has empty study_id")
@@ -154,7 +153,7 @@ func (db *Database) checkStudyMetadata(study *domain.Study, res *maintenance.Che
 	}
 }
 
-func (db *Database) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *maintenance.CheckResult) {
+func (m *Maintenance) checkSSTableRefMetadata(studyID string, ref domain.SSTableRef, res *maintenance.CheckResult) {
 	if ref.IndexRange.End != 0 && ref.IndexRange.End <= ref.IndexRange.Start {
 		res.IndexRangeMismatches++
 		res.AddIssue("error", studyID, ref.FilePath, fmt.Sprintf("sstable ref index range is invalid: [%d,%d)", ref.IndexRange.Start, ref.IndexRange.End))
@@ -167,7 +166,7 @@ func (db *Database) checkSSTableRefMetadata(studyID string, ref domain.SSTableRe
 	}
 }
 
-func (db *Database) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *maintenance.CheckResult) {
+func (m *Maintenance) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *maintenance.CheckResult) {
 	if header.NumBlocks > 0 && header.MaxIndex <= header.MinIndex {
 		res.IndexRangeMismatches++
 		res.AddIssue("error", studyID, path, fmt.Sprintf("sstable header index range is invalid: [%d,%d)", header.MinIndex, header.MaxIndex))
@@ -181,7 +180,7 @@ func (db *Database) checkSSTableHeader(studyID, path string, ref domain.SSTableR
 	}
 }
 
-func (db *Database) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *maintenance.CheckResult) {
+func (m *Maintenance) checkSSTableBlocks(studyID, path string, r *sstable.Reader, res *maintenance.CheckResult) {
 	entries := r.BlockIndexEntries()
 	res.CheckedBlocks += len(entries)
 	if checked, err := r.VerifyBlockCRCs(); err != nil {
@@ -210,7 +209,7 @@ func (db *Database) checkSSTableBlocks(studyID, path string, r *sstable.Reader, 
 	}
 }
 
-func (db *Database) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *maintenance.CheckResult) {
+func (m *Maintenance) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *maintenance.CheckResult) {
 	if len(refs) == 0 {
 		if study.EndIndex > study.StartIndex || study.NumSamples > 0 {
 			res.IndexRangeMismatches++
@@ -249,18 +248,18 @@ func (db *Database) checkStudySSTableCoverage(study *domain.Study, refs []domain
 	}
 }
 
-func (db *Database) resolveSSTablePath(path string) string {
+func (m *Maintenance) resolveSSTablePath(path string) string {
 	if path == "" {
 		return ""
 	}
 	if filepath.IsAbs(path) {
 		return filepath.Clean(path)
 	}
-	return filepath.Clean(filepath.Join(db.dataDir, path))
+	return filepath.Clean(filepath.Join(m.dataDir, path))
 }
 
-func (db *Database) findOrphanSSTables(referenced map[string]struct{}, res *maintenance.CheckResult) error {
-	root := filepath.Join(db.dataDir, "sstables")
+func (m *Maintenance) findOrphanSSTables(referenced map[string]struct{}, res *maintenance.CheckResult) error {
+	root := filepath.Join(m.dataDir, "sstables")
 	if _, err := os.Stat(root); err != nil {
 		if os.IsNotExist(err) {
 			return nil

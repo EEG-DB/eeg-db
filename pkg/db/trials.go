@@ -11,11 +11,10 @@ import (
 
 // QueryTrials returns computed trials grouped by event trial_id.
 func (s *Events) QueryTrials(ctx context.Context, studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error) {
-	db := s.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := db.store.Get(ctx, studyID); err != nil {
+	if _, err := s.store.Get(ctx, studyID); err != nil {
 		return nil, err
 	}
 	events, err := s.QueryEvents(ctx, studyID, domain.QueryEventsFilter{

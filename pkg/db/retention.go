@@ -7,21 +7,20 @@ import (
 
 // RunRetentionPolicy deletes studies older than RetentionDays.
 func (m *Maintenance) RunRetentionPolicy(ctx context.Context) error {
-	db := m.database
-	if db.opts.RetentionDays <= 0 {
+	if m.retentionDays <= 0 {
 		return nil
 	}
-	cutoff := time.Now().UTC().AddDate(0, 0, -db.opts.RetentionDays)
-	expired, err := db.store.ListStudiesBefore(ctx, cutoff)
+	cutoff := time.Now().UTC().AddDate(0, 0, -m.retentionDays)
+	expired, err := m.store.ListStudiesBefore(ctx, cutoff)
 	if err != nil {
 		return err
 	}
 	for _, studyID := range expired {
-		if err := db.DeleteStudy(ctx, studyID); err != nil {
-			db.logger.Warn("retention delete failed", "study_id", studyID, "err", err)
+		if err := m.deleteStudy(ctx, studyID); err != nil {
+			m.logger.Warn("retention delete failed", "study_id", studyID, "err", err)
 			continue
 		}
-		db.runtime.Audit("retention_delete", studyID, nil)
+		m.audit("retention_delete", studyID, nil)
 	}
 	return nil
 }

@@ -33,14 +33,13 @@ func (db *Database) stopBackgroundCompaction() {
 
 // RunCompactionAll compacts SSTables (L0→L1, then L1→L2) for every study.
 func (m *Maintenance) RunCompactionAll(ctx context.Context) error {
-	db := m.database
-	studyIDs, err := db.store.List(ctx)
+	studyIDs, err := m.store.List(ctx)
 	if err != nil {
 		return err
 	}
 	for _, studyID := range studyIDs {
-		if err := db.maintenance.CompactStudy(ctx, studyID); err != nil {
-			db.logger.Warn("compact study failed", "study_id", studyID, "err", err)
+		if err := m.CompactStudy(ctx, studyID); err != nil {
+			m.logger.Warn("compact study failed", "study_id", studyID, "err", err)
 		}
 	}
 	return nil

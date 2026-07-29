@@ -12,13 +12,12 @@ import (
 )
 
 func (s *Imports) savePartialImportJob(ctx context.Context, filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
-	db := s.database
 	study := buildStudyFromImportResult(studyID, attrs, result)
-	if err := db.CreateStudy(ctx, study); err != nil {
+	if err := s.createStudy(ctx, study); err != nil {
 		return nil, "", err
 	}
 	if len(study.Channels) > 0 {
-		db.memtables.SetStudyChannels(studyID, study.Channels)
+		s.memtables.SetStudyChannels(studyID, study.Channels)
 	}
 	jobID, err := idgen.GenerateStudyID()
 	if err != nil {
@@ -33,7 +32,7 @@ func (s *Imports) savePartialImportJob(ctx context.Context, filePath, studyID st
 		Attrs:       attrs,
 		CreatedAt:   time.Now().UTC(),
 	}
-	if err := ingest.SaveImportJob(db.dataDir, job); err != nil {
+	if err := ingest.SaveImportJob(s.dataDir, job); err != nil {
 		return study, "", err
 	}
 	return study, jobID, nil
@@ -41,18 +40,17 @@ func (s *Imports) savePartialImportJob(ctx context.Context, filePath, studyID st
 
 // ImportEDFResume resumes an interrupted EDF import.
 func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error) {
-	db := s.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	db.opMu.RLock()
-	defer db.opMu.RUnlock()
+	s.operationMu.RLock()
+	defer s.operationMu.RUnlock()
 
-	job, err := ingest.LoadImportJob(db.dataDir, jobID)
+	job, err := ingest.LoadImportJob(s.dataDir, jobID)
 	if err != nil {
 		return nil, err
 	}
-	result, err := db.edfImporter.ImportFromRecordContext(ctx, job.FilePath, job.StudyID, job.Attrs, job.LastRecord, job.SSTablePath)
+	result, err := s.importer.ImportFromRecordContext(ctx, job.FilePath, job.StudyID, job.Attrs, job.LastRecord, job.SSTablePath)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -77,19 +75,19 @@ func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.St
 	if result.Completed {
 		endIndex = uint64(result.NumSamples)
 	}
-	if err := db.store.PublishImportProgress(ctx, job.StudyID, ref, result.Events, endIndex, result.NumSamples); err != nil {
+	if err := s.store.PublishImportProgress(ctx, job.StudyID, ref, result.Events, endIndex, result.NumSamples); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(ctx, job.StudyID)
+	study, err := s.store.Get(ctx, job.StudyID)
 	if err != nil {
 		return nil, err
 	}
 	if result.Completed {
-		_ = ingest.DeleteImportJob(db.dataDir, jobID)
+		_ = ingest.DeleteImportJob(s.dataDir, jobID)
 	} else {
 		job.LastRecord = result.LastRecord
 		job.SSTablePath = result.SSTablePath
-		if err := ingest.SaveImportJob(db.dataDir, job); err != nil {
+		if err := ingest.SaveImportJob(s.dataDir, job); err != nil {
 			return study, err
 		}
 	}
@@ -98,25 +96,24 @@ func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.St
 
 // ImportEDFPartial imports at most maxRecords EDF data records and saves a resume job if incomplete.
 func (s *Imports) ImportEDFPartial(ctx context.Context, filePath string, attrs domain.StudyAttrs, maxRecords int) (*domain.Study, string, error) {
-	db := s.database
-	db.opMu.RLock()
-	defer db.opMu.RUnlock()
+	s.operationMu.RLock()
+	defer s.operationMu.RUnlock()
 
 	studyID, err := idgen.GenerateStudyID()
 	if err != nil {
 		return nil, "", fmt.Errorf("generate study ID: %w", err)
 	}
-	result, err := db.edfImporter.ImportWithMaxRecords(filePath, studyID, attrs, maxRecords)
+	result, err := s.importer.ImportWithMaxRecords(filePath, studyID, attrs, maxRecords)
 	if err != nil {
 		return nil, "", err
 	}
 	study := buildStudyFromImportResult(studyID, attrs, result)
-	if err := db.createStudy(ctx, study); err != nil {
+	if err := s.createStudy(ctx, study); err != nil {
 		_ = os.Remove(result.SSTablePath)
 		return nil, "", err
 	}
 	if len(study.Channels) > 0 {
-		db.memtables.SetStudyChannels(studyID, study.Channels)
+		s.memtables.SetStudyChannels(studyID, study.Channels)
 	}
 	if result.Completed {
 		return study, "", nil
@@ -134,7 +131,7 @@ func (s *Imports) ImportEDFPartial(ctx context.Context, filePath string, attrs d
 		Attrs:       attrs,
 		CreatedAt:   time.Now().UTC(),
 	}
-	if err := ingest.SaveImportJob(db.dataDir, job); err != nil {
+	if err := ingest.SaveImportJob(s.dataDir, job); err != nil {
 		return study, "", err
 	}
 	return study, jobID, nil

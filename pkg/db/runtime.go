@@ -5,14 +5,19 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/eegdb/eegdb/pkg/engine"
+	"github.com/eegdb/eegdb/pkg/meta"
 )
 
 // Runtime exposes process-facing database capabilities without adding
 // operational concerns to the storage facade.
 type Runtime struct {
-	database *Database
-	auditLog *audit.Logger
-	auth     *auth.Service
+	databaseID string
+	dataDir    string
+	store      *meta.Store
+	memtables  *engine.MemTableManager
+	auditLog   *audit.Logger
+	auth       *auth.Service
 }
 
 // Runtime returns the operational view associated with this database.
@@ -32,23 +37,23 @@ func (r *Runtime) Audit(action, studyID string, detail map[string]interface{}) {
 		enriched[key] = value
 	}
 	if _, ok := enriched["database_id"]; !ok {
-		enriched["database_id"] = r.database.opts.DatabaseID
+		enriched["database_id"] = r.databaseID
 	}
 	r.auditLog.Log(action, studyID, enriched)
 }
 
 // DataDir returns the database data directory.
 func (r *Runtime) DataDir() string {
-	return r.database.dataDir
+	return r.dataDir
 }
 
 // Stats returns database statistics.
 func (r *Runtime) Stats(ctx context.Context) (map[string]interface{}, error) {
-	studies, err := r.database.store.Count(ctx)
+	studies, err := r.store.Count(ctx)
 	if err != nil {
 		return nil, err
 	}
-	indexStats, err := r.database.store.IndexStats(ctx)
+	indexStats, err := r.store.IndexStats(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -60,13 +65,13 @@ func (r *Runtime) Stats(ctx context.Context) (map[string]interface{}, error) {
 		"studies":       studies,
 		"index_stats":   indexStats,
 		"storage_stats": storageStats,
-		"data_dir":      r.database.dataDir,
+		"data_dir":      r.dataDir,
 	}, nil
 }
 
 // StorageStats returns lightweight SSTable reference statistics from metadata.
 func (r *Runtime) StorageStats(ctx context.Context) (map[string]interface{}, error) {
-	stats, err := r.database.store.SSTableStats(ctx)
+	stats, err := r.store.SSTableStats(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -80,12 +85,12 @@ func (r *Runtime) StorageStats(ctx context.Context) (map[string]interface{}, err
 
 // MemTableStats returns memtable statistics for all studies.
 func (r *Runtime) MemTableStats() map[string]interface{} {
-	studyIDs := r.database.memtables.GetAllStudyIDs()
+	studyIDs := r.memtables.GetAllStudyIDs()
 	sizes := make(map[string]int64)
 	records := make(map[string]int64)
 	for _, id := range studyIDs {
-		sizes[id] = r.database.memtables.GetMemTableSize(id)
-		records[id] = r.database.memtables.GetMemTableRecordCount(id)
+		sizes[id] = r.memtables.GetMemTableSize(id)
+		records[id] = r.memtables.GetMemTableRecordCount(id)
 	}
 	return map[string]interface{}{
 		"study_count": len(studyIDs),

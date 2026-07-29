@@ -13,25 +13,24 @@ import (
 
 // CompactStudy merges eligible SSTables for one study.
 func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
-	db := m.database
-	db.opMu.RLock()
-	defer db.opMu.RUnlock()
+	m.operationMu.RLock()
+	defer m.operationMu.RUnlock()
 
-	if err := db.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL0); err != nil {
+	if err := m.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL0); err != nil {
 		return err
 	}
-	return db.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL1)
+	return m.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL1)
 }
 
-func (db *Database) compactStudyAtLevel(ctx context.Context, studyID string, compactFn func(*domain.Study, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
+func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, compactFn func(*domain.Study, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	study, err := db.store.Get(ctx, studyID)
+	study, err := m.store.Get(ctx, studyID)
 	if err != nil {
 		return err
 	}
-	outPath, newRef, removed, err := compactFn(study, filepath.Join(db.dataDir, "sstables"), db.opts.CompactBlockCodec)
+	outPath, newRef, removed, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), m.compactBlockCodec)
 	if err != nil {
 		return err
 	}
@@ -41,16 +40,16 @@ func (db *Database) compactStudyAtLevel(ctx context.Context, studyID string, com
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := db.maybeOffloadSSTable(ctx, studyID, &newRef); err != nil {
+	if err := m.maybeOffload(ctx, studyID, &newRef); err != nil {
 		return err
 	}
 	deletedAt := time.Now().UTC()
-	if err := db.store.CommitCompaction(ctx, studyID, newRef, removed, deletedAt); err != nil {
+	if err := m.store.CommitCompaction(ctx, studyID, newRef, removed, deletedAt); err != nil {
 		return err
 	}
 	for _, p := range removed {
 		if err := sstable.MarkTombstone(p); err != nil {
-			db.logger.Warn("defer compacted sstable tombstone to gc", "path", p, "err", err)
+			m.logger.Warn("defer compacted sstable tombstone to gc", "path", p, "err", err)
 		}
 	}
 	return nil

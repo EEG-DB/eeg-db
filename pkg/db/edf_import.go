@@ -20,19 +20,18 @@ func (s *Imports) ImportEDF(ctx context.Context, filePath string, attrs domain.S
 
 // ImportEDFWithSource imports an EDF/BDF file and records source provenance.
 func (s *Imports) ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
-	db := s.database
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	db.opMu.RLock()
-	defer db.opMu.RUnlock()
+	s.operationMu.RLock()
+	defer s.operationMu.RUnlock()
 	studyID, err := idgen.GenerateStudyID()
 	if err != nil {
 		return nil, fmt.Errorf("generate study ID: %w", err)
 	}
-	defer logging.StartTimer(db.logger, "import_edf", "file_path", filePath, "study_id", studyID)()
-	db.logger.Info("importing EDF", "file_path", filePath, "study_id", studyID)
-	result, err := db.edfImporter.ImportContext(ctx, filePath, studyID, attrs)
+	defer logging.StartTimer(s.logger, "import_edf", "file_path", filePath, "study_id", studyID)()
+	s.logger.Info("importing EDF", "file_path", filePath, "study_id", studyID)
+	result, err := s.importer.ImportContext(ctx, filePath, studyID, attrs)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -43,7 +42,7 @@ func (s *Imports) ImportEDFWithSource(ctx context.Context, filePath string, attr
 				return study, &ingest.IncompleteError{Study: study, JobID: jobID, Cause: err}
 			}
 		}
-		db.logger.Error("import EDF failed", "file_path", filePath, "err", err)
+		s.logger.Error("import EDF failed", "file_path", filePath, "err", err)
 		return nil, fmt.Errorf("import edf: %w", err)
 	}
 	sourceMeta := s.sourceFileMetadata(ctx, filePath, source)
@@ -64,16 +63,16 @@ func (s *Imports) ImportEDFWithSource(ctx context.Context, filePath string, attr
 			NumBlocks: result.NumBlocks, DataSize: dataSize,
 		}},
 	}
-	if err := db.createStudy(ctx, study); err != nil {
+	if err := s.createStudy(ctx, study); err != nil {
 		_ = os.Remove(result.SSTablePath)
 		return nil, fmt.Errorf("create study: %w", err)
 	}
 	if len(study.Channels) > 0 {
-		db.memtables.SetStudyChannels(studyID, study.Channels)
+		s.memtables.SetStudyChannels(studyID, study.Channels)
 	}
-	db.logger.Info("EDF import complete", "study_id", studyID, "channels", result.NumChannels,
+	s.logger.Info("EDF import complete", "study_id", studyID, "channels", result.NumChannels,
 		"samples", result.NumSamples, "blocks", result.NumBlocks, "duration", result.Duration)
-	db.runtime.Audit("import_edf", studyID, map[string]interface{}{
+	s.audit("import_edf", studyID, map[string]interface{}{
 		"file": filePath, "source_uri": sourceMeta.SourceURI, "original_name": sourceMeta.OriginalName,
 		"sha256": sourceMeta.SHA256, "size_bytes": sourceMeta.SizeBytes, "imported_by": sourceMeta.ImportedBy,
 		"software_version": sourceMeta.SoftwareVersion, "format": sourceMeta.Format,
