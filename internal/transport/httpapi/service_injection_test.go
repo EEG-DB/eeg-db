@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/db"
 	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
@@ -16,7 +17,7 @@ func TestNewHTTPServerUsesDatabaseServer(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	server := NewHTTPServer(databaseServer, HTTPServerConfig{}, nil)
+	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{}, nil)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/health", nil)
 
@@ -32,7 +33,7 @@ func TestDatabaseRoutesKeepStudiesIsolated(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	require.NoError(t, databaseServer.CreateDatabase("alpha"))
 	require.NoError(t, databaseServer.CreateDatabase("beta"))
-	server := NewHTTPServer(databaseServer, HTTPServerConfig{}, nil)
+	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{}, nil)
 
 	body := bytes.NewBufferString(`{"name":"Alpha"}`)
 	create := httptest.NewRequest(http.MethodPost, "/api/v1/databases/alpha/studies", body)

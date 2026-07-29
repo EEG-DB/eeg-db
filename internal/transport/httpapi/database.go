@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/requestctx"
 )
@@ -28,13 +27,13 @@ func (s *HTTPServer) databaseHandler(handler databaseHandlerFunc) http.HandlerFu
 			writeError(w, http.StatusBadRequest, "database_id is required")
 			return
 		}
-		lease, err := s.databaseServer.AcquireDatabase(databaseID)
+		lease, err := s.serviceResolver.AcquireHTTP(databaseID)
 		if err != nil {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
 		defer lease.Release()
-		services := bootstrap.HTTPServices(lease.Database)
+		services := lease.Services
 		jobs, err := s.adminJobsForDatabase(databaseID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())

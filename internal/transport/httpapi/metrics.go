@@ -164,17 +164,17 @@ type databaseMetricSnapshot struct {
 }
 
 func (s *HTTPServer) databaseMetricSnapshots(ctx context.Context) ([]databaseMetricSnapshot, error) {
-	names, err := s.databaseServer.ListDatabases()
+	names, err := s.serviceResolver.ListDatabases()
 	if err != nil {
 		return nil, err
 	}
 	snapshots := make([]databaseMetricSnapshot, 0, len(names))
 	for _, name := range names {
-		lease, err := s.databaseServer.AcquireDatabase(name)
+		lease, err := s.serviceResolver.AcquireHTTP(name)
 		if err != nil {
 			return nil, err
 		}
-		runtime := lease.Database.Runtime()
+		runtime := lease.Services.RuntimeService
 		stats, statsErr := runtime.Stats(ctx)
 		storage, storageErr := runtime.StorageStats(ctx)
 		mem := runtime.MemTableStats()

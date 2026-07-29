@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/maintenance"
@@ -33,7 +34,7 @@ func TestAdminJobsCanCancelPendingJob(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	server := NewHTTPServer(databaseServer, HTTPServerConfig{Port: 0}, nil)
+	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{Port: 0}, nil)
 	jobs := application.NewAdminJobService(blockingAdminJobOperations{})
 	server.databaseJobs.jobs["default"] = jobs
 	job := jobs.SubmitCheck(true)
@@ -51,7 +52,7 @@ func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	server := NewHTTPServer(databaseServer, HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1}, nil)
+	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{Port: 0, MaxQueryConcurrent: 1}, nil)
 	server.querySem <- struct{}{}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/databases/default/studies/study/channels/0/data", nil)

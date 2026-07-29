@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -95,13 +96,11 @@ func TestProtobufTCPDatabasesAreIsolated(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	_, err = databaseServer.CreateDatabase("alpha")
-	require.NoError(t, err)
-	_, err = databaseServer.CreateDatabase("beta")
-	require.NoError(t, err)
+	require.NoError(t, databaseServer.CreateDatabase("alpha"))
+	require.NoError(t, databaseServer.CreateDatabase("beta"))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	server := tcpapi.NewTCPServer(databaseServer, tcpapi.TCPServerConfig{}, nil)
+	server := tcpapi.NewTCPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), tcpapi.TCPServerConfig{}, nil)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { require.NoError(t, server.Stop()) })
 
@@ -250,7 +249,7 @@ func TestTCPAcceptRejectsDisallowedIP(t *testing.T) {
 
 	allowed, err := ipallow.New([]string{"10.0.0.0/8"})
 	require.NoError(t, err)
-	server := tcpapi.NewTCPServer(databaseServer, tcpapi.TCPServerConfig{AllowedIPs: allowed}, nil)
+	server := tcpapi.NewTCPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), tcpapi.TCPServerConfig{AllowedIPs: allowed}, nil)
 	go func() { _ = server.Start(port) }()
 	t.Cleanup(func() { _ = server.Stop() })
 	time.Sleep(50 * time.Millisecond)
@@ -274,11 +273,14 @@ func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) 
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = databaseServer.Close() })
-	database := databaseServer.Database()
+	lease, err := databaseServer.AcquireDatabase("default")
+	require.NoError(t, err)
+	t.Cleanup(lease.Release)
+	database := lease.Database
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
-	server := tcpapi.NewTCPServer(databaseServer, config, nil)
+	server := tcpapi.NewTCPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), config, nil)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Stop() })
 
@@ -301,14 +303,17 @@ func startAuthenticatedProtobufServer(t *testing.T) (*db.Database, net.Conn, *tc
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = databaseServer.Close() })
-	database := databaseServer.Database()
+	lease, err := databaseServer.AcquireDatabase("default")
+	require.NoError(t, err)
+	t.Cleanup(lease.Release)
+	database := lease.Database
 	plaintext, _, err := database.Runtime().Auth().CreateToken(context.Background(), "integration-writer", auth.RoleWrite)
 	require.NoError(t, err)
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
-	server := tcpapi.NewTCPServer(databaseServer, tcpapi.TCPServerConfig{}, nil)
+	server := tcpapi.NewTCPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), tcpapi.TCPServerConfig{}, nil)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Stop() })
 

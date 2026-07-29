@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -70,7 +71,7 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 	require.NoError(t, err)
 	database := lease.Database
 
-	httpServer := httpapi.NewHTTPServer(databaseServer, cfg, accessLogger)
+	httpServer := httpapi.NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), cfg, accessLogger)
 	t.Cleanup(func() {
 		lease.Release()
 		require.NoError(t, databaseServer.Close())

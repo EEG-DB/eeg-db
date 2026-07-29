@@ -11,7 +11,6 @@ import (
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/server"
 )
 
 // HTTPServerConfig configures the HTTP API server.
@@ -31,7 +30,7 @@ type HTTPServerConfig struct {
 
 // HTTPServer is the HTTP API server for EEGDB.
 type HTTPServer struct {
-	databaseServer  *server.Server
+	serviceResolver application.DatabaseServiceResolver
 	logger          *slog.Logger
 	accessLogger    *slog.Logger
 	httpServer      *http.Server
@@ -49,7 +48,7 @@ type databaseJobRegistry struct {
 }
 
 // NewHTTPServer creates a new HTTP API server.
-func NewHTTPServer(databaseServer *server.Server, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
+func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTPServerConfig, accessLogger *slog.Logger) *HTTPServer {
 	logger := logging.L("api")
 	if accessLogger == nil {
 		accessLogger = logging.L("http.access")
@@ -65,7 +64,7 @@ func NewHTTPServer(databaseServer *server.Server, cfg HTTPServerConfig, accessLo
 	}
 
 	s := &HTTPServer{
-		databaseServer:  databaseServer,
+		serviceResolver: serviceResolver,
 		logger:          logger,
 		accessLogger:    accessLogger,
 		maxQuerySamples: cfg.MaxQuerySamples,
@@ -135,8 +134,8 @@ func (s *HTTPServer) adminJobsForDatabase(databaseID string) (*application.Admin
 		return jobs, nil
 	}
 	jobs = application.NewAdminJobService(&databaseAdminOperations{
-		databaseServer: s.databaseServer,
-		databaseID:     databaseID,
+		resolver:   s.serviceResolver,
+		databaseID: databaseID,
 	})
 	s.databaseJobs.mu.Lock()
 	if existing := s.databaseJobs.jobs[databaseID]; existing != nil {

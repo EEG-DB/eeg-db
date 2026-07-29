@@ -41,6 +41,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		return fmt.Errorf("open server: %w", err)
 	}
 	defer serverInstance.Close()
+	serviceResolver := bootstrap.NewDatabaseServiceResolver(serverInstance)
 	if err := ensureServerAuthReady(ctx, serverInstance); err != nil {
 		return err
 	}
@@ -56,7 +57,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		if err != nil {
 			return err
 		}
-		httpSrv := httpapi.NewHTTPServer(serverInstance, httpapi.HTTPServerConfig{
+		httpSrv := httpapi.NewHTTPServer(serviceResolver, httpapi.HTTPServerConfig{
 			Port:                  httpCfg.Port,
 			ReadTimeout:           httpCfg.ReadTimeout,
 			WriteTimeout:          httpCfg.WriteTimeout,
@@ -104,7 +105,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 			return err
 		}
 		port := tcpCfg.Port
-		tcpSrv := tcpapi.NewTCPServer(serverInstance, tcpapi.TCPServerConfig{
+		tcpSrv := tcpapi.NewTCPServer(serviceResolver, tcpapi.TCPServerConfig{
 			AllowedIPs:       allowed,
 			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
 			ReadTimeout:      tcpCfg.ReadTimeout,

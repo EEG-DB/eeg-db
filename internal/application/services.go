@@ -26,3 +26,23 @@ type TCPServices struct {
 	TCPRuntimeService
 	AuthService TCPAuthService
 }
+
+// HTTPServiceLease pins one database while its HTTP services are in use.
+type HTTPServiceLease struct {
+	Services HTTPServices
+	Release  func()
+}
+
+// TCPServiceLease pins one database while its TCP services are in use.
+type TCPServiceLease struct {
+	Services TCPServices
+	Release  func()
+}
+
+// DatabaseServiceResolver selects per-database application services without
+// exposing database implementation or composition details to transports.
+type DatabaseServiceResolver interface {
+	AcquireHTTP(databaseID string) (HTTPServiceLease, error)
+	AcquireTCP(databaseID string) (TCPServiceLease, error)
+	ListDatabases() ([]string, error)
+}
