@@ -82,7 +82,6 @@ func (s *fileTransferService) ImportEDF(
 		metadata = &copy
 	}
 	metadata.OriginalName = filepath.Base(originalName)
-	metadata.StoredPath = ""
 
 	study, err := s.importer.ImportUploadedEDF(ctx, tmpPath, attrs, metadata)
 	if err != nil {

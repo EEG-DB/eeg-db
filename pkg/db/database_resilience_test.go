@@ -9,6 +9,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -119,10 +120,12 @@ func TestDBCheckValidReferencedSSTable(t *testing.T) {
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 
-	study := &domain.Study{
-		Name: "check valid",
-		Channels: []domain.ChannelDef{
-			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
+	study := &storage.StudyRecord{
+		Study: &domain.Study{
+			Name: "check valid",
+			Channels: []domain.ChannelDef{
+				{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
+			},
 		},
 		SSTableFiles: []domain.SSTableRef{{
 			FilePath:  path,
@@ -130,7 +133,7 @@ func TestDBCheckValidReferencedSSTable(t *testing.T) {
 			DataSize:  info.Size(),
 		}},
 	}
-	mustCreateStudy(t, db, study)
+	mustCreateStudyRecord(t, db, study)
 
 	result, err := db.Maintenance().Check(context.Background())
 	require.NoError(t, err)
@@ -145,16 +148,18 @@ func TestDBCheckDetectsMissingAndOrphanSSTables(t *testing.T) {
 	orphanPath := writeCheckSSTable(t, dir, "orphan.edb")
 	require.FileExists(t, orphanPath)
 
-	study := &domain.Study{
-		Name: "check missing",
-		Channels: []domain.ChannelDef{
-			{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
+	study := &storage.StudyRecord{
+		Study: &domain.Study{
+			Name: "check missing",
+			Channels: []domain.ChannelDef{
+				{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},
+			},
 		},
 		SSTableFiles: []domain.SSTableRef{{
 			FilePath: filepath.Join(dir, "sstables", "missing.edb"),
 		}},
 	}
-	mustCreateStudy(t, db, study)
+	mustCreateStudyRecord(t, db, study)
 
 	result, err := db.Maintenance().Check(context.Background())
 	require.NoError(t, err)
@@ -311,10 +316,12 @@ func TestDBQueryChannelWithCorruptedSSTable(t *testing.T) {
 
 	sstPath := "/nonexistent/path/file.edb"
 
-	s := mustCreateStudy(t, db, &domain.Study{
-		Name: "Study 1",
-		Channels: []domain.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+	s := mustCreateStudyRecord(t, db, &storage.StudyRecord{
+		Study: &domain.Study{
+			Name: "Study 1",
+			Channels: []domain.ChannelDef{
+				{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+			},
 		},
 		SSTableFiles: []domain.SSTableRef{
 			{FilePath: sstPath},
@@ -331,10 +338,12 @@ func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 
 	sstPath := "/nonexistent/path/file2.edb"
 
-	s := mustCreateStudy(t, db, &domain.Study{
-		Name: "Study 1",
-		Channels: []domain.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+	s := mustCreateStudyRecord(t, db, &storage.StudyRecord{
+		Study: &domain.Study{
+			Name: "Study 1",
+			Channels: []domain.ChannelDef{
+				{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+			},
 		},
 		SSTableFiles: []domain.SSTableRef{
 			{FilePath: sstPath},
@@ -366,10 +375,12 @@ func TestDBMultipleSSTableFiles(t *testing.T) {
 	sstPath1 := filepath.Join(dir, "sstables", "test1.edb")
 	sstPath2 := filepath.Join(dir, "sstables", "test2.edb")
 
-	s := mustCreateStudy(t, db, &domain.Study{
-		Name: "Study 1",
-		Channels: []domain.ChannelDef{
-			{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+	s := mustCreateStudyRecord(t, db, &storage.StudyRecord{
+		Study: &domain.Study{
+			Name: "Study 1",
+			Channels: []domain.ChannelDef{
+				{ChannelID: 0, Label: "EEG_F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512},
+			},
 		},
 		SSTableFiles: []domain.SSTableRef{
 			{FilePath: sstPath1},

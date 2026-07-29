@@ -9,6 +9,7 @@ import (
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,13 +24,13 @@ func TestCompactStudyL0MergesContiguousFiles(t *testing.T) {
 	}}
 	first := writeInt16Table(t, root, "first.edb", channels, 0, []int16{1, 2, 3})
 	second := writeInt16Table(t, root, "second.edb", channels, 3, []int16{4, 5})
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID:  "study-1",
 		Channels: channels,
-		SSTableFiles: []domain.SSTableRef{
-			tableRef(first, 0, 0, 3, time.Unix(1, 0)),
-			tableRef(second, 0, 3, 5, time.Unix(2, 0)),
-		},
+	}, SSTableFiles: []domain.SSTableRef{
+		tableRef(first, 0, 0, 3, time.Unix(1, 0)),
+		tableRef(second, 0, 3, 5, time.Unix(2, 0)),
+	},
 	}
 
 	outPath, newRef, removed, err := CompactStudyL0(
@@ -63,13 +64,13 @@ func TestCompactStudyL1ProducesL2(t *testing.T) {
 	}}
 	first := writeInt16Table(t, root, "l1-a.edb", channels, 0, []int16{10, 11})
 	second := writeInt16Table(t, root, "l1-b.edb", channels, 2, []int16{12, 13})
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID:  "study-l1",
 		Channels: channels,
-		SSTableFiles: []domain.SSTableRef{
-			tableRef(first, 1, 0, 2, time.Unix(1, 0)),
-			tableRef(second, 1, 2, 4, time.Unix(2, 0)),
-		},
+	}, SSTableFiles: []domain.SSTableRef{
+		tableRef(first, 1, 0, 2, time.Unix(1, 0)),
+		tableRef(second, 1, 2, 4, time.Unix(2, 0)),
+	},
 	}
 
 	outPath, newRef, removed, err := CompactStudyL1(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
@@ -88,14 +89,14 @@ func TestCompactStudyLevelNoOpAndEmptyRange(t *testing.T) {
 	}}
 	table := writeInt16Table(t, root, "single.edb", channels, 0, []int16{1})
 
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID:  "no-op",
 		Channels: channels,
-		SSTableFiles: []domain.SSTableRef{
-			tableRef(table, 0, 0, 1, time.Now()),
-			{FilePath: filepath.Join(root, "missing.edb"), Level: 0},
-			{FilePath: table, Level: 0, Tombstone: true},
-		},
+	}, SSTableFiles: []domain.SSTableRef{
+		tableRef(table, 0, 0, 1, time.Now()),
+		{FilePath: filepath.Join(root, "missing.edb"), Level: 0},
+		{FilePath: table, Level: 0, Tombstone: true},
+	},
 	}
 	outPath, _, removed, err := CompactStudyL0(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
 	require.NoError(t, err)

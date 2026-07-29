@@ -73,9 +73,6 @@ func (f *transferImportBackend) ImportUploadedEDF(
 	if _, err := os.Stat(path); err != nil {
 		return nil, err
 	}
-	if source.StoredPath != "" {
-		return nil, errors.New("temporary upload path leaked into source metadata")
-	}
 	study := &domain.Study{StudyID: "study"}
 	if f.incomplete {
 		return study, &ingest.IncompleteError{Study: study, JobID: "resume", Cause: errors.New("paused")}

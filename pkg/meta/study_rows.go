@@ -9,6 +9,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 type studyExecutor interface {
@@ -32,7 +33,7 @@ func studyExists(ctx context.Context, q studyExecutor, studyID string) (bool, er
 	}
 }
 
-func insertStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
+func insertStudyTx(ctx context.Context, tx *sql.Tx, study *storage.StudyRecord) error {
 	createdAt := study.CreatedAt
 	if createdAt.IsZero() {
 		createdAt = time.Now().UTC()
@@ -72,14 +73,14 @@ func insertStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
 	if err := replaceStudySSTableFilesTx(ctx, tx, study.StudyID, study.SSTableFiles); err != nil {
 		return err
 	}
-	if err := replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile); err != nil {
+	if err := replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile, study.SourceStoredPath); err != nil {
 		return err
 	}
 	return nil
 }
 
-func updateStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
-	if err := updateStudyBaseTx(ctx, tx, study); err != nil {
+func updateStudyTx(ctx context.Context, tx *sql.Tx, study *storage.StudyRecord) error {
+	if err := updateStudyBaseTx(ctx, tx, study.Study); err != nil {
 		return err
 	}
 	if err := replaceStudyAttrsTx(ctx, tx, study.StudyID, study.Attributes.ToMap()); err != nil {
@@ -94,7 +95,7 @@ func updateStudyTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
 	if err := replaceStudySSTableFilesTx(ctx, tx, study.StudyID, study.SSTableFiles); err != nil {
 		return err
 	}
-	return replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile)
+	return replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile, study.SourceStoredPath)
 }
 
 func updateStudyBaseTx(ctx context.Context, tx *sql.Tx, study *domain.Study) error {
@@ -164,11 +165,11 @@ func deleteStudyTx(ctx context.Context, tx *sql.Tx, studyID string) error {
 	return nil
 }
 
-func loadStudy(ctx context.Context, q studyExecutor, studyID string) (*domain.Study, error) {
+func loadStudy(ctx context.Context, q studyExecutor, studyID string) (*storage.StudyRecord, error) {
 	return loadStudyWithState(ctx, q, studyID, true)
 }
 
-func loadStudyWithState(ctx context.Context, q studyExecutor, studyID string, activeOnly bool) (*domain.Study, error) {
+func loadStudyWithState(ctx context.Context, q studyExecutor, studyID string, activeOnly bool) (*storage.StudyRecord, error) {
 	study, err := loadStudyBase(ctx, q, studyID, activeOnly)
 	if err != nil {
 		return nil, err
@@ -198,16 +199,17 @@ func loadStudyWithState(ctx context.Context, q studyExecutor, studyID string, ac
 	}
 	study.SSTableFiles = refs
 
-	sourceFile, err := loadStudySourceFile(ctx, q, studyID)
+	sourceFile, storedPath, err := loadStudySourceFileRecord(ctx, q, studyID)
 	if err != nil {
 		return nil, err
 	}
 	study.SourceFile = sourceFile
+	study.SourceStoredPath = storedPath
 
 	return study, nil
 }
 
-func loadStudyBase(ctx context.Context, q studyExecutor, studyID string, activeOnly bool) (*domain.Study, error) {
+func loadStudyBase(ctx context.Context, q studyExecutor, studyID string, activeOnly bool) (*storage.StudyRecord, error) {
 	var (
 		name                string
 		createdAt           string
@@ -247,20 +249,61 @@ func loadStudyBase(ctx context.Context, q studyExecutor, studyID string, activeO
 		return nil, fmt.Errorf("parse study record_start_time: %w", err)
 	}
 
-	return &domain.Study{
-		StudyID:             studyID,
-		Name:                name,
-		CreatedAt:           created,
-		StartIndex:          startIndex,
-		EndIndex:            endIndex,
-		NumSamples:          numSamples,
-		SubjectID:           subjectID,
-		PatientID:           patientID,
-		DataRecordDurSec:    dataRecordDurSec,
-		RecordStartTime:     recordTime,
-		SourceFileFormat:    sourceFileFormat,
+	return &storage.StudyRecord{Study: &domain.Study{
+		StudyID: studyID, Name: name, CreatedAt: created,
+		StartIndex: startIndex, EndIndex: endIndex, NumSamples: numSamples,
+		SubjectID: subjectID, PatientID: patientID, DataRecordDurSec: dataRecordDurSec,
+		RecordStartTime: recordTime, SourceFileFormat: sourceFileFormat,
 		SourceFormatWarning: sourceFormatWarning,
-	}, nil
+	}}, nil
+}
+
+func loadStudySourceFile(ctx context.Context, q studyExecutor, studyID string) (*domain.SourceFileMetadata, error) {
+	source, _, err := loadStudySourceFileRecord(ctx, q, studyID)
+	return source, err
+}
+
+func loadStudySourceFileRecord(ctx context.Context, q studyExecutor, studyID string) (*domain.SourceFileMetadata, string, error) {
+	var (
+		originalName    string
+		sourceURI       string
+		storedPath      string
+		format          string
+		sha256          string
+		sizeBytes       int64
+		modifiedAt      string
+		importedAt      string
+		importedBy      string
+		softwareVersion string
+	)
+	err := q.QueryRowContext(ctx, `
+		SELECT original_name, source_uri, stored_path, format, sha256,
+		       size_bytes, modified_at, imported_at, imported_by, software_version
+		FROM study_source_files WHERE study_id = ?`, studyID).Scan(
+		&originalName, &sourceURI, &storedPath, &format, &sha256,
+		&sizeBytes, &modifiedAt, &importedAt, &importedBy, &softwareVersion,
+	)
+	if err == sql.ErrNoRows {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+
+	modified, err := parseStudyTime(modifiedAt)
+	if err != nil {
+		return nil, "", err
+	}
+	imported, err := parseStudyTime(importedAt)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return &domain.SourceFileMetadata{
+		OriginalName: originalName, SourceURI: sourceURI, Format: format, SHA256: sha256,
+		SizeBytes: sizeBytes, ModifiedAt: modified, ImportedAt: imported,
+		ImportedBy: importedBy, SoftwareVersion: softwareVersion,
+	}, storedPath, nil
 }
 
 func loadStudyAttrs(ctx context.Context, q studyExecutor, studyID string) (domain.StudyAttrs, error) {
@@ -402,56 +445,6 @@ func loadStudySSTableFiles(ctx context.Context, q studyExecutor, studyID string)
 	return refs, rows.Err()
 }
 
-func loadStudySourceFile(ctx context.Context, q studyExecutor, studyID string) (*domain.SourceFileMetadata, error) {
-	var (
-		originalName    string
-		sourceURI       string
-		storedPath      string
-		format          string
-		sha256          string
-		sizeBytes       int64
-		modifiedAt      string
-		importedAt      string
-		importedBy      string
-		softwareVersion string
-	)
-	err := q.QueryRowContext(ctx, `
-		SELECT original_name, source_uri, stored_path, format, sha256,
-		       size_bytes, modified_at, imported_at, imported_by, software_version
-		FROM study_source_files WHERE study_id = ?`, studyID).Scan(
-		&originalName, &sourceURI, &storedPath, &format, &sha256,
-		&sizeBytes, &modifiedAt, &importedAt, &importedBy, &softwareVersion,
-	)
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	modified, err := parseStudyTime(modifiedAt)
-	if err != nil {
-		return nil, err
-	}
-	imported, err := parseStudyTime(importedAt)
-	if err != nil {
-		return nil, err
-	}
-
-	return &domain.SourceFileMetadata{
-		OriginalName:    originalName,
-		SourceURI:       sourceURI,
-		StoredPath:      storedPath,
-		Format:          format,
-		SHA256:          sha256,
-		SizeBytes:       sizeBytes,
-		ModifiedAt:      modified,
-		ImportedAt:      imported,
-		ImportedBy:      importedBy,
-		SoftwareVersion: softwareVersion,
-	}, nil
-}
-
 func replaceStudyAttrsTx(ctx context.Context, tx *sql.Tx, studyID string, attrs map[string]string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM study_attrs WHERE study_id = ?`, studyID); err != nil {
 		return fmt.Errorf("delete attrs: %w", err)
@@ -557,7 +550,7 @@ func replaceStudySSTableFilesTx(ctx context.Context, tx *sql.Tx, studyID string,
 	return nil
 }
 
-func replaceStudySourceFileTx(ctx context.Context, tx *sql.Tx, studyID string, source *domain.SourceFileMetadata) error {
+func replaceStudySourceFileTx(ctx context.Context, tx *sql.Tx, studyID string, source *domain.SourceFileMetadata, storedPath string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM study_source_files WHERE study_id = ?`, studyID); err != nil {
 		return fmt.Errorf("delete study source file: %w", err)
 	}
@@ -572,7 +565,7 @@ func replaceStudySourceFileTx(ctx context.Context, tx *sql.Tx, studyID string, s
 		studyID,
 		source.OriginalName,
 		source.SourceURI,
-		source.StoredPath,
+		storedPath,
 		source.Format,
 		source.SHA256,
 		source.SizeBytes,

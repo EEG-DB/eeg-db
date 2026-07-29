@@ -11,6 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 var storeLog = logging.L("meta.store")
@@ -64,7 +65,12 @@ func (s *Store) Checkpoint(ctx context.Context) error {
 
 // Create creates a new study.
 func (s *Store) Create(ctx context.Context, study *domain.Study) error {
-	if study == nil {
+	return s.CreateRecord(ctx, storage.NewStudyRecord(study))
+}
+
+// CreateRecord creates a study together with its physical storage state.
+func (s *Store) CreateRecord(ctx context.Context, study *storage.StudyRecord) error {
+	if study == nil || study.Study == nil {
 		return errdefs.InvalidArgument("study is required")
 	}
 	if study.StudyID == "" {
@@ -101,7 +107,7 @@ func (s *Store) Create(ctx context.Context, study *domain.Study) error {
 }
 
 // Get retrieves a study by ID.
-func (s *Store) Get(ctx context.Context, studyID string) (*domain.Study, error) {
+func (s *Store) Get(ctx context.Context, studyID string) (*storage.StudyRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -132,7 +138,15 @@ func (s *Store) Update(ctx context.Context, study *domain.Study) error {
 	defer s.mu.Unlock()
 
 	err := s.db.Update(ctx, func(tx *sql.Tx) error {
-		if err := updateStudyTx(ctx, tx, study); err != nil {
+		record, err := loadStudy(ctx, tx, study.StudyID)
+		if err != nil {
+			if err == sql.ErrNoRows {
+				return errdefs.NotFound("study", study.StudyID)
+			}
+			return err
+		}
+		record.Study = study
+		if err := updateStudyTx(ctx, tx, record); err != nil {
 			if err == errStudyNotFound {
 				storeLog.Warn("update study failed: not found", "study_id", study.StudyID)
 				return errdefs.NotFound("study", study.StudyID)
@@ -178,7 +192,11 @@ func (s *Store) UpdateCatalog(ctx context.Context, study *domain.Study) error {
 		if err := replaceStudyChannelsTx(ctx, tx, study.StudyID, study.Channels); err != nil {
 			return err
 		}
-		return replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile)
+		_, storedPath, err := loadStudySourceFileRecord(ctx, tx, study.StudyID)
+		if err != nil {
+			return err
+		}
+		return replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile, storedPath)
 	})
 }
 
@@ -233,7 +251,7 @@ func (s *Store) AddSSTableRef(ctx context.Context, studyID string, ref domain.SS
 }
 
 // GetAll returns a copy of all studies.
-func (s *Store) GetAll(ctx context.Context) ([]*domain.Study, error) {
+func (s *Store) GetAll(ctx context.Context) ([]*storage.StudyRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -243,7 +261,7 @@ func (s *Store) GetAll(ctx context.Context) ([]*domain.Study, error) {
 	}
 	defer rows.Close()
 
-	var result []*domain.Study
+	var result []*storage.StudyRecord
 	for rows.Next() {
 		var studyID string
 		if err := rows.Scan(&studyID); err != nil {

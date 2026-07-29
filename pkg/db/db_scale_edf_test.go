@@ -11,6 +11,7 @@ import (
 
 	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,7 @@ import (
 const mvpMaxRawStorageRatio = 0.08 // import best (delta/lz4/zstd/flac/wavpack) vs raw int16
 const mvpMaxEDFRatio = 0.08        // vs source EDF file size
 
-func sstableTotalSize(study *domain.Study) int64 {
+func sstableTotalSize(study *storage.StudyRecord) int64 {
 	var total int64
 	for _, ref := range study.SSTableFiles {
 		fi, err := os.Stat(ref.FilePath)
@@ -110,7 +111,7 @@ func runImportCompressionTest(t *testing.T, durationSec int, maxRawRatio float64
 	assert.Len(t, study.Channels, scaleNumChannels)
 	assert.EqualValues(t, durationSec*scaleSampleRate, study.NumSamples)
 
-	got, err := db.GetStudy(context.Background(), study.StudyID)
+	got, err := db.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	require.NotEmpty(t, got.SSTableFiles)
 

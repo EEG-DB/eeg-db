@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -43,13 +44,13 @@ func TestCommitCompactionRollsBackAllMetadataOnInvalidInput(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID: "compact",
-		SSTableFiles: []domain.SSTableRef{{
-			FilePath: "/data/input.edb",
-		}},
+	}, SSTableFiles: []domain.SSTableRef{{
+		FilePath: "/data/input.edb",
+	}},
 	}
-	require.NoError(t, store.Create(context.Background(), study))
+	require.NoError(t, store.CreateRecord(context.Background(), study))
 
 	err = store.CommitCompaction(
 		context.Background(),

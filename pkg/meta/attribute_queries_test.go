@@ -41,7 +41,7 @@ func TestStoreFindStudiesTracksCatalogUpdatesAndDeletes(t *testing.T) {
 	study, err := store.Get(context.Background(), "s1")
 	require.NoError(t, err)
 	study.Attributes.Lab = "THU"
-	require.NoError(t, store.UpdateCatalog(context.Background(), study))
+	require.NoError(t, store.UpdateCatalog(context.Background(), study.Study))
 
 	results, err := store.FindStudiesByAttr(context.Background(), "lab", "PKU")
 	require.NoError(t, err)

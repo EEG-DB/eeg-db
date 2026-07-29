@@ -9,6 +9,7 @@ import (
 	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,6 +31,12 @@ func openTestDB(t *testing.T) *Database {
 func mustCreateStudy(t *testing.T, db *Database, study *domain.Study) *domain.Study {
 	t.Helper()
 	require.NoError(t, db.CreateStudy(context.Background(), study))
+	return study
+}
+
+func mustCreateStudyRecord(t *testing.T, db *Database, study *storage.StudyRecord) *storage.StudyRecord {
+	t.Helper()
+	require.NoError(t, db.createStudy(context.Background(), study))
 	return study
 }
 
@@ -234,7 +241,9 @@ func TestDBImportEDF(t *testing.T) {
 	assert.NotEmpty(t, study.StudyID)
 	assert.Regexp(t, `^\d+$`, study.StudyID)
 	assert.Len(t, study.Channels, 2)
-	assert.NotEmpty(t, study.SSTableFiles)
+	record, err := db.GetStudyRecord(context.Background(), study.StudyID)
+	require.NoError(t, err)
+	assert.NotEmpty(t, record.SSTableFiles)
 
 	got, err := db.GetStudy(context.Background(), study.StudyID)
 	require.NoError(t, err)
@@ -419,8 +428,8 @@ func TestDBBDFTestdataImportGetExportRoundtrip(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, study.Channels)
 
-	// 2. Load back from store (same as db.GetStudy inside export handler)
-	got, err := db.GetStudy(context.Background(), study.StudyID)
+	// 2. Load back from store (same as the export adapter)
+	got, err := db.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
 
 	// Verify DataType survived JSON encode→decode round-trip

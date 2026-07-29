@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"path/filepath"
 	"time"
 )
 
@@ -60,7 +59,7 @@ func (s *Study) Metadata() *StudyMetadata {
 	}
 	if s.SourceFile != nil {
 		metadata.SourceFile = &SourceFileProvenance{
-			OriginalName: s.SourceFile.OriginalName, SourceURI: publicSourceURI(s.SourceFile),
+			OriginalName: s.SourceFile.OriginalName, SourceURI: s.SourceFile.SourceURI,
 			Format: s.SourceFile.Format, SHA256: s.SourceFile.SHA256, SizeBytes: s.SourceFile.SizeBytes,
 			ModifiedAt: s.SourceFile.ModifiedAt, ImportedAt: s.SourceFile.ImportedAt,
 			ImportedBy: s.SourceFile.ImportedBy, SoftwareVersion: s.SourceFile.SoftwareVersion,
@@ -70,13 +69,6 @@ func (s *Study) Metadata() *StudyMetadata {
 		metadata.Attributes.Custom = cloneStringMap(s.Attributes.Custom)
 	}
 	return metadata
-}
-
-func publicSourceURI(source *SourceFileMetadata) string {
-	if source.SourceURI == source.StoredPath || filepath.IsAbs(source.SourceURI) {
-		return ""
-	}
-	return source.SourceURI
 }
 
 func cloneStringMap(values map[string]string) map[string]string {

@@ -12,6 +12,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 // CreateStudy creates a study, assigning an ID when one is not supplied.
@@ -21,7 +22,7 @@ func (db *Database) CreateStudy(ctx context.Context, study *domain.Study) error 
 	}
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
-	return db.createStudy(ctx, study)
+	return db.createStudy(ctx, storage.NewStudyRecord(study))
 }
 
 // CreateStudyMetadata creates a study from public catalog fields.
@@ -50,8 +51,8 @@ func (db *Database) CreateStudyMetadata(ctx context.Context, metadata *domain.St
 	return study.Metadata(), nil
 }
 
-func (db *Database) createStudy(ctx context.Context, study *domain.Study) error {
-	if study == nil {
+func (db *Database) createStudy(ctx context.Context, study *storage.StudyRecord) error {
+	if study == nil || study.Study == nil {
 		return errdefs.InvalidArgument("study is required")
 	}
 	channels, err := domain.NormalizeChannelDefinitions(study.Channels)
@@ -70,7 +71,7 @@ func (db *Database) createStudy(ctx context.Context, study *domain.Study) error 
 	if study.CreatedAt.IsZero() {
 		study.CreatedAt = time.Now().UTC()
 	}
-	if err := db.store.Create(ctx, study); err != nil {
+	if err := db.store.CreateRecord(ctx, study); err != nil {
 		db.logger.Error("create study failed", "study_id", study.StudyID, "err", err)
 		return fmt.Errorf("store study: %w", err)
 	}
@@ -88,8 +89,17 @@ func (db *Database) createStudy(ctx context.Context, study *domain.Study) error 
 	return nil
 }
 
-// GetStudy retrieves a study by ID.
+// GetStudy retrieves a domain study by ID.
 func (db *Database) GetStudy(ctx context.Context, studyID string) (*domain.Study, error) {
+	record, err := db.GetStudyRecord(ctx, studyID)
+	if err != nil {
+		return nil, err
+	}
+	return record.Study, nil
+}
+
+// GetStudyRecord retrieves database-local state for maintenance and export.
+func (db *Database) GetStudyRecord(ctx context.Context, studyID string) (*storage.StudyRecord, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -143,7 +153,7 @@ func (db *Database) UpdateStudyMetadata(ctx context.Context, studyID string, upd
 	if update.Attributes != nil {
 		study.Attributes = *update.Attributes
 	}
-	if err := db.store.UpdateCatalog(ctx, study); err != nil {
+	if err := db.store.UpdateCatalog(ctx, study.Study); err != nil {
 		return nil, err
 	}
 	return study.Metadata(), nil
@@ -229,7 +239,7 @@ func (db *Database) FindStudies(ctx context.Context, attrs map[string]string) ([
 			return nil, err
 		}
 		if study, err := db.store.Get(ctx, id); err == nil {
-			studies = append(studies, study)
+			studies = append(studies, study.Study)
 		}
 	}
 	return studies, nil

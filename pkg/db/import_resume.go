@@ -9,6 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 func (s *Imports) savePartialImportJob(
@@ -27,7 +28,7 @@ func (s *Imports) savePartialImportJob(
 	}
 	jobID, err := idgen.GenerateStudyID()
 	if err != nil {
-		return study, "", err
+		return study.Study, "", err
 	}
 	job := &ingest.ImportJob{
 		JobID:                  jobID,
@@ -40,9 +41,9 @@ func (s *Imports) savePartialImportJob(
 		RemoveSourceOnComplete: removeSourceOnComplete,
 	}
 	if err := ingest.SaveImportJob(s.dataDir, job); err != nil {
-		return study, "", err
+		return study.Study, "", err
 	}
-	return study, jobID, nil
+	return study.Study, jobID, nil
 }
 
 // ImportEDFResume resumes an interrupted EDF import.
@@ -102,10 +103,10 @@ func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.St
 		job.LastRecord = result.LastRecord
 		job.SSTablePath = result.SSTablePath
 		if err := ingest.SaveImportJob(s.dataDir, job); err != nil {
-			return study, err
+			return study.Study, err
 		}
 	}
-	return study, nil
+	return study.Study, nil
 }
 
 // ImportEDFPartial imports at most maxRecords EDF data records and saves a resume job if incomplete.
@@ -130,11 +131,11 @@ func (s *Imports) ImportEDFPartial(ctx context.Context, filePath string, attrs d
 		s.memtables.SetStudyChannels(studyID, study.Channels)
 	}
 	if result.Completed {
-		return study, "", nil
+		return study.Study, "", nil
 	}
 	jobID, err := idgen.GenerateStudyID()
 	if err != nil {
-		return study, "", fmt.Errorf("generate job ID: %w", err)
+		return study.Study, "", fmt.Errorf("generate job ID: %w", err)
 	}
 	job := &ingest.ImportJob{
 		JobID:       jobID,
@@ -146,17 +147,17 @@ func (s *Imports) ImportEDFPartial(ctx context.Context, filePath string, attrs d
 		CreatedAt:   time.Now().UTC(),
 	}
 	if err := ingest.SaveImportJob(s.dataDir, job); err != nil {
-		return study, "", err
+		return study.Study, "", err
 	}
-	return study, jobID, nil
+	return study.Study, jobID, nil
 }
 
-func buildStudyFromImportResult(studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) *domain.Study {
+func buildStudyFromImportResult(studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) *storage.StudyRecord {
 	var dataSize int64
 	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
 		dataSize = fi.Size()
 	}
-	return &domain.Study{
+	return &storage.StudyRecord{Study: &domain.Study{
 		StudyID:             studyID,
 		Name:                studyID,
 		PatientID:           result.PatientID,
@@ -171,13 +172,13 @@ func buildStudyFromImportResult(studyID string, attrs domain.StudyAttrs, result 
 		StartIndex:          result.StartIndex,
 		EndIndex:            result.EndIndex,
 		NumSamples:          result.NumSamples,
-		SSTableFiles: []domain.SSTableRef{{
-			FilePath:   result.SSTablePath,
-			Level:      0,
-			CreatedAt:  time.Now().UTC(),
-			IndexRange: domain.IndexRange{Start: result.StartIndex, End: result.EndIndex},
-			NumBlocks:  result.NumBlocks,
-			DataSize:   dataSize,
-		}},
+	}, SSTableFiles: []domain.SSTableRef{{
+		FilePath:   result.SSTablePath,
+		Level:      0,
+		CreatedAt:  time.Now().UTC(),
+		IndexRange: domain.IndexRange{Start: result.StartIndex, End: result.EndIndex},
+		NumBlocks:  result.NumBlocks,
+		DataSize:   dataSize,
+	}},
 	}
 }

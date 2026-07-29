@@ -10,16 +10,16 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 type localFileTransferBackend struct {
 	dataDir  string
-	getStudy func(context.Context, string) (*domain.Study, error)
+	getStudy func(context.Context, string) (*storage.StudyRecord, error)
 }
 
-func newLocalFileTransferBackend(dataDir string, getStudy func(context.Context, string) (*domain.Study, error)) *localFileTransferBackend {
+func newLocalFileTransferBackend(dataDir string, getStudy func(context.Context, string) (*storage.StudyRecord, error)) *localFileTransferBackend {
 	return &localFileTransferBackend{dataDir: dataDir, getStudy: getStudy}
 }
 
@@ -64,7 +64,7 @@ func (b *localFileTransferBackend) ExportStudy(ctx context.Context, studyID stri
 	if err != nil {
 		return nil, err
 	}
-	source, err := ingest.RequireSourceFileType(study)
+	source, err := ingest.RequireSourceFileType(study.Study)
 	if err != nil {
 		return nil, err
 	}

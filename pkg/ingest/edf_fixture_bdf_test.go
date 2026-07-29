@@ -10,6 +10,7 @@ import (
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/require"
 )
@@ -46,15 +47,17 @@ func TestSampleBDFFixtureImportExportRoundtrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "bdfplus", res.SourceFileFormat)
 
-	study := &domain.Study{
-		StudyID:          res.StudyID,
-		Channels:         res.Channels,
-		SSTableFiles:     []domain.SSTableRef{{FilePath: res.SSTablePath}},
-		DataRecordDurSec: res.DataRecordDurSec,
-		RecordStartTime:  res.StartTime,
-		SourceFileFormat: res.SourceFileFormat,
-		PatientID:        res.PatientID,
-		Events:           res.Events,
+	study := &storage.StudyRecord{
+		Study: &domain.Study{
+			StudyID:          res.StudyID,
+			Channels:         res.Channels,
+			DataRecordDurSec: res.DataRecordDurSec,
+			RecordStartTime:  res.StartTime,
+			SourceFileFormat: res.SourceFileFormat,
+			PatientID:        res.PatientID,
+			Events:           res.Events,
+		},
+		SSTableFiles: []domain.SSTableRef{{FilePath: res.SSTablePath}},
 	}
 	out := filepath.Join(t.TempDir(), "out.bdf")
 	exp := NewEDFExporter()

@@ -27,9 +27,6 @@ func runImport(ctx context.Context, service importCommandService, edfPath string
 
 	fmt.Printf("Import complete:\n")
 	fmt.Printf("  Study ID: %s\n", study.StudyID)
-	if len(study.SSTableFiles) > 0 {
-		fmt.Printf("  SSTable: %s\n", study.SSTableFiles[0].FilePath)
-	}
 	fmt.Printf("  Channels: %d\n", len(study.Channels))
 	fmt.Printf("  Samples: %d\n", study.NumSamples)
 	fmt.Printf("  Index range: [%d, %d)\n", study.StartIndex, study.EndIndex)

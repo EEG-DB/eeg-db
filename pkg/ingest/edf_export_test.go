@@ -10,6 +10,7 @@ import (
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,18 +51,17 @@ func createTestSSTable(t *testing.T, dir string, channels []domain.ChannelDef, s
 	return path
 }
 
-func studyForExport(studyID string, channels []domain.ChannelDef, sstablePath string) *domain.Study {
-	return &domain.Study{
+func studyForExport(studyID string, channels []domain.ChannelDef, sstablePath string) *storage.StudyRecord {
+	return &storage.StudyRecord{Study: &domain.Study{
 		StudyID:          studyID,
 		Channels:         channels,
-		SSTableFiles:     []domain.SSTableRef{{FilePath: sstablePath}},
 		DataRecordDurSec: 1.0,
 		RecordStartTime:  time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC),
 		SourceFileFormat: FormatEDFPlus,
-	}
+	}, SSTableFiles: []domain.SSTableRef{{FilePath: sstablePath}}}
 }
 
-func studyForBDFExport(studyID string, channels []domain.ChannelDef, sstablePath string) *domain.Study {
+func studyForBDFExport(studyID string, channels []domain.ChannelDef, sstablePath string) *storage.StudyRecord {
 	s := studyForExport(studyID, channels, sstablePath)
 	s.SourceFileFormat = FormatBDFPlus
 	return s
@@ -158,14 +158,13 @@ func TestEDFImportExportDigitalMatch(t *testing.T) {
 	result, err := importer.Import(edfPath, "study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID:          "study",
 		Channels:         result.Channels,
-		SSTableFiles:     []domain.SSTableRef{{FilePath: result.SSTablePath}},
 		DataRecordDurSec: result.DataRecordDurSec,
 		RecordStartTime:  result.StartTime,
 		SourceFileFormat: result.SourceFileFormat,
-	}
+	}, SSTableFiles: []domain.SSTableRef{{FilePath: result.SSTablePath}}}
 
 	exported := filepath.Join(tmpDir, "out.edf")
 	_, err = NewEDFExporter().Export(study, exported)
@@ -255,11 +254,10 @@ func TestEDFExportRoundTrip(t *testing.T) {
 
 func TestEDFExportNoChannels(t *testing.T) {
 	exporter := NewEDFExporter()
-	study := &domain.Study{
-		StudyID:      "empty",
-		Channels:     []domain.ChannelDef{},
-		SSTableFiles: []domain.SSTableRef{{FilePath: "dummy.edb"}},
-	}
+	study := &storage.StudyRecord{Study: &domain.Study{
+		StudyID:  "empty",
+		Channels: []domain.ChannelDef{},
+	}, SSTableFiles: []domain.SSTableRef{{FilePath: "dummy.edb"}}}
 	_, err := exporter.Export(study, "test.edf")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "no channels")
@@ -271,12 +269,11 @@ func TestEDFExportRequiresSourceFileFormat(t *testing.T) {
 		{ChannelID: 0, Label: "CH0", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 10, SamplesPerRecord: 10, PhysicalMin: -500, PhysicalMax: 500, DigitalMin: -32768, DigitalMax: 32767},
 	}
 	sstablePath := createTestSSTable(t, tmpDir, channels, 10)
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		Channels:         channels,
-		SSTableFiles:     []domain.SSTableRef{{FilePath: sstablePath}},
 		DataRecordDurSec: 1.0,
 		RecordStartTime:  time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC),
-	}
+	}, SSTableFiles: []domain.SSTableRef{{FilePath: sstablePath}}}
 	_, err := NewEDFExporter().Export(study, filepath.Join(tmpDir, "out.edf"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "source_file_format")
@@ -284,13 +281,12 @@ func TestEDFExportRequiresSourceFileFormat(t *testing.T) {
 
 func TestEDFExportNoSSTables(t *testing.T) {
 	exporter := NewEDFExporter()
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID: "empty",
 		Channels: []domain.ChannelDef{
 			{ChannelID: 0, Label: "CH1"},
 		},
-		SSTableFiles: []domain.SSTableRef{},
-	}
+	}}
 	_, err := exporter.Export(study, "test.edf")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "no SSTable files")
@@ -298,13 +294,12 @@ func TestEDFExportNoSSTables(t *testing.T) {
 
 func TestEDFExportInvalidSSTable(t *testing.T) {
 	exporter := NewEDFExporter()
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID: "bad",
 		Channels: []domain.ChannelDef{
 			{ChannelID: 0, Label: "CH1"},
 		},
-		SSTableFiles: []domain.SSTableRef{{FilePath: "nonexistent.edb"}},
-	}
+	}, SSTableFiles: []domain.SSTableRef{{FilePath: "nonexistent.edb"}}}
 	_, err := exporter.Export(study, "test.edf")
 	assert.Error(t, err)
 }

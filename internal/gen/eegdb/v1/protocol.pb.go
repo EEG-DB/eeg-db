@@ -1489,7 +1489,6 @@ type SourceFileMetadata struct {
 	ImportedBy       string                 `protobuf:"bytes,6,opt,name=imported_by,json=importedBy,proto3" json:"imported_by,omitempty"`
 	SoftwareVersion  string                 `protobuf:"bytes,7,opt,name=software_version,json=softwareVersion,proto3" json:"software_version,omitempty"`
 	ImportedAtUnixMs int64                  `protobuf:"varint,8,opt,name=imported_at_unix_ms,json=importedAtUnixMs,proto3" json:"imported_at_unix_ms,omitempty"`
-	StoredPath       string                 `protobuf:"bytes,9,opt,name=stored_path,json=storedPath,proto3" json:"stored_path,omitempty"`
 	ModifiedAtUnixMs int64                  `protobuf:"varint,10,opt,name=modified_at_unix_ms,json=modifiedAtUnixMs,proto3" json:"modified_at_unix_ms,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
@@ -1579,13 +1578,6 @@ func (x *SourceFileMetadata) GetImportedAtUnixMs() int64 {
 		return x.ImportedAtUnixMs
 	}
 	return 0
-}
-
-func (x *SourceFileMetadata) GetStoredPath() string {
-	if x != nil {
-		return x.StoredPath
-	}
-	return ""
 }
 
 func (x *SourceFileMetadata) GetModifiedAtUnixMs() int64 {
@@ -3923,7 +3915,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x06custom\x18\v \x03(\v2%.eegdb.v1.StudyAttributes.CustomEntryR\x06custom\x1a9\n" +
 	"\vCustomEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf2\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd1\x02\n" +
 	"\x12SourceFileMetadata\x12#\n" +
 	"\roriginal_name\x18\x01 \x01(\tR\foriginalName\x12\x1d\n" +
 	"\n" +
@@ -3935,9 +3927,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\vimported_by\x18\x06 \x01(\tR\n" +
 	"importedBy\x12)\n" +
 	"\x10software_version\x18\a \x01(\tR\x0fsoftwareVersion\x12-\n" +
-	"\x13imported_at_unix_ms\x18\b \x01(\x03R\x10importedAtUnixMs\x12\x1f\n" +
-	"\vstored_path\x18\t \x01(\tR\n" +
-	"storedPath\x12-\n" +
+	"\x13imported_at_unix_ms\x18\b \x01(\x03R\x10importedAtUnixMs\x12-\n" +
 	"\x13modified_at_unix_ms\x18\n" +
 	" \x01(\x03R\x10modifiedAtUnixMs\"\xa2\x03\n" +
 	"\x05Study\x12\x19\n" +

@@ -11,6 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 type openFile struct {
@@ -20,17 +21,17 @@ type openFile struct {
 
 // CompactStudyL0 merges level-0 SSTables for a study into a single L1 file.
 // Returns empty outPath when compaction is not needed (<2 L0 files).
-func CompactStudyL0(study *domain.Study, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
+func CompactStudyL0(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
 	return compactStudyLevel(study, outDir, blockCodec, 0, 1)
 }
 
 // CompactStudyL1 merges level-1 SSTables for a study into a single L2 file.
 // Returns empty outPath when compaction is not needed (<2 L1 files).
-func CompactStudyL1(study *domain.Study, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
+func CompactStudyL1(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
 	return compactStudyLevel(study, outDir, blockCodec, 1, 2)
 }
 
-func compactStudyLevel(study *domain.Study, outDir string, blockCodec eegcodec.BlockCodec, srcLevel, dstLevel int) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
+func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, srcLevel, dstLevel int) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
 	var src []domain.SSTableRef
 	for _, ref := range study.SSTableFiles {
 		if ref.Tombstone || ref.Level != srcLevel {

@@ -11,6 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 // ImportEDF imports an EDF file as a new study.
@@ -68,17 +69,20 @@ func (s *Imports) importEDFWithSource(
 	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
 		dataSize = fi.Size()
 	}
-	study := &domain.Study{
+	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID: studyID, Name: studyID, PatientID: result.PatientID,
 		CreatedAt: time.Now().UTC(), Attributes: attrs, Channels: result.Channels,
 		Events: result.Events, DataRecordDurSec: result.DataRecordDurSec,
 		RecordStartTime: result.StartTime, SourceFileFormat: result.SourceFileFormat,
 		SourceFormatWarning: result.SourceFormatWarning, SourceFile: sourceMeta,
 		StartIndex: result.StartIndex, EndIndex: result.EndIndex, NumSamples: result.NumSamples,
-		SSTableFiles: []domain.SSTableRef{{
-			FilePath: result.SSTablePath, IndexRange: domain.IndexRange{Start: result.StartIndex, End: result.EndIndex},
-			NumBlocks: result.NumBlocks, DataSize: dataSize,
-		}},
+	}, SSTableFiles: []domain.SSTableRef{{
+		FilePath: result.SSTablePath, IndexRange: domain.IndexRange{Start: result.StartIndex, End: result.EndIndex},
+		NumBlocks: result.NumBlocks, DataSize: dataSize,
+	}},
+	}
+	if !removeSourceOnComplete {
+		study.SourceStoredPath = filePath
 	}
 	if err := s.createStudy(ctx, study); err != nil {
 		_ = os.Remove(result.SSTablePath)
@@ -89,7 +93,7 @@ func (s *Imports) importEDFWithSource(
 	}
 	s.logger.Info("EDF import complete", "study_id", studyID, "channels", result.NumChannels,
 		"samples", result.NumSamples, "blocks", result.NumBlocks, "duration", result.Duration)
-	return study, nil
+	return study.Study, nil
 }
 
 func (s *Imports) sourceFileMetadata(ctx context.Context, filePath string, source *domain.SourceFileMetadata) *domain.SourceFileMetadata {

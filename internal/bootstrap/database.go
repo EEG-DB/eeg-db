@@ -100,7 +100,7 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 	return application.HTTPServices{
 		StudyService: database,
 		FileTransferService: application.NewFileTransferService(
-			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database.GetStudy),
+			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database.GetStudyRecord),
 		),
 		SignalQueryService:      signalQueries,
 		MultiSignalQueryService: multiSignalQueries,

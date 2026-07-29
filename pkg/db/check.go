@@ -10,6 +10,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 // Check validates metadata references and local SSTable readability.
@@ -35,7 +36,7 @@ func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.Che
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		m.checkStudyMetadata(study, res)
+		m.checkStudyMetadata(study.Study, res)
 		var activeRefs []domain.SSTableRef
 		for _, ref := range study.SSTableFiles {
 			if err := ctx.Err(); err != nil {
@@ -209,7 +210,7 @@ func (m *Maintenance) checkSSTableBlocks(studyID, path string, r *sstable.Reader
 	}
 }
 
-func (m *Maintenance) checkStudySSTableCoverage(study *domain.Study, refs []domain.SSTableRef, res *maintenance.CheckResult) {
+func (m *Maintenance) checkStudySSTableCoverage(study *storage.StudyRecord, refs []domain.SSTableRef, res *maintenance.CheckResult) {
 	if len(refs) == 0 {
 		if study.EndIndex > study.StartIndex || study.NumSamples > 0 {
 			res.IndexRangeMismatches++

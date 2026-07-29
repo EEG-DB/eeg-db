@@ -188,16 +188,16 @@ func TestCompactStudyL0(t *testing.T) {
 	write(3, 21)
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	study, err := db.GetStudy(context.Background(), study.StudyID)
+	record, err := db.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, len(study.SSTableFiles), 2)
+	require.GreaterOrEqual(t, len(record.SSTableFiles), 2)
 
 	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
-	study, err = db.GetStudy(context.Background(), study.StudyID)
+	record, err = db.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
 
 	var l1 int
-	for _, ref := range study.SSTableFiles {
+	for _, ref := range record.SSTableFiles {
 		if ref.Level == 1 && !ref.Tombstone {
 			l1++
 		}
@@ -275,11 +275,11 @@ func TestCompactStudyL1(t *testing.T) {
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
 
-	study, err := db.GetStudy(context.Background(), study.StudyID)
+	record, err := db.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
 
 	var l2 int
-	for _, ref := range study.SSTableFiles {
+	for _, ref := range record.SSTableFiles {
 		if ref.Level == 2 && !ref.Tombstone {
 			l2++
 		}
@@ -301,9 +301,9 @@ func TestCompactStudyNoOpSingleL0(t *testing.T) {
 	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 1))
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
-	study, err := db.GetStudy(context.Background(), study.StudyID)
+	record, err := db.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
-	assert.Len(t, study.SSTableFiles, 1)
+	assert.Len(t, record.SSTableFiles, 1)
 }
 
 func TestQueryChannelFloat32Range(t *testing.T) {
@@ -358,10 +358,10 @@ func TestRunCompactionAll(t *testing.T) {
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
 	require.NoError(t, db.Maintenance().RunCompactionAll(context.Background()))
-	study, err := db.GetStudy(context.Background(), study.StudyID)
+	record, err := db.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	var l1 int
-	for _, ref := range study.SSTableFiles {
+	for _, ref := range record.SSTableFiles {
 		if ref.Level == 1 && !ref.Tombstone {
 			l1++
 		}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/eegdb/go-edflib"
 )
 
@@ -27,14 +28,14 @@ type ExportResult struct {
 }
 
 // Export writes a study to disk using the format detected at import (go-edflib FileType), not the filename.
-func (exp *EDFExporter) Export(study *domain.Study, outputPath string) (*ExportResult, error) {
+func (exp *EDFExporter) Export(study *storage.StudyRecord, outputPath string) (*ExportResult, error) {
 	if len(study.Channels) == 0 {
 		return nil, fmt.Errorf("study has no channels")
 	}
 	if len(study.SSTableFiles) == 0 {
 		return nil, fmt.Errorf("study has no SSTable files")
 	}
-	source, err := RequireSourceFileType(study)
+	source, err := RequireSourceFileType(study.Study)
 	if err != nil {
 		return nil, err
 	}
@@ -44,8 +45,8 @@ func (exp *EDFExporter) Export(study *domain.Study, outputPath string) (*ExportR
 	return exp.exportWithWriter(study, outputPath, WriterFileType(source), false)
 }
 
-func (exp *EDFExporter) exportWithWriter(study *domain.Study, outputPath string, fileType edflib.FileType, bdf bool) (*ExportResult, error) {
-	if err := validateStudyForExport(study); err != nil {
+func (exp *EDFExporter) exportWithWriter(study *storage.StudyRecord, outputPath string, fileType edflib.FileType, bdf bool) (*ExportResult, error) {
+	if err := validateStudyForExport(study.Study); err != nil {
 		return nil, err
 	}
 
@@ -174,7 +175,7 @@ func (exp *EDFExporter) exportWithWriter(study *domain.Study, outputPath string,
 	}, nil
 }
 
-func buildExportSignals(study *domain.Study, channelSamples16 map[uint16][]int16, channelSamples24 map[uint16][]int32, durSec float64, bdf bool) ([]edflib.SignalHeader, int, error) {
+func buildExportSignals(study *storage.StudyRecord, channelSamples16 map[uint16][]int16, channelSamples24 map[uint16][]int32, durSec float64, bdf bool) ([]edflib.SignalHeader, int, error) {
 	signals := make([]edflib.SignalHeader, len(study.Channels))
 	numRecords := 0
 	for i, ch := range study.Channels {
@@ -222,7 +223,7 @@ func buildExportSignals(study *domain.Study, channelSamples16 map[uint16][]int16
 	return signals, numRecords, nil
 }
 
-func loadStudySamples(study *domain.Study) (map[uint16][]int16, map[uint16][]int32, error) {
+func loadStudySamples(study *storage.StudyRecord) (map[uint16][]int16, map[uint16][]int32, error) {
 	channelSamples16 := make(map[uint16][]int16)
 	channelSamples24 := make(map[uint16][]int32)
 

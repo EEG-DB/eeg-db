@@ -5,10 +5,10 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 // Events owns event persistence and derived trial queries.
@@ -41,7 +41,7 @@ type Imports struct {
 	importer    *ingest.EDFImporter
 	logger      *slog.Logger
 	operationMu *sync.RWMutex
-	createStudy func(context.Context, *domain.Study) error
+	createStudy func(context.Context, *storage.StudyRecord) error
 }
 
 // Imports returns the ingestion service associated with this Database.

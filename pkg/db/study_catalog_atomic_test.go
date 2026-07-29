@@ -26,7 +26,7 @@ func TestUpdateStudyPreservesEventsAndStorageState(t *testing.T) {
 	stale.Name = "after"
 	require.NoError(t, database.UpdateStudy(context.Background(), &stale))
 
-	got, err := database.GetStudy(context.Background(), study.StudyID)
+	got, err := database.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	assert.Equal(t, "after", got.Name)
 	require.Len(t, got.Events, 1)

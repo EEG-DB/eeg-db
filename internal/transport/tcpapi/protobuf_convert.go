@@ -132,7 +132,6 @@ func sourceFileFromProto(source *protocolv1.SourceFileMetadata) *domain.SourceFi
 	return &domain.SourceFileMetadata{
 		OriginalName:    source.GetOriginalName(),
 		SourceURI:       source.GetSourceUri(),
-		StoredPath:      source.GetStoredPath(),
 		Format:          source.GetFormat(),
 		SHA256:          source.GetSha256(),
 		SizeBytes:       source.GetSizeBytes(),

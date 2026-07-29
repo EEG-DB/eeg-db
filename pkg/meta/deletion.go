@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 const (
@@ -17,7 +17,7 @@ const (
 )
 
 type DeletionCandidate struct {
-	Study *domain.Study
+	Study *storage.StudyRecord
 	State string
 }
 

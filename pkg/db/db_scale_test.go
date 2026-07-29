@@ -64,7 +64,7 @@ func TestDBWrite32Channels512Hz(t *testing.T) {
 
 	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
 
-	got, err := db.GetStudy(context.Background(), study.StudyID)
+	got, err := db.GetStudyRecord(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	require.Len(t, got.SSTableFiles, 1)
 	assert.EqualValues(t, samplesPerChannel, got.NumSamples)

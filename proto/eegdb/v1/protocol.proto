@@ -161,7 +161,6 @@ message SourceFileMetadata {
   string imported_by = 6;
   string software_version = 7;
   int64 imported_at_unix_ms = 8;
-  string stored_path = 9;
   int64 modified_at_unix_ms = 10;
 }
 

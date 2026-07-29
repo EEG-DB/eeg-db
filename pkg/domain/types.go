@@ -220,7 +220,6 @@ type SSTableRef struct {
 type SourceFileMetadata struct {
 	OriginalName    string    `json:"original_name,omitempty"`
 	SourceURI       string    `json:"source_uri,omitempty"`
-	StoredPath      string    `json:"stored_path,omitempty"`
 	Format          string    `json:"format,omitempty"`
 	SHA256          string    `json:"sha256,omitempty"`
 	SizeBytes       int64     `json:"size_bytes,omitempty"`
@@ -284,7 +283,6 @@ type Study struct {
 	SubjectID           string              `json:"subject_id"`
 	PatientID           string              `json:"patient_id"`
 	Channels            []ChannelDef        `json:"channels"`
-	SSTableFiles        []SSTableRef        `json:"sstable_files"`
 	Events              []Event             `json:"events,omitempty"`
 	DataRecordDurSec    float64             `json:"data_record_dur_sec,omitempty"`   // EDF data record duration (seconds)
 	RecordStartTime     time.Time           `json:"record_start_time,omitempty"`     // EDF recording start (UTC)

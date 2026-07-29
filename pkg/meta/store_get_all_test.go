@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func mustGetAll(t *testing.T, store *Store, ctx context.Context) []*domain.Study {
+func mustGetAll(t *testing.T, store *Store, ctx context.Context) []*storage.StudyRecord {
 	t.Helper()
 	studies, err := store.GetAll(ctx)
 	require.NoError(t, err)

@@ -23,11 +23,6 @@ func runQuery(ctx context.Context, service queryCommandService, studyID, channel
 		return fmt.Errorf("get study: %w", err)
 	}
 
-	if len(study.SSTableFiles) == 0 {
-		log.Error("no sstables for study", "study_id", studyID)
-		return fmt.Errorf("no sstables for study %s", studyID)
-	}
-
 	var targetChID uint16 = 0xFFFF
 	for _, ch := range study.Channels {
 		if ch.Label == channelName {

@@ -9,6 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine/compaction"
 	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 // CompactStudy merges eligible SSTables for one study.
@@ -22,7 +23,7 @@ func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
 	return m.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL1)
 }
 
-func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, compactFn func(*domain.Study, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
+func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, compactFn func(*storage.StudyRecord, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -30,9 +31,8 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, c
 	if err != nil {
 		return err
 	}
-	study := &domain.Study{
-		StudyID:      studyID,
-		Channels:     manifest.Channels,
+	study := &storage.StudyRecord{
+		Study:        &domain.Study{StudyID: studyID, Channels: manifest.Channels},
 		SSTableFiles: manifest.SSTableFiles,
 	}
 	outPath, newRef, removed, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), m.compactBlockCodec)
