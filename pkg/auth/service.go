@@ -209,27 +209,6 @@ func Allows(role Role, permission Permission) bool {
 	}
 }
 
-func httpPermission(method, path string) Permission {
-	if strings.HasPrefix(path, "/api/v1/admin/") {
-		return PermissionAdmin
-	}
-	const databasesPrefix = "/api/v1/databases/"
-	if strings.HasPrefix(path, databasesPrefix) {
-		rest := strings.TrimPrefix(path, databasesPrefix)
-		slash := strings.IndexByte(rest, '/')
-		if slash >= 0 && strings.HasPrefix(rest[slash:], "/admin/") {
-			return PermissionAdmin
-		}
-	}
-	if method == httpMethodGet || method == httpMethodHead {
-		return PermissionRead
-	}
-	return PermissionWrite
-}
-
-const httpMethodGet = "GET"
-const httpMethodHead = "HEAD"
-
 func validateRole(role Role) error {
 	switch role {
 	case RoleRead, RoleWrite, RoleAdmin:

@@ -20,7 +20,7 @@ type databaseScope struct {
 
 type databaseHandlerFunc func(*databaseScope, http.ResponseWriter, *http.Request)
 
-func (s *HTTPServer) databaseHandler(handler databaseHandlerFunc) http.HandlerFunc {
+func (s *HTTPServer) databaseHandler(permission auth.Permission, handler databaseHandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		databaseID := strings.TrimSpace(r.PathValue("databaseID"))
 		if databaseID == "" {
@@ -48,13 +48,13 @@ func (s *HTTPServer) databaseHandler(handler databaseHandlerFunc) http.HandlerFu
 		ctx := requestctx.WithDatabaseID(r.Context(), databaseID)
 		r = r.WithContext(ctx)
 
-		if strings.HasSuffix(r.URL.Path, "/auth/nonce") {
+		if permission == 0 {
 			handler(scoped, w, r)
 			return
 		}
 		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			handler(scoped, w, r)
 		})
-		auth.HTTPMiddleware(services.AuthService, next).ServeHTTP(w, r)
+		auth.HTTPMiddlewareForPermission(services.AuthService, permission, next).ServeHTTP(w, r)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/pprof"
 
+	"github.com/eegdb/eegdb/pkg/auth"
 	httpSwagger "github.com/swaggo/http-swagger"
 )
 
@@ -29,50 +30,50 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 // without method or path checks inside handlers.
 func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	const prefix = "/api/v1/databases/{databaseID}"
-	handle := func(pattern string, handler databaseHandlerFunc) {
-		mux.HandleFunc(pattern, s.databaseHandler(handler))
+	handle := func(pattern string, permission auth.Permission, handler databaseHandlerFunc) {
+		mux.HandleFunc(pattern, s.databaseHandler(permission, handler))
 	}
 
-	handle("POST "+prefix+"/import/edf", (*databaseScope).handleImportEDF)
+	handle("POST "+prefix+"/import/edf", auth.PermissionWrite, (*databaseScope).handleImportEDF)
 
-	handle("GET "+prefix+"/studies/search", (*databaseScope).handleSearchStudies)
-	handle("GET "+prefix+"/studies", (*databaseScope).handleListStudies)
-	handle("POST "+prefix+"/studies", (*databaseScope).handleCreateStudy)
-	handle("GET "+prefix+"/studies/{studyID}", (*databaseScope).handleGetStudy)
-	handle("PATCH "+prefix+"/studies/{studyID}", (*databaseScope).handleUpdateStudy)
-	handle("DELETE "+prefix+"/studies/{studyID}", (*databaseScope).handleDeleteStudy)
+	handle("GET "+prefix+"/studies/search", auth.PermissionRead, (*databaseScope).handleSearchStudies)
+	handle("GET "+prefix+"/studies", auth.PermissionRead, (*databaseScope).handleListStudies)
+	handle("POST "+prefix+"/studies", auth.PermissionWrite, (*databaseScope).handleCreateStudy)
+	handle("GET "+prefix+"/studies/{studyID}", auth.PermissionRead, (*databaseScope).handleGetStudy)
+	handle("PATCH "+prefix+"/studies/{studyID}", auth.PermissionWrite, (*databaseScope).handleUpdateStudy)
+	handle("DELETE "+prefix+"/studies/{studyID}", auth.PermissionWrite, (*databaseScope).handleDeleteStudy)
 
-	handle("POST "+prefix+"/studies/{studyID}/export", (*databaseScope).handleExportEDF)
-	handle("POST "+prefix+"/studies/{studyID}/flush", (*databaseScope).handleFlushMemTable)
-	handle("GET "+prefix+"/studies/{studyID}/events", (*databaseScope).handleReadEventsHTTP)
-	handle("POST "+prefix+"/studies/{studyID}/events", (*databaseScope).handleWriteEventsHTTP)
-	handle("GET "+prefix+"/studies/{studyID}/trials", (*databaseScope).handleQueryTrials)
-	handle("GET "+prefix+"/studies/{studyID}/epochs", (*databaseScope).handleQueryEpochs)
-	handle("GET "+prefix+"/studies/{studyID}/erp", (*databaseScope).handleQueryERP)
-	handle("GET "+prefix+"/studies/{studyID}/psd", (*databaseScope).handleQueryMultiPSD)
-	handle("GET "+prefix+"/studies/{studyID}/quality", (*databaseScope).handleQueryQuality)
-	handle("POST "+prefix+"/studies/{studyID}/quality", (*databaseScope).handleAddQualityAnnotation)
-	handle("POST "+prefix+"/studies/{studyID}/quality/scan", (*databaseScope).handleQualityScan)
-	handle("GET "+prefix+"/studies/{studyID}/quality/score", (*databaseScope).handleQualityScore)
-	handle("GET "+prefix+"/studies/{studyID}/quality/scores", (*databaseScope).handleQualityScores)
-	handle("GET "+prefix+"/studies/{studyID}/channels/data", (*databaseScope).handleQueryMultiChannel)
-	handle("GET "+prefix+"/studies/{studyID}/channels/{channelID}/data", (*databaseScope).handleQueryChannel)
-	handle("POST "+prefix+"/studies/{studyID}/channels/{channelID}/data", (*databaseScope).handleWriteSample)
-	handle("GET "+prefix+"/studies/{studyID}/channels/{channelID}/arrow", (*databaseScope).handleExportChannelArrow)
-	handle("POST "+prefix+"/studies/{studyID}/batch", (*databaseScope).handleWriteBatch)
+	handle("POST "+prefix+"/studies/{studyID}/export", auth.PermissionRead, (*databaseScope).handleExportEDF)
+	handle("POST "+prefix+"/studies/{studyID}/flush", auth.PermissionWrite, (*databaseScope).handleFlushMemTable)
+	handle("GET "+prefix+"/studies/{studyID}/events", auth.PermissionRead, (*databaseScope).handleReadEventsHTTP)
+	handle("POST "+prefix+"/studies/{studyID}/events", auth.PermissionWrite, (*databaseScope).handleWriteEventsHTTP)
+	handle("GET "+prefix+"/studies/{studyID}/trials", auth.PermissionRead, (*databaseScope).handleQueryTrials)
+	handle("GET "+prefix+"/studies/{studyID}/epochs", auth.PermissionRead, (*databaseScope).handleQueryEpochs)
+	handle("GET "+prefix+"/studies/{studyID}/erp", auth.PermissionRead, (*databaseScope).handleQueryERP)
+	handle("GET "+prefix+"/studies/{studyID}/psd", auth.PermissionRead, (*databaseScope).handleQueryMultiPSD)
+	handle("GET "+prefix+"/studies/{studyID}/quality", auth.PermissionRead, (*databaseScope).handleQueryQuality)
+	handle("POST "+prefix+"/studies/{studyID}/quality", auth.PermissionWrite, (*databaseScope).handleAddQualityAnnotation)
+	handle("POST "+prefix+"/studies/{studyID}/quality/scan", auth.PermissionWrite, (*databaseScope).handleQualityScan)
+	handle("GET "+prefix+"/studies/{studyID}/quality/score", auth.PermissionRead, (*databaseScope).handleQualityScore)
+	handle("GET "+prefix+"/studies/{studyID}/quality/scores", auth.PermissionRead, (*databaseScope).handleQualityScores)
+	handle("GET "+prefix+"/studies/{studyID}/channels/data", auth.PermissionRead, (*databaseScope).handleQueryMultiChannel)
+	handle("GET "+prefix+"/studies/{studyID}/channels/{channelID}/data", auth.PermissionRead, (*databaseScope).handleQueryChannel)
+	handle("POST "+prefix+"/studies/{studyID}/channels/{channelID}/data", auth.PermissionWrite, (*databaseScope).handleWriteSample)
+	handle("GET "+prefix+"/studies/{studyID}/channels/{channelID}/arrow", auth.PermissionRead, (*databaseScope).handleExportChannelArrow)
+	handle("POST "+prefix+"/studies/{studyID}/batch", auth.PermissionWrite, (*databaseScope).handleWriteBatch)
 
-	handle("GET "+prefix+"/stats", (*databaseScope).handleStats)
-	handle("GET "+prefix+"/admin/check", (*databaseScope).handleAdminCheck)
-	handle("GET "+prefix+"/admin/check/jobs/{jobID}", (*databaseScope).handleAdminCheckJob)
-	handle("GET "+prefix+"/admin/jobs", (*databaseScope).listAdminJobs)
-	handle("POST "+prefix+"/admin/jobs", (*databaseScope).createAdminJob)
-	handle("GET "+prefix+"/admin/jobs/{jobID}", (*databaseScope).getAdminJob)
-	handle("DELETE "+prefix+"/admin/jobs/{jobID}", (*databaseScope).cancelAdminJob)
-	handle("POST "+prefix+"/admin/compact", (*databaseScope).handleAdminCompact)
-	handle("GET "+prefix+"/admin/tokens", (*databaseScope).listAPITokens)
-	handle("POST "+prefix+"/admin/tokens", (*databaseScope).createAPIToken)
-	handle("DELETE "+prefix+"/admin/tokens/{tokenID}", (*databaseScope).handleAdminTokenRevoke)
-	handle("GET "+prefix+"/auth/nonce", (*databaseScope).handleAuthNonce)
+	handle("GET "+prefix+"/stats", auth.PermissionRead, (*databaseScope).handleStats)
+	handle("GET "+prefix+"/admin/check", auth.PermissionAdmin, (*databaseScope).handleAdminCheck)
+	handle("GET "+prefix+"/admin/check/jobs/{jobID}", auth.PermissionAdmin, (*databaseScope).handleAdminCheckJob)
+	handle("GET "+prefix+"/admin/jobs", auth.PermissionAdmin, (*databaseScope).listAdminJobs)
+	handle("POST "+prefix+"/admin/jobs", auth.PermissionAdmin, (*databaseScope).createAdminJob)
+	handle("GET "+prefix+"/admin/jobs/{jobID}", auth.PermissionAdmin, (*databaseScope).getAdminJob)
+	handle("DELETE "+prefix+"/admin/jobs/{jobID}", auth.PermissionAdmin, (*databaseScope).cancelAdminJob)
+	handle("POST "+prefix+"/admin/compact", auth.PermissionAdmin, (*databaseScope).handleAdminCompact)
+	handle("GET "+prefix+"/admin/tokens", auth.PermissionAdmin, (*databaseScope).listAPITokens)
+	handle("POST "+prefix+"/admin/tokens", auth.PermissionAdmin, (*databaseScope).createAPIToken)
+	handle("DELETE "+prefix+"/admin/tokens/{tokenID}", auth.PermissionAdmin, (*databaseScope).handleAdminTokenRevoke)
+	handle("GET "+prefix+"/auth/nonce", 0, (*databaseScope).handleAuthNonce)
 }
 
 // handleHealth godoc

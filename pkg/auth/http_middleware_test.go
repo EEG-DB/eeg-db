@@ -36,7 +36,7 @@ func TestAuthMiddlewareBlocksWithoutToken(t *testing.T) {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	handler := auth.HTTPMiddleware(svc, mux)
+	handler := auth.HTTPMiddlewareForPermission(svc, auth.PermissionRead, mux)
 
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/studies", nil))
@@ -59,9 +59,6 @@ func TestAuthMiddlewareBlocksWithoutToken(t *testing.T) {
 	handler.ServeHTTP(rrBearer, reqBearer)
 	assert.Equal(t, http.StatusUnauthorized, rrBearer.Code)
 
-	rr3 := httptest.NewRecorder()
-	handler.ServeHTTP(rr3, httptest.NewRequest(http.MethodGet, "/health", nil))
-	assert.Equal(t, http.StatusOK, rr3.Code)
 }
 
 func TestAuthMiddlewareDisabled(t *testing.T) {
@@ -70,7 +67,7 @@ func TestAuthMiddlewareDisabled(t *testing.T) {
 	mux.HandleFunc("GET /api/v1/studies", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	handler := auth.HTTPMiddleware(svc, mux)
+	handler := auth.HTTPMiddlewareForPermission(svc, auth.PermissionRead, mux)
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/studies", nil))
 	require.Equal(t, http.StatusOK, rr.Code)
