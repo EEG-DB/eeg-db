@@ -44,6 +44,8 @@ func TestAPICreateStudy(t *testing.T) {
 	})
 	assert.Regexp(t, `^\d+$`, study.StudyID)
 	assert.Equal(t, "PKU", study.Attributes.Lab)
+	require.Len(t, study.Channels, 1)
+	assert.Equal(t, uint8(domain.DataTypeADC_RAW_INT16), study.Channels[0].DataType)
 }
 
 func TestAPICreateStudyRejectsClientStudyID(t *testing.T) {
@@ -67,6 +69,20 @@ func TestAPICreateStudyServerAssignsID(t *testing.T) {
 	var s2 domain.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &s2))
 	assert.NotEqual(t, s1.StudyID, s2.StudyID)
+}
+
+func TestAPICreateStudyRejectsInvalidChannelSchema(t *testing.T) {
+	server, _ := setupTestServer(t)
+
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies", map[string]interface{}{
+		"name": "invalid",
+		"channels": []map[string]interface{}{
+			{"channel_id": 1, "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
+			{"channel_id": 1, "data_type": domain.DataTypeFLOAT32, "sample_rate": 256},
+		},
+	})
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+	assert.Contains(t, rr.Body.String(), "duplicate channel_id")
 }
 
 func TestAPIListStudies(t *testing.T) {
@@ -240,6 +256,25 @@ func TestAPIGetStudyNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rr.Code)
 }
 
+func TestAPIChannelErrorsUseServiceCategories(t *testing.T) {
+	server, _ := setupTestServer(t)
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "typed",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "data_type": domain.DataTypeFLOAT32, "sample_rate": 256},
+		},
+	})
+
+	rr := makeRequest(t, server, http.MethodGet,
+		"/api/v1/studies/"+created.StudyID+"/channels/7/data?idx_start=0&idx_end=1", nil)
+	assert.Equal(t, http.StatusNotFound, rr.Code, rr.Body.String())
+
+	rr = makeRequest(t, server, http.MethodPost,
+		"/api/v1/studies/"+created.StudyID+"/channels/0/data",
+		map[string]interface{}{"sample_index": 0, "value": 1})
+	assert.Equal(t, http.StatusConflict, rr.Code, rr.Body.String())
+}
+
 func TestAPIUpdateStudy(t *testing.T) {
 	server, _ := setupTestServer(t)
 
@@ -402,7 +437,7 @@ func TestAPIWriteSample(t *testing.T) {
 	created := postStudy(t, server, map[string]interface{}{
 		"name": "write_test",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "CH0"},
+			{"channel_id": 0, "label": "CH0", "sample_rate": 256},
 		},
 	})
 
@@ -416,7 +451,7 @@ func TestAPIFlushMemTable(t *testing.T) {
 	created := postStudy(t, server, map[string]interface{}{
 		"name": "flush_test",
 		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "CH0"},
+			{"channel_id": 0, "label": "CH0", "sample_rate": 256},
 		},
 	})
 

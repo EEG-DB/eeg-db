@@ -46,19 +46,12 @@ func TestDBCheckReportsStudyMetadataProblems(t *testing.T) {
 	stored.StartIndex = 10
 	stored.EndIndex = 2
 	stored.NumSamples = 99
-	stored.Channels = []domain.ChannelDef{
-		{ChannelID: 0, Label: "Cz", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 0},
-		{ChannelID: 0, Label: "Cz duplicate", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
-	}
 	require.NoError(t, db.store.Update(context.Background(), stored))
 
 	result, err := db.Maintenance().CheckWithOptions(context.Background(), maintenance.CheckOptions{Quick: true})
 	require.NoError(t, err)
 	assert.False(t, result.OK)
 	assert.GreaterOrEqual(t, result.InvalidStudies, 1)
-	assert.GreaterOrEqual(t, result.InvalidChannels, 2)
-	assert.Contains(t, checkIssueMessages(result), "duplicate channel_id=0")
-	assert.Contains(t, checkIssueMessages(result), "channel 0 sample_rate must be > 0")
 }
 
 func TestDBCheckReportsStudyCoverageMismatch(t *testing.T) {

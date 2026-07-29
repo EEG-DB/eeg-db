@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/query"
 )
 
@@ -22,7 +23,7 @@ type ChunkIterator struct {
 // NewChunkIterator creates a sliding-window iterator over int16 channel data.
 func NewChunkIterator(database *Database, studyID string, channelID uint16, startIndex, endIndex uint64, windowSamples, stride int) (*ChunkIterator, error) {
 	if windowSamples <= 0 {
-		return nil, fmt.Errorf("window_samples must be > 0")
+		return nil, errdefs.InvalidArgument("window_samples must be > 0")
 	}
 	if stride <= 0 {
 		stride = windowSamples
@@ -157,7 +158,7 @@ func (db *Database) QueryChannelsByIndex(ctx context.Context, studyID string, ch
 // subtracting the average physical value of one or more reference channels.
 func (db *Database) QueryChannelRereferenceByIndex(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error) {
 	if len(referenceIDs) == 0 {
-		return nil, "", fmt.Errorf("at least one reference channel is required")
+		return nil, "", errdefs.InvalidArgument("at least one reference channel is required")
 	}
 	study, err := db.GetStudy(ctx, studyID)
 	if err != nil {
@@ -165,10 +166,10 @@ func (db *Database) QueryChannelRereferenceByIndex(ctx context.Context, studyID 
 	}
 	targetDef, ok := findChannelDef(study, channelID)
 	if !ok {
-		return nil, "", fmt.Errorf("channel %d not found", channelID)
+		return nil, "", errdefs.NotFound("channel", fmt.Sprintf("%s/%d", studyID, channelID))
 	}
 	if targetDef.DataType != domain.DataTypeADC_RAW_INT16 {
-		return nil, "", fmt.Errorf("rereference requires int16 channel %d", channelID)
+		return nil, "", errdefs.InvalidArgument(fmt.Sprintf("rereference requires int16 channel %d", channelID))
 	}
 
 	targetRaw, err := db.QueryChannelByIndex(ctx, studyID, channelID, startIndex, endIndex)
@@ -184,10 +185,10 @@ func (db *Database) QueryChannelRereferenceByIndex(ctx context.Context, studyID 
 		}
 		refDef, ok := findChannelDef(study, refID)
 		if !ok {
-			return nil, "", fmt.Errorf("reference channel %d not found", refID)
+			return nil, "", errdefs.NotFound("reference channel", fmt.Sprintf("%s/%d", studyID, refID))
 		}
 		if refDef.DataType != domain.DataTypeADC_RAW_INT16 {
-			return nil, "", fmt.Errorf("rereference requires int16 reference channel %d", refID)
+			return nil, "", errdefs.InvalidArgument(fmt.Sprintf("rereference requires int16 reference channel %d", refID))
 		}
 		raw, err := db.QueryChannelByIndex(ctx, studyID, refID, startIndex, endIndex)
 		if err != nil {
@@ -224,7 +225,7 @@ func (db *Database) QueryChannelRereferenceRange(ctx context.Context, studyID st
 	}
 	targetDef, ok := findChannelDef(study, channelID)
 	if !ok {
-		return nil, "", fmt.Errorf("channel %d not found", channelID)
+		return nil, "", errdefs.NotFound("channel", fmt.Sprintf("%s/%d", studyID, channelID))
 	}
 	sampleRate := targetDef.SampleRate
 	if sampleRate <= 0 {

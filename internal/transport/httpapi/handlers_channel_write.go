@@ -80,7 +80,7 @@ func (s *databaseScope) handleWriteSample(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := s.services.WriteSample(r.Context(), studyID, channelID, sampleIndex, value); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 
@@ -176,7 +176,7 @@ func (s *databaseScope) handleWriteBatch(w http.ResponseWriter, r *http.Request)
 		}
 		written, err = s.services.WriteContinuousBatch(r.Context(), studyID, channelID, req.GetStartIndex(), batch)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			writeServiceError(w, err)
 			return
 		}
 	} else {
@@ -196,7 +196,7 @@ func (s *databaseScope) handleWriteBatch(w http.ResponseWriter, r *http.Request)
 		}
 		written, err = s.services.WriteSampleBatch(r.Context(), studyID, channelID, sampleIndices, req.Values)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			writeServiceError(w, err)
 			return
 		}
 	}

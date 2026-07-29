@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 )
 
 func (db *Database) validateWriteTarget(ctx context.Context, studyID string, channelID uint16, dataType uint8) error {
@@ -15,12 +16,12 @@ func (db *Database) validateWriteTarget(ctx context.Context, studyID string, cha
 	for _, ch := range study.Channels {
 		if ch.ChannelID == channelID {
 			if ch.DataType != 0 && dataType != 0 && ch.DataType != dataType {
-				return fmt.Errorf("channel %d data type mismatch: study has %d, write has %d", channelID, ch.DataType, dataType)
+				return errdefs.Conflict(fmt.Sprintf("channel %d data type mismatch: study has %d, write has %d", channelID, ch.DataType, dataType))
 			}
 			return nil
 		}
 	}
-	return fmt.Errorf("channel %d not found in study %s", channelID, studyID)
+	return errdefs.NotFound("channel", fmt.Sprintf("%s/%d", studyID, channelID))
 }
 
 func isContiguousIndices(indices []uint64) bool {
@@ -62,7 +63,7 @@ func (db *Database) WriteSampleBatch(ctx context.Context, studyID string, channe
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if len(sampleIndices) != len(values) {
-		return 0, fmt.Errorf("sampleIndices and values length mismatch")
+		return 0, errdefs.InvalidArgument("sample indices and values length mismatch")
 	}
 	if err := db.validateWriteTarget(ctx, studyID, channelID, domain.DataTypeADC_RAW_INT16); err != nil {
 		return 0, err
@@ -95,7 +96,7 @@ func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, ch
 	db.opMu.RLock()
 	defer db.opMu.RUnlock()
 	if err := batch.Validate(); err != nil {
-		return 0, err
+		return 0, errdefs.InvalidArgument(err.Error())
 	}
 	if err := db.validateWriteTarget(ctx, studyID, channelID, batch.DataType); err != nil {
 		return 0, err

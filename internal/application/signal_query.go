@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/query"
 )
 
@@ -50,7 +51,7 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 	}
 	channel, ok := FindChannel(study, request.ChannelID)
 	if !ok {
-		return SignalQueryResult{}, fmt.Errorf("channel %d not found", request.ChannelID)
+		return SignalQueryResult{}, errdefs.NotFound("channel", fmt.Sprintf("%s/%d", request.StudyID, request.ChannelID))
 	}
 	start, end := request.StartIndex, request.EndIndex
 	if !request.UseIndex && request.StartTimeUS == 0 && request.EndTimeUS == 0 {
@@ -61,7 +62,7 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 	}
 	if request.Downsample > 0 {
 		if len(request.References) > 0 || channel.DataType != domain.DataTypeADC_RAW_INT16 {
-			return SignalQueryResult{}, fmt.Errorf("downsample supports only non-referenced int16 channels")
+			return SignalQueryResult{}, errdefs.InvalidArgument("downsample supports only non-referenced int16 channels")
 		}
 		if request.DownsampleMethod == "" {
 			request.DownsampleMethod = "mean"
@@ -87,7 +88,7 @@ func (s *signalQueryService) queryNative(
 ) (query.ChannelResult, error) {
 	if len(request.References) > 0 {
 		if channel.DataType != domain.DataTypeADC_RAW_INT16 {
-			return query.ChannelResult{}, fmt.Errorf("reference is only supported for int16 channels")
+			return query.ChannelResult{}, errdefs.InvalidArgument("reference is only supported for int16 channels")
 		}
 		var values []float64
 		var unit string

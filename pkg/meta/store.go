@@ -64,8 +64,14 @@ func (s *Store) Checkpoint(ctx context.Context) error {
 
 // Create creates a new study.
 func (s *Store) Create(ctx context.Context, study *domain.Study) error {
+	if study == nil {
+		return errdefs.InvalidArgument("study is required")
+	}
 	if study.StudyID == "" {
 		return errdefs.InvalidArgument("study ID is required")
+	}
+	if err := domain.ValidateChannelDefinitions(study.Channels); err != nil {
+		return errdefs.InvalidArgument(err.Error())
 	}
 
 	s.mu.Lock()
@@ -112,8 +118,14 @@ func (s *Store) Get(ctx context.Context, studyID string) (*domain.Study, error) 
 
 // Update updates an existing study.
 func (s *Store) Update(ctx context.Context, study *domain.Study) error {
+	if study == nil {
+		return errdefs.InvalidArgument("study is required")
+	}
 	if study.StudyID == "" {
 		return errdefs.InvalidArgument("study ID is required")
+	}
+	if err := domain.ValidateChannelDefinitions(study.Channels); err != nil {
+		return errdefs.InvalidArgument(err.Error())
 	}
 
 	s.mu.Lock()
@@ -141,8 +153,14 @@ func (s *Store) Update(ctx context.Context, study *domain.Study) error {
 // UpdateCatalog updates only user-managed Study metadata. Event rows and
 // physical SSTable references are intentionally outside this mutation.
 func (s *Store) UpdateCatalog(ctx context.Context, study *domain.Study) error {
+	if study == nil {
+		return errdefs.InvalidArgument("study is required")
+	}
 	if study.StudyID == "" {
 		return errdefs.InvalidArgument("study ID is required")
+	}
+	if err := domain.ValidateChannelDefinitions(study.Channels); err != nil {
+		return errdefs.InvalidArgument(err.Error())
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

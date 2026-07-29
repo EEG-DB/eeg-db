@@ -8,6 +8,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/meta"
@@ -27,7 +28,7 @@ func (db *Database) CreateStudy(ctx context.Context, study *domain.Study) error 
 // CreateStudyMetadata creates a study from public catalog fields.
 func (db *Database) CreateStudyMetadata(ctx context.Context, metadata *domain.StudyMetadata) (*domain.StudyMetadata, error) {
 	if metadata == nil {
-		return nil, fmt.Errorf("study metadata is required")
+		return nil, errdefs.InvalidArgument("study metadata is required")
 	}
 	study := &domain.Study{
 		Name: metadata.Name, Attributes: metadata.Attributes, Channels: metadata.Channels,
@@ -51,6 +52,14 @@ func (db *Database) CreateStudyMetadata(ctx context.Context, metadata *domain.St
 }
 
 func (db *Database) createStudy(ctx context.Context, study *domain.Study) error {
+	if study == nil {
+		return errdefs.InvalidArgument("study is required")
+	}
+	channels, err := domain.NormalizeChannelDefinitions(study.Channels)
+	if err != nil {
+		return errdefs.InvalidArgument(err.Error())
+	}
+	study.Channels = channels
 	if study.StudyID == "" {
 		studyID, err := idgen.GenerateStudyID()
 		if err != nil {
