@@ -24,12 +24,12 @@ func (s *Quality) AddQualityAnnotation(ctx context.Context, annotation domain.Qu
 	if err := domain.ValidateQualityAnnotation(annotation); err != nil {
 		return domain.QualityAnnotation{}, errdefs.InvalidArgument(err.Error())
 	}
-	study, err := s.store.Get(ctx, annotation.StudyID)
+	study, err := s.store.GetStudyMetadata(ctx, annotation.StudyID)
 	if err != nil {
 		return domain.QualityAnnotation{}, err
 	}
 	if annotation.ChannelID != nil {
-		if _, ok := findChannelDef(study, *annotation.ChannelID); !ok {
+		if _, ok := findChannelDef(study.Channels, *annotation.ChannelID); !ok {
 			return domain.QualityAnnotation{}, errdefs.NotFound("channel", fmt.Sprintf("%s/%d", annotation.StudyID, *annotation.ChannelID))
 		}
 	}
@@ -56,7 +56,7 @@ func (s *Quality) QueryQualityAnnotations(ctx context.Context, filter domain.Que
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := s.store.Get(ctx, filter.StudyID); err != nil {
+	if err := s.store.RequireStudy(ctx, filter.StudyID); err != nil {
 		return nil, err
 	}
 	return s.store.QueryQualityAnnotations(ctx, filter)
@@ -67,7 +67,7 @@ func (s *Quality) QualitySummaries(ctx context.Context, studyID string) ([]domai
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := s.store.Get(ctx, studyID); err != nil {
+	if err := s.store.RequireStudy(ctx, studyID); err != nil {
 		return nil, err
 	}
 	return s.store.QualitySummaries(ctx, studyID)
@@ -78,7 +78,7 @@ func (s *Quality) QualityScore(ctx context.Context, filter domain.QueryQualityFi
 	if err := ctx.Err(); err != nil {
 		return domain.QualityScore{}, err
 	}
-	study, err := s.store.Get(ctx, filter.StudyID)
+	study, err := s.store.GetStudyMetadata(ctx, filter.StudyID)
 	if err != nil {
 		return domain.QualityScore{}, err
 	}
@@ -154,7 +154,7 @@ func (s *Quality) ScanQuality(ctx context.Context, studyID string, opts quality.
 	s.operationMu.RLock()
 	defer s.operationMu.RUnlock()
 
-	study, err := s.store.Get(ctx, studyID)
+	study, err := s.store.GetStudyMetadata(ctx, studyID)
 	if err != nil {
 		return domain.QualityScanReport{}, err
 	}
@@ -224,7 +224,7 @@ func (s *Quality) ScanQuality(ctx context.Context, studyID string, opts quality.
 	}, nil
 }
 
-func scoreSpan(study *domain.Study, filter domain.QueryQualityFilter) uint64 {
+func scoreSpan(study *domain.StudyMetadata, filter domain.QueryQualityFilter) uint64 {
 	if filter.StartIndex != nil && filter.EndIndex != nil && *filter.EndIndex > *filter.StartIndex {
 		return *filter.EndIndex - *filter.StartIndex
 	}

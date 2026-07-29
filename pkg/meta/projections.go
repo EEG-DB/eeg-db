@@ -2,11 +2,114 @@ package meta
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 )
+
+// SignalManifest is the storage projection needed by channel readers. It
+// intentionally excludes events, attributes, and source-file provenance.
+type SignalManifest struct {
+	StartIndex   uint64
+	EndIndex     uint64
+	NumSamples   int64
+	Channels     []domain.ChannelDef
+	SSTableFiles []domain.SSTableRef
+}
+
+// GetStudyMetadata loads only the public catalog projection.
+func (s *Store) GetStudyMetadata(ctx context.Context, studyID string) (*domain.StudyMetadata, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	study, err := loadStudyBase(ctx, s.db, studyID, true)
+	if err != nil {
+		return nil, projectionNotFound(err, "study", studyID)
+	}
+	study.Attributes, err = loadStudyAttrs(ctx, s.db, studyID)
+	if err != nil {
+		return nil, err
+	}
+	study.Channels, err = loadStudyChannels(ctx, s.db, studyID)
+	if err != nil {
+		return nil, err
+	}
+	study.SourceFile, err = loadStudySourceFile(ctx, s.db, studyID)
+	if err != nil {
+		return nil, err
+	}
+	return study.Metadata(), nil
+}
+
+// GetSignalManifest loads only channel schema, bounds, and physical storage references.
+func (s *Store) GetSignalManifest(ctx context.Context, studyID string) (*SignalManifest, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	study, err := loadStudyBase(ctx, s.db, studyID, true)
+	if err != nil {
+		return nil, projectionNotFound(err, "study", studyID)
+	}
+	channels, err := loadStudyChannels(ctx, s.db, studyID)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := loadStudySSTableFiles(ctx, s.db, studyID)
+	if err != nil {
+		return nil, err
+	}
+	return &SignalManifest{
+		StartIndex: study.StartIndex, EndIndex: study.EndIndex, NumSamples: study.NumSamples,
+		Channels: channels, SSTableFiles: refs,
+	}, nil
+}
+
+// GetChannelDefinition loads one channel without hydrating its Study aggregate.
+func (s *Store) GetChannelDefinition(ctx context.Context, studyID string, channelID uint16) (domain.ChannelDef, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var channel domain.ChannelDef
+	err := s.db.QueryRowContext(ctx, `
+		SELECT c.label, c.type, c.unit, c.channel_id, c.data_type, c.sample_rate,
+		       c.samples_per_record, c.physical_min, c.physical_max, c.digital_min,
+		       c.digital_max, c.scale_factor, c.offset, c.transducer, c.prefilter
+		FROM study_channels c
+		JOIN studies s ON s.study_id = c.study_id
+		WHERE c.study_id = ? AND c.channel_id = ? AND s.deletion_state = 'active'
+		ORDER BY c.id LIMIT 1`,
+		studyID, channelID,
+	).Scan(
+		&channel.Label, &channel.Type, &channel.Unit, &channel.ChannelID, &channel.DataType,
+		&channel.SampleRate, &channel.SamplesPerRecord, &channel.PhysicalMin, &channel.PhysicalMax,
+		&channel.DigitalMin, &channel.DigitalMax, &channel.ScaleFactor, &channel.Offset,
+		&channel.Transducer, &channel.Prefilter,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ChannelDef{}, errdefs.NotFound("channel", fmt.Sprintf("%s/%d", studyID, channelID))
+	}
+	return channel, err
+}
+
+// RequireStudy verifies that an active study exists without loading child rows.
+func (s *Store) RequireStudy(ctx context.Context, studyID string) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var exists int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT 1 FROM studies WHERE study_id = ? AND deletion_state = 'active'`,
+		studyID,
+	).Scan(&exists)
+	return projectionNotFound(err, "study", studyID)
+}
+
+func projectionNotFound(err error, entity, id string) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return errdefs.NotFound(entity, id)
+	}
+	return err
+}
 
 // RecoveryStudy contains only metadata required to rebuild in-memory state.
 type RecoveryStudy struct {

@@ -77,11 +77,11 @@ func (db *Database) QueryChannelRereferenceByIndex(ctx context.Context, studyID 
 	if len(referenceIDs) == 0 {
 		return nil, "", errdefs.InvalidArgument("at least one reference channel is required")
 	}
-	study, err := db.GetStudy(ctx, studyID)
+	study, err := db.GetStudyMetadata(ctx, studyID)
 	if err != nil {
 		return nil, "", err
 	}
-	targetDef, ok := findChannelDef(study, channelID)
+	targetDef, ok := findChannelDef(study.Channels, channelID)
 	if !ok {
 		return nil, "", errdefs.NotFound("channel", fmt.Sprintf("%s/%d", studyID, channelID))
 	}
@@ -100,7 +100,7 @@ func (db *Database) QueryChannelRereferenceByIndex(ctx context.Context, studyID 
 		if err := ctx.Err(); err != nil {
 			return nil, "", err
 		}
-		refDef, ok := findChannelDef(study, refID)
+		refDef, ok := findChannelDef(study.Channels, refID)
 		if !ok {
 			return nil, "", errdefs.NotFound("reference channel", fmt.Sprintf("%s/%d", studyID, refID))
 		}
@@ -136,11 +136,11 @@ func (db *Database) QueryChannelRereferenceByIndex(ctx context.Context, studyID 
 // QueryChannelRereferenceRange reads a time range in microseconds and applies
 // query-time re-referencing.
 func (db *Database) QueryChannelRereferenceRange(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error) {
-	study, err := db.GetStudy(ctx, studyID)
+	study, err := db.GetStudyMetadata(ctx, studyID)
 	if err != nil {
 		return nil, "", err
 	}
-	targetDef, ok := findChannelDef(study, channelID)
+	targetDef, ok := findChannelDef(study.Channels, channelID)
 	if !ok {
 		return nil, "", errdefs.NotFound("channel", fmt.Sprintf("%s/%d", studyID, channelID))
 	}
@@ -153,8 +153,8 @@ func (db *Database) QueryChannelRereferenceRange(ctx context.Context, studyID st
 	return db.QueryChannelRereferenceByIndex(ctx, studyID, channelID, referenceIDs, startIndex, endIndex)
 }
 
-func findChannelDef(study *domain.Study, channelID uint16) (domain.ChannelDef, bool) {
-	for _, ch := range study.Channels {
+func findChannelDef(channels []domain.ChannelDef, channelID uint16) (domain.ChannelDef, bool) {
+	for _, ch := range channels {
 		if ch.ChannelID == channelID {
 			return ch, true
 		}

@@ -26,9 +26,14 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, c
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	study, err := m.store.Get(ctx, studyID)
+	manifest, err := m.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return err
+	}
+	study := &domain.Study{
+		StudyID:      studyID,
+		Channels:     manifest.Channels,
+		SSTableFiles: manifest.SSTableFiles,
 	}
 	outPath, newRef, removed, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), m.compactBlockCodec)
 	if err != nil {

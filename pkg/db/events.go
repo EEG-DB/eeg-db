@@ -49,7 +49,7 @@ func (s *Events) QueryEvents(ctx context.Context, studyID string, filter domain.
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := s.store.Get(ctx, studyID); err != nil {
+	if err := s.store.RequireStudy(ctx, studyID); err != nil {
 		return nil, err
 	}
 	filter.Type = strings.ToLower(strings.TrimSpace(filter.Type))

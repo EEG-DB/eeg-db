@@ -21,11 +21,11 @@ func (db *Database) FlushMemTable(ctx context.Context, studyID string) error {
 	}
 
 	db.logger.Info("flushing memtable", "study_id", studyID)
-	study, err := db.store.Get(ctx, studyID)
+	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return err
 	}
-	path, err := db.memtables.Flush(studyID, study.Channels, func(studyID string, path string) error {
+	path, err := db.memtables.Flush(studyID, manifest.Channels, func(studyID string, path string) error {
 		return db.onMemTableFlushed(studyID, path)
 	})
 	if err != nil {

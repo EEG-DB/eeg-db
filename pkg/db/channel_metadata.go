@@ -9,16 +9,11 @@ func (db *Database) GetChannelDataType(ctx context.Context, studyID string, chan
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	study, err := db.store.Get(ctx, studyID)
+	channel, err := db.store.GetChannelDefinition(ctx, studyID, channelID)
 	if err != nil {
 		return 0, err
 	}
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			return ch.DataType, nil
-		}
-	}
-	return domain.DataTypeADC_RAW_INT16, nil
+	return channel.DataType, nil
 }
 
 // sortSSTableRefs sorts SSTable refs by their start index in ascending order.

@@ -254,16 +254,16 @@ func (db *Database) closeResources(flush bool) error {
 // QueryChannel reads all samples for a channel from a study's SSTables and memtable
 func (db *Database) QueryChannel(ctx context.Context, studyID string, channelID uint16) ([]int16, error) {
 	db.logger.Debug("query channel", "study_id", studyID, "channel_id", channelID)
-	study, err := db.store.Get(ctx, studyID)
+	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
 
-	endIndex := study.EndIndex
+	endIndex := manifest.EndIndex
 	if endIndex == 0 {
 		endIndex = ^uint64(0)
 	}
-	return db.QueryChannelByIndex(ctx, studyID, channelID, study.StartIndex, endIndex)
+	return db.QueryChannelByIndex(ctx, studyID, channelID, manifest.StartIndex, endIndex)
 }
 
 // QueryChannelByIndex reads samples for a channel within a sample index range [startIndex, endIndex).
@@ -282,7 +282,7 @@ func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, cha
 		"channel_id", channelID,
 		"start_index", startIndex,
 		"end_index", endIndex)
-	study, err := db.store.Get(ctx, studyID)
+	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -291,8 +291,8 @@ func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, cha
 
 	// Sort SSTable files by their start index so high-water mark de-dup works
 	// correctly when a recovery produces overlapping files.
-	files := make([]domain.SSTableRef, len(study.SSTableFiles))
-	copy(files, study.SSTableFiles)
+	files := make([]domain.SSTableRef, len(manifest.SSTableFiles))
+	copy(files, manifest.SSTableFiles)
 	sortSSTableRefs(files)
 
 	highWater := startIndex
@@ -366,19 +366,13 @@ func (db *Database) QueryChannelRange(ctx context.Context, studyID string, chann
 		"channel_id", channelID,
 		"start_time", startTime,
 		"end_time", endTime)
-	study, err := db.store.Get(ctx, studyID)
+	channel, err := db.store.GetChannelDefinition(ctx, studyID, channelID)
 	if err != nil {
 		return nil, err
 	}
 
 	// Convert time range to index range using sample rate
-	var sampleRate float64
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			sampleRate = ch.SampleRate
-			break
-		}
-	}
+	sampleRate := channel.SampleRate
 	if sampleRate <= 0 {
 		sampleRate = 512
 	}
@@ -390,15 +384,15 @@ func (db *Database) QueryChannelRange(ctx context.Context, studyID string, chann
 
 // QueryChannelInt24 reads all int24 samples for a channel.
 func (db *Database) QueryChannelInt24(ctx context.Context, studyID string, channelID uint16) ([]int32, error) {
-	study, err := db.store.Get(ctx, studyID)
+	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
-	endIndex := study.EndIndex
+	endIndex := manifest.EndIndex
 	if endIndex == 0 {
 		endIndex = ^uint64(0)
 	}
-	return db.QueryChannelInt24ByIndex(ctx, studyID, channelID, study.StartIndex, endIndex)
+	return db.QueryChannelInt24ByIndex(ctx, studyID, channelID, manifest.StartIndex, endIndex)
 }
 
 // QueryChannelInt24ByIndex reads int24 samples in sample index range [startIndex, endIndex).
@@ -406,14 +400,14 @@ func (db *Database) QueryChannelInt24ByIndex(ctx context.Context, studyID string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(ctx, studyID)
+	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
 
 	var allSamples []int32
-	files := make([]domain.SSTableRef, len(study.SSTableFiles))
-	copy(files, study.SSTableFiles)
+	files := make([]domain.SSTableRef, len(manifest.SSTableFiles))
+	copy(files, manifest.SSTableFiles)
 	sortSSTableRefs(files)
 
 	highWater := startIndex
@@ -474,17 +468,11 @@ func (db *Database) QueryChannelInt24ByIndex(ctx context.Context, studyID string
 
 // QueryChannelInt24Range reads int24 samples in a time range (microseconds).
 func (db *Database) QueryChannelInt24Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int32, error) {
-	study, err := db.store.Get(ctx, studyID)
+	channel, err := db.store.GetChannelDefinition(ctx, studyID, channelID)
 	if err != nil {
 		return nil, err
 	}
-	sampleRate := 0.0
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			sampleRate = ch.SampleRate
-			break
-		}
-	}
+	sampleRate := channel.SampleRate
 	if sampleRate <= 0 {
 		sampleRate = 512
 	}

@@ -104,11 +104,7 @@ func (db *Database) GetStudy(ctx context.Context, studyID string) (*domain.Study
 
 // GetStudyMetadata returns the public catalog projection of a study.
 func (db *Database) GetStudyMetadata(ctx context.Context, studyID string) (*domain.StudyMetadata, error) {
-	study, err := db.GetStudy(ctx, studyID)
-	if err != nil {
-		return nil, err
-	}
-	return study.Metadata(), nil
+	return db.store.GetStudyMetadata(ctx, studyID)
 }
 
 // UpdateStudy updates a study.

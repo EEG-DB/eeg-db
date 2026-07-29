@@ -8,17 +8,11 @@ import (
 )
 
 func (db *Database) QueryChannelFloat32Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float32, error) {
-	study, err := db.store.Get(ctx, studyID)
+	channel, err := db.store.GetChannelDefinition(ctx, studyID, channelID)
 	if err != nil {
 		return nil, err
 	}
-	sampleRate := 512.0
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			sampleRate = ch.SampleRate
-			break
-		}
-	}
+	sampleRate := channel.SampleRate
 	if sampleRate <= 0 {
 		sampleRate = 512
 	}
@@ -32,14 +26,14 @@ func (db *Database) QueryChannelFloat32ByIndex(ctx context.Context, studyID stri
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(ctx, studyID)
+	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
 
 	var all []float32
-	files := make([]domain.SSTableRef, len(study.SSTableFiles))
-	copy(files, study.SSTableFiles)
+	files := make([]domain.SSTableRef, len(manifest.SSTableFiles))
+	copy(files, manifest.SSTableFiles)
 	sortSSTableRefs(files)
 
 	highWater := startIndex
@@ -87,17 +81,11 @@ func (db *Database) QueryChannelFloat32ByIndex(ctx context.Context, studyID stri
 
 // QueryChannelFloat64Range reads float64 samples in a time range (microseconds).
 func (db *Database) QueryChannelFloat64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float64, error) {
-	study, err := db.store.Get(ctx, studyID)
+	channel, err := db.store.GetChannelDefinition(ctx, studyID, channelID)
 	if err != nil {
 		return nil, err
 	}
-	sampleRate := 512.0
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			sampleRate = ch.SampleRate
-			break
-		}
-	}
+	sampleRate := channel.SampleRate
 	if sampleRate <= 0 {
 		sampleRate = 512
 	}
@@ -111,14 +99,14 @@ func (db *Database) QueryChannelFloat64ByIndex(ctx context.Context, studyID stri
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(ctx, studyID)
+	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
 
 	var all []float64
-	files := make([]domain.SSTableRef, len(study.SSTableFiles))
-	copy(files, study.SSTableFiles)
+	files := make([]domain.SSTableRef, len(manifest.SSTableFiles))
+	copy(files, manifest.SSTableFiles)
 	sortSSTableRefs(files)
 
 	highWater := startIndex
@@ -166,17 +154,11 @@ func (db *Database) QueryChannelFloat64ByIndex(ctx context.Context, studyID stri
 
 // QueryChannelInt64Range reads int64 samples in a time range (microseconds).
 func (db *Database) QueryChannelInt64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int64, error) {
-	study, err := db.store.Get(ctx, studyID)
+	channel, err := db.store.GetChannelDefinition(ctx, studyID, channelID)
 	if err != nil {
 		return nil, err
 	}
-	sampleRate := 512.0
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			sampleRate = ch.SampleRate
-			break
-		}
-	}
+	sampleRate := channel.SampleRate
 	if sampleRate <= 0 {
 		sampleRate = 512
 	}
@@ -190,14 +172,14 @@ func (db *Database) QueryChannelInt64ByIndex(ctx context.Context, studyID string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := db.store.Get(ctx, studyID)
+	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
 
 	var all []int64
-	files := make([]domain.SSTableRef, len(study.SSTableFiles))
-	copy(files, study.SSTableFiles)
+	files := make([]domain.SSTableRef, len(manifest.SSTableFiles))
+	copy(files, manifest.SSTableFiles)
 	sortSSTableRefs(files)
 
 	highWater := startIndex
@@ -253,16 +235,13 @@ func (db *Database) QueryChannelDownsample(ctx context.Context, studyID string, 
 	if err != nil {
 		return nil, 0, err
 	}
-	study, err := db.store.Get(ctx, studyID)
+	channel, err := db.store.GetChannelDefinition(ctx, studyID, channelID)
 	if err != nil {
 		return nil, 0, err
 	}
-	rate := 512.0
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			rate = ch.SampleRate
-			break
-		}
+	rate := channel.SampleRate
+	if rate <= 0 {
+		rate = 512
 	}
 	effective := rate / float64(factor)
 	return out, effective, nil

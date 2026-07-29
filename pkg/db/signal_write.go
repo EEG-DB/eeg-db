@@ -9,19 +9,14 @@ import (
 )
 
 func (db *Database) validateWriteTarget(ctx context.Context, studyID string, channelID uint16, dataType uint8) error {
-	study, err := db.store.Get(ctx, studyID)
+	channel, err := db.store.GetChannelDefinition(ctx, studyID, channelID)
 	if err != nil {
 		return err
 	}
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			if ch.DataType != 0 && dataType != 0 && ch.DataType != dataType {
-				return errdefs.Conflict(fmt.Sprintf("channel %d data type mismatch: study has %d, write has %d", channelID, ch.DataType, dataType))
-			}
-			return nil
-		}
+	if channel.DataType != 0 && dataType != 0 && channel.DataType != dataType {
+		return errdefs.Conflict(fmt.Sprintf("channel %d data type mismatch: study has %d, write has %d", channelID, channel.DataType, dataType))
 	}
-	return errdefs.NotFound("channel", fmt.Sprintf("%s/%d", studyID, channelID))
+	return nil
 }
 
 func isContiguousIndices(indices []uint64) bool {
