@@ -19,6 +19,17 @@ type ChannelDataResponse struct {
 
 // handleQueryChannel parses HTTP query syntax and delegates all signal
 // selection and transformation rules to the application service.
+// @Summary      Query channel data
+// @Description  Read one channel by sample index or timestamp with optional conversion, reference, downsampling, and quality marks
+// @Tags         channels
+// @Produce      json
+// @Param        databaseID  path   string  true   "Database ID"
+// @Param        studyID     path   string  true   "Study ID"
+// @Param        channelID   path   int     true   "Channel ID"
+// @Success      200  {object}  application.SignalQueryResult
+// @Failure      400  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data [get]
 func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.acquireQuerySlot(w)
 	if !ok {

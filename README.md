@@ -279,7 +279,7 @@ sections:
 Runtime logging can be changed without restarting:
 
 ```bash
-curl -X PUT http://localhost:8080/api/v1/databases/default/admin/logging \
+curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
   -H "Content-Type: application/json" \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 ```

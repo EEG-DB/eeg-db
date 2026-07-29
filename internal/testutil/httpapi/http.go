@@ -107,6 +107,9 @@ func defaultDatabasePath(path string) string {
 	if strings.HasPrefix(path, "/api/v1/databases/") {
 		return path
 	}
+	if strings.HasPrefix(path, "/api/v1/process/") {
+		return path
+	}
 	if strings.HasPrefix(path, "/api/v1/") {
 		return "/api/v1/databases/default" + strings.TrimPrefix(path, "/api/v1")
 	}

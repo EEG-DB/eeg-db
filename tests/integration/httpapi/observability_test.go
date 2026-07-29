@@ -56,11 +56,11 @@ func TestAccessLogCanUseSeparateFile(t *testing.T) {
 
 func TestPprofRoutesAreOptIn(t *testing.T) {
 	disabled := newObservabilityTestServer(t, httpapi.HTTPServerConfig{}, nil)
-	rr := performRequest(disabled, http.MethodGet, "/api/v1/admin/debug/pprof/goroutine?debug=1")
+	rr := performRequest(disabled, http.MethodGet, "/api/v1/process/admin/debug/pprof/goroutine?debug=1")
 	require.Equal(t, http.StatusNotFound, rr.Code)
 
 	enabled := newObservabilityTestServer(t, httpapi.HTTPServerConfig{PprofEnabled: true}, nil)
-	rr = performRequest(enabled, http.MethodGet, "/api/v1/admin/debug/pprof/goroutine?debug=1")
+	rr = performRequest(enabled, http.MethodGet, "/api/v1/process/admin/debug/pprof/goroutine?debug=1")
 	require.Equal(t, http.StatusOK, rr.Code)
 	require.Contains(t, rr.Body.String(), "goroutine profile")
 }

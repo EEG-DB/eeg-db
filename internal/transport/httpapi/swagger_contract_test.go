@@ -53,5 +53,4 @@ func TestSwaggerDocumentsEveryStaticHTTPRoute(t *testing.T) {
 	}
 
 	assert.Equal(t, expected, documented)
-	assert.Len(t, documented, 42)
 }

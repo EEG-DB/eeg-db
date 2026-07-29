@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
@@ -107,8 +108,11 @@ func (s *databaseScope) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Re
 // @Success      200  {object}  map[string]interface{}
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/auth/nonce [get]
-func (s *databaseScope) handleAuthNonce(w http.ResponseWriter, r *http.Request) {
-	svc := s.services.AuthService
+func (s *databaseScope) handleAuthNonce(w http.ResponseWriter, _ *http.Request) {
+	writeAuthNonce(w, s.services.AuthService)
+}
+
+func writeAuthNonce(w http.ResponseWriter, svc application.HTTPAuthService) {
 	if svc == nil || !svc.Enabled() {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"auth_enabled": false})
 		return

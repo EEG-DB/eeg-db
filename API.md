@@ -193,9 +193,9 @@ GET /metrics
 无需重启即可调整日志，便于线上排查。
 
 ```
-GET  /api/v1/admin/logging
-PUT  /api/v1/admin/logging
-PATCH /api/v1/admin/logging
+GET  /api/v1/process/admin/logging
+PUT  /api/v1/process/admin/logging
+PATCH /api/v1/process/admin/logging
 ```
 
 **GET 响应示例：**
@@ -227,22 +227,22 @@ PATCH /api/v1/admin/logging
 }
 ```
 
-**运行时 API 覆盖：** 启动后可通过 `PUT /api/v1/admin/logging` 调整日志与性能设置（重启后恢复为 YAML 中的值）。
+**运行时 API 覆盖：** 启动后可通过 `PUT /api/v1/process/admin/logging` 调整整个进程的日志与性能设置（重启后恢复为 YAML 中的值）。启用鉴权时，使用默认数据库签发的管理员凭据。
 
 **典型线上排查：**
 ```bash
 # 只看慢请求 / 慢操作
-curl -X PUT http://localhost:8080/api/v1/admin/logging \
+curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
   -H 'Content-Type: application/json' \
   -d '{"perf_enabled":true,"perf_verbose":false,"slow_threshold_ms":200}'
 
 # 打开完整 Debug + 全量性能日志
-curl -X PUT http://localhost:8080/api/v1/admin/logging \
+curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
   -H 'Content-Type: application/json' \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 
 # 恢复安静模式
-curl -X PUT http://localhost:8080/api/v1/admin/logging \
+curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
   -H 'Content-Type: application/json' \
   -d '{"level":"info","perf_enabled":true,"perf_verbose":false}'
 ```

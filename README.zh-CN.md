@@ -235,7 +235,7 @@ python -m eegdb_client --host 127.0.0.1 download STUDY_ID \
 运行时调整日志，无需重启：
 
 ```bash
-curl -X PUT http://localhost:8080/api/v1/admin/logging \
+curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
   -H "Content-Type: application/json" \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 ```

@@ -36,6 +36,17 @@ func (r *DatabaseServiceResolver) AcquireTCP(databaseID string) (application.TCP
 	}, nil
 }
 
+func (r *DatabaseServiceResolver) AcquireProcess() (application.ProcessServiceLease, error) {
+	lease, err := r.databases.AcquireDefaultDatabase()
+	if err != nil {
+		return application.ProcessServiceLease{}, err
+	}
+	return application.ProcessServiceLease{
+		Services: application.ProcessServices{AuthService: lease.Database.Runtime().Auth()},
+		Release:  lease.Release,
+	}, nil
+}
+
 func (r *DatabaseServiceResolver) ListDatabases() ([]string, error) {
 	return r.databases.ListDatabases()
 }

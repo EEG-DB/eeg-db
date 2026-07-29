@@ -75,3 +75,29 @@ func TestAuthMiddlewareDisabled(t *testing.T) {
 	handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/studies", nil))
 	require.Equal(t, http.StatusOK, rr.Code)
 }
+
+func TestExplicitAdminPermissionRejectsWriter(t *testing.T) {
+	svc := openTestAuthService(t, true)
+	writer, _, err := svc.CreateToken(context.Background(), "writer", auth.RoleWrite)
+	require.NoError(t, err)
+	admin, _, err := svc.CreateToken(context.Background(), "admin", auth.RoleAdmin)
+	require.NoError(t, err)
+	handler := auth.HTTPMiddlewareForPermission(svc, auth.PermissionAdmin, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	request := func(name, token string) *httptest.ResponseRecorder {
+		nonce, nonceErr := svc.IssueNonce()
+		require.NoError(t, nonceErr)
+		proof := auth.ClientProof(token, nonce)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/process/admin/logging", nil)
+		req.Header.Set("X-EEGDB-Nonce", hex.EncodeToString(nonce))
+		req.Header.Set("Authorization", fmt.Sprintf("EEGDB-Proof %s:%x", name, proof))
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		return rr
+	}
+
+	assert.Equal(t, http.StatusForbidden, request("writer", writer).Code)
+	assert.Equal(t, http.StatusOK, request("admin", admin).Code)
+}

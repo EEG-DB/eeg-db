@@ -130,6 +130,12 @@ func (s *Server) AcquireDatabase(name string) (*Lease, error) {
 	return &Lease{Database: database, server: s, name: strings.TrimSpace(name)}, nil
 }
 
+// AcquireDefaultDatabase pins the database that owns process-administrator
+// credentials.
+func (s *Server) AcquireDefaultDatabase() (*Lease, error) {
+	return s.AcquireDatabase(s.defaultName)
+}
+
 func (s *Server) ListDatabases() ([]string, error) {
 	if s == nil {
 		return nil, ErrServerClosed

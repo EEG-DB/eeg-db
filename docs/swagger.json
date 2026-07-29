@@ -334,131 +334,6 @@
                 }
             }
         },
-        "/api/v1/databases/{databaseID}/admin/logging": {
-            "get": {
-                "description": "Return the active log level and performance-log settings",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Get runtime logging settings",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace or partially update log level and performance-log settings",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Update runtime logging settings",
-                "parameters": [
-                    {
-                        "description": "Logging settings",
-                        "name": "settings",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/httpapi.loggingSettingsRequest"
-                        }
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Replace or partially update log level and performance-log settings",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Update runtime logging settings",
-                "parameters": [
-                    {
-                        "description": "Logging settings",
-                        "name": "settings",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/httpapi.loggingSettingsRequest"
-                        }
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/databases/{databaseID}/admin/tokens": {
             "get": {
                 "description": "List token metadata without returning token secrets",
@@ -1290,10 +1165,7 @@
         },
         "/api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data": {
             "get": {
-                "description": "Query EEG channel data by sample index range or timestamp range",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Read one channel by sample index or timestamp with optional conversion, reference, downsampling, and quality marks",
                 "produces": [
                     "application/json"
                 ],
@@ -1302,6 +1174,13 @@
                 ],
                 "summary": "Query channel data",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Database ID",
+                        "name": "databaseID",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "type": "string",
                         "description": "Study ID",
@@ -1315,50 +1194,13 @@
                         "name": "channelID",
                         "in": "path",
                         "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Start timestamp (us since epoch)",
-                        "name": "start",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "End timestamp (us since epoch)",
-                        "name": "end",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Start sample index",
-                        "name": "idx_start",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "End sample index",
-                        "name": "idx_end",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Reference channel IDs for query-time rereference, e.g. 1 or 1,2",
-                        "name": "reference",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.ChannelDataResponse"
+                            "$ref": "#/definitions/application.SignalQueryResult"
                         }
                     },
                     "400": {
@@ -2397,7 +2239,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpapi.qualityScoresResponse"
+                            "$ref": "#/definitions/application.QualityScoresResult"
                         }
                     },
                     "400": {
@@ -2515,6 +2357,129 @@
                 }
             }
         },
+        "/api/v1/process/admin/logging": {
+            "get": {
+                "description": "Return the active log level and performance-log settings",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get runtime logging settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace or partially update log level and performance-log settings",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update runtime logging settings",
+                "parameters": [
+                    {
+                        "description": "Logging settings",
+                        "name": "settings",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Replace or partially update log level and performance-log settings",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update runtime logging settings",
+                "parameters": [
+                    {
+                        "description": "Logging settings",
+                        "name": "settings",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.loggingSettingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/process/auth/nonce": {
+            "get": {
+                "description": "Return a nonce from the default database, which owns process-administrator credentials",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-admin"
+                ],
+                "summary": "Issue a process-admin authentication nonce",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "Report whether the HTTP process is running",
@@ -2576,23 +2541,77 @@
                     "type": "string"
                 },
                 "params": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/definitions/application.AdminJobParams"
                 },
                 "progress": {
                     "type": "number"
                 },
-                "result": {},
+                "result": {
+                    "$ref": "#/definitions/application.AdminJobResult"
+                },
                 "started_at": {
                     "type": "string"
                 },
                 "status": {
-                    "type": "string"
+                    "$ref": "#/definitions/application.AdminJobStatus"
                 },
                 "type": {
+                    "$ref": "#/definitions/application.AdminJobType"
+                }
+            }
+        },
+        "application.AdminJobParams": {
+            "type": "object",
+            "properties": {
+                "detector_options": {
+                    "$ref": "#/definitions/quality.DetectorOptions"
+                },
+                "quick": {
+                    "type": "boolean"
+                },
+                "study_id": {
                     "type": "string"
                 }
             }
+        },
+        "application.AdminJobResult": {
+            "type": "object",
+            "properties": {
+                "check": {
+                    "$ref": "#/definitions/maintenance.CheckResult"
+                },
+                "quality_scan": {
+                    "$ref": "#/definitions/domain.QualityScanReport"
+                }
+            }
+        },
+        "application.AdminJobStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "running",
+                "completed",
+                "failed",
+                "canceled"
+            ],
+            "x-enum-varnames": [
+                "AdminJobStatusPending",
+                "AdminJobStatusRunning",
+                "AdminJobStatusCompleted",
+                "AdminJobStatusFailed",
+                "AdminJobStatusCanceled"
+            ]
+        },
+        "application.AdminJobType": {
+            "type": "string",
+            "enum": [
+                "check",
+                "quality_scan"
+            ],
+            "x-enum-varnames": [
+                "AdminJobTypeCheck",
+                "AdminJobTypeQualityScan"
+            ]
         },
         "application.ERPChannel": {
             "type": "object",
@@ -2758,6 +2777,67 @@
                 },
                 "start_us": {
                     "type": "integer"
+                }
+            }
+        },
+        "application.QualityScoresResult": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.QualityScore"
+                    }
+                },
+                "range_samples": {
+                    "type": "integer"
+                },
+                "range_step": {
+                    "type": "integer"
+                },
+                "ranges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.QualityScore"
+                    }
+                },
+                "study": {
+                    "$ref": "#/definitions/domain.QualityScore"
+                },
+                "study_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "application.SignalQueryResult": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "integer"
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "downsample_factor": {
+                    "type": "integer"
+                },
+                "effective_sample_rate": {
+                    "type": "number"
+                },
+                "references": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "sample_count": {
+                    "type": "integer"
+                },
+                "samples": {
+                    "$ref": "#/definitions/query.SampleValues"
+                },
+                "unit": {
+                    "type": "string"
                 }
             }
         },
@@ -3090,30 +3170,6 @@
                 }
             }
         },
-        "httpapi.ChannelDataResponse": {
-            "description": "Response for channel data query",
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "type": "integer",
-                    "example": 0
-                },
-                "sample_count": {
-                    "type": "integer",
-                    "example": 512
-                },
-                "samples": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "study_id": {
-                    "type": "string",
-                    "example": "study_001"
-                }
-            }
-        },
         "httpapi.CreateStudyRequest": {
             "description": "Request body for creating a new study",
             "type": "object",
@@ -3399,35 +3455,6 @@
                 }
             }
         },
-        "httpapi.qualityScoresResponse": {
-            "type": "object",
-            "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.QualityScore"
-                    }
-                },
-                "range_samples": {
-                    "type": "integer"
-                },
-                "range_step": {
-                    "type": "integer"
-                },
-                "ranges": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.QualityScore"
-                    }
-                },
-                "study": {
-                    "$ref": "#/definitions/domain.QualityScore"
-                },
-                "study_id": {
-                    "type": "string"
-                }
-            }
-        },
         "maintenance.CheckIssue": {
             "type": "object",
             "properties": {
@@ -3584,9 +3611,51 @@
                 "sample_count": {
                     "type": "integer"
                 },
-                "samples": {},
+                "samples": {
+                    "$ref": "#/definitions/query.SampleValues"
+                },
                 "unit": {
                     "type": "string"
+                }
+            }
+        },
+        "query.SampleValues": {
+            "type": "object",
+            "properties": {
+                "float32": {
+                    "type": "array",
+                    "items": {
+                        "type": "number",
+                        "format": "float32"
+                    }
+                },
+                "float64": {
+                    "type": "array",
+                    "items": {
+                        "type": "number",
+                        "format": "float64"
+                    }
+                },
+                "int16": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "int24": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "int64": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
                 }
             }
         }

@@ -42,8 +42,10 @@ audit:
 ## 指标和诊断
 
 - `GET /metrics`：Prometheus 文本格式，包含 HTTP 请求数、状态码、耗时总量、响应字节数、并发请求、TCP/内部操作耗时、存储指标及 Go runtime 指标。
-- `GET /api/v1/databases/{database}/admin/debug/pprof/`：Go pprof 入口，仅在 `diagnostics.pprof_enabled: true` 时注册。启用鉴权后，该路径要求管理员权限。
-- `GET /api/v1/databases/{database}/admin/logging`：查看运行时日志设置。
-- `PUT` 或 `PATCH /api/v1/databases/{database}/admin/logging`：动态调整日志等级、性能日志和慢操作阈值。
+- `GET /api/v1/process/admin/debug/pprof/`：Go pprof 入口，仅在 `diagnostics.pprof_enabled: true` 时注册。启用鉴权后，该路径要求进程管理员权限。
+- `GET /api/v1/process/admin/logging`：查看进程级运行时日志设置。
+- `PUT` 或 `PATCH /api/v1/process/admin/logging`：动态调整整个进程的日志等级、性能日志和慢操作阈值。
+
+进程管理员凭据由默认数据库持有；其他数据库的管理员令牌不能访问这些端点。
 
 生产环境建议保持 pprof 关闭，只在受限网络中临时启用。`/metrics` 也应通过反向代理或网络策略限制访问。

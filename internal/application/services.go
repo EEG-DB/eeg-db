@@ -41,10 +41,22 @@ type TCPServiceLease struct {
 	Release  func()
 }
 
+// ProcessServices contains capabilities guarded by process-administrator
+// credentials rather than a tenant database's authorization scope.
+type ProcessServices struct {
+	AuthService HTTPAuthService
+}
+
+type ProcessServiceLease struct {
+	Services ProcessServices
+	Release  func()
+}
+
 // DatabaseServiceResolver selects per-database application services without
 // exposing database implementation or composition details to transports.
 type DatabaseServiceResolver interface {
 	AcquireHTTP(databaseID string) (HTTPServiceLease, error)
 	AcquireTCP(databaseID string) (TCPServiceLease, error)
+	AcquireProcess() (ProcessServiceLease, error)
 	ListDatabases() ([]string, error)
 }

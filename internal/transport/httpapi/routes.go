@@ -14,6 +14,10 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 	if !cfg.MetricsDisabled {
 		mux.HandleFunc("GET /metrics", s.handleMetrics)
 	}
+	mux.HandleFunc("GET /api/v1/process/auth/nonce", s.handleProcessAuthNonce)
+	mux.HandleFunc("GET /api/v1/process/admin/logging", s.processAdminHandler(s.getAdminLogging))
+	mux.HandleFunc("PUT /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
+	mux.HandleFunc("PATCH /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
 	if cfg.PprofEnabled {
 		s.registerPprofRoutes(mux)
 	}
@@ -58,9 +62,6 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	handle("POST "+prefix+"/studies/{studyID}/batch", (*databaseScope).handleWriteBatch)
 
 	handle("GET "+prefix+"/stats", (*databaseScope).handleStats)
-	handle("GET "+prefix+"/admin/logging", (*databaseScope).getAdminLogging)
-	handle("PUT "+prefix+"/admin/logging", (*databaseScope).updateAdminLogging)
-	handle("PATCH "+prefix+"/admin/logging", (*databaseScope).updateAdminLogging)
 	handle("GET "+prefix+"/admin/check", (*databaseScope).handleAdminCheck)
 	handle("GET "+prefix+"/admin/check/jobs/{jobID}", (*databaseScope).handleAdminCheckJob)
 	handle("GET "+prefix+"/admin/jobs", (*databaseScope).listAdminJobs)
@@ -86,11 +87,9 @@ func handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *HTTPServer) registerPprofRoutes(mux *http.ServeMux) {
-	const prefix = "/api/v1/databases/{databaseID}/admin/debug/pprof"
+	const prefix = "/api/v1/process/admin/debug/pprof"
 	register := func(pattern string, handler http.HandlerFunc) {
-		mux.HandleFunc(pattern, s.databaseHandler(func(_ *databaseScope, w http.ResponseWriter, r *http.Request) {
-			handler(w, r)
-		}))
+		mux.HandleFunc(pattern, s.processAdminHandler(handler))
 	}
 	register("GET "+prefix+"/", pprof.Index)
 	register("GET "+prefix+"/cmdline", pprof.Cmdline)

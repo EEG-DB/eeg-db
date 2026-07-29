@@ -34,6 +34,16 @@ type HTTPAuthenticator interface {
 
 // HTTPMiddleware enforces proof-based auth when authentication is enabled.
 func HTTPMiddleware(svc HTTPAuthenticator, next http.Handler) http.Handler {
+	return httpMiddleware(svc, nil, next)
+}
+
+// HTTPMiddlewareForPermission enforces one explicit permission independently
+// of HTTP path conventions.
+func HTTPMiddlewareForPermission(svc HTTPAuthenticator, permission Permission, next http.Handler) http.Handler {
+	return httpMiddleware(svc, &permission, next)
+}
+
+func httpMiddleware(svc HTTPAuthenticator, required *Permission, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil || !svc.Enabled() {
 			next.ServeHTTP(w, r)
@@ -66,7 +76,11 @@ func HTTPMiddleware(svc HTTPAuthenticator, next http.Handler) http.Handler {
 			writeUnauthorized(w)
 			return
 		}
-		if !Allows(rec.Role, httpPermission(r.Method, r.URL.Path)) {
+		permission := httpPermission(r.Method, r.URL.Path)
+		if required != nil {
+			permission = *required
+		}
+		if !Allows(rec.Role, permission) {
 			writeForbidden(w)
 			return
 		}

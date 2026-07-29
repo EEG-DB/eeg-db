@@ -11,18 +11,56 @@ definitions:
       job_id:
         type: string
       params:
-        additionalProperties: true
-        type: object
+        $ref: '#/definitions/application.AdminJobParams'
       progress:
         type: number
-      result: {}
+      result:
+        $ref: '#/definitions/application.AdminJobResult'
       started_at:
         type: string
       status:
-        type: string
+        $ref: '#/definitions/application.AdminJobStatus'
       type:
+        $ref: '#/definitions/application.AdminJobType'
+    type: object
+  application.AdminJobParams:
+    properties:
+      detector_options:
+        $ref: '#/definitions/quality.DetectorOptions'
+      quick:
+        type: boolean
+      study_id:
         type: string
     type: object
+  application.AdminJobResult:
+    properties:
+      check:
+        $ref: '#/definitions/maintenance.CheckResult'
+      quality_scan:
+        $ref: '#/definitions/domain.QualityScanReport'
+    type: object
+  application.AdminJobStatus:
+    enum:
+    - pending
+    - running
+    - completed
+    - failed
+    - canceled
+    type: string
+    x-enum-varnames:
+    - AdminJobStatusPending
+    - AdminJobStatusRunning
+    - AdminJobStatusCompleted
+    - AdminJobStatusFailed
+    - AdminJobStatusCanceled
+  application.AdminJobType:
+    enum:
+    - check
+    - quality_scan
+    type: string
+    x-enum-varnames:
+    - AdminJobTypeCheck
+    - AdminJobTypeQualityScan
   application.ERPChannel:
     properties:
       channel_id:
@@ -132,6 +170,46 @@ definitions:
         type: integer
       start_us:
         type: integer
+    type: object
+  application.QualityScoresResult:
+    properties:
+      channels:
+        items:
+          $ref: '#/definitions/domain.QualityScore'
+        type: array
+      range_samples:
+        type: integer
+      range_step:
+        type: integer
+      ranges:
+        items:
+          $ref: '#/definitions/domain.QualityScore'
+        type: array
+      study:
+        $ref: '#/definitions/domain.QualityScore'
+      study_id:
+        type: string
+    type: object
+  application.SignalQueryResult:
+    properties:
+      channel_id:
+        type: integer
+      data_type:
+        type: string
+      downsample_factor:
+        type: integer
+      effective_sample_rate:
+        type: number
+      references:
+        items:
+          type: integer
+        type: array
+      sample_count:
+        type: integer
+      samples:
+        $ref: '#/definitions/query.SampleValues'
+      unit:
+        type: string
     type: object
   domain.ChannelDef:
     properties:
@@ -357,23 +435,6 @@ definitions:
       session:
         type: string
     type: object
-  httpapi.ChannelDataResponse:
-    description: Response for channel data query
-    properties:
-      channel_id:
-        example: 0
-        type: integer
-      sample_count:
-        example: 512
-        type: integer
-      samples:
-        items:
-          type: integer
-        type: array
-      study_id:
-        example: study_001
-        type: string
-    type: object
   httpapi.CreateStudyRequest:
     description: Request body for creating a new study
     properties:
@@ -567,25 +628,6 @@ definitions:
       slow_threshold_ms:
         type: integer
     type: object
-  httpapi.qualityScoresResponse:
-    properties:
-      channels:
-        items:
-          $ref: '#/definitions/domain.QualityScore'
-        type: array
-      range_samples:
-        type: integer
-      range_step:
-        type: integer
-      ranges:
-        items:
-          $ref: '#/definitions/domain.QualityScore'
-        type: array
-      study:
-        $ref: '#/definitions/domain.QualityScore'
-      study_id:
-        type: string
-    type: object
   maintenance.CheckIssue:
     properties:
       file_path:
@@ -689,9 +731,38 @@ definitions:
         type: array
       sample_count:
         type: integer
-      samples: {}
+      samples:
+        $ref: '#/definitions/query.SampleValues'
       unit:
         type: string
+    type: object
+  query.SampleValues:
+    properties:
+      float32:
+        items:
+          format: float32
+          type: number
+        type: array
+      float64:
+        items:
+          format: float64
+          type: number
+        type: array
+      int16:
+        items:
+          format: int32
+          type: integer
+        type: array
+      int24:
+        items:
+          format: int32
+          type: integer
+        type: array
+      int64:
+        items:
+          format: int64
+          type: integer
+        type: array
     type: object
 host: localhost:8080
 info:
@@ -915,89 +986,6 @@ paths:
               type: string
             type: object
       summary: Get an admin job
-      tags:
-      - admin
-  /api/v1/databases/{databaseID}/admin/logging:
-    get:
-      description: Return the active log level and performance-log settings
-      parameters:
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/httpapi.loggingSettingsResponse'
-      summary: Get runtime logging settings
-      tags:
-      - admin
-    patch:
-      consumes:
-      - application/json
-      description: Replace or partially update log level and performance-log settings
-      parameters:
-      - description: Logging settings
-        in: body
-        name: settings
-        required: true
-        schema:
-          $ref: '#/definitions/httpapi.loggingSettingsRequest'
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/httpapi.loggingSettingsResponse'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Update runtime logging settings
-      tags:
-      - admin
-    put:
-      consumes:
-      - application/json
-      description: Replace or partially update log level and performance-log settings
-      parameters:
-      - description: Logging settings
-        in: body
-        name: settings
-        required: true
-        schema:
-          $ref: '#/definitions/httpapi.loggingSettingsRequest'
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/httpapi.loggingSettingsResponse'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Update runtime logging settings
       tags:
       - admin
   /api/v1/databases/{databaseID}/admin/tokens:
@@ -1457,10 +1445,14 @@ paths:
       - channels
   /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data:
     get:
-      consumes:
-      - application/json
-      description: Query EEG channel data by sample index range or timestamp range
+      description: Read one channel by sample index or timestamp with optional conversion,
+        reference, downsampling, and quality marks
       parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
       - description: Study ID
         in: path
         name: studyID
@@ -1471,38 +1463,13 @@ paths:
         name: channelID
         required: true
         type: integer
-      - description: Start timestamp (us since epoch)
-        in: query
-        name: start
-        type: integer
-      - description: End timestamp (us since epoch)
-        in: query
-        name: end
-        type: integer
-      - description: Start sample index
-        in: query
-        name: idx_start
-        type: integer
-      - description: End sample index
-        in: query
-        name: idx_end
-        type: integer
-      - description: Reference channel IDs for query-time rereference, e.g. 1 or 1,2
-        in: query
-        name: reference
-        type: string
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.ChannelDataResponse'
+            $ref: '#/definitions/application.SignalQueryResult'
         "400":
           description: Bad Request
           schema:
@@ -2253,7 +2220,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpapi.qualityScoresResponse'
+            $ref: '#/definitions/application.QualityScoresResult'
         "400":
           description: Bad Request
           schema:
@@ -2384,6 +2351,88 @@ paths:
       summary: Search studies
       tags:
       - studies
+  /api/v1/process/admin/logging:
+    get:
+      description: Return the active log level and performance-log settings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.loggingSettingsResponse'
+      summary: Get runtime logging settings
+      tags:
+      - admin
+    patch:
+      consumes:
+      - application/json
+      description: Replace or partially update log level and performance-log settings
+      parameters:
+      - description: Logging settings
+        in: body
+        name: settings
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.loggingSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.loggingSettingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update runtime logging settings
+      tags:
+      - admin
+    put:
+      consumes:
+      - application/json
+      description: Replace or partially update log level and performance-log settings
+      parameters:
+      - description: Logging settings
+        in: body
+        name: settings
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.loggingSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.loggingSettingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update runtime logging settings
+      tags:
+      - admin
+  /api/v1/process/auth/nonce:
+    get:
+      description: Return a nonce from the default database, which owns process-administrator
+        credentials
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Issue a process-admin authentication nonce
+      tags:
+      - process-admin
   /health:
     get:
       description: Report whether the HTTP process is running
