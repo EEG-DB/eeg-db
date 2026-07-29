@@ -1,14 +1,12 @@
 package httpapi
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // handleQueryMultiPSD is the unified PSD endpoint:
@@ -48,29 +46,21 @@ func (s *databaseScope) handleQueryMultiPSD(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
-	params, err := parsePSDParams(r, study)
+	params, err := parsePSDParams(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	channelIDs, err := parseEpochChannelIDs(r.URL.Query().Get("channels"), study)
+	channelIDs, err := parseChannelIDs(r.URL.Query().Get("channels"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if s.rejectIndexWindowTooLarge(w, params.StartIndex, params.EndIndex, len(channelIDs)) {
 		return
 	}
 	result, err := s.services.QueryPSD(r.Context(), application.PSDQuery{
-		StudyID:  studyID,
-		Study:    study,
-		Channels: channelIDs,
-		Params:   params,
+		StudyID:    studyID,
+		Channels:   channelIDs,
+		Params:     params,
+		MaxSamples: s.maxQuerySamples,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -98,17 +88,11 @@ func parseFloatQuery(value string, fallback float64) (float64, error) {
 	return strconv.ParseFloat(value, 64)
 }
 
-func parsePSDParams(r *http.Request, study *domain.StudyMetadata) (application.PSDParams, error) {
+func parsePSDParams(r *http.Request) (application.PSDParams, error) {
 	q := r.URL.Query()
 	startIndex, endIndex, err := parseIndexRangeQuery(q)
 	if err != nil {
 		return application.PSDParams{}, err
-	}
-	if endIndex == ^uint64(0) {
-		endIndex = study.EndIndex
-	}
-	if endIndex <= startIndex {
-		return application.PSDParams{}, fmt.Errorf("idx_end must be > idx_start")
 	}
 	windowSec, err := parseFloatQuery(q.Get("window_sec"), 2)
 	if err != nil {

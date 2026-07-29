@@ -39,7 +39,6 @@ func (e *QueryLimitError) Is(target error) bool {
 
 // EpochQuery contains transport-independent event-window query parameters.
 type EpochQuery struct {
-	Study            *domain.StudyMetadata
 	StudyID          string
 	Filter           domain.QueryEventsFilter
 	PreMS            int64
@@ -81,7 +80,6 @@ type EpochResult struct {
 
 // ERPQuery contains transport-independent ERP aggregation parameters.
 type ERPQuery struct {
-	Study           *domain.StudyMetadata
 	StudyID         string
 	Filter          domain.QueryEventsFilter
 	PreMS           int64
@@ -132,6 +130,7 @@ type AnalysisService interface {
 }
 
 type analysisService struct {
+	studies StudyMetadataReader
 	events  EventService
 	signals MultiSignalQueryService
 	quality QualityScoreService
@@ -139,18 +138,26 @@ type analysisService struct {
 
 // NewAnalysisService composes event lookup and signal reads into analysis use
 // cases shared by transports.
-func NewAnalysisService(events EventService, signals MultiSignalQueryService, quality QualityScoreService) AnalysisService {
-	return &analysisService{events: events, signals: signals, quality: quality}
+func NewAnalysisService(studies StudyMetadataReader, events EventService, signals MultiSignalQueryService, quality QualityScoreService) AnalysisService {
+	return &analysisService{studies: studies, events: events, signals: signals, quality: quality}
 }
 
 func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (EpochResult, error) {
+	study, err := s.studies.GetStudyMetadata(ctx, query.StudyID)
+	if err != nil {
+		return EpochResult{}, err
+	}
+	query.Channels, err = resolveAnalysisChannels(study, query.Channels, false)
+	if err != nil {
+		return EpochResult{}, &AnalysisValidationError{Cause: err}
+	}
 	artifactAware := query.RejectArtifacts || query.IncludeArtifacts
 	result := EpochResult{
 		StudyID: query.StudyID, PreMS: query.PreMS, PostMS: query.PostMS,
 		Channels: query.Channels, Physical: query.Physical, References: query.References,
 		ArtifactAware: artifactAware,
 	}
-	sampleRate, err := CommonSampleRate(query.Study, query.Channels)
+	sampleRate, err := CommonSampleRate(study, query.Channels)
 	if err != nil {
 		return EpochResult{}, &AnalysisValidationError{Cause: err}
 	}
@@ -175,7 +182,7 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 			result.RejectedCount++
 			continue
 		}
-		startIndex, endIndex := EpochIndexRange(query.Study, startUS, endUS, sampleRate)
+		startIndex, endIndex := EpochIndexRange(study, startUS, endUS, sampleRate)
 		if endIndex <= startIndex {
 			continue
 		}
@@ -208,7 +215,15 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 }
 
 func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResult, error) {
-	sampleRate, err := CommonSampleRate(query.Study, query.Channels)
+	study, err := s.studies.GetStudyMetadata(ctx, query.StudyID)
+	if err != nil {
+		return ERPResult{}, err
+	}
+	query.Channels, err = resolveAnalysisChannels(study, query.Channels, false)
+	if err != nil {
+		return ERPResult{}, &AnalysisValidationError{Cause: err}
+	}
+	sampleRate, err := CommonSampleRate(study, query.Channels)
 	if err != nil {
 		return ERPResult{}, &AnalysisValidationError{Cause: err}
 	}
@@ -248,7 +263,7 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 			rejected++
 			continue
 		}
-		startIndex, endIndex := EpochIndexRange(query.Study, startUS, endUS, sampleRate)
+		startIndex, endIndex := EpochIndexRange(study, startUS, endUS, sampleRate)
 		if int(endIndex-startIndex) != expectedSamples {
 			continue
 		}

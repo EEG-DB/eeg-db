@@ -47,11 +47,6 @@ func (s *databaseScope) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
 	q := r.URL.Query()
 	preMS, err := parseRequiredInt64(q.Get("pre_ms"), "pre_ms")
 	if err != nil {
@@ -67,7 +62,7 @@ func (s *databaseScope) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "pre_ms must be >= 0 and post_ms must be > 0")
 		return
 	}
-	channelIDs, err := parseEpochChannelIDs(q.Get("channels"), study)
+	channelIDs, err := parseChannelIDs(q.Get("channels"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -92,7 +87,7 @@ func (s *databaseScope) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		Source:     q.Get("source"),
 	}
 	result, err := s.services.QueryERP(r.Context(), application.ERPQuery{
-		Study: study, StudyID: studyID, Filter: filter, PreMS: preMS, PostMS: postMS,
+		StudyID: studyID, Filter: filter, PreMS: preMS, PostMS: postMS,
 		Channels: channelIDs, Physical: physical, References: referenceIDs,
 		RejectArtifacts: rejectArtifact, BaselineStartMS: baselineStart, BaselineEndMS: baselineEnd,
 		MaxSamples: s.maxQuerySamples,

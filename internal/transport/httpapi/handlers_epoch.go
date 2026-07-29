@@ -46,12 +46,6 @@ func (s *databaseScope) handleQueryEpochs(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
-
 	q := r.URL.Query()
 	preMS, err := parseRequiredInt64(q.Get("pre_ms"), "pre_ms")
 	if err != nil {
@@ -68,7 +62,7 @@ func (s *databaseScope) handleQueryEpochs(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	channelIDs, err := parseEpochChannelIDs(q.Get("channels"), study)
+	channelIDs, err := parseChannelIDs(q.Get("channels"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -104,7 +98,7 @@ func (s *databaseScope) handleQueryEpochs(w http.ResponseWriter, r *http.Request
 	}
 
 	result, err := s.services.QueryEpochs(r.Context(), application.EpochQuery{
-		Study: study, StudyID: studyID, Filter: filter, PreMS: preMS, PostMS: postMS,
+		StudyID: studyID, Filter: filter, PreMS: preMS, PostMS: postMS,
 		Channels: channelIDs, Physical: physical, References: referenceIDs,
 		RejectArtifacts: rejectArtifact, IncludeArtifacts: artifactAware,
 		MaxSamples: s.maxQuerySamples,
@@ -152,12 +146,9 @@ func parseRequiredInt64(value, name string) (int64, error) {
 	return n, nil
 }
 
-func parseEpochChannelIDs(value string, study *domain.StudyMetadata) ([]uint16, error) {
+func parseChannelIDs(value string) ([]uint16, error) {
 	if value == "" {
-		if len(study.Channels) == 0 {
-			return nil, fmt.Errorf("channels is required")
-		}
-		return []uint16{study.Channels[0].ChannelID}, nil
+		return nil, nil
 	}
 	parts := strings.Split(value, ",")
 	out := make([]uint16, 0, len(parts))
@@ -175,25 +166,10 @@ func parseEpochChannelIDs(value string, study *domain.StudyMetadata) ([]uint16, 
 		if _, ok := seen[cid]; ok {
 			continue
 		}
-		if _, ok := findChannel(study, cid); !ok {
-			return nil, fmt.Errorf("channel %d not found", cid)
-		}
 		seen[cid] = struct{}{}
 		out = append(out, cid)
 	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("channels is required")
-	}
 	return out, nil
-}
-
-func findChannel(study *domain.StudyMetadata, channelID uint16) (domain.ChannelDef, bool) {
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			return ch, true
-		}
-	}
-	return domain.ChannelDef{}, false
 }
 
 func firstNonEmpty(values ...string) string {

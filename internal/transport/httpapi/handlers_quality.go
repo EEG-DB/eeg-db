@@ -218,18 +218,13 @@ func (s *databaseScope) handleQualityScores(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
 	baseFilter, err := parseQualityFilter(studyID, r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	baseFilter.ChannelID = nil
-	channelIDs, err := parseQualityScoreChannelIDs(r, study)
+	channelIDs, err := parseQualityScoreChannelIDs(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -242,7 +237,6 @@ func (s *databaseScope) handleQualityScores(w http.ResponseWriter, r *http.Reque
 	}
 	result, err := s.services.QueryQualityScores(r.Context(), application.QualityScoresQuery{
 		StudyID:      studyID,
-		Study:        study,
 		Filter:       baseFilter,
 		Channels:     channelIDs,
 		RangeSamples: rangeSamples,
@@ -312,7 +306,7 @@ func parseQualityFilter(studyID string, r *http.Request) (domain.QueryQualityFil
 	return filter, nil
 }
 
-func parseQualityScoreChannelIDs(r *http.Request, study *domain.StudyMetadata) ([]uint16, error) {
+func parseQualityScoreChannelIDs(r *http.Request) ([]uint16, error) {
 	q := r.URL.Query()
 	if v := q.Get("channel"); v != "" {
 		channelID, err := strconv.ParseUint(v, 10, 16)
@@ -320,19 +314,12 @@ func parseQualityScoreChannelIDs(r *http.Request, study *domain.StudyMetadata) (
 			return nil, err
 		}
 		cid := uint16(channelID)
-		if _, ok := findChannel(study, cid); !ok {
-			return nil, fmt.Errorf("channel %d not found", cid)
-		}
 		return []uint16{cid}, nil
 	}
 	if v := q.Get("channels"); v != "" {
-		return parseEpochChannelIDs(v, study)
+		return parseChannelIDs(v)
 	}
-	out := make([]uint16, 0, len(study.Channels))
-	for _, channel := range study.Channels {
-		out = append(out, channel.ChannelID)
-	}
-	return out, nil
+	return nil, nil
 }
 
 func parseQualityRangeParams(r *http.Request) (uint64, uint64, error) {

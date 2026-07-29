@@ -106,7 +106,7 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 		SignalWriteService:      database,
 		EventService:            database.Events(), QualityService: qualityService,
 		MaintenanceService: database.Maintenance(), RuntimeService: runtime,
-		AnalysisService:      application.NewAnalysisService(database.Events(), multiSignalQueries, qualityService),
+		AnalysisService:      application.NewAnalysisService(database, database.Events(), multiSignalQueries, qualityService),
 		ChannelExportService: application.NewChannelExportService(database, signalQueries),
 		AuthService:          runtime.Auth(),
 	}

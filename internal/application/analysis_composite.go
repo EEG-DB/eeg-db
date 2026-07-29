@@ -8,10 +8,10 @@ import (
 )
 
 type PSDQuery struct {
-	StudyID  string
-	Study    *domain.StudyMetadata
-	Channels []uint16
-	Params   PSDParams
+	StudyID    string
+	Channels   []uint16
+	Params     PSDParams
+	MaxSamples int
 }
 
 type PSDResult struct {
@@ -25,7 +25,6 @@ type PSDResult struct {
 
 type QualityScoresQuery struct {
 	StudyID      string
-	Study        *domain.StudyMetadata
 	Filter       domain.QueryQualityFilter
 	Channels     []uint16
 	RangeSamples uint64
@@ -43,7 +42,24 @@ type QualityScoresResult struct {
 }
 
 func (s *analysisService) QueryPSD(ctx context.Context, request PSDQuery) (PSDResult, error) {
-	channels, err := ComputePSDChannels(ctx, s.signals, request.StudyID, request.Study, request.Channels, request.Params)
+	study, err := s.studies.GetStudyMetadata(ctx, request.StudyID)
+	if err != nil {
+		return PSDResult{}, err
+	}
+	request.Channels, err = resolveAnalysisChannels(study, request.Channels, false)
+	if err != nil {
+		return PSDResult{}, &AnalysisValidationError{Cause: err}
+	}
+	if request.Params.EndIndex == 0 || request.Params.EndIndex == ^uint64(0) {
+		request.Params.EndIndex = study.EndIndex
+	}
+	if request.Params.EndIndex <= request.Params.StartIndex {
+		return PSDResult{}, &AnalysisValidationError{Cause: fmt.Errorf("idx_end must be > idx_start")}
+	}
+	if err := enforceSampleLimit(request.Params.EndIndex-request.Params.StartIndex, len(request.Channels), request.MaxSamples); err != nil {
+		return PSDResult{}, err
+	}
+	channels, err := ComputePSDChannels(ctx, s.signals, request.StudyID, study, request.Channels, request.Params)
 	if err != nil {
 		return PSDResult{}, err
 	}
@@ -56,6 +72,14 @@ func (s *analysisService) QueryPSD(ctx context.Context, request PSDQuery) (PSDRe
 func (s *analysisService) QueryQualityScores(ctx context.Context, request QualityScoresQuery) (QualityScoresResult, error) {
 	if s.quality == nil {
 		return QualityScoresResult{}, fmt.Errorf("quality service is not configured")
+	}
+	study, err := s.studies.GetStudyMetadata(ctx, request.StudyID)
+	if err != nil {
+		return QualityScoresResult{}, err
+	}
+	request.Channels, err = resolveAnalysisChannels(study, request.Channels, true)
+	if err != nil {
+		return QualityScoresResult{}, &AnalysisValidationError{Cause: err}
 	}
 	base := request.Filter
 	base.ChannelID = nil
@@ -76,7 +100,7 @@ func (s *analysisService) QueryQualityScores(ctx context.Context, request Qualit
 	}
 	var ranges []domain.QualityScore
 	if request.RangeSamples > 0 {
-		start, end := qualityBounds(request.Study, base)
+		start, end := qualityBounds(study, base)
 		if end <= start {
 			return QualityScoresResult{}, fmt.Errorf("quality score range is empty")
 		}
@@ -92,6 +116,27 @@ func (s *analysisService) QueryQualityScores(ctx context.Context, request Qualit
 		StudyID: request.StudyID, Study: studyScore, Channels: channelScores, Ranges: ranges,
 		RangeSamples: request.RangeSamples, RangeStep: request.RangeStep,
 	}, nil
+}
+
+func resolveAnalysisChannels(study *domain.StudyMetadata, requested []uint16, defaultAll bool) ([]uint16, error) {
+	if len(requested) == 0 {
+		if len(study.Channels) == 0 {
+			return nil, fmt.Errorf("channels is required")
+		}
+		if !defaultAll {
+			return []uint16{study.Channels[0].ChannelID}, nil
+		}
+		requested = make([]uint16, 0, len(study.Channels))
+		for _, channel := range study.Channels {
+			requested = append(requested, channel.ChannelID)
+		}
+	}
+	for _, channelID := range requested {
+		if _, ok := FindChannel(study, channelID); !ok {
+			return nil, fmt.Errorf("channel %d not found", channelID)
+		}
+	}
+	return requested, nil
 }
 
 func qualityBounds(study *domain.StudyMetadata, filter domain.QueryQualityFilter) (uint64, uint64) {

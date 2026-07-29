@@ -14,9 +14,14 @@ import (
 type analysisOperationsStub struct {
 	EventService
 	MultiSignalQueryService
+	study   *domain.StudyMetadata
 	events  []domain.Event
 	reads   [][]query.ChannelResult
 	readIdx int
+}
+
+func (s *analysisOperationsStub) GetStudyMetadata(_ context.Context, _ string) (*domain.StudyMetadata, error) {
+	return s.study, nil
 }
 
 type qualityScoreStub struct {
@@ -92,24 +97,26 @@ func TestERPBaselineAndArtifactOverlap(t *testing.T) {
 func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000}}}
 	operations := &analysisOperationsStub{
+		study:  study.Metadata(),
 		events: []domain.Event{{Onset: 1000}, {Onset: 2000}},
 		reads: [][]query.ChannelResult{
 			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: query.Float64Values([]float64{1, 3})}},
 			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: query.Float64Values([]float64{3, 5})}},
 		},
 	}
-	service := NewAnalysisService(operations, operations, nil)
+	service := NewAnalysisService(operations, operations, operations, nil)
 
 	epochs, err := service.QueryEpochs(context.Background(), EpochQuery{
-		Study: study.Metadata(), StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
+		StudyID: "study", PostMS: 2, MaxSamples: 10,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 2, epochs.Count)
 	assert.Equal(t, 4, epochs.TotalSamples)
+	assert.Equal(t, []uint16{1}, epochs.Channels)
 
 	operations.readIdx = 0
 	erp, err := service.QueryERP(context.Background(), ERPQuery{
-		Study: study.Metadata(), StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
+		StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
 	})
 	require.NoError(t, err)
 	require.Len(t, erp.Channels, 1)
@@ -120,11 +127,11 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 
 func TestAnalysisServiceEnforcesSampleLimitBeforeReading(t *testing.T) {
 	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000}}}
-	operations := &analysisOperationsStub{events: []domain.Event{{Onset: 1000}}}
-	service := NewAnalysisService(operations, operations, nil)
+	operations := &analysisOperationsStub{study: study.Metadata(), events: []domain.Event{{Onset: 1000}}}
+	service := NewAnalysisService(operations, operations, operations, nil)
 
 	_, err := service.QueryEpochs(context.Background(), EpochQuery{
-		Study: study.Metadata(), StudyID: "study", PostMS: 10, Channels: []uint16{1}, MaxSamples: 5,
+		StudyID: "study", PostMS: 10, Channels: []uint16{1}, MaxSamples: 5,
 	})
 
 	var limitErr *QueryLimitError
@@ -135,7 +142,6 @@ func TestAnalysisServiceEnforcesSampleLimitBeforeReading(t *testing.T) {
 
 func TestAnalysisServiceBuildsMultiGranularityQualityScores(t *testing.T) {
 	quality := &qualityScoreStub{}
-	service := NewAnalysisService(nil, nil, quality)
 	study := (&domain.Study{
 		StartIndex: 10,
 		EndIndex:   30,
@@ -144,12 +150,12 @@ func TestAnalysisServiceBuildsMultiGranularityQualityScores(t *testing.T) {
 			{ChannelID: 2},
 		},
 	}).Metadata()
+	operations := &analysisOperationsStub{study: study}
+	service := NewAnalysisService(operations, nil, nil, quality)
 
 	result, err := service.QueryQualityScores(context.Background(), QualityScoresQuery{
 		StudyID:      "study",
-		Study:        study,
 		Filter:       domain.QueryQualityFilter{StudyID: "study"},
-		Channels:     []uint16{1, 2},
 		RangeSamples: 10,
 		RangeStep:    10,
 		MaxRanges:    10,
