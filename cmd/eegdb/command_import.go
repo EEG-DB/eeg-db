@@ -3,23 +3,38 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 type importCommandService interface {
-	ImportEDF(ctx context.Context, filePath string, attrs domain.StudyAttrs) (*domain.Study, error)
+	ImportEDF(
+		ctx context.Context,
+		source io.Reader,
+		originalName string,
+		attrs domain.StudyAttrs,
+		metadata *domain.SourceFileMetadata,
+	) (*domain.StudyMetadata, error)
 }
 
-func runImport(ctx context.Context, service importCommandService, edfPath string) (*domain.Study, error) {
+func runImport(ctx context.Context, service importCommandService, edfPath string) (*domain.StudyMetadata, error) {
 	log := logging.L("main")
 	log.Info("importing EDF", "file_path", edfPath)
 
-	study, err := service.ImportEDF(ctx, edfPath, domain.StudyAttrs{
+	file, err := os.Open(edfPath)
+	if err != nil {
+		return nil, fmt.Errorf("open import file: %w", err)
+	}
+	defer file.Close()
+
+	study, err := service.ImportEDF(ctx, file, filepath.Base(edfPath), domain.StudyAttrs{
 		Lab:        "default",
 		DeviceType: "EDF",
-	})
+	}, nil)
 	if err != nil {
 		log.Error("import EDF failed", "file_path", edfPath, "err", err)
 		return nil, fmt.Errorf("import failed: %w", err)

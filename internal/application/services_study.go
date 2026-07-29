@@ -32,9 +32,15 @@ type FileTransferBackend interface {
 	ExportStudy(ctx context.Context, studyID string) (*ExportArtifact, error)
 }
 
-// FileTransferService owns uploaded and generated files for HTTP transfers.
-type FileTransferService interface {
+// EDFImportService accepts an EDF stream without exposing adapter-local paths
+// to the application or database boundaries.
+type EDFImportService interface {
 	ImportEDF(ctx context.Context, source io.Reader, originalName string, attrs domain.StudyAttrs, metadata *domain.SourceFileMetadata) (*domain.StudyMetadata, error)
+}
+
+// FileTransferService owns uploaded and generated files for protocol transfers.
+type FileTransferService interface {
+	EDFImportService
 	ImportEDFResume(ctx context.Context, jobID string) (*domain.StudyMetadata, error)
 	ExportEDF(ctx context.Context, studyID string) (*ExportArtifact, error)
 }

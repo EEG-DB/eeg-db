@@ -113,6 +113,18 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 	}
 }
 
+// CommandServices composes the use cases consumed by one-shot CLI commands.
+func CommandServices(database *db.Database) application.CommandServices {
+	runtime := database.Runtime()
+	return application.CommandServices{
+		StudyMetadataReader: database,
+		EDFImportService: application.NewFileTransferService(
+			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database.GetStudyRecord),
+		),
+		SignalQueryService: application.NewSignalQueryService(database, database),
+	}
+}
+
 // TCPServices composes the dependencies consumed by the TCP transport.
 func TCPServices(database *db.Database) application.TCPServices {
 	runtime := database.Runtime()

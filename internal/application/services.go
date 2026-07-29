@@ -19,6 +19,14 @@ type HTTPServices struct {
 	AuthService HTTPAuthService
 }
 
+// CommandServices groups the application use cases used by one-shot CLI
+// commands. CLI adapters never depend on database implementation methods.
+type CommandServices struct {
+	StudyMetadataReader
+	EDFImportService
+	SignalQueryService
+}
+
 // TCPServices groups only the capabilities used by the TCP transport.
 type TCPServices struct {
 	TCPStudyService
