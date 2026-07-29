@@ -26,7 +26,6 @@ type Quality struct {
 	store               *meta.Store
 	operationMu         *sync.RWMutex
 	queryChannelByIndex func(context.Context, string, uint16, uint64, uint64) ([]int16, error)
-	events              *Events
 	audit               func(string, string, map[string]interface{})
 }
 

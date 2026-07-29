@@ -173,11 +173,15 @@ func (s *Quality) ScanQuality(ctx context.Context, studyID string, opts quality.
 	if err := ctx.Err(); err != nil {
 		return domain.QualityScanReport{}, err
 	}
-	if err := s.store.ReplaceAutoQualityAnnotations(ctx, studyID, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, annotations); err != nil {
-		return domain.QualityScanReport{}, err
-	}
 	artifactEvents := mergeArtifactEvents(qualityAnnotationsToArtifactEvents(annotations), int64(100*1000))
-	if err := s.events.ReplaceEventsBySourceAlgorithm(ctx, studyID, domain.EventSourceFromQuality, quality.BasicDetectorAlgorithm, quality.BasicDetectorVersion, artifactEvents); err != nil {
+	if err := s.store.ReplaceQualityScan(
+		ctx,
+		studyID,
+		quality.BasicDetectorAlgorithm,
+		quality.BasicDetectorVersion,
+		annotations,
+		artifactEvents,
+	); err != nil {
 		return domain.QualityScanReport{}, err
 	}
 	summaries, err := s.store.QualitySummaries(ctx, studyID)

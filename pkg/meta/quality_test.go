@@ -60,3 +60,41 @@ func TestStoreQualityAnnotationsAndSummaries(t *testing.T) {
 	assert.Equal(t, domain.QualitySeverityUnusable, summaries[0].WorstSeverity)
 	assert.Equal(t, 1, summaries[0].UnusableCount)
 }
+
+func TestReplaceQualityScanRollsBackAnnotationsAndEventsTogether(t *testing.T) {
+	store := openTestStore(t)
+	study := makeTestStudy("quality_atomic")
+	require.NoError(t, store.Create(context.Background(), study))
+	algorithm, version := "detector", "1"
+	oldAnnotation := domain.QualityAnnotation{
+		Type: domain.QualityTypeFlatline, Severity: domain.QualitySeverityBad,
+		StartIndex: 1, EndIndex: 5,
+	}
+	oldEvent := domain.Event{
+		Type: domain.EventTypeArtifact, Source: domain.EventSourceFromQuality, Code: "old",
+		Attributes: map[string]string{"algorithm": algorithm, "algorithm_version": version},
+	}
+	require.NoError(t, store.ReplaceQualityScan(
+		context.Background(), study.StudyID, algorithm, version,
+		[]domain.QualityAnnotation{oldAnnotation}, []domain.Event{oldEvent},
+	))
+
+	invalidAnnotation := oldAnnotation
+	invalidAnnotation.Type = domain.QualityTypeDropout
+	invalidAnnotation.Metrics = map[string]interface{}{"invalid": func() {}}
+	err := store.ReplaceQualityScan(
+		context.Background(), study.StudyID, algorithm, version,
+		[]domain.QualityAnnotation{invalidAnnotation},
+		[]domain.Event{{Type: domain.EventTypeArtifact, Source: domain.EventSourceFromQuality, Code: "new"}},
+	)
+	require.Error(t, err)
+
+	annotations, err := store.QueryQualityAnnotations(context.Background(), domain.QueryQualityFilter{StudyID: study.StudyID})
+	require.NoError(t, err)
+	require.Len(t, annotations, 1)
+	assert.Equal(t, domain.QualityTypeFlatline, annotations[0].Type)
+	events, err := store.QueryEvents(context.Background(), study.StudyID, domain.QueryEventsFilter{Source: domain.EventSourceFromQuality})
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, "old", events[0].Code)
+}

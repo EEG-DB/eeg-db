@@ -126,7 +126,6 @@ func Open(opts Options) (result *Database, err error) {
 		store:               store,
 		operationMu:         &db.opMu,
 		queryChannelByIndex: db.QueryChannelByIndex,
-		events:              db.events,
 		audit:               db.runtime.Audit,
 	}
 	db.imports = &Imports{
