@@ -24,6 +24,15 @@ type ImportBackend interface {
 	ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
 }
 
+// FileTransferBackend owns temporary files, resumable upload locations, and
+// concrete study export formats.
+type FileTransferBackend interface {
+	SaveUpload(ctx context.Context, source io.Reader, originalName string) (string, error)
+	Remove(path string) error
+	LoadImportSource(jobID string) (string, error)
+	ExportStudy(ctx context.Context, study *domain.Study) (*ExportArtifact, error)
+}
+
 // FileTransferService owns uploaded and generated files for HTTP transfers.
 type FileTransferService interface {
 	ImportEDF(ctx context.Context, source io.Reader, originalName string, attrs domain.StudyAttrs, metadata *domain.SourceFileMetadata) (*domain.Study, error)

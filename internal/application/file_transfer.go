@@ -5,34 +5,53 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
 type ExportArtifact struct {
 	Path             string
 	Filename         string
 	SourceFileFormat string
+	cleanup          func()
 }
 
 func (a *ExportArtifact) Cleanup() {
-	if a != nil && a.Path != "" {
-		_ = os.Remove(a.Path)
+	if a != nil && a.cleanup != nil {
+		a.cleanup()
 	}
+}
+
+func NewExportArtifact(path, filename, sourceFileFormat string, cleanup func()) *ExportArtifact {
+	return &ExportArtifact{
+		Path: path, Filename: filename, SourceFileFormat: sourceFileFormat, cleanup: cleanup,
+	}
+}
+
+type incompleteImport interface {
+	error
+	PartialStudy() *domain.Study
+	ResumeJobID() string
+}
+
+// IncompleteImportDetails extracts transport-safe resume details.
+func IncompleteImportDetails(err error) (*domain.Study, string, bool) {
+	var incomplete incompleteImport
+	if !errors.As(err, &incomplete) {
+		return nil, "", false
+	}
+	return incomplete.PartialStudy(), incomplete.ResumeJobID(), true
 }
 
 type fileTransferService struct {
 	studies  StudyService
 	importer ImportBackend
-	dataDir  string
+	files    FileTransferBackend
 }
 
-func NewFileTransferService(studies StudyService, importer ImportBackend, dataDir string) FileTransferService {
-	return &fileTransferService{studies: studies, importer: importer, dataDir: dataDir}
+func NewFileTransferService(studies StudyService, importer ImportBackend, files FileTransferBackend) FileTransferService {
+	return &fileTransferService{studies: studies, importer: importer, files: files}
 }
 
 func (s *fileTransferService) ImportEDF(
@@ -45,14 +64,14 @@ func (s *fileTransferService) ImportEDF(
 	if source == nil {
 		return nil, fmt.Errorf("uploaded file is required")
 	}
-	tmpPath, err := s.copyUpload(ctx, source, originalName)
+	tmpPath, err := s.files.SaveUpload(ctx, source, originalName)
 	if err != nil {
 		return nil, err
 	}
 	keep := false
 	defer func() {
 		if !keep {
-			_ = os.Remove(tmpPath)
+			_ = s.files.Remove(tmpPath)
 		}
 	}()
 	if metadata == nil {
@@ -66,8 +85,7 @@ func (s *fileTransferService) ImportEDF(
 
 	study, err := s.importer.ImportEDFWithSource(ctx, tmpPath, attrs, metadata)
 	if err != nil {
-		var incomplete *ingest.IncompleteError
-		if errors.As(err, &incomplete) {
+		if _, _, incomplete := IncompleteImportDetails(err); incomplete {
 			keep = true
 		}
 		return study, err
@@ -76,7 +94,7 @@ func (s *fileTransferService) ImportEDF(
 }
 
 func (s *fileTransferService) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error) {
-	job, err := ingest.LoadImportJob(s.dataDir, jobID)
+	sourcePath, err := s.files.LoadImportSource(jobID)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +102,7 @@ func (s *fileTransferService) ImportEDFResume(ctx context.Context, jobID string)
 	if err != nil {
 		return study, err
 	}
-	_ = os.Remove(job.FilePath)
+	_ = s.files.Remove(sourcePath)
 	return study, nil
 }
 
@@ -93,83 +111,5 @@ func (s *fileTransferService) ExportEDF(ctx context.Context, studyID string) (*E
 	if err != nil {
 		return nil, err
 	}
-	source, err := ingest.RequireSourceFileType(study)
-	if err != nil {
-		return nil, err
-	}
-	ext := ingest.ExportFileExtension(source)
-	tmpDir, err := s.ensureTempDir()
-	if err != nil {
-		return nil, err
-	}
-	file, err := os.CreateTemp(tmpDir, "export-*"+ext)
-	if err != nil {
-		return nil, fmt.Errorf("create export file: %w", err)
-	}
-	outputPath := file.Name()
-	if err := file.Close(); err != nil {
-		_ = os.Remove(outputPath)
-		return nil, fmt.Errorf("close export file: %w", err)
-	}
-	result, err := ingest.NewEDFExporter().Export(study, outputPath)
-	if err != nil {
-		_ = os.Remove(outputPath)
-		return nil, err
-	}
-	return &ExportArtifact{
-		Path:             outputPath,
-		Filename:         studyID + ext,
-		SourceFileFormat: result.SourceFileFormat,
-	}, nil
-}
-
-func (s *fileTransferService) copyUpload(ctx context.Context, source io.Reader, originalName string) (string, error) {
-	tmpDir, err := s.ensureTempDir()
-	if err != nil {
-		return "", err
-	}
-	ext := filepath.Ext(filepath.Base(originalName))
-	if len(ext) > 16 || strings.ContainsAny(ext, `/\`) {
-		ext = ""
-	}
-	file, err := os.CreateTemp(tmpDir, "upload-*"+ext)
-	if err != nil {
-		return "", fmt.Errorf("create upload file: %w", err)
-	}
-	path := file.Name()
-	defer func() {
-		if file != nil {
-			_ = file.Close()
-		}
-	}()
-	if _, err := io.Copy(file, &contextReader{ctx: ctx, reader: source}); err != nil {
-		_ = os.Remove(path)
-		return "", fmt.Errorf("save upload: %w", err)
-	}
-	if err := file.Close(); err != nil {
-		_ = os.Remove(path)
-		return "", fmt.Errorf("close upload: %w", err)
-	}
-	file = nil
-	return path, nil
-}
-
-func (s *fileTransferService) ensureTempDir() (string, error) {
-	tmpDir := filepath.Join(s.dataDir, "tmp")
-	if err := os.MkdirAll(tmpDir, 0o750); err != nil {
-		return "", fmt.Errorf("create transfer temp dir: %w", err)
-	}
-	return tmpDir, nil
-}
-
-type contextReader struct {
-	ctx    context.Context
-	reader io.Reader
-}
-
-func (r *contextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.reader.Read(p)
+	return s.files.ExportStudy(ctx, study)
 }

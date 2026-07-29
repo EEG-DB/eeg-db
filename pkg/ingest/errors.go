@@ -18,3 +18,6 @@ func (e *IncompleteError) Error() string {
 }
 
 func (e *IncompleteError) Unwrap() error { return e.Cause }
+
+func (e *IncompleteError) PartialStudy() *domain.Study { return e.Study }
+func (e *IncompleteError) ResumeJobID() string         { return e.JobID }

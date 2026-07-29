@@ -1,0 +1,116 @@
+package bootstrap
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/ingest"
+)
+
+type localFileTransferBackend struct {
+	dataDir string
+}
+
+func newLocalFileTransferBackend(dataDir string) *localFileTransferBackend {
+	return &localFileTransferBackend{dataDir: dataDir}
+}
+
+func (b *localFileTransferBackend) SaveUpload(ctx context.Context, source io.Reader, originalName string) (string, error) {
+	tmpDir, err := b.ensureTempDir()
+	if err != nil {
+		return "", err
+	}
+	ext := filepath.Ext(filepath.Base(originalName))
+	if len(ext) > 16 || strings.ContainsAny(ext, `/\`) {
+		ext = ""
+	}
+	file, err := os.CreateTemp(tmpDir, "upload-*"+ext)
+	if err != nil {
+		return "", fmt.Errorf("create upload file: %w", err)
+	}
+	path := file.Name()
+	defer file.Close()
+	if _, err := io.Copy(file, &contextReader{ctx: ctx, reader: source}); err != nil {
+		_ = os.Remove(path)
+		return "", fmt.Errorf("save upload: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", fmt.Errorf("close upload: %w", err)
+	}
+	return path, nil
+}
+
+func (b *localFileTransferBackend) Remove(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func (b *localFileTransferBackend) LoadImportSource(jobID string) (string, error) {
+	job, err := ingest.LoadImportJob(b.dataDir, jobID)
+	if err != nil {
+		return "", err
+	}
+	return job.FilePath, nil
+}
+
+func (b *localFileTransferBackend) ExportStudy(ctx context.Context, study *domain.Study) (*application.ExportArtifact, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	source, err := ingest.RequireSourceFileType(study)
+	if err != nil {
+		return nil, err
+	}
+	ext := ingest.ExportFileExtension(source)
+	tmpDir, err := b.ensureTempDir()
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.CreateTemp(tmpDir, "export-*"+ext)
+	if err != nil {
+		return nil, fmt.Errorf("create export file: %w", err)
+	}
+	outputPath := file.Name()
+	if err := file.Close(); err != nil {
+		_ = os.Remove(outputPath)
+		return nil, fmt.Errorf("close export file: %w", err)
+	}
+	result, err := ingest.NewEDFExporter().Export(study, outputPath)
+	if err != nil {
+		_ = os.Remove(outputPath)
+		return nil, err
+	}
+	return application.NewExportArtifact(
+		outputPath, study.StudyID+ext, result.SourceFileFormat,
+		func() { _ = os.Remove(outputPath) },
+	), nil
+}
+
+func (b *localFileTransferBackend) ensureTempDir() (string, error) {
+	tmpDir := filepath.Join(b.dataDir, "tmp")
+	if err := os.MkdirAll(tmpDir, 0o750); err != nil {
+		return "", fmt.Errorf("create transfer temp dir: %w", err)
+	}
+	return tmpDir, nil
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r *contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
+}

@@ -63,18 +63,5 @@ func TestAPIQueryRejectsWhenConcurrencyLimitReached(t *testing.T) {
 }
 
 func testHTTPServices(database *db.Database) application.HTTPServices {
-	return application.HTTPServices{
-		StudyService: database,
-		FileTransferService: application.NewFileTransferService(
-			database, database.Imports(), database.Runtime().DataDir(),
-		),
-		SignalReadService:  database,
-		SignalWriteService: database,
-		EventService:       database.Events(),
-		QualityService:     database.Quality(),
-		MaintenanceService: database.Maintenance(),
-		RuntimeService:     database.Runtime(),
-		AnalysisService:    application.NewAnalysisService(database.Events(), database),
-		AuthService:        database.Runtime().Auth(),
-	}
+	return bootstrap.HTTPServices(database)
 }

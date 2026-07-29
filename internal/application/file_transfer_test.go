@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -33,6 +35,33 @@ type transferImportBackend struct {
 	incomplete bool
 }
 
+type transferFileBackend struct {
+	dir string
+}
+
+func (f transferFileBackend) SaveUpload(_ context.Context, source io.Reader, originalName string) (string, error) {
+	file, err := os.CreateTemp(f.dir, "upload-*"+filepath.Ext(originalName))
+	if err != nil {
+		return "", err
+	}
+	if _, err := io.Copy(file, source); err != nil {
+		file.Close()
+		return "", err
+	}
+	if err := file.Close(); err != nil {
+		return "", err
+	}
+	return file.Name(), nil
+}
+
+func (f transferFileBackend) Remove(path string) error { return os.Remove(path) }
+func (f transferFileBackend) LoadImportSource(string) (string, error) {
+	return "", errors.New("not implemented")
+}
+func (f transferFileBackend) ExportStudy(context.Context, *domain.Study) (*ExportArtifact, error) {
+	return nil, errors.New("not implemented")
+}
+
 func (f *transferImportBackend) ImportEDFWithSource(
 	_ context.Context,
 	path string,
@@ -59,7 +88,7 @@ func (f *transferImportBackend) ImportEDFResume(context.Context, string) (*domai
 
 func TestFileTransferUsesUniqueUploadsAndCleansCompletedImports(t *testing.T) {
 	backend := &transferImportBackend{}
-	service := NewFileTransferService(transferStudyService{}, backend, t.TempDir())
+	service := NewFileTransferService(transferStudyService{}, backend, transferFileBackend{dir: t.TempDir()})
 
 	for range 2 {
 		_, err := service.ImportEDF(
@@ -81,7 +110,7 @@ func TestFileTransferUsesUniqueUploadsAndCleansCompletedImports(t *testing.T) {
 
 func TestFileTransferRetainsOnlyResumableUpload(t *testing.T) {
 	backend := &transferImportBackend{incomplete: true}
-	service := NewFileTransferService(transferStudyService{}, backend, t.TempDir())
+	service := NewFileTransferService(transferStudyService{}, backend, transferFileBackend{dir: t.TempDir()})
 
 	_, err := service.ImportEDF(
 		context.Background(),

@@ -1,13 +1,12 @@
 package httpapi
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
 const maxImportEDFUploadBytes int64 = 2 << 30 // 2 GiB
@@ -111,10 +110,9 @@ func (s *databaseScope) finishImportEDF(w http.ResponseWriter, r *http.Request) 
 	source := sourceFileFromRequest(r, header.Filename)
 	study, err := s.services.ImportEDF(r.Context(), file, header.Filename, attrs, source)
 	if err != nil {
-		var inc *ingest.IncompleteError
-		if errors.As(err, &inc) {
-			resp := toImportEDFResponse(inc.Study)
-			resp.ResumeJobID = inc.JobID
+		if partial, jobID, incomplete := application.IncompleteImportDetails(err); incomplete {
+			resp := toImportEDFResponse(partial)
+			resp.ResumeJobID = jobID
 			writeJSON(w, http.StatusAccepted, resp)
 			return
 		}
