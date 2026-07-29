@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -115,15 +116,19 @@ func (s *HTTPServer) Handler() http.Handler {
 // Stop gracefully shuts down the HTTP server.
 func (s *HTTPServer) Stop() error {
 	s.logger.Info("API server shutting down")
-	s.databaseJobs.mu.Lock()
-	for _, jobs := range s.databaseJobs.jobs {
-		jobs.Close()
-	}
-	s.databaseJobs.jobs = make(map[string]*application.AdminJobService)
-	s.databaseJobs.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return s.httpServer.Shutdown(ctx)
+	s.databaseJobs.mu.Lock()
+	jobsByDatabase := s.databaseJobs.jobs
+	s.databaseJobs.jobs = make(map[string]*application.AdminJobService)
+	s.databaseJobs.mu.Unlock()
+	var jobErr error
+	for _, jobs := range jobsByDatabase {
+		if err := jobs.CloseContext(ctx); err != nil {
+			jobErr = errors.Join(jobErr, err)
+		}
+	}
+	return errors.Join(jobErr, s.httpServer.Shutdown(ctx))
 }
 
 func (s *HTTPServer) adminJobsForDatabase(databaseID string) (*application.AdminJobService, error) {

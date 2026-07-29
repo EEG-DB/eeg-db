@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,6 +92,107 @@ func TestAdminJobServiceReportsFailureAndCloses(t *testing.T) {
 	assert.Equal(t, "job service closed", rejected.Error)
 	_, stored := service.Get(rejected.ID)
 	assert.False(t, stored)
+}
+
+func TestAdminJobServiceBoundsConcurrentWork(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, defaultAdminJobWorkers+1)
+	var running atomic.Int32
+	var maximum atomic.Int32
+	service := NewAdminJobService(adminJobOperationsStub{
+		check: func(context.Context, maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+			current := running.Add(1)
+			defer running.Add(-1)
+			for {
+				observed := maximum.Load()
+				if current <= observed || maximum.CompareAndSwap(observed, current) {
+					break
+				}
+			}
+			started <- struct{}{}
+			<-release
+			return &maintenance.CheckResult{OK: true}, nil
+		},
+		scan: unexpectedQualityScan(t),
+	})
+	t.Cleanup(service.Close)
+
+	for range defaultAdminJobWorkers + 1 {
+		service.SubmitCheck(false)
+	}
+	for range defaultAdminJobWorkers {
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			t.Fatal("worker did not start")
+		}
+	}
+	select {
+	case <-started:
+		t.Fatal("more workers started than allowed")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+
+	require.Eventually(t, func() bool {
+		return len(service.List()) == defaultAdminJobWorkers+1 &&
+			service.List()[defaultAdminJobWorkers].Status == AdminJobStatusCompleted
+	}, time.Second, time.Millisecond)
+	assert.Equal(t, int32(defaultAdminJobWorkers), maximum.Load())
+}
+
+func TestAdminJobServiceCloseWaitsForCanceledWorker(t *testing.T) {
+	started := make(chan struct{})
+	stopped := make(chan struct{})
+	service := NewAdminJobService(adminJobOperationsStub{
+		check: func(ctx context.Context, _ maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+			close(started)
+			<-ctx.Done()
+			close(stopped)
+			return nil, ctx.Err()
+		},
+		scan: unexpectedQualityScan(t),
+	})
+	service.SubmitCheck(false)
+	<-started
+
+	require.NoError(t, service.CloseContext(context.Background()))
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("close returned before the worker stopped")
+	}
+}
+
+func TestAdminJobServicePrunesOldTerminalJobs(t *testing.T) {
+	service := NewAdminJobService(adminJobOperationsStub{
+		check: func(context.Context, maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+			return &maintenance.CheckResult{OK: true}, nil
+		},
+		scan: unexpectedQualityScan(t),
+	})
+	service.maxHistory = 2
+	t.Cleanup(service.Close)
+
+	first := service.SubmitCheck(false)
+	require.Eventually(t, func() bool {
+		job, ok := service.Get(first.ID)
+		return ok && job.Status == AdminJobStatusCompleted
+	}, time.Second, time.Millisecond)
+	second := service.SubmitCheck(false)
+	require.Eventually(t, func() bool {
+		job, ok := service.Get(second.ID)
+		return ok && job.Status == AdminJobStatusCompleted
+	}, time.Second, time.Millisecond)
+	third := service.SubmitCheck(false)
+	require.Eventually(t, func() bool {
+		job, ok := service.Get(third.ID)
+		return ok && job.Status == AdminJobStatusCompleted
+	}, time.Second, time.Millisecond)
+
+	_, found := service.Get(first.ID)
+	assert.False(t, found)
+	assert.Len(t, service.List(), 2)
 }
 
 func unexpectedQualityScan(t *testing.T) func(context.Context, string, quality.DetectorOptions) (domain.QualityScanReport, error) {

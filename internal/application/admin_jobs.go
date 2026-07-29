@@ -19,6 +19,8 @@ const (
 	AdminJobStatusCompleted = "completed"
 	AdminJobStatusFailed    = "failed"
 	AdminJobStatusCanceled  = "canceled"
+	defaultAdminJobWorkers  = 2
+	defaultAdminJobHistory  = 1000
 )
 
 // AdminJob describes one asynchronous administrative operation.
@@ -47,16 +49,24 @@ type AdminJobOperations interface {
 type AdminJobService struct {
 	operations AdminJobOperations
 
-	mu     sync.RWMutex
-	seq    atomic.Uint64
-	jobs   map[string]*AdminJob
-	closed bool
+	mu         sync.RWMutex
+	seq        atomic.Uint64
+	jobs       map[string]*AdminJob
+	closed     bool
+	slots      chan struct{}
+	wg         sync.WaitGroup
+	closeOnce  sync.Once
+	closeDone  chan struct{}
+	maxHistory int
 }
 
 func NewAdminJobService(operations AdminJobOperations) *AdminJobService {
 	return &AdminJobService{
 		operations: operations,
 		jobs:       make(map[string]*AdminJob),
+		slots:      make(chan struct{}, defaultAdminJobWorkers),
+		closeDone:  make(chan struct{}),
+		maxHistory: defaultAdminJobHistory,
 	}
 }
 
@@ -97,7 +107,9 @@ func (s *AdminJobService) submit(jobType string, params map[string]interface{}, 
 		job.Error = "job service closed"
 		cancel()
 	} else {
+		s.pruneTerminalJobsLocked()
 		s.jobs[job.ID] = job
+		s.wg.Add(1)
 		start = true
 	}
 	submitted := cloneAdminJob(job)
@@ -110,6 +122,13 @@ func (s *AdminJobService) submit(jobType string, params map[string]interface{}, 
 }
 
 func (s *AdminJobService) run(id string, ctx context.Context, task func(context.Context) (interface{}, error)) {
+	defer s.wg.Done()
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return
+	}
 	started := time.Now().UTC()
 	s.mu.Lock()
 	job, ok := s.jobs[id]
@@ -188,23 +207,59 @@ func (s *AdminJobService) Cancel(id string) (*AdminJob, bool) {
 	return cloneAdminJob(job), true
 }
 
-// Close prevents new jobs and cancels all queued or running work.
+// Close prevents new jobs, cancels active work, and waits for workers.
 func (s *AdminJobService) Close() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.closed = true
+	_ = s.CloseContext(context.Background())
+}
+
+// CloseContext waits for workers to observe cancellation or for ctx to expire.
+func (s *AdminJobService) CloseContext(ctx context.Context) error {
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		s.closed = true
+		for _, job := range s.jobs {
+			if isTerminalAdminJobStatus(job.Status) {
+				continue
+			}
+			if job.cancel != nil {
+				job.cancel()
+			}
+			now := time.Now().UTC()
+			job.Status = AdminJobStatusCanceled
+			job.FinishedAt = &now
+			job.Progress = 1
+			job.Error = "job service closed"
+		}
+		s.mu.Unlock()
+		go func() {
+			s.wg.Wait()
+			close(s.closeDone)
+		}()
+	})
+	select {
+	case <-s.closeDone:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *AdminJobService) pruneTerminalJobsLocked() {
+	if s.maxHistory <= 0 || len(s.jobs) < s.maxHistory {
+		return
+	}
+	terminal := make([]*AdminJob, 0, len(s.jobs))
 	for _, job := range s.jobs {
 		if isTerminalAdminJobStatus(job.Status) {
-			continue
+			terminal = append(terminal, job)
 		}
-		if job.cancel != nil {
-			job.cancel()
-		}
-		now := time.Now().UTC()
-		job.Status = AdminJobStatusCanceled
-		job.FinishedAt = &now
-		job.Progress = 1
-		job.Error = "job service closed"
+	}
+	sort.Slice(terminal, func(i, j int) bool {
+		return terminal[i].CreatedAt.Before(terminal[j].CreatedAt)
+	})
+	remove := len(s.jobs) - s.maxHistory + 1
+	for i := 0; i < remove && i < len(terminal); i++ {
+		delete(s.jobs, terminal[i].ID)
 	}
 }
 
