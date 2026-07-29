@@ -6,7 +6,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/idgen"
@@ -86,17 +85,6 @@ func (db *Database) createStudy(ctx context.Context, study *domain.Study) error 
 		db.ringbuf.RegisterStudy(study.StudyID, ids)
 	}
 	db.logger.Info("study created", "study_id", study.StudyID)
-	detail := map[string]interface{}{"channels": len(study.Channels)}
-	if study.SourceFile != nil {
-		detail["source_uri"] = study.SourceFile.SourceURI
-		detail["original_name"] = study.SourceFile.OriginalName
-		detail["sha256"] = study.SourceFile.SHA256
-		detail["size_bytes"] = study.SourceFile.SizeBytes
-		detail["imported_by"] = study.SourceFile.ImportedBy
-		detail["software_version"] = study.SourceFile.SoftwareVersion
-		detail["format"] = study.SourceFile.Format
-	}
-	db.runtime.Audit(audit.Event{Action: audit.ActionCreateStudy, StudyID: study.StudyID, Detail: detail})
 	return nil
 }
 
@@ -172,7 +160,7 @@ func (db *Database) DeleteStudy(ctx context.Context, studyID string) error {
 	}
 	db.opMu.Lock()
 	defer db.opMu.Unlock()
-	study, err := db.store.Get(ctx, studyID)
+	_, err := db.store.Get(ctx, studyID)
 	if err == nil {
 		if err := db.FlushMemTable(ctx, studyID); err != nil {
 			db.logger.Error("flush before delete failed", "study_id", studyID, "err", err)
@@ -186,18 +174,7 @@ func (db *Database) DeleteStudy(ctx context.Context, studyID string) error {
 	if err := db.finishStudyDeletion(ctx, candidate); err != nil {
 		return err
 	}
-	study = candidate.Study
-	sstableCount := len(study.SSTableFiles)
-	var sourceHash string
-	if study.SourceFile != nil {
-		sourceHash = study.SourceFile.SHA256
-	}
 	db.logger.Info("study deleted", "study_id", studyID)
-	auditDetail := map[string]interface{}{"sstable_count": sstableCount}
-	if sourceHash != "" {
-		auditDetail["source_sha256"] = sourceHash
-	}
-	db.runtime.Audit(audit.Event{Action: audit.ActionDeleteStudy, StudyID: studyID, Detail: auditDetail})
 	return nil
 }
 

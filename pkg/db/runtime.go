@@ -31,7 +31,8 @@ func (r *Runtime) Auth() *auth.Service {
 	return r.auth
 }
 
-// Audit records an operation in the configured audit log.
+// Audit records a caller-facing operation. Protocol and command adapters own
+// these records so one user request produces exactly one audit event.
 func (r *Runtime) Audit(event audit.Event) {
 	enriched := make(map[string]interface{}, len(event.Detail)+1)
 	for key, value := range event.Detail {

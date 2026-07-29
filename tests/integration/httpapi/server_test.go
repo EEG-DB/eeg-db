@@ -670,6 +670,25 @@ func TestAPIImportStoresSourceHashAndAuditsOperations(t *testing.T) {
 	assert.Contains(t, audit, `"action":"query_channel"`)
 	assert.Contains(t, audit, `"action":"export_edf"`)
 	assert.Contains(t, audit, `"action":"delete_study"`)
+	assert.Equal(t, 1, strings.Count(audit, `"action":"delete_study"`))
+}
+
+func TestAPIStudyMutationProducesOneCallerAuditRecord(t *testing.T) {
+	server, dataDir := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "single audit",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "sample_rate": 256},
+		},
+	})
+	rr := makeRequest(t, server, http.MethodDelete, "/api/v1/studies/"+study.StudyID, nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+
+	auditData, err := os.ReadFile(filepath.Join(dataDir, "audit.log"))
+	require.NoError(t, err)
+	auditLog := string(auditData)
+	assert.Equal(t, 1, strings.Count(auditLog, `"action":"create_study"`))
+	assert.Equal(t, 1, strings.Count(auditLog, `"action":"delete_study"`))
 }
 
 func TestAPIMutationsHaveRequestAuditCoverage(t *testing.T) {
