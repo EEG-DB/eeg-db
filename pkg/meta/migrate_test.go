@@ -2,11 +2,11 @@ package meta
 
 import (
 	"context"
-	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
 
+	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,18 +15,18 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "meta.db")
 
-	db, err := sql.Open("sqlite", dbPath)
+	db, err := sqliteinfra.Open(context.Background(), dbPath, sqliteinfra.Options{})
 	require.NoError(t, err)
 	defer db.Close()
 
 	require.NoError(t, migrate(context.Background(), db))
 
 	var version int
-	require.NoError(t, db.QueryRow(`PRAGMA user_version`).Scan(&version))
+	require.NoError(t, db.QueryRowContext(context.Background(), `PRAGMA user_version`).Scan(&version))
 	assert.Equal(t, schemaVersion, version)
 
 	var tableCount int
-	require.NoError(t, db.QueryRow(
+	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
 			'studies','study_attrs','study_channels','study_sstable_files','study_source_files',
 			'meta_kv','pending_gc','study_events','api_tokens','quality_annotations','quality_summaries'
@@ -35,7 +35,7 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	assert.Equal(t, 11, tableCount)
 
 	var studyColumnCount int
-	require.NoError(t, db.QueryRow(
+	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM pragma_table_info('studies')
 		 WHERE name IN (
 			'study_id','name','created_at','updated_at','start_index','end_index',
@@ -46,13 +46,13 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	assert.Equal(t, 14, studyColumnCount)
 
 	var payloadColumnCount int
-	require.NoError(t, db.QueryRow(
+	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM pragma_table_info('studies') WHERE name = 'payload'`,
 	).Scan(&payloadColumnCount))
 	assert.Equal(t, 0, payloadColumnCount)
 
 	var eventColumnCount int
-	require.NoError(t, db.QueryRow(
+	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM pragma_table_info('study_events')
 		 WHERE name IN ('event_id','event_type','trial_id','source','confidence','attributes_json')`,
 	).Scan(&eventColumnCount))
@@ -62,11 +62,11 @@ func TestMigrateCreatesSchema(t *testing.T) {
 }
 
 func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "meta.db"))
+	db, err := sqliteinfra.Open(context.Background(), filepath.Join(t.TempDir(), "meta.db"), sqliteinfra.Options{})
 	require.NoError(t, err)
 	defer db.Close()
 
-	_, err = db.Exec(`PRAGMA user_version = 99`)
+	_, err = db.ExecContext(context.Background(), `PRAGMA user_version = 99`)
 	require.NoError(t, err)
 
 	err = migrate(context.Background(), db)
@@ -74,16 +74,16 @@ func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
 }
 
 func TestMigrateAddsDeletionStateToVersionTwo(t *testing.T) {
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "meta.db"))
+	db, err := sqliteinfra.Open(context.Background(), filepath.Join(t.TempDir(), "meta.db"), sqliteinfra.Options{})
 	require.NoError(t, err)
 	defer db.Close()
-	_, err = db.Exec(`CREATE TABLE studies (study_id TEXT PRIMARY KEY); PRAGMA user_version = 2`)
+	_, err = db.ExecContext(context.Background(), `CREATE TABLE studies (study_id TEXT PRIMARY KEY); PRAGMA user_version = 2`)
 	require.NoError(t, err)
 
 	require.NoError(t, migrate(context.Background(), db))
 
 	var columns int
-	require.NoError(t, db.QueryRow(
+	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM pragma_table_info('studies') WHERE name = 'deletion_state'`,
 	).Scan(&columns))
 	assert.Equal(t, 1, columns)

@@ -187,7 +187,7 @@ CREATE INDEX IF NOT EXISTS idx_quality_summaries_study
     ON quality_summaries(study_id);
 `
 
-func migrate(ctx context.Context, db *sql.DB) error {
+func migrate(ctx context.Context, db *sqliteinfra.Handle) error {
 	var userVersion int
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVersion); err != nil {
 		return fmt.Errorf("read user_version: %w", err)
@@ -197,7 +197,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return nil
 	}
 	if userVersion == 2 {
-		return sqliteinfra.InTx(ctx, db, nil, func(tx *sql.Tx) error {
+		return db.Update(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx,
 				`ALTER TABLE studies ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'`,
 			); err != nil {
@@ -213,7 +213,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("unsupported metadata schema version %d; expected %d", userVersion, schemaVersion)
 	}
 
-	return sqliteinfra.InTx(ctx, db, nil, func(tx *sql.Tx) error {
+	return db.Update(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, currentSchema); err != nil {
 			return fmt.Errorf("initialize metadata schema: %w", err)
 		}

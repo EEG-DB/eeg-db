@@ -18,7 +18,7 @@ var storeLog = logging.L("meta.store")
 // Store manages Study persistence in SQLite (meta.db).
 type Store struct {
 	basePath string
-	db       *sql.DB
+	db       *sqliteinfra.Handle
 	mu       sync.RWMutex
 }
 
@@ -59,7 +59,7 @@ func (s *Store) Close() error {
 func (s *Store) Checkpoint(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return sqliteinfra.Checkpoint(ctx, s.db)
+	return s.db.Checkpoint(ctx)
 }
 
 // Create creates a new study.
@@ -71,7 +71,7 @@ func (s *Store) Create(ctx context.Context, study *domain.Study) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	err := s.db.Update(ctx, func(tx *sql.Tx) error {
 		exists, err := studyExists(ctx, tx, study.StudyID)
 		if err != nil {
 			return fmt.Errorf("check study exists: %w", err)
@@ -119,7 +119,7 @@ func (s *Store) Update(ctx context.Context, study *domain.Study) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	err := s.db.Update(ctx, func(tx *sql.Tx) error {
 		if err := updateStudyTx(ctx, tx, study); err != nil {
 			if err == errStudyNotFound {
 				storeLog.Warn("update study failed: not found", "study_id", study.StudyID)
@@ -147,7 +147,7 @@ func (s *Store) UpdateCatalog(ctx context.Context, study *domain.Study) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	return s.db.Update(ctx, func(tx *sql.Tx) error {
 		if err := updateStudyBaseTx(ctx, tx, study); err != nil {
 			if err == errStudyNotFound {
 				return errdefs.NotFound("study", study.StudyID)
@@ -169,7 +169,7 @@ func (s *Store) Delete(ctx context.Context, studyID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	if err := s.db.Update(ctx, func(tx *sql.Tx) error {
 		return deleteStudyTx(ctx, tx, studyID)
 	}); err != nil {
 		return err

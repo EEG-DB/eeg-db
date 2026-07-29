@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 )
@@ -29,7 +28,7 @@ func (s *Store) PrepareStudyDeletion(ctx context.Context, studyID string, delete
 	defer s.mu.Unlock()
 
 	var candidate *DeletionCandidate
-	err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	err := s.db.Update(ctx, func(tx *sql.Tx) error {
 		var err error
 		candidate, err = loadDeletionCandidate(ctx, tx, studyID)
 		if err == sql.ErrNoRows {
@@ -132,7 +131,7 @@ func (s *Store) ListStudyDeletions(ctx context.Context) ([]*DeletionCandidate, e
 func (s *Store) FinalizeStudyDeletions(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	return s.db.Update(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `
 			SELECT s.study_id
 			FROM studies s

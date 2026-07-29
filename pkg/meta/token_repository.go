@@ -6,11 +6,12 @@ import (
 	"errors"
 	"time"
 
+	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
 type tokenRepository struct {
-	db *sql.DB
+	db *sqliteinfra.Handle
 }
 
 // TokenRepository returns the token persistence adapter backed by meta.db.
@@ -44,15 +45,23 @@ func (r *tokenRepository) LookupByName(ctx context.Context, name string) (auth.T
 }
 
 func (r *tokenRepository) Create(ctx context.Context, hash, name string, role auth.Role, createdAt time.Time) (int64, error) {
-	result, err := r.db.ExecContext(ctx, `
-		INSERT INTO api_tokens(token_hash, name, role, created_at)
-		VALUES (?, ?, ?, ?)`,
-		hash, name, string(role), createdAt.UTC().Format(time.RFC3339),
-	)
+	var id int64
+	err := r.db.Update(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `
+			INSERT INTO api_tokens(token_hash, name, role, created_at)
+			VALUES (?, ?, ?, ?)`,
+			hash, name, string(role), createdAt.UTC().Format(time.RFC3339),
+		)
+		if err != nil {
+			return err
+		}
+		id, err = result.LastInsertId()
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	return id, nil
 }
 
 func (r *tokenRepository) List(ctx context.Context) ([]auth.TokenRecord, error) {
@@ -84,15 +93,22 @@ func (r *tokenRepository) List(ctx context.Context) ([]auth.TokenRecord, error) 
 }
 
 func (r *tokenRepository) Revoke(ctx context.Context, id int64, revokedAt time.Time) (bool, error) {
-	result, err := r.db.ExecContext(ctx,
-		`UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`,
-		revokedAt.UTC().Format(time.RFC3339), id,
-	)
+	var affected int64
+	err := r.db.Update(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx,
+			`UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`,
+			revokedAt.UTC().Format(time.RFC3339), id,
+		)
+		if err != nil {
+			return err
+		}
+		affected, err = result.RowsAffected()
+		return err
+	})
 	if err != nil {
 		return false, err
 	}
-	affected, err := result.RowsAffected()
-	return affected > 0, err
+	return affected > 0, nil
 }
 
 func (r *tokenRepository) ActiveCount(ctx context.Context) (int, error) {

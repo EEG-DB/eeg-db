@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 )
@@ -86,7 +85,7 @@ func (s *Store) mutateStorage(ctx context.Context, studyID string, mutation func
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	return s.db.Update(ctx, func(tx *sql.Tx) error {
 		exists, err := studyExists(ctx, tx, studyID)
 		if err != nil {
 			return fmt.Errorf("check study exists: %w", err)

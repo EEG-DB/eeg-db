@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -23,7 +22,7 @@ func (s *Store) AddQualityAnnotation(ctx context.Context, annotation domain.Qual
 	defer s.mu.Unlock()
 
 	var stored domain.QualityAnnotation
-	err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	err := s.db.Update(ctx, func(tx *sql.Tx) error {
 		var err error
 		stored, err = insertQualityAnnotationTx(ctx, tx, annotation)
 		if err != nil {
@@ -46,7 +45,7 @@ func (s *Store) ReplaceAutoQualityAnnotations(ctx context.Context, studyID, algo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	return s.db.Update(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM quality_annotations WHERE study_id = ? AND source = ? AND algorithm = ? AND algorithm_version = ?`,
 			studyID, domain.QualitySourceAuto, algorithm, version,

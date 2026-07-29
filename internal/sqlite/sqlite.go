@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -18,16 +19,31 @@ const defaultBusyTimeout = 5 * time.Second
 
 // Options controls SQLite connection behavior.
 type Options struct {
-	BusyTimeout time.Duration
+	BusyTimeout  time.Duration
+	MaxOpenConns int
+	MaxIdleConns int
 }
 
-// Open opens a SQLite connection pool with the project's required pragmas.
+// Handle owns one SQLite connection pool and coordinates writes with
+// maintenance operations such as WAL checkpoints.
+type Handle struct {
+	db   *sql.DB
+	gate sync.RWMutex
+}
+
+// Open opens a SQLite handle with the project's required pragmas.
 //
 // Pragmas are encoded in the DSN so modernc applies connection-scoped settings
 // such as foreign_keys and busy_timeout to every pooled connection.
-func Open(ctx context.Context, path string, options Options) (*sql.DB, error) {
+func Open(ctx context.Context, path string, options Options) (*Handle, error) {
 	if options.BusyTimeout <= 0 {
 		options.BusyTimeout = defaultBusyTimeout
+	}
+	if options.MaxOpenConns <= 0 {
+		options.MaxOpenConns = 4
+	}
+	if options.MaxIdleConns <= 0 || options.MaxIdleConns > options.MaxOpenConns {
+		options.MaxIdleConns = options.MaxOpenConns
 	}
 
 	dsn := connectionString(path, options)
@@ -35,11 +51,13 @@ func Open(ctx context.Context, path string, options Options) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
+	db.SetMaxOpenConns(options.MaxOpenConns)
+	db.SetMaxIdleConns(options.MaxIdleConns)
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("ping sqlite: %w", err)
 	}
-	return db, nil
+	return &Handle{db: db}, nil
 }
 
 func connectionString(path string, options Options) string {
@@ -59,10 +77,13 @@ func connectionString(path string, options Options) string {
 	}).String()
 }
 
-// InTx executes fn in a transaction, rolling back unless fn and Commit both
-// succeed.
-func InTx(ctx context.Context, db *sql.DB, options *sql.TxOptions, fn func(*sql.Tx) error) error {
-	tx, err := db.BeginTx(ctx, options)
+// Update executes fn in a write transaction and prevents checkpoints from
+// starting until the transaction completes.
+func (h *Handle) Update(ctx context.Context, fn func(*sql.Tx) error) error {
+	h.gate.RLock()
+	defer h.gate.RUnlock()
+
+	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin sqlite transaction: %w", err)
 	}
@@ -77,9 +98,35 @@ func InTx(ctx context.Context, db *sql.DB, options *sql.TxOptions, fn func(*sql.
 }
 
 // Checkpoint flushes the WAL into the main database and truncates the WAL file.
-func Checkpoint(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+func (h *Handle) Checkpoint(ctx context.Context) error {
+	h.gate.Lock()
+	defer h.gate.Unlock()
+	if _, err := h.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		return fmt.Errorf("checkpoint sqlite WAL: %w", err)
 	}
 	return nil
+}
+
+// Close closes the owned connection pool after active writes complete.
+func (h *Handle) Close() error {
+	if h == nil || h.db == nil {
+		return nil
+	}
+	h.gate.Lock()
+	defer h.gate.Unlock()
+	return h.db.Close()
+}
+
+func (h *Handle) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	h.gate.RLock()
+	defer h.gate.RUnlock()
+	return h.db.ExecContext(ctx, query, args...)
+}
+
+func (h *Handle) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return h.db.QueryContext(ctx, query, args...)
+}
+
+func (h *Handle) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return h.db.QueryRowContext(ctx, query, args...)
 }

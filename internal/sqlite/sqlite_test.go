@@ -18,10 +18,10 @@ func TestOpenAppliesConnectionPragmasToPool(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 
-	first, err := db.Conn(ctx)
+	first, err := db.db.Conn(ctx)
 	require.NoError(t, err)
 	defer first.Close()
-	second, err := db.Conn(ctx)
+	second, err := db.db.Conn(ctx)
 	require.NoError(t, err)
 	defer second.Close()
 
@@ -44,11 +44,11 @@ func TestInTxCommitsAndRollsBack(t *testing.T) {
 	_, err = db.ExecContext(ctx, `CREATE TABLE records (value TEXT NOT NULL)`)
 	require.NoError(t, err)
 
-	require.NoError(t, InTx(ctx, db, nil, func(tx *sql.Tx) error {
+	require.NoError(t, db.Update(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO records(value) VALUES ('committed')`)
 		return err
 	}))
-	require.Error(t, InTx(ctx, db, nil, func(tx *sql.Tx) error {
+	require.Error(t, db.Update(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO records(value) VALUES ('rolled-back')`)
 		require.NoError(t, err)
 		return context.Canceled

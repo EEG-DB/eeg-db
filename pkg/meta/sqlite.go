@@ -2,7 +2,6 @@ package meta
 
 import (
 	"context"
-	"database/sql"
 	"path/filepath"
 
 	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
@@ -14,7 +13,7 @@ func metaDBPath(basePath string) string {
 	return filepath.Join(basePath, metaDBFile)
 }
 
-func openMetaDB(basePath string) (*sql.DB, error) {
+func openMetaDB(basePath string) (*sqliteinfra.Handle, error) {
 	ctx := context.Background()
 	dbPath := metaDBPath(basePath)
 
@@ -31,7 +30,7 @@ func openMetaDB(basePath string) (*sql.DB, error) {
 	return db, nil
 }
 
-func studyCount(ctx context.Context, db *sql.DB) (int, error) {
+func studyCount(ctx context.Context, db studyExecutor) (int, error) {
 	var count int
 	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM studies WHERE deletion_state = 'active'`).Scan(&count)
 	return count, err
