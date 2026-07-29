@@ -17,15 +17,19 @@ import (
 
 type transferStudyService struct{}
 
-func (transferStudyService) CreateStudy(context.Context, *domain.Study) error { return nil }
-func (transferStudyService) GetStudy(context.Context, string) (*domain.Study, error) {
+func (transferStudyService) CreateStudyMetadata(context.Context, *domain.StudyMetadata) (*domain.StudyMetadata, error) {
+	return nil, nil
+}
+func (transferStudyService) GetStudyMetadata(context.Context, string) (*domain.StudyMetadata, error) {
 	return nil, errors.New("not implemented")
 }
 func (transferStudyService) ListStudies(context.Context) ([]string, error) { return nil, nil }
-func (transferStudyService) FindStudies(context.Context, map[string]string) ([]*domain.Study, error) {
+func (transferStudyService) FindStudyMetadata(context.Context, map[string]string) ([]*domain.StudyMetadata, error) {
 	return nil, nil
 }
-func (transferStudyService) UpdateStudy(context.Context, *domain.Study) error { return nil }
+func (transferStudyService) UpdateStudyMetadata(context.Context, string, domain.StudyMetadataUpdate) (*domain.StudyMetadata, error) {
+	return nil, nil
+}
 func (transferStudyService) DeleteStudyWithAuditDetail(context.Context, string, map[string]interface{}) error {
 	return nil
 }
@@ -55,7 +59,7 @@ func (f transferFileBackend) SaveUpload(_ context.Context, source io.Reader, ori
 }
 
 func (f transferFileBackend) Remove(path string) error { return os.Remove(path) }
-func (f transferFileBackend) ExportStudy(context.Context, *domain.Study) (*ExportArtifact, error) {
+func (f transferFileBackend) ExportStudy(context.Context, string) (*ExportArtifact, error) {
 	return nil, errors.New("not implemented")
 }
 

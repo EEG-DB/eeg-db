@@ -39,7 +39,7 @@ func (e *QueryLimitError) Is(target error) bool {
 
 // EpochQuery contains transport-independent event-window query parameters.
 type EpochQuery struct {
-	Study            *domain.Study
+	Study            *domain.StudyMetadata
 	StudyID          string
 	Filter           domain.QueryEventsFilter
 	PreMS            int64
@@ -81,7 +81,7 @@ type EpochResult struct {
 
 // ERPQuery contains transport-independent ERP aggregation parameters.
 type ERPQuery struct {
-	Study           *domain.Study
+	Study           *domain.StudyMetadata
 	StudyID         string
 	Filter          domain.QueryEventsFilter
 	PreMS           int64

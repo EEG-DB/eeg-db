@@ -35,6 +35,22 @@ func TestUpdateStudyPreservesEventsAndStorageState(t *testing.T) {
 	assert.Equal(t, "/data/published.edb", got.SSTableFiles[0].FilePath)
 }
 
+func TestUpdateStudyMetadataCannotChangeSignalSchema(t *testing.T) {
+	database := openTestDB(t)
+	study := mustCreateStudy(t, database, &domain.Study{
+		Name:     "before",
+		Channels: []domain.ChannelDef{{ChannelID: 7, DataType: domain.DataTypeFLOAT32, SampleRate: 256}},
+	})
+	name := "after"
+
+	updated, err := database.UpdateStudyMetadata(context.Background(), study.StudyID, domain.StudyMetadataUpdate{Name: &name})
+	require.NoError(t, err)
+	assert.Equal(t, "after", updated.Name)
+	require.Len(t, updated.Channels, 1)
+	assert.Equal(t, uint16(7), updated.Channels[0].ChannelID)
+	assert.Equal(t, uint8(domain.DataTypeFLOAT32), updated.Channels[0].DataType)
+}
+
 func TestConcurrentEventAppendsDoNotLoseEvents(t *testing.T) {
 	database, _ := openTestDBExtra(t)
 	study := mustCreateStudy(t, database, &domain.Study{Name: "events"})

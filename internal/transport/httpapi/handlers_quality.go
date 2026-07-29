@@ -232,7 +232,7 @@ func (s *databaseScope) handleQualityScores(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudy(r.Context(), studyID)
+	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -351,7 +351,7 @@ func parseQualityFilter(studyID string, r *http.Request) (domain.QueryQualityFil
 	return filter, nil
 }
 
-func parseQualityScoreChannelIDs(r *http.Request, study *domain.Study) ([]uint16, error) {
+func parseQualityScoreChannelIDs(r *http.Request, study *domain.StudyMetadata) ([]uint16, error) {
 	q := r.URL.Query()
 	if v := q.Get("channel"); v != "" {
 		channelID, err := strconv.ParseUint(v, 10, 16)
@@ -400,7 +400,7 @@ func parseOptionalUint64(value string) (uint64, error) {
 	return strconv.ParseUint(value, 10, 64)
 }
 
-func qualityScoreIndexBounds(study *domain.Study, filter domain.QueryQualityFilter) (uint64, uint64) {
+func qualityScoreIndexBounds(study *domain.StudyMetadata, filter domain.QueryQualityFilter) (uint64, uint64) {
 	start := study.StartIndex
 	end := study.EndIndex
 	if end <= start && study.NumSamples > 0 {

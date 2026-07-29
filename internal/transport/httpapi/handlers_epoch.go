@@ -45,7 +45,7 @@ func (s *databaseScope) handleQueryEpochs(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudy(r.Context(), studyID)
+	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -151,7 +151,7 @@ func parseRequiredInt64(value, name string) (int64, error) {
 	return n, nil
 }
 
-func parseEpochChannelIDs(value string, study *domain.Study) ([]uint16, error) {
+func parseEpochChannelIDs(value string, study *domain.StudyMetadata) ([]uint16, error) {
 	if value == "" {
 		if len(study.Channels) == 0 {
 			return nil, fmt.Errorf("channels is required")
@@ -186,7 +186,7 @@ func parseEpochChannelIDs(value string, study *domain.Study) ([]uint16, error) {
 	return out, nil
 }
 
-func findChannel(study *domain.Study, channelID uint16) (domain.ChannelDef, bool) {
+func findChannel(study *domain.StudyMetadata, channelID uint16) (domain.ChannelDef, bool) {
 	for _, ch := range study.Channels {
 		if ch.ChannelID == channelID {
 			return ch, true

@@ -12,7 +12,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func exportChannelArrow(ctx context.Context, database application.SignalReadService, study *domain.Study, channelID uint16, startIndex, endIndex uint64) ([]byte, error) {
+func exportChannelArrow(ctx context.Context, database application.SignalReadService, study *domain.StudyMetadata, channelID uint16, startIndex, endIndex uint64) ([]byte, error) {
 	dataType, err := database.GetChannelDataType(ctx, study.StudyID, channelID)
 	if err != nil {
 		return nil, err

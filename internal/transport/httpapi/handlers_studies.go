@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -60,7 +59,7 @@ type SourceFileMetadataResponse struct {
 	SoftwareVersion string    `json:"software_version,omitempty"`
 }
 
-func newStudyResponse(study *domain.Study) StudyResponse {
+func newStudyResponse(study *domain.StudyMetadata) StudyResponse {
 	response := StudyResponse{
 		StudyID:             study.StudyID,
 		Name:                study.Name,
@@ -78,13 +77,9 @@ func newStudyResponse(study *domain.Study) StudyResponse {
 		SourceFormatWarning: study.SourceFormatWarning,
 	}
 	if study.SourceFile != nil {
-		sourceURI := study.SourceFile.SourceURI
-		if sourceURI == study.SourceFile.StoredPath || filepath.IsAbs(sourceURI) {
-			sourceURI = ""
-		}
 		response.SourceFile = &SourceFileMetadataResponse{
 			OriginalName:    study.SourceFile.OriginalName,
-			SourceURI:       sourceURI,
+			SourceURI:       study.SourceFile.SourceURI,
 			Format:          study.SourceFile.Format,
 			SHA256:          study.SourceFile.SHA256,
 			SizeBytes:       study.SourceFile.SizeBytes,
@@ -123,14 +118,14 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	study := &domain.Study{
+	study := &domain.StudyMetadata{
 		Name:       req.CreateStudyRequest.Name,
 		Attributes: req.CreateStudyRequest.Attributes,
 		Channels:   req.CreateStudyRequest.Channels,
 		CreatedAt:  time.Now().UTC(),
 	}
 	if source := req.CreateStudyRequest.SourceFile; source != nil {
-		study.SourceFile = &domain.SourceFileMetadata{
+		study.SourceFile = &domain.SourceFileProvenance{
 			OriginalName: source.OriginalName,
 			SourceURI:    source.SourceURI,
 			Format:       source.Format,
@@ -150,7 +145,8 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	if err := s.services.CreateStudy(r.Context(), study); err != nil {
+	study, err := s.services.CreateStudyMetadata(r.Context(), study)
+	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
@@ -202,7 +198,7 @@ func (s *databaseScope) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	study, err := s.services.GetStudy(r.Context(), studyID)
+	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -251,23 +247,26 @@ func (s *databaseScope) handleUpdateStudy(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	study, err := s.services.GetStudy(r.Context(), studyID)
+	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
 
+	update := domain.StudyMetadataUpdate{}
 	if req.Name != "" {
-		study.Name = req.Name
+		update.Name = &req.Name
 	}
 	if req.Attributes.Lab != "" || len(req.Attributes.Custom) > 0 {
-		study.Attributes = req.Attributes
+		update.Attributes = &req.Attributes
 	}
 	if len(req.Channels) > 0 {
-		study.Channels = req.Channels
+		writeError(w, http.StatusBadRequest, "channel definitions are immutable after study creation")
+		return
 	}
 
-	if err := s.services.UpdateStudy(r.Context(), study); err != nil {
+	study, err = s.services.UpdateStudyMetadata(r.Context(), studyID, update)
+	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
@@ -333,7 +332,7 @@ func (s *databaseScope) handleSearchStudies(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	results, err := s.services.FindStudies(r.Context(), attrs)
+	results, err := s.services.FindStudyMetadata(r.Context(), attrs)
 	if err != nil {
 		writeServiceError(w, err)
 		return

@@ -30,7 +30,7 @@ type PSDChannel struct {
 }
 
 // ComputePSDChannels loads aligned samples and computes one Welch result per channel.
-func ComputePSDChannels(ctx context.Context, signals MultiChannelSignalReadService, studyID string, study *domain.Study, channelIDs []uint16, params PSDParams) ([]PSDChannel, error) {
+func ComputePSDChannels(ctx context.Context, signals MultiChannelSignalReadService, studyID string, study *domain.StudyMetadata, channelIDs []uint16, params PSDParams) ([]PSDChannel, error) {
 	for _, channelID := range channelIDs {
 		ch, ok := FindChannel(study, channelID)
 		if !ok {
@@ -70,7 +70,7 @@ func ComputePSDChannels(ctx context.Context, signals MultiChannelSignalReadServi
 }
 
 // CommonSampleRate validates that selected channels share one sample rate.
-func CommonSampleRate(study *domain.Study, channelIDs []uint16) (float64, error) {
+func CommonSampleRate(study *domain.StudyMetadata, channelIDs []uint16) (float64, error) {
 	var rate float64
 	for _, channelID := range channelIDs {
 		channel, ok := FindChannel(study, channelID)
@@ -90,7 +90,7 @@ func CommonSampleRate(study *domain.Study, channelIDs []uint16) (float64, error)
 }
 
 // EpochIndexRange converts an absolute time window to sample indexes.
-func EpochIndexRange(study *domain.Study, startUS, endUS int64, sampleRate float64) (uint64, uint64) {
+func EpochIndexRange(study *domain.StudyMetadata, startUS, endUS int64, sampleRate float64) (uint64, uint64) {
 	originUS := int64(0)
 	if !study.RecordStartTime.IsZero() {
 		originUS = study.RecordStartTime.UnixMicro()
@@ -203,7 +203,7 @@ func ComputeQualityRangeScores(ctx context.Context, service QualityService, base
 	return out, nil
 }
 
-func FindChannel(study *domain.Study, channelID uint16) (domain.ChannelDef, bool) {
+func FindChannel(study *domain.StudyMetadata, channelID uint16) (domain.ChannelDef, bool) {
 	for _, channel := range study.Channels {
 		if channel.ChannelID == channelID {
 			return channel, true

@@ -32,7 +32,7 @@ func TestProtobufDomainConversions(t *testing.T) {
 		NumSamples: 10,
 	}
 
-	wire := studyToProto(study)
+	wire := studyToProto(study.Metadata())
 	assert.Equal(t, study.StudyID, wire.GetStudyId())
 	assert.Equal(t, "pi", wire.GetAttributes().GetPrincipalInvestigator())
 	assert.Equal(t, protocolv1.DataType_DATA_TYPE_FLOAT32, wire.GetChannels()[0].GetDataType())

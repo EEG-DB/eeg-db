@@ -114,7 +114,7 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 			method = "mean"
 		}
 		if !useIndex {
-			study, stErr := s.services.GetStudy(r.Context(), studyID)
+			study, stErr := s.services.GetStudyMetadata(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -211,7 +211,7 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		} else if startTime != 0 || endTime != 0 {
 			samples, err = s.services.QueryChannelFloat32Range(r.Context(), studyID, channelID, startTime, endTime)
 		} else {
-			study, stErr := s.services.GetStudy(r.Context(), studyID)
+			study, stErr := s.services.GetStudyMetadata(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -258,7 +258,7 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		} else if startTime != 0 || endTime != 0 {
 			samples, err = s.services.QueryChannelFloat64Range(r.Context(), studyID, channelID, startTime, endTime)
 		} else {
-			study, stErr := s.services.GetStudy(r.Context(), studyID)
+			study, stErr := s.services.GetStudyMetadata(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -305,7 +305,7 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		} else if startTime != 0 || endTime != 0 {
 			samples, err = s.services.QueryChannelInt64Range(r.Context(), studyID, channelID, startTime, endTime)
 		} else {
-			study, stErr := s.services.GetStudy(r.Context(), studyID)
+			study, stErr := s.services.GetStudyMetadata(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -349,7 +349,7 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		} else if startTime != 0 || endTime != 0 {
 			samples, unit, err = s.services.QueryChannelRereferenceRange(r.Context(), studyID, channelID, referenceIDs, startTime, endTime)
 		} else {
-			study, stErr := s.services.GetStudy(r.Context(), studyID)
+			study, stErr := s.services.GetStudyMetadata(r.Context(), studyID)
 			if stErr != nil {
 				writeError(w, http.StatusNotFound, stErr.Error())
 				return
@@ -411,7 +411,7 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 
 	physical := query.Get("physical") == "1" || strings.EqualFold(query.Get("physical"), "true")
 	if physical {
-		study, stErr := s.services.GetStudy(r.Context(), studyID)
+		study, stErr := s.services.GetStudyMetadata(r.Context(), studyID)
 		if stErr != nil {
 			writeError(w, http.StatusNotFound, stErr.Error())
 			return

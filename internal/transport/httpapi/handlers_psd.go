@@ -47,7 +47,7 @@ func (s *databaseScope) handleQueryMultiPSD(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudy(r.Context(), studyID)
+	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
@@ -99,7 +99,7 @@ func parseFloatQuery(value string, fallback float64) (float64, error) {
 	return strconv.ParseFloat(value, 64)
 }
 
-func parsePSDParams(r *http.Request, study *domain.Study) (application.PSDParams, error) {
+func parsePSDParams(r *http.Request, study *domain.StudyMetadata) (application.PSDParams, error) {
 	q := r.URL.Query()
 	startIndex, endIndex, err := parseIndexRangeQuery(q)
 	if err != nil {

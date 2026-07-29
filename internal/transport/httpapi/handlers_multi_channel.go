@@ -162,7 +162,7 @@ func parseReferenceQuery(q url.Values) ([]uint16, error) {
 	return ids, nil
 }
 
-func physicalResponse(study *domain.Study, channelID uint16, samples []int16) map[string]interface{} {
+func physicalResponse(study *domain.StudyMetadata, channelID uint16, samples []int16) map[string]interface{} {
 	physMin, physMax := -500.0, 500.0
 	unit := "uV"
 	for _, ch := range study.Channels {

@@ -108,7 +108,7 @@ func attrsFromProto(attrs *protocolv1.StudyAttributes) domain.StudyAttrs {
 	}
 }
 
-func sourceFileToProto(source *domain.SourceFileMetadata) *protocolv1.SourceFileMetadata {
+func sourceFileToProto(source *domain.SourceFileProvenance) *protocolv1.SourceFileMetadata {
 	if source == nil {
 		return nil
 	}
@@ -121,7 +121,6 @@ func sourceFileToProto(source *domain.SourceFileMetadata) *protocolv1.SourceFile
 		ImportedBy:       source.ImportedBy,
 		SoftwareVersion:  source.SoftwareVersion,
 		ImportedAtUnixMs: unixMilli(source.ImportedAt),
-		StoredPath:       source.StoredPath,
 		ModifiedAtUnixMs: unixMilli(source.ModifiedAt),
 	}
 }
@@ -144,7 +143,7 @@ func sourceFileFromProto(source *protocolv1.SourceFileMetadata) *domain.SourceFi
 	}
 }
 
-func studyToProto(study *domain.Study) *protocolv1.Study {
+func studyToProto(study *domain.StudyMetadata) *protocolv1.Study {
 	if study == nil {
 		return nil
 	}

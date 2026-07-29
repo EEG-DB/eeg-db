@@ -9,11 +9,11 @@ import (
 
 // StudyService manages study metadata.
 type StudyService interface {
-	CreateStudy(ctx context.Context, study *domain.Study) error
-	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
+	CreateStudyMetadata(ctx context.Context, study *domain.StudyMetadata) (*domain.StudyMetadata, error)
+	GetStudyMetadata(ctx context.Context, studyID string) (*domain.StudyMetadata, error)
 	ListStudies(ctx context.Context) ([]string, error)
-	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
-	UpdateStudy(ctx context.Context, study *domain.Study) error
+	FindStudyMetadata(ctx context.Context, attrs map[string]string) ([]*domain.StudyMetadata, error)
+	UpdateStudyMetadata(ctx context.Context, studyID string, update domain.StudyMetadataUpdate) (*domain.StudyMetadata, error)
 	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
 }
 
@@ -29,22 +29,22 @@ type ImportBackend interface {
 type FileTransferBackend interface {
 	SaveUpload(ctx context.Context, source io.Reader, originalName string) (string, error)
 	Remove(path string) error
-	ExportStudy(ctx context.Context, study *domain.Study) (*ExportArtifact, error)
+	ExportStudy(ctx context.Context, studyID string) (*ExportArtifact, error)
 }
 
 // FileTransferService owns uploaded and generated files for HTTP transfers.
 type FileTransferService interface {
-	ImportEDF(ctx context.Context, source io.Reader, originalName string, attrs domain.StudyAttrs, metadata *domain.SourceFileMetadata) (*domain.Study, error)
-	ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error)
+	ImportEDF(ctx context.Context, source io.Reader, originalName string, attrs domain.StudyAttrs, metadata *domain.SourceFileMetadata) (*domain.StudyMetadata, error)
+	ImportEDFResume(ctx context.Context, jobID string) (*domain.StudyMetadata, error)
 	ExportEDF(ctx context.Context, studyID string) (*ExportArtifact, error)
 }
 
 // TCPStudyService is the metadata subset used by the TCP protocol.
 type TCPStudyService interface {
-	CreateStudy(ctx context.Context, study *domain.Study) error
-	GetStudy(ctx context.Context, studyID string) (*domain.Study, error)
+	CreateStudyMetadata(ctx context.Context, study *domain.StudyMetadata) (*domain.StudyMetadata, error)
+	GetStudyMetadata(ctx context.Context, studyID string) (*domain.StudyMetadata, error)
 	ListStudies(ctx context.Context) ([]string, error)
-	FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error)
-	UpdateStudy(ctx context.Context, study *domain.Study) error
+	FindStudyMetadata(ctx context.Context, attrs map[string]string) ([]*domain.StudyMetadata, error)
+	UpdateStudyMetadata(ctx context.Context, studyID string, update domain.StudyMetadataUpdate) (*domain.StudyMetadata, error)
 	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
 }

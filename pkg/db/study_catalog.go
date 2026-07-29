@@ -23,6 +23,32 @@ func (db *Database) CreateStudy(ctx context.Context, study *domain.Study) error 
 	return db.createStudy(ctx, study)
 }
 
+// CreateStudyMetadata creates a study from public catalog fields.
+func (db *Database) CreateStudyMetadata(ctx context.Context, metadata *domain.StudyMetadata) (*domain.StudyMetadata, error) {
+	if metadata == nil {
+		return nil, fmt.Errorf("study metadata is required")
+	}
+	study := &domain.Study{
+		Name: metadata.Name, Attributes: metadata.Attributes, Channels: metadata.Channels,
+		SubjectID: metadata.SubjectID, PatientID: metadata.PatientID,
+		DataRecordDurSec: metadata.DataRecordDurSec, RecordStartTime: metadata.RecordStartTime,
+		SourceFileFormat: metadata.SourceFileFormat, SourceFormatWarning: metadata.SourceFormatWarning,
+	}
+	if metadata.SourceFile != nil {
+		study.SourceFile = &domain.SourceFileMetadata{
+			OriginalName: metadata.SourceFile.OriginalName, SourceURI: metadata.SourceFile.SourceURI,
+			Format: metadata.SourceFile.Format, SHA256: metadata.SourceFile.SHA256,
+			SizeBytes: metadata.SourceFile.SizeBytes, ModifiedAt: metadata.SourceFile.ModifiedAt,
+			ImportedAt: metadata.SourceFile.ImportedAt, ImportedBy: metadata.SourceFile.ImportedBy,
+			SoftwareVersion: metadata.SourceFile.SoftwareVersion,
+		}
+	}
+	if err := db.CreateStudy(ctx, study); err != nil {
+		return nil, err
+	}
+	return study.Metadata(), nil
+}
+
 func (db *Database) createStudy(ctx context.Context, study *domain.Study) error {
 	if study.StudyID == "" {
 		studyID, err := idgen.GenerateStudyID()
@@ -78,6 +104,15 @@ func (db *Database) GetStudy(ctx context.Context, studyID string) (*domain.Study
 	return study, nil
 }
 
+// GetStudyMetadata returns the public catalog projection of a study.
+func (db *Database) GetStudyMetadata(ctx context.Context, studyID string) (*domain.StudyMetadata, error) {
+	study, err := db.GetStudy(ctx, studyID)
+	if err != nil {
+		return nil, err
+	}
+	return study.Metadata(), nil
+}
+
 // UpdateStudy updates a study.
 func (db *Database) UpdateStudy(ctx context.Context, study *domain.Study) error {
 	if err := ctx.Err(); err != nil {
@@ -94,6 +129,30 @@ func (db *Database) UpdateStudy(ctx context.Context, study *domain.Study) error 
 	}
 	db.logger.Info("study updated", "study_id", study.StudyID)
 	return nil
+}
+
+// UpdateStudyMetadata applies a user-managed metadata patch. Signal channel
+// definitions and storage state cannot be changed through the catalog API.
+func (db *Database) UpdateStudyMetadata(ctx context.Context, studyID string, update domain.StudyMetadataUpdate) (*domain.StudyMetadata, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	db.opMu.RLock()
+	defer db.opMu.RUnlock()
+	study, err := db.store.Get(ctx, studyID)
+	if err != nil {
+		return nil, err
+	}
+	if update.Name != nil {
+		study.Name = *update.Name
+	}
+	if update.Attributes != nil {
+		study.Attributes = *update.Attributes
+	}
+	if err := db.store.UpdateCatalog(ctx, study); err != nil {
+		return nil, err
+	}
+	return study.Metadata(), nil
 }
 
 // DeleteStudy logically deletes a study and schedules physical cleanup.
@@ -199,6 +258,19 @@ func (db *Database) FindStudies(ctx context.Context, attrs map[string]string) ([
 		}
 	}
 	return studies, nil
+}
+
+// FindStudyMetadata finds public study projections by attributes.
+func (db *Database) FindStudyMetadata(ctx context.Context, attrs map[string]string) ([]*domain.StudyMetadata, error) {
+	studies, err := db.FindStudies(ctx, attrs)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*domain.StudyMetadata, 0, len(studies))
+	for _, study := range studies {
+		result = append(result, study.Metadata())
+	}
+	return result, nil
 }
 
 // ListStudies returns all study IDs.

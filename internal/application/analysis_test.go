@@ -47,11 +47,11 @@ func TestEpochAnalysisHelpers(t *testing.T) {
 			{ChannelID: 2, SampleRate: 100},
 		},
 	}
-	rate, err := CommonSampleRate(study, []uint16{1, 2})
+	rate, err := CommonSampleRate(study.Metadata(), []uint16{1, 2})
 	require.NoError(t, err)
 	assert.Equal(t, float64(100), rate)
 
-	start, end := EpochIndexRange(study, 10_000_000, 11_000_000, rate)
+	start, end := EpochIndexRange(study.Metadata(), 10_000_000, 11_000_000, rate)
 	assert.Equal(t, uint64(0), start)
 	assert.Equal(t, uint64(100), end)
 }
@@ -79,7 +79,7 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 	service := NewAnalysisService(operations, operations)
 
 	epochs, err := service.QueryEpochs(context.Background(), EpochQuery{
-		Study: study, StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
+		Study: study.Metadata(), StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 2, epochs.Count)
@@ -87,7 +87,7 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 
 	operations.readIdx = 0
 	erp, err := service.QueryERP(context.Background(), ERPQuery{
-		Study: study, StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
+		Study: study.Metadata(), StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
 	})
 	require.NoError(t, err)
 	require.Len(t, erp.Channels, 1)
@@ -102,7 +102,7 @@ func TestAnalysisServiceEnforcesSampleLimitBeforeReading(t *testing.T) {
 	service := NewAnalysisService(operations, operations)
 
 	_, err := service.QueryEpochs(context.Background(), EpochQuery{
-		Study: study, StudyID: "study", PostMS: 10, Channels: []uint16{1}, MaxSamples: 5,
+		Study: study.Metadata(), StudyID: "study", PostMS: 10, Channels: []uint16{1}, MaxSamples: 5,
 	})
 
 	var limitErr *QueryLimitError

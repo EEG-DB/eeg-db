@@ -92,7 +92,7 @@ func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn n
 			return nil, invalidProtobufRequest("downsample_factor out of range: %d", factor)
 		}
 		if !useIndex {
-			study, getErr := s.services.GetStudy(ctx, request.GetStudyId())
+			study, getErr := s.services.GetStudyMetadata(ctx, request.GetStudyId())
 			if getErr != nil {
 				return nil, protobufServiceError(getErr)
 			}
@@ -206,7 +206,7 @@ func (s *protobufSession) queryProtobufChannel(ctx context.Context, request *pro
 		} else if useTime {
 			samples, unit, err = s.services.QueryChannelRereferenceRange(ctx, request.GetStudyId(), channelID, refs, startTime, endTime)
 		} else {
-			study, getErr := s.services.GetStudy(ctx, request.GetStudyId())
+			study, getErr := s.services.GetStudyMetadata(ctx, request.GetStudyId())
 			if getErr != nil {
 				return nil, false, "", protobufServiceError(getErr)
 			}
@@ -237,7 +237,7 @@ func (s *protobufSession) queryProtobufChannel(ctx context.Context, request *pro
 		if !ok {
 			return nil, false, "", invalidProtobufRequest("physical conversion is only supported for int16 channels")
 		}
-		study, getErr := s.services.GetStudy(ctx, request.GetStudyId())
+		study, getErr := s.services.GetStudyMetadata(ctx, request.GetStudyId())
 		if getErr != nil {
 			return nil, false, "", protobufServiceError(getErr)
 		}
@@ -271,7 +271,7 @@ func (s *protobufSession) queryTypedAll(ctx context.Context, studyID string, cha
 	case protocolv1.DataType_DATA_TYPE_INT24:
 		return s.services.QueryChannelInt24(ctx, studyID, channelID)
 	default:
-		study, err := s.services.GetStudy(ctx, studyID)
+		study, err := s.services.GetStudyMetadata(ctx, studyID)
 		if err != nil {
 			return nil, err
 		}
@@ -304,7 +304,7 @@ func queryChannelEnvelope(request *protocolv1.QueryChannelRequest, startIndex ui
 	}}
 }
 
-func physicalSamples(study *domain.Study, channelID uint16, samples []int16) ([]float64, string) {
+func physicalSamples(study *domain.StudyMetadata, channelID uint16, samples []int16) ([]float64, string) {
 	physicalMin, physicalMax, unit := -500.0, 500.0, "uV"
 	for _, channel := range study.Channels {
 		if channel.ChannelID == channelID {
@@ -326,7 +326,7 @@ func (s *protobufSession) auditProtobufRead(conn net.Conn, studyID string, chann
 }
 
 func (s *protobufSession) channelSampleRate(ctx context.Context, studyID string, channelID uint16) float64 {
-	study, err := s.services.GetStudy(ctx, studyID)
+	study, err := s.services.GetStudyMetadata(ctx, studyID)
 	if err != nil {
 		return 0
 	}

@@ -15,11 +15,12 @@ import (
 )
 
 type localFileTransferBackend struct {
-	dataDir string
+	dataDir  string
+	getStudy func(context.Context, string) (*domain.Study, error)
 }
 
-func newLocalFileTransferBackend(dataDir string) *localFileTransferBackend {
-	return &localFileTransferBackend{dataDir: dataDir}
+func newLocalFileTransferBackend(dataDir string, getStudy func(context.Context, string) (*domain.Study, error)) *localFileTransferBackend {
+	return &localFileTransferBackend{dataDir: dataDir, getStudy: getStudy}
 }
 
 func (b *localFileTransferBackend) SaveUpload(ctx context.Context, source io.Reader, originalName string) (string, error) {
@@ -55,8 +56,12 @@ func (b *localFileTransferBackend) Remove(path string) error {
 	return nil
 }
 
-func (b *localFileTransferBackend) ExportStudy(ctx context.Context, study *domain.Study) (*application.ExportArtifact, error) {
+func (b *localFileTransferBackend) ExportStudy(ctx context.Context, studyID string) (*application.ExportArtifact, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	study, err := b.getStudy(ctx, studyID)
+	if err != nil {
 		return nil, err
 	}
 	source, err := ingest.RequireSourceFileType(study)

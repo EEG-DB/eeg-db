@@ -6,11 +6,9 @@ import (
 	"math"
 	"net"
 	"sort"
-	"time"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/idgen"
 )
 
 func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {
@@ -21,28 +19,19 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, request
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	studyID, err := idgen.GenerateStudyID()
-	if err != nil {
-		return nil, protobufServiceError(err)
-	}
 	source := sourceFileFromProto(request.GetSourceFile())
+	var provenance *domain.SourceFileProvenance
 	if source != nil {
-		if source.ImportedAt.IsZero() {
-			source.ImportedAt = time.Now().UTC()
-		}
-		if source.SoftwareVersion == "" {
-			source.SoftwareVersion = domain.EEGDBVersion
-		}
+		provenance = (&domain.Study{SourceFile: source}).Metadata().SourceFile
 	}
-	study := &domain.Study{
-		StudyID:    studyID,
+	study := &domain.StudyMetadata{
 		Name:       request.GetName(),
 		Attributes: attrsFromProto(request.GetAttributes()),
 		Channels:   channels,
-		SourceFile: source,
-		CreatedAt:  time.Now().UTC(),
+		SourceFile: provenance,
 	}
-	if err := s.services.CreateStudy(ctx, study); err != nil {
+	study, err = s.services.CreateStudyMetadata(ctx, study)
+	if err != nil {
 		return nil, protobufServiceError(err)
 	}
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_CreateStudyResponse{
@@ -57,7 +46,7 @@ func (s *protobufSession) handleProtobufListStudies(ctx context.Context, conn ne
 	}
 	studies := make([]*protocolv1.Study, 0, len(ids))
 	for _, id := range ids {
-		study, err := s.services.GetStudy(ctx, id)
+		study, err := s.services.GetStudyMetadata(ctx, id)
 		if err != nil {
 			s.logger.Warn("list studies get failed", "study_id", id, "err", err)
 			continue
@@ -76,7 +65,7 @@ func (s *protobufSession) handleProtobufGetStudy(ctx context.Context, conn net.C
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
-	study, err := s.services.GetStudy(ctx, request.GetStudyId())
+	study, err := s.services.GetStudyMetadata(ctx, request.GetStudyId())
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -89,7 +78,7 @@ func (s *protobufSession) handleProtobufGetStudy(ctx context.Context, conn net.C
 }
 
 func (s *protobufSession) handleProtobufSearchStudies(ctx context.Context, conn net.Conn, request *protocolv1.SearchStudiesRequest) (*protocolv1.Envelope, error) {
-	studies, err := s.services.FindStudies(ctx, request.GetAttributes())
+	studies, err := s.services.FindStudyMetadata(ctx, request.GetAttributes())
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -109,24 +98,20 @@ func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, request
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
-	study, err := s.services.GetStudy(ctx, request.GetStudyId())
-	if err != nil {
-		return nil, protobufServiceError(err)
-	}
+	update := domain.StudyMetadataUpdate{}
 	if request.GetName() != "" {
-		study.Name = request.GetName()
+		name := request.GetName()
+		update.Name = &name
 	}
 	if request.GetAttributes() != nil {
-		study.Attributes = attrsFromProto(request.GetAttributes())
+		attrs := attrsFromProto(request.GetAttributes())
+		update.Attributes = &attrs
 	}
 	if request.GetChannels() != nil {
-		channels, err := channelsFromProto(request.GetChannels())
-		if err != nil {
-			return nil, invalidProtobufRequest("%v", err)
-		}
-		study.Channels = channels
+		return nil, invalidProtobufRequest("channel definitions are immutable after study creation")
 	}
-	if err := s.services.UpdateStudy(ctx, study); err != nil {
+	study, err := s.services.UpdateStudyMetadata(ctx, request.GetStudyId(), update)
+	if err != nil {
 		return nil, protobufServiceError(err)
 	}
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_UpdateStudyResponse{

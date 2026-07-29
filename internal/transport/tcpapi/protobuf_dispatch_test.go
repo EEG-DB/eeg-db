@@ -69,9 +69,9 @@ type contextCapturingStudyService struct {
 	received chan context.Context
 }
 
-func (s contextCapturingStudyService) CreateStudy(ctx context.Context, _ *domain.Study) error {
+func (s contextCapturingStudyService) CreateStudyMetadata(ctx context.Context, study *domain.StudyMetadata) (*domain.StudyMetadata, error) {
 	s.received <- ctx
-	return nil
+	return study, nil
 }
 
 func TestDispatchProtobufPassesSessionContext(t *testing.T) {

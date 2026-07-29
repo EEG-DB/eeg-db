@@ -61,7 +61,7 @@ func (s *fileTransferService) ImportEDF(
 	originalName string,
 	attrs domain.StudyAttrs,
 	metadata *domain.SourceFileMetadata,
-) (*domain.Study, error) {
+) (*domain.StudyMetadata, error) {
 	if source == nil {
 		return nil, fmt.Errorf("uploaded file is required")
 	}
@@ -89,19 +89,20 @@ func (s *fileTransferService) ImportEDF(
 		if _, _, incomplete := IncompleteImportDetails(err); incomplete {
 			keep = true
 		}
-		return study, err
+		return study.Metadata(), err
 	}
-	return study, nil
+	return study.Metadata(), nil
 }
 
-func (s *fileTransferService) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error) {
-	return s.importer.ImportEDFResume(ctx, jobID)
+func (s *fileTransferService) ImportEDFResume(ctx context.Context, jobID string) (*domain.StudyMetadata, error) {
+	study, err := s.importer.ImportEDFResume(ctx, jobID)
+	return study.Metadata(), err
 }
 
 func (s *fileTransferService) ExportEDF(ctx context.Context, studyID string) (*ExportArtifact, error) {
-	study, err := s.studies.GetStudy(ctx, studyID)
+	_, err := s.studies.GetStudyMetadata(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
-	return s.files.ExportStudy(ctx, study)
+	return s.files.ExportStudy(ctx, studyID)
 }

@@ -46,7 +46,7 @@ func (s *databaseScope) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	study, err := s.services.GetStudy(r.Context(), studyID)
+	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return

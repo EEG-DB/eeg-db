@@ -29,7 +29,7 @@ type ImportEDFResponse struct {
 	ResumeJobID         string                      `json:"resume_job_id,omitempty"`
 }
 
-func toImportEDFResponse(study *domain.Study) ImportEDFResponse {
+func toImportEDFResponse(study *domain.StudyMetadata) ImportEDFResponse {
 	resp := ImportEDFResponse{
 		StudyID:             study.StudyID,
 		Name:                study.Name,
@@ -112,7 +112,7 @@ func (s *databaseScope) finishImportEDF(w http.ResponseWriter, r *http.Request) 
 	study, err := s.services.ImportEDF(r.Context(), file, header.Filename, attrs, source)
 	if err != nil {
 		if partial, jobID, incomplete := application.IncompleteImportDetails(err); incomplete {
-			resp := toImportEDFResponse(partial)
+			resp := toImportEDFResponse(partial.Metadata())
 			resp.ResumeJobID = jobID
 			writeJSON(w, http.StatusAccepted, resp)
 			return

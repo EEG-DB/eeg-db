@@ -24,7 +24,7 @@ func TestStudyResponseExcludesStorageInternals(t *testing.T) {
 		},
 	}
 
-	data, err := json.Marshal(newStudyResponse(study))
+	data, err := json.Marshal(newStudyResponse(study.Metadata()))
 	require.NoError(t, err)
 
 	var payload map[string]any
