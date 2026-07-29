@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestEnsureServerAuthReadyChecksEveryDatabase(t *testing.T) {
+func TestEnsureServerAuthReadyChecksProcessAndEveryDatabase(t *testing.T) {
 	databaseServer, err := server.Open(db.Options{
 		DataDir:     t.TempDir(),
 		AuthEnabled: true,
@@ -18,6 +18,10 @@ func TestEnsureServerAuthReadyChecksEveryDatabase(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	require.NoError(t, databaseServer.CreateDatabase("lab"))
+	processAuth, err := databaseServer.ProcessAuth()
+	require.NoError(t, err)
+	_, _, err = processAuth.CreateToken(context.Background(), "process-admin", auth.RoleAdmin)
+	require.NoError(t, err)
 	lease, err := databaseServer.AcquireDatabase("default")
 	require.NoError(t, err)
 	defer lease.Release()

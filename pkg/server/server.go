@@ -9,7 +9,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/meta"
 )
 
 const (
@@ -56,6 +58,8 @@ type Server struct {
 	template    db.Options
 	defaultName string
 	catalog     *catalog
+	processAuth *auth.Service
+	processMeta *meta.TokenStore
 
 	mu        sync.Mutex
 	cond      *sync.Cond
@@ -80,11 +84,17 @@ func Open(opts db.Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	processMeta, err := meta.NewTokenStore(filepath.Join(rootDir, "process"))
+	if err != nil {
+		return nil, fmt.Errorf("open process metadata: %w", err)
+	}
 	s := &Server{
 		rootDir:            rootDir,
 		template:           opts,
 		defaultName:        defaultDatabaseName,
 		catalog:            catalog,
+		processAuth:        auth.NewService(processMeta.TokenRepository(), opts.AuthEnabled),
+		processMeta:        processMeta,
 		registry:           make(map[string]*registryEntry),
 		closeDone:          make(chan struct{}),
 		lifecycleListeners: make(map[uint64]func(DatabaseLifecycleEvent)),
@@ -92,6 +102,7 @@ func Open(opts db.Options) (*Server, error) {
 	s.cond = sync.NewCond(&s.mu)
 	exists, err := catalog.Exists(defaultDatabaseName)
 	if err != nil {
+		_ = processMeta.Close()
 		return nil, err
 	}
 	if exists {
@@ -138,10 +149,17 @@ func (s *Server) AcquireDatabase(name string) (*Lease, error) {
 	return &Lease{Database: database, server: s, name: strings.TrimSpace(name)}, nil
 }
 
-// AcquireDefaultDatabase pins the database that owns process-administrator
-// credentials.
-func (s *Server) AcquireDefaultDatabase() (*Lease, error) {
-	return s.AcquireDatabase(s.defaultName)
+// ProcessAuth returns the process-scoped administrator authentication service.
+func (s *Server) ProcessAuth() (*auth.Service, error) {
+	if s == nil {
+		return nil, ErrServerClosed
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, ErrServerClosed
+	}
+	return s.processAuth, nil
 }
 
 func (s *Server) ListDatabases() ([]string, error) {
@@ -254,6 +272,9 @@ func (s *Server) finishClose() {
 		if err := database.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close database %s: %w", names[i], err))
 		}
+	}
+	if err := s.processMeta.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("close process metadata: %w", err))
 	}
 	s.closeErr = errors.Join(errs...)
 	close(s.closeDone)

@@ -7,6 +7,7 @@ import (
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -178,12 +179,32 @@ func ensureAuthReady(ctx context.Context, d *db.Database) error {
 		return err
 	}
 	if n == 0 {
-		return fmt.Errorf("auth enabled but no API tokens; create one: eegdb token create bootstrap --role admin --config <file>")
+		return fmt.Errorf("auth enabled but no API tokens")
 	}
 	return nil
 }
 
 func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) error {
+	processAuth, err := databaseServer.ProcessAuth()
+	if err != nil {
+		return err
+	}
+	if processAuth != nil && processAuth.Enabled() {
+		tokens, listErr := processAuth.ListTokens(ctx)
+		if listErr != nil {
+			return listErr
+		}
+		hasAdmin := false
+		for _, token := range tokens {
+			if token.RevokedAt == nil && token.Role == auth.RoleAdmin {
+				hasAdmin = true
+				break
+			}
+		}
+		if !hasAdmin {
+			return fmt.Errorf("process auth enabled but no API tokens; create one: eegdb token create process-admin --role admin --config <file>")
+		}
+	}
 	names, err := databaseServer.ListDatabases()
 	if err != nil {
 		return err
@@ -196,7 +217,7 @@ func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) e
 		authErr := ensureAuthReady(ctx, lease.Database)
 		lease.Release()
 		if authErr != nil {
-			return fmt.Errorf("database %s: %w", name, authErr)
+			return fmt.Errorf("database %s: %w; create one with --database %s", name, authErr, name)
 		}
 	}
 	return nil

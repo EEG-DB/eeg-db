@@ -160,9 +160,20 @@ func main() {
 		fmt.Printf("  Destination: %s\n", cmd.path)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandToken:
-		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
-			return runAuthCLI(ctx, database.Runtime().Auth(), cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID)
-		})
+		var err error
+		if cmd.databaseSet {
+			err = withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
+				return runAuthCLI(ctx, database.Runtime().Auth(), cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID)
+			})
+		} else {
+			err = withCommandServer(cfg, logFiles, func(databaseServer *server.Server) error {
+				processAuth, authErr := databaseServer.ProcessAuth()
+				if authErr != nil {
+					return authErr
+				}
+				return runAuthCLI(ctx, processAuth, cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID)
+			})
+		}
 		if err != nil {
 			log.Error("auth command failed", "err", err)
 			exit(1)

@@ -43,6 +43,7 @@ type cliCommand struct {
 	kind           commandKind
 	configPath     string
 	databaseName   string
+	databaseSet    bool
 	path           string
 	studyID        string
 	channel        string
@@ -71,12 +72,13 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	}
 	if databaseName == "" {
 		databaseName = strings.TrimSpace(getenv("EEGDB_DATABASE"))
+		databaseSpecified = databaseName != ""
 	}
 	if databaseName == "" {
 		databaseName = defaultDatabase
 	}
 
-	cmd := cliCommand{kind: commandServe, configPath: configPath, databaseName: databaseName}
+	cmd := cliCommand{kind: commandServe, configPath: configPath, databaseName: databaseName, databaseSet: databaseSpecified}
 	if len(args) == 0 {
 		if databaseSpecified {
 			return cliCommand{}, fmt.Errorf("--database is not valid with serve")
@@ -278,7 +280,7 @@ func parseTokenArgs(args []string) (tokenAction, string, string, int64, error) {
 }
 
 func parseTokenCreateArgs(args []string) (string, string, error) {
-	role := "write"
+	role := "admin"
 	roleSeen := false
 	var name string
 	for i := 0; i < len(args); i++ {
@@ -373,7 +375,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] check")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] backup DEST")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] restore SOURCE")
-	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] token create NAME [--role read|write|admin]")
+	fmt.Fprintln(w, "  eegdb [--config FILE] token create NAME [--role admin]                 # process token")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] token list")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] token revoke ID")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database create NAME")
@@ -382,4 +384,5 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Config path: --config/-config, then EEGDB_CONFIG, then ./eegdb.yaml")
 	fmt.Fprintln(w, "Database: --database, then EEGDB_DATABASE, then default")
+	fmt.Fprintln(w, "Token scope: process by default; use --database NAME for a database token")
 }

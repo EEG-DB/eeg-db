@@ -24,7 +24,7 @@ func (s *HTTPServer) processAdminHandler(next http.HandlerFunc) http.HandlerFunc
 
 // handleProcessAuthNonce godoc
 // @Summary      Issue a process-admin authentication nonce
-// @Description  Return a nonce from the default database, which owns process-administrator credentials
+// @Description  Return a nonce from the independent process-administrator credential store
 // @Tags         process-admin
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}

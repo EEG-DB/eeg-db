@@ -37,13 +37,13 @@ func (r *DatabaseServiceResolver) AcquireTCP(databaseID string) (application.TCP
 }
 
 func (r *DatabaseServiceResolver) AcquireProcess() (application.ProcessServiceLease, error) {
-	lease, err := r.databases.AcquireDefaultDatabase()
+	processAuth, err := r.databases.ProcessAuth()
 	if err != nil {
 		return application.ProcessServiceLease{}, err
 	}
 	return application.ProcessServiceLease{
-		Services: application.ProcessServices{AuthService: lease.Database.Runtime().Auth()},
-		Release:  lease.Release,
+		Services: application.ProcessServices{AuthService: processAuth},
+		Release:  func() {},
 	}, nil
 }
 

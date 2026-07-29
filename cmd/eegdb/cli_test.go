@@ -123,6 +123,17 @@ func TestParseCLICommands(t *testing.T) {
 	}
 }
 
+func TestParseCLITokenDatabaseScopeIsExplicit(t *testing.T) {
+	process, err := parseCLI([]string{"token", "list"}, func(string) string { return "" })
+	require.NoError(t, err)
+	assert.False(t, process.databaseSet)
+
+	database, err := parseCLI([]string{"--database", "lab", "token", "list"}, func(string) string { return "" })
+	require.NoError(t, err)
+	assert.True(t, database.databaseSet)
+	assert.Equal(t, "lab", database.databaseName)
+}
+
 func TestParseCLIRejectsInvalidAndLegacyArguments(t *testing.T) {
 	tests := [][]string{
 		{"-query", "-study", "study-1"},

@@ -4,14 +4,65 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
+const tokenSchema = `
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash  TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL UNIQUE,
+    role        TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    revoked_at  TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_tokens_active ON api_tokens(revoked_at);
+`
+
 type tokenRepository struct {
 	db *sqliteinfra.Handle
+}
+
+// TokenStore owns process-scoped token persistence independently of tenant
+// database metadata.
+type TokenStore struct {
+	db *sqliteinfra.Handle
+}
+
+// NewTokenStore opens a token-only SQLite store beneath basePath.
+func NewTokenStore(basePath string) (*TokenStore, error) {
+	if err := os.MkdirAll(basePath, 0o750); err != nil {
+		return nil, fmt.Errorf("create token store directory: %w", err)
+	}
+	db, err := sqliteinfra.Open(context.Background(), filepath.Join(basePath, metaDBFile), sqliteinfra.Options{})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.ExecContext(context.Background(), tokenSchema); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("initialize token store: %w", err)
+	}
+	return &TokenStore{db: db}, nil
+}
+
+// TokenRepository returns the process token persistence adapter.
+func (s *TokenStore) TokenRepository() auth.TokenRepository {
+	return &tokenRepository{db: s.db}
+}
+
+// Close releases the token store.
+func (s *TokenStore) Close() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	return s.db.Close()
 }
 
 // TokenRepository returns the token persistence adapter backed by meta.db.

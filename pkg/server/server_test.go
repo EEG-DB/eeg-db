@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -103,6 +104,46 @@ func TestDatabaseLifecycleNotifications(t *testing.T) {
 	assert.Equal(t, DatabaseLifecycleEvent{Type: DatabaseCreated, Name: "lifecycle"}, <-events)
 	require.NoError(t, srv.DeleteDatabase("lifecycle"))
 	assert.Equal(t, DatabaseLifecycleEvent{Type: DatabaseDeleted, Name: "lifecycle"}, <-events)
+}
+
+func TestProcessAuthIsIndependentAndPersistent(t *testing.T) {
+	root := t.TempDir()
+	srv, err := Open(db.Options{DataDir: root, AuthEnabled: true})
+	require.NoError(t, err)
+
+	processAuth, err := srv.ProcessAuth()
+	require.NoError(t, err)
+	_, processToken, err := processAuth.CreateToken(context.Background(), "process-admin", auth.RoleAdmin)
+	require.NoError(t, err)
+
+	lease, err := srv.AcquireDatabase("default")
+	require.NoError(t, err)
+	_, databaseToken, err := lease.Database.Runtime().Auth().CreateToken(
+		context.Background(), "database-admin", auth.RoleAdmin,
+	)
+	require.NoError(t, err)
+	lease.Release()
+	require.NotEqual(t, processToken.ID, int64(0))
+	require.NotEqual(t, databaseToken.ID, int64(0))
+	require.NoError(t, srv.Close())
+
+	reopened, err := Open(db.Options{DataDir: root, AuthEnabled: true})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, reopened.Close()) })
+	processAuth, err = reopened.ProcessAuth()
+	require.NoError(t, err)
+	processTokens, err := processAuth.ListTokens(context.Background())
+	require.NoError(t, err)
+	require.Len(t, processTokens, 1)
+	require.Equal(t, "process-admin", processTokens[0].Name)
+
+	lease, err = reopened.AcquireDatabase("default")
+	require.NoError(t, err)
+	defer lease.Release()
+	databaseTokens, err := lease.Database.Runtime().Auth().ListTokens(context.Background())
+	require.NoError(t, err)
+	require.Len(t, databaseTokens, 1)
+	require.Equal(t, "database-admin", databaseTokens[0].Name)
 }
 
 func TestDatabaseNameValidation(t *testing.T) {
