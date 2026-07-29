@@ -2464,7 +2464,7 @@ const docTemplate = `{
         },
         "/api/v1/process/auth/nonce": {
             "get": {
-                "description": "Return a nonce from the default database, which owns process-administrator credentials",
+                "description": "Return a nonce from the independent process-administrator credential store",
                 "produces": [
                     "application/json"
                 ],
