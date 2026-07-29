@@ -11,21 +11,22 @@ import (
 )
 
 type ExportArtifact struct {
-	Path             string
+	Content          io.ReadSeekCloser
 	Filename         string
 	SourceFileFormat string
-	cleanup          func()
 }
 
-func (a *ExportArtifact) Cleanup() {
-	if a != nil && a.cleanup != nil {
-		a.cleanup()
+// Close releases the generated export and its backing resources.
+func (a *ExportArtifact) Close() error {
+	if a == nil || a.Content == nil {
+		return nil
 	}
+	return a.Content.Close()
 }
 
-func NewExportArtifact(path, filename, sourceFileFormat string, cleanup func()) *ExportArtifact {
+func NewExportArtifact(content io.ReadSeekCloser, filename, sourceFileFormat string) *ExportArtifact {
 	return &ExportArtifact{
-		Path: path, Filename: filename, SourceFileFormat: sourceFileFormat, cleanup: cleanup,
+		Content: content, Filename: filename, SourceFileFormat: sourceFileFormat,
 	}
 }
 
@@ -83,7 +84,7 @@ func (s *fileTransferService) ImportEDF(
 	metadata.OriginalName = filepath.Base(originalName)
 	metadata.StoredPath = ""
 
-	study, err := s.importer.ImportEDFWithSource(ctx, tmpPath, attrs, metadata)
+	study, err := s.importer.ImportUploadedEDF(ctx, tmpPath, attrs, metadata)
 	if err != nil {
 		if _, _, incomplete := IncompleteImportDetails(err); incomplete {
 			keep = true
@@ -94,16 +95,7 @@ func (s *fileTransferService) ImportEDF(
 }
 
 func (s *fileTransferService) ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error) {
-	sourcePath, err := s.files.LoadImportSource(jobID)
-	if err != nil {
-		return nil, err
-	}
-	study, err := s.importer.ImportEDFResume(ctx, jobID)
-	if err != nil {
-		return study, err
-	}
-	_ = s.files.Remove(sourcePath)
-	return study, nil
+	return s.importer.ImportEDFResume(ctx, jobID)
 }
 
 func (s *fileTransferService) ExportEDF(ctx context.Context, studyID string) (*ExportArtifact, error) {

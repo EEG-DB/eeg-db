@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -54,14 +55,6 @@ func (b *localFileTransferBackend) Remove(path string) error {
 	return nil
 }
 
-func (b *localFileTransferBackend) LoadImportSource(jobID string) (string, error) {
-	job, err := ingest.LoadImportJob(b.dataDir, jobID)
-	if err != nil {
-		return "", err
-	}
-	return job.FilePath, nil
-}
-
 func (b *localFileTransferBackend) ExportStudy(ctx context.Context, study *domain.Study) (*application.ExportArtifact, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -89,9 +82,15 @@ func (b *localFileTransferBackend) ExportStudy(ctx context.Context, study *domai
 		_ = os.Remove(outputPath)
 		return nil, err
 	}
+	content, err := os.Open(outputPath)
+	if err != nil {
+		_ = os.Remove(outputPath)
+		return nil, fmt.Errorf("open export file: %w", err)
+	}
 	return application.NewExportArtifact(
-		outputPath, study.StudyID+ext, result.SourceFileFormat,
-		func() { _ = os.Remove(outputPath) },
+		&removingFile{File: content, path: outputPath},
+		study.StudyID+ext,
+		result.SourceFileFormat,
 	), nil
 }
 
@@ -106,6 +105,22 @@ func (b *localFileTransferBackend) ensureTempDir() (string, error) {
 type contextReader struct {
 	ctx    context.Context
 	reader io.Reader
+}
+
+type removingFile struct {
+	*os.File
+	path string
+}
+
+func (f *removingFile) Close() error {
+	return errors.Join(f.File.Close(), removeIfExists(f.path))
+}
+
+func removeIfExists(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 func (r *contextReader) Read(p []byte) (int, error) {

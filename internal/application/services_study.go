@@ -21,7 +21,7 @@ type StudyService interface {
 // transfer use case.
 type ImportBackend interface {
 	ImportEDFResume(ctx context.Context, jobID string) (*domain.Study, error)
-	ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
+	ImportUploadedEDF(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error)
 }
 
 // FileTransferBackend owns temporary files, resumable upload locations, and
@@ -29,7 +29,6 @@ type ImportBackend interface {
 type FileTransferBackend interface {
 	SaveUpload(ctx context.Context, source io.Reader, originalName string) (string, error)
 	Remove(path string) error
-	LoadImportSource(jobID string) (string, error)
 	ExportStudy(ctx context.Context, study *domain.Study) (*ExportArtifact, error)
 }
 

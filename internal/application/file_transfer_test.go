@@ -55,14 +55,11 @@ func (f transferFileBackend) SaveUpload(_ context.Context, source io.Reader, ori
 }
 
 func (f transferFileBackend) Remove(path string) error { return os.Remove(path) }
-func (f transferFileBackend) LoadImportSource(string) (string, error) {
-	return "", errors.New("not implemented")
-}
 func (f transferFileBackend) ExportStudy(context.Context, *domain.Study) (*ExportArtifact, error) {
 	return nil, errors.New("not implemented")
 }
 
-func (f *transferImportBackend) ImportEDFWithSource(
+func (f *transferImportBackend) ImportUploadedEDF(
 	_ context.Context,
 	path string,
 	_ domain.StudyAttrs,

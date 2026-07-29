@@ -11,7 +11,13 @@ import (
 	"github.com/eegdb/eegdb/pkg/ingest"
 )
 
-func (s *Imports) savePartialImportJob(ctx context.Context, filePath, studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) (*domain.Study, string, error) {
+func (s *Imports) savePartialImportJob(
+	ctx context.Context,
+	filePath, studyID string,
+	attrs domain.StudyAttrs,
+	result *ingest.ImportResult,
+	removeSourceOnComplete bool,
+) (*domain.Study, string, error) {
 	study := buildStudyFromImportResult(studyID, attrs, result)
 	if err := s.createStudy(ctx, study); err != nil {
 		return nil, "", err
@@ -24,13 +30,14 @@ func (s *Imports) savePartialImportJob(ctx context.Context, filePath, studyID st
 		return study, "", err
 	}
 	job := &ingest.ImportJob{
-		JobID:       jobID,
-		FilePath:    filePath,
-		StudyID:     studyID,
-		LastRecord:  result.LastRecord,
-		SSTablePath: result.SSTablePath,
-		Attrs:       attrs,
-		CreatedAt:   time.Now().UTC(),
+		JobID:                  jobID,
+		FilePath:               filePath,
+		StudyID:                studyID,
+		LastRecord:             result.LastRecord,
+		SSTablePath:            result.SSTablePath,
+		Attrs:                  attrs,
+		CreatedAt:              time.Now().UTC(),
+		RemoveSourceOnComplete: removeSourceOnComplete,
 	}
 	if err := ingest.SaveImportJob(s.dataDir, job); err != nil {
 		return study, "", err
@@ -83,7 +90,14 @@ func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.St
 		return nil, err
 	}
 	if result.Completed {
-		_ = ingest.DeleteImportJob(s.dataDir, jobID)
+		if err := ingest.DeleteImportJob(s.dataDir, jobID); err != nil {
+			s.logger.Warn("delete completed import job failed", "job_id", jobID, "err", err)
+		}
+		if job.RemoveSourceOnComplete {
+			if err := os.Remove(job.FilePath); err != nil && !os.IsNotExist(err) {
+				s.logger.Warn("delete completed import source failed", "job_id", jobID, "path", job.FilePath, "err", err)
+			}
+		}
 	} else {
 		job.LastRecord = result.LastRecord
 		job.SSTablePath = result.SSTablePath

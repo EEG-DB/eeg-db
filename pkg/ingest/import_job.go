@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -12,13 +13,14 @@ import (
 
 // ImportJob tracks a resumable EDF import.
 type ImportJob struct {
-	JobID       string            `json:"job_id"`
-	FilePath    string            `json:"file_path"`
-	StudyID     string            `json:"study_id"`
-	LastRecord  int               `json:"last_record"`
-	SSTablePath string            `json:"sstable_path,omitempty"`
-	Attrs       domain.StudyAttrs `json:"attrs"`
-	CreatedAt   time.Time         `json:"created_at"`
+	JobID                  string            `json:"job_id"`
+	FilePath               string            `json:"file_path"`
+	StudyID                string            `json:"study_id"`
+	LastRecord             int               `json:"last_record"`
+	SSTablePath            string            `json:"sstable_path,omitempty"`
+	Attrs                  domain.StudyAttrs `json:"attrs"`
+	CreatedAt              time.Time         `json:"created_at"`
+	RemoveSourceOnComplete bool              `json:"remove_source_on_complete,omitempty"`
 }
 
 func importJobsDir(dataDir string) string {
@@ -27,6 +29,12 @@ func importJobsDir(dataDir string) string {
 
 // SaveImportJob persists an import job to disk.
 func SaveImportJob(dataDir string, job *ImportJob) error {
+	if job == nil {
+		return fmt.Errorf("import job is required")
+	}
+	if err := validateImportJobID(job.JobID); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(importJobsDir(dataDir), 0755); err != nil {
 		return err
 	}
@@ -35,11 +43,35 @@ func SaveImportJob(dataDir string, job *ImportJob) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0644)
+	tmp, err := os.CreateTemp(importJobsDir(dataDir), ".import-job-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(0o640); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
 }
 
 // LoadImportJob loads a persisted import job.
 func LoadImportJob(dataDir, jobID string) (*ImportJob, error) {
+	if err := validateImportJobID(jobID); err != nil {
+		return nil, err
+	}
 	path := filepath.Join(importJobsDir(dataDir), jobID+".json")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -54,9 +86,25 @@ func LoadImportJob(dataDir, jobID string) (*ImportJob, error) {
 
 // DeleteImportJob removes a completed import job file.
 func DeleteImportJob(dataDir, jobID string) error {
+	if err := validateImportJobID(jobID); err != nil {
+		return err
+	}
 	path := filepath.Join(importJobsDir(dataDir), jobID+".json")
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
+	}
+	return nil
+}
+
+func validateImportJobID(jobID string) error {
+	if jobID == "" || len(jobID) > 64 || strings.TrimSpace(jobID) != jobID {
+		return fmt.Errorf("invalid import job ID")
+	}
+	for _, r := range jobID {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			continue
+		}
+		return fmt.Errorf("invalid import job ID")
 	}
 	return nil
 }

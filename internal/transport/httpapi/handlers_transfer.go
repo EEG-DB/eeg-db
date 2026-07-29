@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -147,7 +148,7 @@ func (s *databaseScope) handleExportEDF(w http.ResponseWriter, r *http.Request) 
 		writeServiceError(w, err)
 		return
 	}
-	defer artifact.Cleanup()
+	defer artifact.Close()
 
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-EEGDB-Source-File-Format", artifact.SourceFileFormat)
@@ -156,7 +157,7 @@ func (s *databaseScope) handleExportEDF(w http.ResponseWriter, r *http.Request) 
 		"format": artifact.SourceFileFormat,
 		"output": artifact.Filename,
 	})
-	http.ServeFile(w, r, artifact.Path)
+	http.ServeContent(w, r, artifact.Filename, time.Time{}, artifact.Content)
 }
 
 // --- Data query handlers ---

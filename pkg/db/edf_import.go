@@ -20,6 +20,23 @@ func (s *Imports) ImportEDF(ctx context.Context, filePath string, attrs domain.S
 
 // ImportEDFWithSource imports an EDF/BDF file and records source provenance.
 func (s *Imports) ImportEDFWithSource(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
+	return s.importEDFWithSource(ctx, filePath, attrs, source, false)
+}
+
+// ImportUploadedEDF imports a transfer-owned temporary file. If the import is
+// interrupted, ownership is persisted with the resume job so completion can
+// safely remove the upload.
+func (s *Imports) ImportUploadedEDF(ctx context.Context, filePath string, attrs domain.StudyAttrs, source *domain.SourceFileMetadata) (*domain.Study, error) {
+	return s.importEDFWithSource(ctx, filePath, attrs, source, true)
+}
+
+func (s *Imports) importEDFWithSource(
+	ctx context.Context,
+	filePath string,
+	attrs domain.StudyAttrs,
+	source *domain.SourceFileMetadata,
+	removeSourceOnComplete bool,
+) (*domain.Study, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -37,7 +54,7 @@ func (s *Imports) ImportEDFWithSource(ctx context.Context, filePath string, attr
 	}
 	if err != nil {
 		if result != nil && !result.Completed && result.LastRecord > 0 && result.SSTablePath != "" {
-			study, jobID, saveErr := s.savePartialImportJob(ctx, filePath, studyID, attrs, result)
+			study, jobID, saveErr := s.savePartialImportJob(ctx, filePath, studyID, attrs, result, removeSourceOnComplete)
 			if saveErr == nil {
 				return study, &ingest.IncompleteError{Study: study, JobID: jobID, Cause: err}
 			}
