@@ -25,7 +25,7 @@ type HTTPAuthService interface {
 	RevokeByID(ctx context.Context, id int64) error
 }
 
-// RuntimeService exposes operational data used by HTTP endpoints.
+// RuntimeService exposes protocol-independent operational data.
 type RuntimeService interface {
 	Audit(event audit.Event)
 	Stats(ctx context.Context) (domain.RuntimeStats, error)
@@ -37,12 +37,4 @@ type RuntimeService interface {
 type TCPAuthService interface {
 	Enabled() bool
 	ValidateTCPProof(ctx context.Context, name string, nonce, proof []byte) (auth.TokenRecord, error)
-}
-
-// TCPRuntimeService is the operational subset used by TCP sessions.
-type TCPRuntimeService interface {
-	Audit(event audit.Event)
-	Stats(ctx context.Context) (domain.RuntimeStats, error)
-	StorageStats(ctx context.Context) (domain.StorageStats, error)
-	MemTableStats() domain.MemTableStats
 }

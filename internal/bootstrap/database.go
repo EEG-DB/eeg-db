@@ -130,10 +130,11 @@ func TCPServices(database *db.Database) application.TCPServices {
 	runtime := database.Runtime()
 	eventService := application.NewEventService(database.Events())
 	return application.TCPServices{
-		TCPStudyService: database, TCPSignalReadService: database,
+		StudyService:          database,
+		SignalReadService:     database,
 		SignalQueryService:    application.NewSignalQueryService(database, database),
 		TCPSignalWriteService: database,
-		TCPEventService:       eventService, TCPRuntimeService: runtime,
+		TCPEventService:       eventService, RuntimeService: runtime,
 		AuthService: runtime.Auth(),
 	}
 }

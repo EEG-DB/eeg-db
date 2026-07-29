@@ -44,13 +44,3 @@ type FileTransferService interface {
 	ImportEDFResume(ctx context.Context, jobID string) (*domain.StudyMetadata, error)
 	ExportEDF(ctx context.Context, studyID string) (*ExportArtifact, error)
 }
-
-// TCPStudyService is the metadata subset used by the TCP protocol.
-type TCPStudyService interface {
-	CreateStudyMetadata(ctx context.Context, study *domain.StudyMetadata) (*domain.StudyMetadata, error)
-	GetStudyMetadata(ctx context.Context, studyID string) (*domain.StudyMetadata, error)
-	ListStudies(ctx context.Context) ([]string, error)
-	FindStudyMetadata(ctx context.Context, attrs map[string]string) ([]*domain.StudyMetadata, error)
-	UpdateStudyMetadata(ctx context.Context, studyID string, update domain.StudyMetadataUpdate) (*domain.StudyMetadata, error)
-	DeleteStudy(ctx context.Context, studyID string) error
-}

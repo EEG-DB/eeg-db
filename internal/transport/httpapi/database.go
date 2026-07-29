@@ -15,7 +15,7 @@ import (
 type databaseScope struct {
 	*HTTPServer
 	services  application.HTTPServices
-	adminJobs *application.AdminJobService
+	adminJobs application.AdminJobController
 }
 
 type databaseHandlerFunc func(*databaseScope, http.ResponseWriter, *http.Request)

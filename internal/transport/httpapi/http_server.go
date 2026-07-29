@@ -35,7 +35,6 @@ type HTTPServer struct {
 	httpServer      *http.Server
 	maxQuerySamples int
 	querySem        chan struct{}
-	adminJobs       *application.AdminJobService
 	observability   observabilityConfig
 	httpMetrics     httpMetrics
 }

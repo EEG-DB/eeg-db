@@ -65,7 +65,7 @@ func TestDispatchProtobufUnsupportedResponseDoesNotClose(t *testing.T) {
 }
 
 type contextCapturingStudyService struct {
-	application.TCPStudyService
+	application.StudyService
 	received chan context.Context
 }
 
@@ -77,9 +77,9 @@ func (s contextCapturingStudyService) CreateStudyMetadata(ctx context.Context, s
 func TestDispatchProtobufPassesSessionContext(t *testing.T) {
 	services := tcpTestServices()
 	received := make(chan context.Context, 1)
-	services.TCPStudyService = contextCapturingStudyService{
-		TCPStudyService: services.TCPStudyService,
-		received:        received,
+	services.StudyService = contextCapturingStudyService{
+		StudyService: services.StudyService,
+		received:     received,
 	}
 	server := &protobufSession{TCPServer: NewTCPServer(nil, TCPServerConfig{}, nil), services: services, databaseID: "default"}
 	type contextKey struct{}

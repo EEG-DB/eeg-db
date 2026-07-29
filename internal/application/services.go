@@ -29,19 +29,19 @@ type CommandServices struct {
 
 // TCPServices groups only the capabilities used by the TCP transport.
 type TCPServices struct {
-	TCPStudyService
-	TCPSignalReadService
+	StudyService
+	SignalReadService
 	SignalQueryService
 	TCPSignalWriteService
 	TCPEventService
-	TCPRuntimeService
+	RuntimeService
 	AuthService TCPAuthService
 }
 
 // HTTPServiceLease pins one database while its HTTP services are in use.
 type HTTPServiceLease struct {
 	Services  HTTPServices
-	AdminJobs *AdminJobService
+	AdminJobs AdminJobController
 	Release   func()
 }
 

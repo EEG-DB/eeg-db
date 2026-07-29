@@ -47,14 +47,6 @@ type SignalReadService interface {
 	SignalTransformService
 }
 
-// TCPSignalReadService excludes HTTP-only multi-channel analysis queries.
-type TCPSignalReadService interface {
-	SignalMetadataService
-	Int16SignalReadService
-	TypedSignalReadService
-	SignalTransformService
-}
-
 // SignalWriteService accepts HTTP streaming and batch signal writes.
 type SignalWriteService interface {
 	WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error

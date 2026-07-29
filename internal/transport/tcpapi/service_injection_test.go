@@ -12,11 +12,11 @@ import (
 )
 
 type tcpServiceStub struct {
-	application.TCPStudyService
-	application.TCPSignalReadService
+	application.StudyService
+	application.SignalReadService
 	application.TCPSignalWriteService
 	application.TCPEventService
-	application.TCPRuntimeService
+	application.RuntimeService
 }
 
 func (tcpServiceStub) Audit(audit.Event) {}
@@ -32,7 +32,7 @@ func TestNewTCPServerResolvesDatabaseServices(t *testing.T) {
 	services, release, err := server.servicesForDatabase("lab")
 	require.NoError(t, err)
 	defer release()
-	require.NotNil(t, services.TCPStudyService)
+	require.NotNil(t, services.StudyService)
 
 	_, _, err = server.servicesForDatabase("missing")
 	require.ErrorIs(t, err, dbserver.ErrDatabaseNotFound)
@@ -41,10 +41,10 @@ func TestNewTCPServerResolvesDatabaseServices(t *testing.T) {
 func tcpTestServices() application.TCPServices {
 	service := tcpServiceStub{}
 	return application.TCPServices{
-		TCPStudyService:       service,
-		TCPSignalReadService:  service,
+		StudyService:          service,
+		SignalReadService:     service,
 		TCPSignalWriteService: service,
 		TCPEventService:       service,
-		TCPRuntimeService:     service,
+		RuntimeService:        service,
 	}
 }

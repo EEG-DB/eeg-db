@@ -64,6 +64,16 @@ type AdminJobOperations interface {
 	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
+// AdminJobController is the transport-facing lifecycle for asynchronous
+// administrative work. Shutdown remains owned by the bootstrap registry.
+type AdminJobController interface {
+	SubmitCheck(quick bool) *AdminJob
+	SubmitQualityScan(studyID string, opts quality.DetectorOptions) *AdminJob
+	Get(id string) (*AdminJob, bool)
+	List() []*AdminJob
+	Cancel(id string) (*AdminJob, bool)
+}
+
 // AdminJobService owns the lifecycle of asynchronous administrative work.
 type AdminJobService struct {
 	operations AdminJobOperations
