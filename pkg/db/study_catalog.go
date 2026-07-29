@@ -185,7 +185,7 @@ func (db *Database) resumeStudyDeletions(ctx context.Context) error {
 // FindStudies finds studies by attributes.
 func (db *Database) FindStudies(ctx context.Context, attrs map[string]string) ([]*domain.Study, error) {
 	defer logging.StartTimer(db.logger, "find_studies", "attrs", attrs)()
-	ids, err := db.index.FindStudies(ctx, attrs)
+	ids, err := db.store.FindStudies(ctx, attrs)
 	if err != nil {
 		return nil, err
 	}

@@ -2,35 +2,8 @@ package db
 
 import (
 	"context"
-	"fmt"
 	"time"
 )
-
-func (db *Database) ensureEventIndex() error {
-	ctx := context.Background()
-	studies, err := db.store.GetAll(ctx)
-	if err != nil {
-		return err
-	}
-	for _, s := range studies {
-		if len(s.Events) == 0 {
-			continue
-		}
-		var count int
-		if err := db.store.Database().QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM study_events WHERE study_id = ?`, s.StudyID,
-		).Scan(&count); err != nil {
-			return fmt.Errorf("count events for %s: %w", s.StudyID, err)
-		}
-		if count == len(s.Events) {
-			continue
-		}
-		if err := db.eventIndex.ReplaceStudyEvents(ctx, s.StudyID, s.Events); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 // RunRetentionPolicy deletes studies older than RetentionDays.
 func (m *Maintenance) RunRetentionPolicy(ctx context.Context) error {

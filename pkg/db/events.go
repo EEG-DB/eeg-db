@@ -59,7 +59,7 @@ func (s *Events) QueryEvents(ctx context.Context, studyID string, filter domain.
 	filter.Type = strings.ToLower(strings.TrimSpace(filter.Type))
 	filter.TrialID = strings.TrimSpace(filter.TrialID)
 	filter.Source = strings.TrimSpace(filter.Source)
-	return db.eventIndex.Query(ctx, studyID, filter)
+	return db.store.QueryEvents(ctx, studyID, filter)
 }
 
 // CompactStudy merges SSTables for a study: L0→L1 then L1→L2 when each level has ≥2 files.

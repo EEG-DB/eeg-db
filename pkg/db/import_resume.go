@@ -84,9 +84,6 @@ func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.St
 	if err != nil {
 		return nil, err
 	}
-	if len(study.Events) > 0 {
-		_ = db.eventIndex.ReplaceStudyEvents(ctx, job.StudyID, study.Events)
-	}
 	if result.Completed {
 		_ = ingest.DeleteImportJob(db.dataDir, jobID)
 	} else {

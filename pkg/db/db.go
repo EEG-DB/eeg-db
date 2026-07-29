@@ -30,8 +30,6 @@ type Database struct {
 	dataDir     string
 	opts        Options
 	store       *meta.Store
-	index       *meta.Index
-	eventIndex  *meta.EventIndex
 	coldStore   coldstorage.Backend
 	ringbuf     *ringbuf.Manager
 	wal         *engine.WAL
@@ -85,20 +83,16 @@ func Open(opts Options) (result *Database, err error) {
 		return nil, fmt.Errorf("open meta store: %w", err)
 	}
 
-	index := meta.NewIndex(store.Database())
-	eventIndex := meta.NewEventIndex(store.Database())
 	wal, err := engine.NewWAL(walDir)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("open wal: %w", err), store.Close())
 	}
 
 	db := &Database{
-		dataDir:    opts.DataDir,
-		opts:       opts,
-		store:      store,
-		index:      index,
-		eventIndex: eventIndex,
-		wal:        wal,
+		dataDir: opts.DataDir,
+		opts:    opts,
+		store:   store,
+		wal:     wal,
 		// TCP/memtable flush uses the same block duration, codec, and lossy settings as EDF import
 		// so streamed uploads form multi-channel time blocks like ImportEDF.
 		memtables: engine.NewMemTableManager(
@@ -129,9 +123,6 @@ func Open(opts Options) (result *Database, err error) {
 	db.quality = &Quality{database: db}
 	db.imports = &Imports{database: db}
 
-	if err := db.ensureEventIndex(); err != nil {
-		return nil, fmt.Errorf("event index: %w", err)
-	}
 	if err := db.initColdStorage(opts.ColdStorage); err != nil {
 		return nil, fmt.Errorf("cold storage: %w", err)
 	}

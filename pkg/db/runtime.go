@@ -48,7 +48,7 @@ func (r *Runtime) Stats(ctx context.Context) (map[string]interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	indexStats, err := r.database.index.Stats(ctx)
+	indexStats, err := r.database.store.IndexStats(ctx)
 	if err != nil {
 		return nil, err
 	}
