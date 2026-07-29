@@ -190,7 +190,6 @@ func DetectInt16Channel(studyID string, channel domain.ChannelDef, startIndex ui
 	if len(samples) == 0 {
 		return nil
 	}
-	opts = opts.Normalize()
 	ch := channel.ChannelID
 	var annotations []domain.QualityAnnotation
 

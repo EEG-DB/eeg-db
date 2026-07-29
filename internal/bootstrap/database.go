@@ -96,6 +96,7 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 	signalQueries := application.NewSignalQueryService(database, database)
 	multiSignalQueries := application.NewMultiSignalQueryService(database, signalQueries)
 	qualityService := application.NewQualityService(database, database.Quality())
+	eventService := application.NewEventService(database.Events())
 	return application.HTTPServices{
 		StudyService: database,
 		FileTransferService: application.NewFileTransferService(
@@ -104,9 +105,9 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 		SignalQueryService:      signalQueries,
 		MultiSignalQueryService: multiSignalQueries,
 		SignalWriteService:      database,
-		EventService:            database.Events(), QualityService: qualityService,
+		EventService:            eventService, QualityService: qualityService,
 		MaintenanceService: database.Maintenance(), RuntimeService: runtime,
-		AnalysisService:      application.NewAnalysisService(database, database.Events(), multiSignalQueries, qualityService),
+		AnalysisService:      application.NewAnalysisService(database, eventService, multiSignalQueries, qualityService),
 		ChannelExportService: application.NewChannelExportService(database, signalQueries),
 		AuthService:          runtime.Auth(),
 	}
@@ -115,11 +116,12 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 // TCPServices composes the dependencies consumed by the TCP transport.
 func TCPServices(database *db.Database) application.TCPServices {
 	runtime := database.Runtime()
+	eventService := application.NewEventService(database.Events())
 	return application.TCPServices{
 		TCPStudyService: database, TCPSignalReadService: database,
 		SignalQueryService:    application.NewSignalQueryService(database, database),
 		TCPSignalWriteService: database,
-		TCPEventService:       database.Events(), TCPRuntimeService: runtime,
+		TCPEventService:       eventService, TCPRuntimeService: runtime,
 		AuthService: runtime.Auth(),
 	}
 }

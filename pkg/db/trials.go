@@ -17,7 +17,7 @@ func (s *Events) QueryTrials(ctx context.Context, studyID string, filter domain.
 	events, err := s.QueryEvents(ctx, studyID, domain.QueryEventsFilter{
 		StartUS: filter.StartUS,
 		EndUS:   filter.EndUS,
-		TrialID: strings.TrimSpace(filter.TrialID),
+		TrialID: filter.TrialID,
 	})
 	if err != nil {
 		return nil, err

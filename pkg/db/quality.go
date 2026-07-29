@@ -9,7 +9,6 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
 
@@ -20,24 +19,6 @@ func (s *Quality) AddQualityAnnotation(ctx context.Context, annotation domain.Qu
 	}
 	s.operationMu.RLock()
 	defer s.operationMu.RUnlock()
-	annotation = domain.NormalizeQualityAnnotation(annotation)
-	if err := domain.ValidateQualityAnnotation(annotation); err != nil {
-		return domain.QualityAnnotation{}, errdefs.InvalidArgument(err.Error())
-	}
-	study, err := s.store.GetStudyMetadata(ctx, annotation.StudyID)
-	if err != nil {
-		return domain.QualityAnnotation{}, err
-	}
-	if annotation.ChannelID != nil {
-		if _, ok := findChannelDef(study.Channels, *annotation.ChannelID); !ok {
-			return domain.QualityAnnotation{}, errdefs.NotFound("channel", fmt.Sprintf("%s/%d", annotation.StudyID, *annotation.ChannelID))
-		}
-	}
-	if annotation.EndIndex != 0 && study.EndIndex != 0 && annotation.EndIndex > study.EndIndex {
-		return domain.QualityAnnotation{}, errdefs.InvalidArgument(
-			fmt.Sprintf("quality end_index %d exceeds study end_index %d", annotation.EndIndex, study.EndIndex),
-		)
-	}
 	stored, err := s.store.AddQualityAnnotation(ctx, annotation)
 	if err != nil {
 		return domain.QualityAnnotation{}, err
@@ -158,11 +139,6 @@ func (s *Quality) ScanQuality(ctx context.Context, studyID string, opts quality.
 	if err != nil {
 		return domain.QualityScanReport{}, err
 	}
-	opts = opts.Normalize()
-	if err := opts.Validate(); err != nil {
-		return domain.QualityScanReport{}, err
-	}
-
 	var annotations []domain.QualityAnnotation
 	scanned := 0
 	for _, channel := range study.Channels {

@@ -54,12 +54,7 @@ func (s *databaseScope) createAdminJob(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "study_id is required for quality_scan")
 			return
 		}
-		opts := req.DetectorOptions.Normalize()
-		if err := opts.Validate(); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitQualityScan(strings.TrimSpace(req.StudyID), opts))
+		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitQualityScan(strings.TrimSpace(req.StudyID), req.DetectorOptions))
 	default:
 		writeError(w, http.StatusBadRequest, "job type must be one of: check, quality_scan")
 	}

@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"strings"
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
@@ -12,10 +11,6 @@ func (s *Events) AppendEvents(ctx context.Context, studyID string, events []doma
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	events, err := domain.ValidateEvents(events)
-	if err != nil {
-		return errdefs.InvalidArgument(err.Error())
-	}
 	return s.store.AppendEvents(ctx, studyID, events)
 }
 
@@ -23,10 +18,6 @@ func (s *Events) AppendEvents(ctx context.Context, studyID string, events []doma
 func (s *Events) ReplaceEventsBySource(ctx context.Context, studyID, source string, events []domain.Event) error {
 	if source == "" {
 		return errdefs.InvalidArgument("source is required")
-	}
-	events, err := domain.ValidateEvents(events)
-	if err != nil {
-		return errdefs.InvalidArgument(err.Error())
 	}
 	return s.store.ReplaceEventsBySource(ctx, studyID, source, events)
 }
@@ -36,10 +27,6 @@ func (s *Events) ReplaceEventsBySource(ctx context.Context, studyID, source stri
 func (s *Events) ReplaceEventsBySourceAlgorithm(ctx context.Context, studyID, source, algorithm, version string, events []domain.Event) error {
 	if source == "" || algorithm == "" || version == "" {
 		return errdefs.InvalidArgument("source, algorithm, and version are required")
-	}
-	events, err := domain.ValidateEvents(events)
-	if err != nil {
-		return errdefs.InvalidArgument(err.Error())
 	}
 	return s.store.ReplaceEventsBySourceAlgorithm(ctx, studyID, source, algorithm, version, events)
 }
@@ -52,9 +39,6 @@ func (s *Events) QueryEvents(ctx context.Context, studyID string, filter domain.
 	if err := s.store.RequireStudy(ctx, studyID); err != nil {
 		return nil, err
 	}
-	filter.Type = strings.ToLower(strings.TrimSpace(filter.Type))
-	filter.TrialID = strings.TrimSpace(filter.TrialID)
-	filter.Source = strings.TrimSpace(filter.Source)
 	return s.store.QueryEvents(ctx, studyID, filter)
 }
 

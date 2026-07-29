@@ -218,13 +218,6 @@ func (s *protobufSession) handleProtobufWriteEvents(ctx context.Context, conn ne
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	events, err = domain.ValidateEvents(events)
-	if err != nil {
-		return nil, invalidProtobufRequest("%v", err)
-	}
-	if len(events) == 0 {
-		return nil, invalidProtobufRequest("events is required")
-	}
 	if err := s.services.AppendEvents(ctx, request.GetStudyId(), events); err != nil {
 		return nil, protobufServiceError(err)
 	}

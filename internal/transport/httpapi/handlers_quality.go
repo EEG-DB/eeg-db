@@ -119,17 +119,12 @@ func (s *databaseScope) handleQualityScan(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	opts := quality.DefaultDetectorOptions()
+	var opts quality.DetectorOptions
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 			return
 		}
-	}
-	opts = opts.Normalize()
-	if err := opts.Validate(); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
 	}
 	if r.URL.Query().Get("async") == "1" || strings.EqualFold(r.URL.Query().Get("async"), "true") {
 		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitQualityScan(studyID, opts))

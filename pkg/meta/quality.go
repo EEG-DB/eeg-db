@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
 )
 
 const studyLevelChannelKey int64 = -1
@@ -171,10 +170,6 @@ func (s *Store) DeleteStudyQuality(ctx context.Context, studyID string) error {
 }
 
 func insertQualityAnnotationTx(ctx context.Context, tx *sql.Tx, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
-	annotation = domain.NormalizeQualityAnnotation(annotation)
-	if err := domain.ValidateQualityAnnotation(annotation); err != nil {
-		return domain.QualityAnnotation{}, errdefs.InvalidArgument(err.Error())
-	}
 	now := time.Now().UTC()
 	if annotation.CreatedAt.IsZero() {
 		annotation.CreatedAt = now
