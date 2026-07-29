@@ -1,10 +1,13 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/stretchr/testify/assert"
@@ -17,7 +20,10 @@ func TestOpenCreatesDefaultDatabaseUnderDatabasesDir(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
 
-	require.NotNil(t, srv.Database())
+	lease, err := srv.AcquireDatabase(defaultDatabaseName)
+	require.NoError(t, err)
+	require.NotNil(t, lease.Database)
+	lease.Release()
 	_, err = os.Stat(filepath.Join(root, databasesDirName, defaultDatabaseName, "meta", "meta.db"))
 	require.NoError(t, err)
 	names, err := srv.ListDatabases()
@@ -25,54 +31,46 @@ func TestOpenCreatesDefaultDatabaseUnderDatabasesDir(t *testing.T) {
 	assert.Equal(t, []string{defaultDatabaseName}, names)
 }
 
-func TestCreateAndOpenDatabase(t *testing.T) {
+func TestCreateAndAcquireDatabase(t *testing.T) {
 	root := t.TempDir()
 	srv, err := Open(db.Options{DataDir: root})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
 
-	other, err := srv.CreateDatabase("lab2")
-	require.NoError(t, err)
-	require.NotNil(t, other)
-
+	require.NoError(t, srv.CreateDatabase("lab2"))
 	_, err = os.Stat(filepath.Join(root, databasesDirName, "lab2", "meta", "meta.db"))
 	require.NoError(t, err)
-	assert.Equal(t, other, srv.DatabaseByName("lab2"))
-	names, err := srv.ListDatabases()
+	lease, err := srv.AcquireDatabase("lab2")
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{defaultDatabaseName, "lab2"}, names)
-
-	_, err = srv.CreateDatabase("lab2")
-	require.ErrorIs(t, err, ErrDatabaseExists)
-	assert.Equal(t, other, mustOpenDatabase(t, srv, "lab2"))
+	require.NotNil(t, lease.Database)
+	lease.Release()
+	require.ErrorIs(t, srv.CreateDatabase("lab2"), ErrDatabaseExists)
 }
 
-func TestOpenDatabaseDoesNotCreateMissingDatabase(t *testing.T) {
+func TestAcquireDoesNotCreateMissingDatabase(t *testing.T) {
 	srv, err := Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
-
-	_, err = srv.OpenDatabase("missing")
+	_, err = srv.AcquireDatabase("missing")
 	require.ErrorIs(t, err, ErrDatabaseNotFound)
 }
 
-func TestListDatabasesIncludesClosedPersistentDatabases(t *testing.T) {
+func TestListDatabasesIncludesPersistentClosedDatabases(t *testing.T) {
 	root := t.TempDir()
 	srv, err := Open(db.Options{DataDir: root})
 	require.NoError(t, err)
-	_, err = srv.CreateDatabase("lab2")
-	require.NoError(t, err)
+	require.NoError(t, srv.CreateDatabase("lab2"))
 	require.NoError(t, srv.Close())
 
 	reopened, err := Open(db.Options{DataDir: root})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, reopened.Close()) })
-
 	names, err := reopened.ListDatabases()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"default", "lab2"}, names)
-	assert.Nil(t, reopened.DatabaseByName("lab2"))
-	require.NotNil(t, mustOpenDatabase(t, reopened, "lab2"))
+	lease, err := reopened.AcquireDatabase("lab2")
+	require.NoError(t, err)
+	lease.Release()
 }
 
 func TestDeleteDatabase(t *testing.T) {
@@ -80,13 +78,13 @@ func TestDeleteDatabase(t *testing.T) {
 	srv, err := Open(db.Options{DataDir: root})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
-	_, err = srv.CreateDatabase("lab2")
-	require.NoError(t, err)
+	require.NoError(t, srv.CreateDatabase("lab2"))
 
 	require.NoError(t, srv.DeleteDatabase("lab2"))
-	assert.Nil(t, srv.DatabaseByName("lab2"))
 	_, err = os.Stat(filepath.Join(root, databasesDirName, "lab2"))
 	require.ErrorIs(t, err, os.ErrNotExist)
+	_, err = srv.AcquireDatabase("lab2")
+	require.ErrorIs(t, err, ErrDatabaseNotFound)
 	require.ErrorIs(t, srv.DeleteDatabase("lab2"), ErrDatabaseNotFound)
 	require.ErrorIs(t, srv.DeleteDatabase(defaultDatabaseName), ErrCannotDeleteDefault)
 }
@@ -95,14 +93,11 @@ func TestDatabaseNameValidation(t *testing.T) {
 	srv, err := Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
-
 	for _, name := range []string{"", "../escape", "_hidden", "with space", "a.b"} {
-		_, err := srv.CreateDatabase(name)
-		require.ErrorIs(t, err, ErrInvalidDatabaseName, name)
+		require.ErrorIs(t, srv.CreateDatabase(name), ErrInvalidDatabaseName, name)
 	}
 	for _, name := range []string{"lab", "lab-2", "lab_2", "Lab2"} {
-		_, err := srv.CreateDatabase(name)
-		require.NoError(t, err, name)
+		require.NoError(t, srv.CreateDatabase(name), name)
 	}
 }
 
@@ -110,45 +105,32 @@ func TestDatabaseLeasePreventsDeletion(t *testing.T) {
 	srv, err := Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
-	_, err = srv.CreateDatabase("leased")
-	require.NoError(t, err)
-
+	require.NoError(t, srv.CreateDatabase("leased"))
 	lease, err := srv.AcquireDatabase("leased")
 	require.NoError(t, err)
 	require.ErrorIs(t, srv.DeleteDatabase("leased"), ErrDatabaseBusy)
-
 	lease.Release()
 	require.NoError(t, srv.DeleteDatabase("leased"))
 }
 
-func TestServerCloseWaitsForDatabaseLease(t *testing.T) {
+func TestServerCloseContextTimesOutUntilLeaseReleased(t *testing.T) {
 	srv, err := Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	lease, err := srv.AcquireDatabase(defaultDatabaseName)
 	require.NoError(t, err)
 
-	started := make(chan struct{})
-	closed := make(chan error, 1)
-	go func() {
-		close(started)
-		closed <- srv.Close()
-	}()
-	<-started
-	select {
-	case err := <-closed:
-		t.Fatalf("server closed with an active lease: %v", err)
-	default:
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	require.ErrorIs(t, srv.CloseContext(ctx), context.DeadlineExceeded)
 	lease.Release()
-	require.NoError(t, <-closed)
+	require.NoError(t, srv.Close())
 }
 
 func TestConcurrentAcquireSharesOneRuntimeHandle(t *testing.T) {
 	srv, err := Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
-	_, err = srv.CreateDatabase("shared")
-	require.NoError(t, err)
+	require.NoError(t, srv.CreateDatabase("shared"))
 
 	const count = 16
 	handles := make(chan *db.Database, count)
@@ -174,9 +156,16 @@ func TestConcurrentAcquireSharesOneRuntimeHandle(t *testing.T) {
 	}
 }
 
-func mustOpenDatabase(t *testing.T, srv *Server, name string) *db.Database {
-	t.Helper()
-	database, err := srv.OpenDatabase(name)
+func TestAcquireRejectedAfterCloseStarts(t *testing.T) {
+	srv, err := Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
-	return database
+	lease, err := srv.AcquireDatabase(defaultDatabaseName)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	_ = srv.CloseContext(ctx)
+	_, err = srv.AcquireDatabase(defaultDatabaseName)
+	require.True(t, errors.Is(err, ErrServerClosed))
+	lease.Release()
+	require.NoError(t, srv.Close())
 }

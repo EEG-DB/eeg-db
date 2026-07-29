@@ -17,9 +17,11 @@ func TestEnsureServerAuthReadyChecksEveryDatabase(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	_, err = databaseServer.CreateDatabase("lab")
+	require.NoError(t, databaseServer.CreateDatabase("lab"))
+	lease, err := databaseServer.AcquireDatabase("default")
 	require.NoError(t, err)
-	_, _, err = databaseServer.Database().Runtime().Auth().CreateToken(
+	defer lease.Release()
+	_, _, err = lease.Database.Runtime().Auth().CreateToken(
 		context.Background(), "default-admin", auth.RoleAdmin,
 	)
 	require.NoError(t, err)

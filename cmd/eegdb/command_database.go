@@ -18,11 +18,12 @@ import (
 // lifetime and perform their work synchronously.
 func withCommandDatabase(cfg config.Config, logFiles *logging.Manager, databaseName string, action func(*db.Database) error) error {
 	return withCommandServer(cfg, logFiles, func(serverInstance *server.Server) error {
-		database, err := serverInstance.OpenDatabase(databaseName)
+		lease, err := serverInstance.AcquireDatabase(databaseName)
 		if err != nil {
 			return err
 		}
-		return action(database)
+		defer lease.Release()
+		return action(lease.Database)
 	})
 }
 
@@ -49,7 +50,7 @@ func withCommandServer(cfg config.Config, logFiles *logging.Manager, action func
 func runDatabaseCLI(databaseServer *server.Server, action databaseAction, name string, out io.Writer) error {
 	switch action {
 	case databaseCreate:
-		if _, err := databaseServer.CreateDatabase(name); err != nil {
+		if err := databaseServer.CreateDatabase(name); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "Database created: %s\n", name)

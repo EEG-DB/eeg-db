@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -56,10 +57,13 @@ type Server struct {
 	defaultName string
 	catalog     *catalog
 
-	mu       sync.Mutex
-	cond     *sync.Cond
-	registry map[string]*registryEntry
-	closed   bool
+	mu        sync.Mutex
+	cond      *sync.Cond
+	registry  map[string]*registryEntry
+	closed    bool
+	closeOnce sync.Once
+	closeDone chan struct{}
+	closeErr  error
 }
 
 // Open opens the server catalog and the default database instance.
@@ -78,6 +82,7 @@ func Open(opts db.Options) (*Server, error) {
 		defaultName: defaultDatabaseName,
 		catalog:     catalog,
 		registry:    make(map[string]*registryEntry),
+		closeDone:   make(chan struct{}),
 	}
 	s.cond = sync.NewCond(&s.mu)
 	exists, err := catalog.Exists(defaultDatabaseName)
@@ -85,9 +90,9 @@ func Open(opts db.Options) (*Server, error) {
 		return nil, err
 	}
 	if exists {
-		_, err = s.OpenDatabase(defaultDatabaseName)
+		_, err = s.getOrOpen(defaultDatabaseName, false)
 	} else {
-		_, err = s.CreateDatabase(defaultDatabaseName)
+		err = s.CreateDatabase(defaultDatabaseName)
 	}
 	if err != nil {
 		_ = s.Close()
@@ -96,35 +101,14 @@ func Open(opts db.Options) (*Server, error) {
 	return s, nil
 }
 
-func (s *Server) Database() *db.Database {
-	if s == nil {
-		return nil
-	}
-	return s.DatabaseByName(s.defaultName)
-}
-
-// DatabaseByName returns an already-open handle. Request paths should use AcquireDatabase.
-func (s *Server) DatabaseByName(name string) *db.Database {
-	if s == nil {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	entry := s.registry[strings.TrimSpace(name)]
-	if entry == nil || entry.opening != nil || entry.closing {
-		return nil
-	}
-	return entry.database
-}
-
-func (s *Server) CreateDatabase(name string) (*db.Database, error) {
+func (s *Server) CreateDatabase(name string) error {
 	name = strings.TrimSpace(name)
 	if !validDatabaseName(name) {
-		return nil, ErrInvalidDatabaseName
+		return ErrInvalidDatabaseName
 	}
 	entry, err := s.reserveOpening(name, true)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	dbDir, err := s.catalog.CreateDir(name)
 	if err == nil {
@@ -133,11 +117,8 @@ func (s *Server) CreateDatabase(name string) (*db.Database, error) {
 	if err != nil && dbDir != "" {
 		_ = s.catalog.Delete(name)
 	}
-	return s.finishOpening(name, entry, err)
-}
-
-func (s *Server) OpenDatabase(name string) (*db.Database, error) {
-	return s.getOrOpen(name, false)
+	_, err = s.finishOpening(name, entry, err)
+	return err
 }
 
 // AcquireDatabase opens and pins a database for the lifetime of one request or session.
@@ -207,18 +188,33 @@ func (s *Server) DeleteDatabase(name string) error {
 	}
 }
 
-// Close blocks until leases drain, then closes all registered databases without
-// holding the registry lock during database I/O.
+// Close waits until leases drain and all registered databases close.
 func (s *Server) Close() error {
+	return s.CloseContext(context.Background())
+}
+
+// CloseContext prevents new leases and waits for asynchronous shutdown or ctx.
+func (s *Server) CloseContext(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
-	s.mu.Lock()
-	if s.closed {
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		s.closed = true
+		s.cond.Broadcast()
 		s.mu.Unlock()
-		return nil
+		go s.finishClose()
+	})
+	select {
+	case <-s.closeDone:
+		return s.closeErr
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-	s.closed = true
+}
+
+func (s *Server) finishClose() {
+	s.mu.Lock()
 	for s.hasOpeningOrLeasedEntries() {
 		s.cond.Wait()
 	}
@@ -242,7 +238,8 @@ func (s *Server) Close() error {
 			errs = append(errs, fmt.Errorf("close database %s: %w", names[i], err))
 		}
 	}
-	return errors.Join(errs...)
+	s.closeErr = errors.Join(errs...)
+	close(s.closeDone)
 }
 
 func (s *Server) getOrOpen(name string, lease bool) (*db.Database, error) {

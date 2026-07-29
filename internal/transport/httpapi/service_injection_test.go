@@ -30,10 +30,8 @@ func TestDatabaseRoutesKeepStudiesIsolated(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	_, err = databaseServer.CreateDatabase("alpha")
-	require.NoError(t, err)
-	_, err = databaseServer.CreateDatabase("beta")
-	require.NoError(t, err)
+	require.NoError(t, databaseServer.CreateDatabase("alpha"))
+	require.NoError(t, databaseServer.CreateDatabase("beta"))
 	server := NewHTTPServer(databaseServer, HTTPServerConfig{}, nil)
 
 	body := bytes.NewBufferString(`{"name":"Alpha"}`)

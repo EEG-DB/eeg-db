@@ -21,8 +21,7 @@ func TestNewTCPServerResolvesDatabaseServices(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	_, err = databaseServer.CreateDatabase("lab")
-	require.NoError(t, err)
+	require.NoError(t, databaseServer.CreateDatabase("lab"))
 	server := NewTCPServer(databaseServer, TCPServerConfig{}, nil)
 
 	require.NotNil(t, server)
@@ -30,7 +29,6 @@ func TestNewTCPServerResolvesDatabaseServices(t *testing.T) {
 	require.NoError(t, err)
 	defer lease.Release()
 	require.NotNil(t, services.TCPStudyService)
-	require.NotNil(t, databaseServer.DatabaseByName("lab"))
 
 	_, _, err = server.servicesForDatabase("missing")
 	require.ErrorIs(t, err, dbserver.ErrDatabaseNotFound)

@@ -66,10 +66,13 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 		AuditLogger:  logFiles.AuditLogger(),
 	})
 	require.NoError(t, err)
-	database := databaseServer.Database()
+	lease, err := databaseServer.AcquireDatabase("default")
+	require.NoError(t, err)
+	database := lease.Database
 
 	httpServer := httpapi.NewHTTPServer(databaseServer, cfg, accessLogger)
 	t.Cleanup(func() {
+		lease.Release()
 		require.NoError(t, databaseServer.Close())
 		require.NoError(t, logFiles.Close())
 	})
