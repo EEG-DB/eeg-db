@@ -7,6 +7,7 @@ import (
 	"os"
 	"sync"
 
+	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -46,17 +47,19 @@ func NewStore(basePath string) (*Store, error) {
 	return s, nil
 }
 
-// Database returns the underlying SQLite handle for sharing with Index.
-func (s *Store) Database() *sql.DB {
-	return s.db
-}
-
 // Close releases the underlying SQLite handle.
 func (s *Store) Close() error {
 	if s == nil || s.db == nil {
 		return nil
 	}
 	return s.db.Close()
+}
+
+// Checkpoint flushes committed metadata from the SQLite WAL.
+func (s *Store) Checkpoint(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return sqliteinfra.Checkpoint(ctx, s.db)
 }
 
 // Create creates a new study.

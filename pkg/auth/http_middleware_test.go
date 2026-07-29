@@ -21,7 +21,7 @@ func openTestAuthService(t *testing.T, enabled bool) *auth.Service {
 	store, err := meta.NewStore(filepath.Join(dir, "meta"))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
-	return auth.NewService(store.Database(), enabled)
+	return auth.NewService(store.TokenRepository(), enabled)
 }
 
 func TestAuthMiddlewareBlocksWithoutToken(t *testing.T) {

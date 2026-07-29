@@ -75,3 +75,11 @@ func InTx(ctx context.Context, db *sql.DB, options *sql.TxOptions, fn func(*sql.
 	}
 	return nil
 }
+
+// Checkpoint flushes the WAL into the main database and truncates the WAL file.
+func Checkpoint(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		return fmt.Errorf("checkpoint sqlite WAL: %w", err)
+	}
+	return nil
+}

@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -29,16 +29,28 @@ type TokenRecord struct {
 	RevokedAt *time.Time
 }
 
-// Service validates and manages API tokens in SQLite.
+// ErrTokenNotFound is returned by token repositories for unknown names.
+var ErrTokenNotFound = errors.New("token not found")
+
+// TokenRepository persists token hashes and metadata.
+type TokenRepository interface {
+	LookupByName(ctx context.Context, name string) (TokenRecord, string, error)
+	Create(ctx context.Context, hash, name string, role Role, createdAt time.Time) (int64, error)
+	List(ctx context.Context) ([]TokenRecord, error)
+	Revoke(ctx context.Context, id int64, revokedAt time.Time) (bool, error)
+	ActiveCount(ctx context.Context) (int, error)
+}
+
+// Service validates and manages API tokens.
 type Service struct {
-	db      *sql.DB
+	tokens  TokenRepository
 	enabled bool
 	nonces  *nonceCache
 }
 
-// NewService creates a token auth service on the meta database.
-func NewService(db *sql.DB, enabled bool) *Service {
-	s := &Service{db: db, enabled: enabled}
+// NewService creates a token auth service.
+func NewService(tokens TokenRepository, enabled bool) *Service {
+	s := &Service{tokens: tokens, enabled: enabled}
 	if enabled {
 		s.nonces = newNonceCache()
 	}
@@ -110,24 +122,15 @@ func (s *Service) ValidateTCPProof(ctx context.Context, name string, nonce, proo
 }
 
 func (s *Service) lookupByName(ctx context.Context, name string) (TokenRecord, string, error) {
-	var rec TokenRecord
-	var hashHex string
-	var created, revoked sql.NullString
-	err := s.db.QueryRowContext(ctx, `
-		SELECT id, name, role, token_hash, created_at, revoked_at
-		FROM api_tokens WHERE name = ?`, name,
-	).Scan(&rec.ID, &rec.Name, &rec.Role, &hashHex, &created, &revoked)
-	if err == sql.ErrNoRows {
+	rec, hashHex, err := s.tokens.LookupByName(ctx, name)
+	if errors.Is(err, ErrTokenNotFound) {
 		return TokenRecord{}, "", fmt.Errorf("invalid token")
 	}
 	if err != nil {
 		return TokenRecord{}, "", err
 	}
-	if revoked.Valid {
+	if rec.RevokedAt != nil {
 		return TokenRecord{}, "", fmt.Errorf("token revoked")
-	}
-	if created.Valid {
-		rec.CreatedAt, _ = time.Parse(time.RFC3339, created.String)
 	}
 	return rec, hashHex, nil
 }
@@ -146,57 +149,30 @@ func (s *Service) CreateToken(ctx context.Context, name string, role Role) (plai
 		return "", TokenRecord{}, err
 	}
 	hash := hashToken(plaintext)
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO api_tokens(token_hash, name, role, created_at)
-		VALUES (?, ?, ?, ?)`, hash, name, string(role), now)
+	createdAt := time.Now().UTC()
+	id, err := s.tokens.Create(ctx, hash, name, role, createdAt)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return "", TokenRecord{}, fmt.Errorf("token name %q already exists", name)
 		}
 		return "", TokenRecord{}, err
 	}
-	id, _ := res.LastInsertId()
-	rec = TokenRecord{ID: id, Name: name, Role: role, CreatedAt: time.Now().UTC()}
+	rec = TokenRecord{ID: id, Name: name, Role: role, CreatedAt: createdAt}
 	return plaintext, rec, nil
 }
 
 // ListTokens returns active and revoked token metadata.
 func (s *Service) ListTokens(ctx context.Context) ([]TokenRecord, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, role, created_at, revoked_at
-		FROM api_tokens ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []TokenRecord
-	for rows.Next() {
-		var rec TokenRecord
-		var created string
-		var revoked sql.NullString
-		if err := rows.Scan(&rec.ID, &rec.Name, &rec.Role, &created, &revoked); err != nil {
-			return nil, err
-		}
-		rec.CreatedAt, _ = time.Parse(time.RFC3339, created)
-		if revoked.Valid {
-			t, _ := time.Parse(time.RFC3339, revoked.String)
-			rec.RevokedAt = &t
-		}
-		out = append(out, rec)
-	}
-	return out, rows.Err()
+	return s.tokens.List(ctx)
 }
 
 // RevokeByID marks a token revoked.
 func (s *Service) RevokeByID(ctx context.Context, id int64) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := s.db.ExecContext(ctx, `UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, now, id)
+	revoked, err := s.tokens.Revoke(ctx, id, time.Now().UTC())
 	if err != nil {
 		return err
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
+	if !revoked {
 		return fmt.Errorf("token %d not found or already revoked", id)
 	}
 	return nil
@@ -204,9 +180,7 @@ func (s *Service) RevokeByID(ctx context.Context, id int64) error {
 
 // ActiveCount returns non-revoked token count.
 func (s *Service) ActiveCount(ctx context.Context) (int, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE revoked_at IS NULL`).Scan(&n)
-	return n, err
+	return s.tokens.ActiveCount(ctx)
 }
 
 // Allows checks whether role may perform method on path.

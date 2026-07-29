@@ -116,7 +116,7 @@ func Open(opts Options) (result *Database, err error) {
 	db.runtime = &Runtime{
 		database: db,
 		auditLog: opts.AuditLogger,
-		auth:     auth.NewService(store.Database(), opts.AuthEnabled),
+		auth:     auth.NewService(store.TokenRepository(), opts.AuthEnabled),
 	}
 	db.maintenance = &Maintenance{database: db}
 	db.events = &Events{database: db}

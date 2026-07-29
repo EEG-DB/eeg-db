@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -179,11 +180,10 @@ func TestStudyDeletionResumesAfterReopen(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, database.DeleteStudy(context.Background(), study.StudyID))
 
-	var state string
-	require.NoError(t, database.store.Database().QueryRow(
-		`SELECT deletion_state FROM studies WHERE study_id = ?`, study.StudyID,
-	).Scan(&state))
-	assert.Equal(t, "gc_pending", state)
+	deletions, err := database.store.ListStudyDeletions(context.Background())
+	require.NoError(t, err)
+	require.Len(t, deletions, 1)
+	assert.Equal(t, meta.DeletionGCPending, deletions[0].State)
 	require.NoError(t, database.Close())
 
 	database, err = Open(options)
@@ -193,9 +193,7 @@ func TestStudyDeletionResumesAfterReopen(t *testing.T) {
 	require.Error(t, err)
 
 	require.NoError(t, database.Maintenance().RunStorageGC(context.Background()))
-	var count int
-	require.NoError(t, database.store.Database().QueryRow(
-		`SELECT COUNT(*) FROM studies WHERE study_id = ?`, study.StudyID,
-	).Scan(&count))
-	assert.Zero(t, count)
+	deletions, err = database.store.ListStudyDeletions(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, deletions)
 }
