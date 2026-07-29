@@ -1307,7 +1307,7 @@ paths:
       summary: Get a study
       tags:
       - studies
-    put:
+    patch:
       consumes:
       - application/json
       description: Update study name, attributes, or channels

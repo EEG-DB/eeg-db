@@ -213,7 +213,7 @@ message SearchStudiesResponse {
 
 message UpdateStudyRequest {
   string study_id = 1;
-  string name = 2;
+  optional string name = 2;
   StudyAttributes attributes = 3;
   repeated ChannelDefinition channels = 4;
 }

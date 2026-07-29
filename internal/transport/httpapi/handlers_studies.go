@@ -212,9 +212,9 @@ func (s *databaseScope) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 // UpdateStudyRequest represents the request body for updating a study
 // @Description Request body for updating a study
 type UpdateStudyRequest struct {
-	Name       string              `json:"name" example:"Updated Name"`
-	Attributes domain.StudyAttrs   `json:"attributes"`
-	Channels   []domain.ChannelDef `json:"channels"`
+	Name       *string              `json:"name,omitempty" example:"Updated Name"`
+	Attributes *domain.StudyAttrs   `json:"attributes,omitempty"`
+	Channels   *[]domain.ChannelDef `json:"channels,omitempty"`
 }
 
 // handleUpdateStudy updates a study's metadata
@@ -229,7 +229,7 @@ type UpdateStudyRequest struct {
 // @Failure      400      {object}  map[string]string
 // @Failure      404      {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
-// @Router       /api/v1/databases/{databaseID}/studies/{studyID} [put]
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID} [patch]
 func (s *databaseScope) handleUpdateStudy(w http.ResponseWriter, r *http.Request) {
 	studyID := r.PathValue("studyID")
 	studyID = strings.Split(studyID, "/")[0]
@@ -238,35 +238,20 @@ func (s *databaseScope) handleUpdateStudy(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	var req struct {
-		Name       string              `json:"name"`
-		Attributes domain.StudyAttrs   `json:"attributes"`
-		Channels   []domain.ChannelDef `json:"channels"`
-	}
+	var req UpdateStudyRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
 
-	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
-	if err != nil {
-		writeServiceError(w, err)
-		return
-	}
-
-	update := domain.StudyMetadataUpdate{}
-	if req.Name != "" {
-		update.Name = &req.Name
-	}
-	if req.Attributes.Lab != "" || len(req.Attributes.Custom) > 0 {
-		update.Attributes = &req.Attributes
-	}
-	if len(req.Channels) > 0 {
+	if req.Channels != nil {
 		writeError(w, http.StatusBadRequest, "channel definitions are immutable after study creation")
 		return
 	}
 
-	study, err = s.services.UpdateStudyMetadata(r.Context(), studyID, update)
+	study, err := s.services.UpdateStudyMetadata(r.Context(), studyID, domain.StudyMetadataUpdate{
+		Name: req.Name, Attributes: req.Attributes,
+	})
 	if err != nil {
 		writeServiceError(w, err)
 		return

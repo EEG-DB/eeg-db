@@ -38,6 +38,20 @@ func TestProtobufTCPWriteReadAndEvents(t *testing.T) {
 	studyID := create.GetCreateStudyResponse().GetStudy().GetStudyId()
 	require.NotEmpty(t, studyID)
 
+	requestID++
+	emptyName := ""
+	update := exchange(t, conn, reader, envelope(requestID, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_UpdateStudyRequest{UpdateStudyRequest: &protocolv1.UpdateStudyRequest{
+			StudyId: studyID,
+			Name:    &emptyName,
+			Attributes: &protocolv1.StudyAttributes{
+				DeviceType: "tcp-device",
+			},
+		}},
+	}))
+	assert.Empty(t, update.GetUpdateStudyResponse().GetStudy().GetName())
+	assert.Equal(t, "tcp-device", update.GetUpdateStudyResponse().GetStudy().GetAttributes().GetDeviceType())
+
 	samples := []float32{1.25, 2.5, 3.75}
 	raw := make([]byte, len(samples)*4)
 	for i, value := range samples {

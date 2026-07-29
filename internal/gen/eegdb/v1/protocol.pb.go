@@ -2082,7 +2082,7 @@ func (x *SearchStudiesResponse) GetStudies() []*Study {
 type UpdateStudyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	StudyId       string                 `protobuf:"bytes,1,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Name          *string                `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
 	Attributes    *StudyAttributes       `protobuf:"bytes,3,opt,name=attributes,proto3" json:"attributes,omitempty"`
 	Channels      []*ChannelDefinition   `protobuf:"bytes,4,rep,name=channels,proto3" json:"channels,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2127,8 +2127,8 @@ func (x *UpdateStudyRequest) GetStudyId() string {
 }
 
 func (x *UpdateStudyRequest) GetName() string {
-	if x != nil {
-		return x.Name
+	if x != nil && x.Name != nil {
+		return *x.Name
 	}
 	return ""
 }
@@ -3982,14 +3982,15 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"B\n" +
 	"\x15SearchStudiesResponse\x12)\n" +
-	"\astudies\x18\x01 \x03(\v2\x0f.eegdb.v1.StudyR\astudies\"\xb7\x01\n" +
+	"\astudies\x18\x01 \x03(\v2\x0f.eegdb.v1.StudyR\astudies\"\xc5\x01\n" +
 	"\x12UpdateStudyRequest\x12\x19\n" +
-	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
+	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x17\n" +
+	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x129\n" +
 	"\n" +
 	"attributes\x18\x03 \x01(\v2\x19.eegdb.v1.StudyAttributesR\n" +
 	"attributes\x127\n" +
-	"\bchannels\x18\x04 \x03(\v2\x1b.eegdb.v1.ChannelDefinitionR\bchannels\"<\n" +
+	"\bchannels\x18\x04 \x03(\v2\x1b.eegdb.v1.ChannelDefinitionR\bchannelsB\a\n" +
+	"\x05_name\"<\n" +
 	"\x13UpdateStudyResponse\x12%\n" +
 	"\x05study\x18\x01 \x01(\v2\x0f.eegdb.v1.StudyR\x05study\"/\n" +
 	"\x12DeleteStudyRequest\x12\x19\n" +
@@ -4370,6 +4371,7 @@ func file_eegdb_v1_protocol_proto_init() {
 		(*Envelope_StatsResponse)(nil),
 		(*Envelope_ErrorResponse)(nil),
 	}
+	file_eegdb_v1_protocol_proto_msgTypes[20].OneofWrappers = []any{}
 	file_eegdb_v1_protocol_proto_msgTypes[32].OneofWrappers = []any{}
 	file_eegdb_v1_protocol_proto_msgTypes[37].OneofWrappers = []any{}
 	type x struct{}

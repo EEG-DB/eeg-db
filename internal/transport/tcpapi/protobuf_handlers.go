@@ -100,9 +100,8 @@ func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, request
 		return nil, invalidProtobufRequest("study_id is required")
 	}
 	update := domain.StudyMetadataUpdate{}
-	if request.GetName() != "" {
-		name := request.GetName()
-		update.Name = &name
+	if request.Name != nil {
+		update.Name = request.Name
 	}
 	if request.GetAttributes() != nil {
 		attrs := attrsFromProto(request.GetAttributes())

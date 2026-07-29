@@ -39,7 +39,7 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	handle("GET "+prefix+"/studies", (*databaseScope).handleListStudies)
 	handle("POST "+prefix+"/studies", (*databaseScope).handleCreateStudy)
 	handle("GET "+prefix+"/studies/{studyID}", (*databaseScope).handleGetStudy)
-	handle("PUT "+prefix+"/studies/{studyID}", (*databaseScope).handleUpdateStudy)
+	handle("PATCH "+prefix+"/studies/{studyID}", (*databaseScope).handleUpdateStudy)
 	handle("DELETE "+prefix+"/studies/{studyID}", (*databaseScope).handleDeleteStudy)
 
 	handle("POST "+prefix+"/studies/{studyID}/export", (*databaseScope).handleExportEDF)

@@ -247,7 +247,7 @@ func TestAPIUpdateStudy(t *testing.T) {
 		"name": "Old",
 	})
 
-	rr := makeRequest(t, server, http.MethodPut, "/api/v1/studies/"+created.StudyID, map[string]interface{}{
+	rr := makeRequest(t, server, http.MethodPatch, "/api/v1/studies/"+created.StudyID, map[string]interface{}{
 		"name": "New",
 	})
 	assert.Equal(t, http.StatusOK, rr.Code)
@@ -255,6 +255,46 @@ func TestAPIUpdateStudy(t *testing.T) {
 	var study domain.Study
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
 	assert.Equal(t, "New", study.Name)
+}
+
+func TestAPIUpdateStudyUsesExplicitPatchFields(t *testing.T) {
+	server, _ := setupTestServer(t)
+
+	created := postStudy(t, server, map[string]interface{}{
+		"name": "Original",
+		"attributes": map[string]interface{}{
+			"lab": "old-lab",
+		},
+	})
+
+	rr := makeRequest(t, server, http.MethodPatch, "/api/v1/studies/"+created.StudyID, map[string]interface{}{
+		"attributes": map[string]interface{}{
+			"device_type": "EEG-128",
+			"paradigm":    "resting",
+		},
+	})
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	var study domain.Study
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
+	assert.Equal(t, "Original", study.Name)
+	assert.Empty(t, study.Attributes.Lab)
+	assert.Equal(t, "EEG-128", study.Attributes.DeviceType)
+	assert.Equal(t, "resting", study.Attributes.Paradigm)
+
+	rr = makeRequest(t, server, http.MethodPatch, "/api/v1/studies/"+created.StudyID, map[string]interface{}{
+		"name":       "",
+		"attributes": map[string]interface{}{},
+	})
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	study = domain.Study{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
+	assert.Empty(t, study.Name)
+	assert.Empty(t, study.Attributes)
+
+	rr = makeRequest(t, server, http.MethodPatch, "/api/v1/studies/"+created.StudyID, map[string]interface{}{
+		"channels": []interface{}{},
+	})
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
 }
 
 func TestAPIDeleteStudy(t *testing.T) {
