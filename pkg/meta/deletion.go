@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 )
@@ -27,47 +28,47 @@ func (s *Store) PrepareStudyDeletion(ctx context.Context, studyID string, delete
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin study deletion: %w", err)
-	}
-	defer tx.Rollback()
-	candidate, err := loadDeletionCandidate(ctx, tx, studyID)
-	if err == sql.ErrNoRows {
-		return nil, errdefs.NotFound("study", studyID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if candidate.State == DeletionActive {
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE studies SET deletion_state = ?, updated_at = ? WHERE study_id = ?`,
-			DeletionDeleting, deletedAt.UTC().Format(time.RFC3339Nano), studyID,
-		); err != nil {
-			return nil, fmt.Errorf("mark study deleting: %w", err)
+	var candidate *DeletionCandidate
+	err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		var err error
+		candidate, err = loadDeletionCandidate(ctx, tx, studyID)
+		if err == sql.ErrNoRows {
+			return errdefs.NotFound("study", studyID)
 		}
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE study_sstable_files SET tombstone = 1 WHERE study_id = ?`,
-			studyID,
-		); err != nil {
-			return nil, fmt.Errorf("retire study sstables: %w", err)
+		if err != nil {
+			return err
 		}
-		for _, ref := range candidate.Study.SSTableFiles {
-			if ref.FilePath == "" {
-				continue
+		if candidate.State == DeletionActive {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE studies SET deletion_state = ?, updated_at = ? WHERE study_id = ?`,
+				DeletionDeleting, deletedAt.UTC().Format(time.RFC3339Nano), studyID,
+			); err != nil {
+				return fmt.Errorf("mark study deleting: %w", err)
 			}
 			if _, err := tx.ExecContext(ctx,
-				`INSERT OR REPLACE INTO pending_gc(file_path, deleted_at) VALUES (?, ?)`,
-				ref.FilePath, deletedAt.UTC().Format(time.RFC3339),
+				`UPDATE study_sstable_files SET tombstone = 1 WHERE study_id = ?`,
+				studyID,
 			); err != nil {
-				return nil, fmt.Errorf("enqueue study sstable gc: %w", err)
+				return fmt.Errorf("retire study sstables: %w", err)
 			}
-			ref.Tombstone = true
+			for _, ref := range candidate.Study.SSTableFiles {
+				if ref.FilePath == "" {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx,
+					`INSERT OR REPLACE INTO pending_gc(file_path, deleted_at) VALUES (?, ?)`,
+					ref.FilePath, deletedAt.UTC().Format(time.RFC3339),
+				); err != nil {
+					return fmt.Errorf("enqueue study sstable gc: %w", err)
+				}
+				ref.Tombstone = true
+			}
+			candidate.State = DeletionDeleting
 		}
-		candidate.State = DeletionDeleting
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit study deletion preparation: %w", err)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return candidate, nil
 }
@@ -131,44 +132,41 @@ func (s *Store) ListStudyDeletions(ctx context.Context) ([]*DeletionCandidate, e
 func (s *Store) FinalizeStudyDeletions(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin deletion finalization: %w", err)
-	}
-	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `
-		SELECT s.study_id
-		FROM studies s
-		WHERE s.deletion_state = ?
-		  AND NOT EXISTS (
-			SELECT 1
-			FROM study_sstable_files f
-			JOIN pending_gc g ON g.file_path = f.file_path
-			WHERE f.study_id = s.study_id
-		  )`,
-		DeletionGCPending,
-	)
-	if err != nil {
-		return fmt.Errorf("find completed study deletions: %w", err)
-	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
+	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `
+			SELECT s.study_id
+			FROM studies s
+			WHERE s.deletion_state = ?
+			  AND NOT EXISTS (
+				SELECT 1
+				FROM study_sstable_files f
+				JOIN pending_gc g ON g.file_path = f.file_path
+				WHERE f.study_id = s.study_id
+			  )`,
+			DeletionGCPending,
+		)
+		if err != nil {
+			return fmt.Errorf("find completed study deletions: %w", err)
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		if err := rows.Close(); err != nil {
 			return err
 		}
-		ids = append(ids, id)
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if err := deleteStudyTx(ctx, tx, id); err != nil {
-			return err
+		for _, id := range ids {
+			if err := deleteStudyTx(ctx, tx, id); err != nil {
+				return err
+			}
 		}
-	}
-	return tx.Commit()
+		return nil
+	})
 }
 
 func loadDeletionCandidate(ctx context.Context, q studyExecutor, studyID string) (*DeletionCandidate, error) {

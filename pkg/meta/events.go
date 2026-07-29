@@ -2,8 +2,10 @@ package meta
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
+	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 )
@@ -36,26 +38,20 @@ func (s *Store) mutateEvents(ctx context.Context, studyID, deletePredicate strin
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin event mutation: %w", err)
-	}
-	defer tx.Rollback()
-	exists, err := studyExists(ctx, tx, studyID)
-	if err != nil {
-		return fmt.Errorf("check study exists: %w", err)
-	}
-	if !exists {
-		return errdefs.NotFound("study", studyID)
-	}
-	if deletePredicate != "" {
-		args := append([]any{studyID}, deleteArgs...)
-		if _, err := tx.ExecContext(ctx, `DELETE FROM study_events WHERE study_id = ? AND `+deletePredicate, args...); err != nil {
-			return fmt.Errorf("replace study events: %w", err)
+	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		exists, err := studyExists(ctx, tx, studyID)
+		if err != nil {
+			return fmt.Errorf("check study exists: %w", err)
 		}
-	}
-	if err := insertStudyEventsTx(ctx, tx, studyID, events); err != nil {
-		return err
-	}
-	return tx.Commit()
+		if !exists {
+			return errdefs.NotFound("study", studyID)
+		}
+		if deletePredicate != "" {
+			args := append([]any{studyID}, deleteArgs...)
+			if _, err := tx.ExecContext(ctx, `DELETE FROM study_events WHERE study_id = ? AND `+deletePredicate, args...); err != nil {
+				return fmt.Errorf("replace study events: %w", err)
+			}
+		}
+		return insertStudyEventsTx(ctx, tx, studyID, events)
+	})
 }

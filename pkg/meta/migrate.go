@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 )
 
 const schemaVersion = 3
@@ -195,39 +197,29 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return nil
 	}
 	if userVersion == 2 {
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			return fmt.Errorf("begin schema migration: %w", err)
-		}
-		defer tx.Rollback()
-		if _, err := tx.ExecContext(ctx,
-			`ALTER TABLE studies ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'`,
-		); err != nil {
-			return fmt.Errorf("add study deletion state: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
-			return fmt.Errorf("set metadata schema version: %w", err)
-		}
-		return tx.Commit()
+		return sqliteinfra.InTx(ctx, db, nil, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx,
+				`ALTER TABLE studies ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'`,
+			); err != nil {
+				return fmt.Errorf("add study deletion state: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+				return fmt.Errorf("set metadata schema version: %w", err)
+			}
+			return nil
+		})
 	}
 	if userVersion != 0 {
 		return fmt.Errorf("unsupported metadata schema version %d; expected %d", userVersion, schemaVersion)
 	}
 
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin schema initialization: %w", err)
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.ExecContext(ctx, currentSchema); err != nil {
-		return fmt.Errorf("initialize metadata schema: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
-		return fmt.Errorf("set metadata schema version: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit metadata schema: %w", err)
-	}
-	return nil
+	return sqliteinfra.InTx(ctx, db, nil, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, currentSchema); err != nil {
+			return fmt.Errorf("initialize metadata schema: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+			return fmt.Errorf("set metadata schema version: %w", err)
+		}
+		return nil
+	})
 }

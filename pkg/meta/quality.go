@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -21,20 +22,19 @@ func (s *Store) AddQualityAnnotation(ctx context.Context, annotation domain.Qual
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	var stored domain.QualityAnnotation
+	err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		var err error
+		stored, err = insertQualityAnnotationTx(ctx, tx, annotation)
+		if err != nil {
+			return err
+		}
+		return rebuildQualitySummariesTx(ctx, tx, annotation.StudyID, annotation.Algorithm, annotation.AlgorithmVersion)
+	})
 	if err != nil {
 		return domain.QualityAnnotation{}, err
 	}
-	defer tx.Rollback()
-
-	stored, err := insertQualityAnnotationTx(ctx, tx, annotation)
-	if err != nil {
-		return domain.QualityAnnotation{}, err
-	}
-	if err := rebuildQualitySummariesTx(ctx, tx, annotation.StudyID, annotation.Algorithm, annotation.AlgorithmVersion); err != nil {
-		return domain.QualityAnnotation{}, err
-	}
-	return stored, tx.Commit()
+	return stored, nil
 }
 
 // ReplaceAutoQualityAnnotations replaces automatic detector output for a study
@@ -46,31 +46,24 @@ func (s *Store) ReplaceAutoQualityAnnotations(ctx context.Context, studyID, algo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM quality_annotations WHERE study_id = ? AND source = ? AND algorithm = ? AND algorithm_version = ?`,
-		studyID, domain.QualitySourceAuto, algorithm, version,
-	); err != nil {
-		return fmt.Errorf("delete previous quality annotations: %w", err)
-	}
-	for _, annotation := range annotations {
-		annotation.StudyID = studyID
-		annotation.Source = domain.QualitySourceAuto
-		annotation.Algorithm = algorithm
-		annotation.AlgorithmVersion = version
-		if _, err := insertQualityAnnotationTx(ctx, tx, annotation); err != nil {
-			return err
+	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM quality_annotations WHERE study_id = ? AND source = ? AND algorithm = ? AND algorithm_version = ?`,
+			studyID, domain.QualitySourceAuto, algorithm, version,
+		); err != nil {
+			return fmt.Errorf("delete previous quality annotations: %w", err)
 		}
-	}
-	if err := rebuildQualitySummariesTx(ctx, tx, studyID, algorithm, version); err != nil {
-		return err
-	}
-	return tx.Commit()
+		for _, annotation := range annotations {
+			annotation.StudyID = studyID
+			annotation.Source = domain.QualitySourceAuto
+			annotation.Algorithm = algorithm
+			annotation.AlgorithmVersion = version
+			if _, err := insertQualityAnnotationTx(ctx, tx, annotation); err != nil {
+				return err
+			}
+		}
+		return rebuildQualitySummariesTx(ctx, tx, studyID, algorithm, version)
+	})
 }
 
 // QueryQualityAnnotations returns quality annotations matching the filter.

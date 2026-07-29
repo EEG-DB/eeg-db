@@ -71,28 +71,23 @@ func (s *Store) Create(ctx context.Context, study *domain.Study) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		exists, err := studyExists(ctx, tx, study.StudyID)
+		if err != nil {
+			return fmt.Errorf("check study exists: %w", err)
+		}
+		if exists {
+			storeLog.Warn("create study failed: already exists", "study_id", study.StudyID)
+			return errdefs.AlreadyExists("study", study.StudyID)
+		}
+		if err := insertStudyTx(ctx, tx, study); err != nil {
+			storeLog.Error("save study failed", "study_id", study.StudyID, "err", err)
+			return err
+		}
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	exists, err := studyExists(ctx, tx, study.StudyID)
-	if err != nil {
-		return fmt.Errorf("check study exists: %w", err)
-	}
-	if exists {
-		storeLog.Warn("create study failed: already exists", "study_id", study.StudyID)
-		return errdefs.AlreadyExists("study", study.StudyID)
-	}
-
-	if err := insertStudyTx(ctx, tx, study); err != nil {
-		storeLog.Error("save study failed", "study_id", study.StudyID, "err", err)
 		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit create: %w", err)
 	}
 
 	storeLog.Debug("study created in store", "study_id", study.StudyID)
@@ -124,23 +119,19 @@ func (s *Store) Update(ctx context.Context, study *domain.Study) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	if err := updateStudyTx(ctx, tx, study); err != nil {
-		if err == errStudyNotFound {
-			storeLog.Warn("update study failed: not found", "study_id", study.StudyID)
-			return errdefs.NotFound("study", study.StudyID)
+	err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		if err := updateStudyTx(ctx, tx, study); err != nil {
+			if err == errStudyNotFound {
+				storeLog.Warn("update study failed: not found", "study_id", study.StudyID)
+				return errdefs.NotFound("study", study.StudyID)
+			}
+			storeLog.Error("save study failed", "study_id", study.StudyID, "err", err)
+			return err
 		}
-		storeLog.Error("save study failed", "study_id", study.StudyID, "err", err)
+		return nil
+	})
+	if err != nil {
 		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit update: %w", err)
 	}
 
 	storeLog.Debug("study updated in store", "study_id", study.StudyID)
@@ -156,27 +147,21 @@ func (s *Store) UpdateCatalog(ctx context.Context, study *domain.Study) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin catalog update: %w", err)
-	}
-	defer tx.Rollback()
-	if err := updateStudyBaseTx(ctx, tx, study); err != nil {
-		if err == errStudyNotFound {
-			return errdefs.NotFound("study", study.StudyID)
+	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		if err := updateStudyBaseTx(ctx, tx, study); err != nil {
+			if err == errStudyNotFound {
+				return errdefs.NotFound("study", study.StudyID)
+			}
+			return err
 		}
-		return err
-	}
-	if err := replaceStudyAttrsTx(ctx, tx, study.StudyID, study.Attributes.ToMap()); err != nil {
-		return err
-	}
-	if err := replaceStudyChannelsTx(ctx, tx, study.StudyID, study.Channels); err != nil {
-		return err
-	}
-	if err := replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile); err != nil {
-		return err
-	}
-	return tx.Commit()
+		if err := replaceStudyAttrsTx(ctx, tx, study.StudyID, study.Attributes.ToMap()); err != nil {
+			return err
+		}
+		if err := replaceStudyChannelsTx(ctx, tx, study.StudyID, study.Channels); err != nil {
+			return err
+		}
+		return replaceStudySourceFileTx(ctx, tx, study.StudyID, study.SourceFile)
+	})
 }
 
 // Delete removes a study and its dependent rows.
@@ -184,18 +169,10 @@ func (s *Store) Delete(ctx context.Context, studyID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	if err := deleteStudyTx(ctx, tx, studyID); err != nil {
+	if err := sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		return deleteStudyTx(ctx, tx, studyID)
+	}); err != nil {
 		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit delete: %w", err)
 	}
 
 	storeLog.Debug("study deleted from store", "study_id", studyID)

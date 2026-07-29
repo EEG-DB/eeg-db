@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 )
@@ -85,25 +86,16 @@ func (s *Store) mutateStorage(ctx context.Context, studyID string, mutation func
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin storage mutation: %w", err)
-	}
-	defer tx.Rollback()
-	exists, err := studyExists(ctx, tx, studyID)
-	if err != nil {
-		return fmt.Errorf("check study exists: %w", err)
-	}
-	if !exists {
-		return errdefs.NotFound("study", studyID)
-	}
-	if err := mutation(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit storage mutation: %w", err)
-	}
-	return nil
+	return sqliteinfra.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		exists, err := studyExists(ctx, tx, studyID)
+		if err != nil {
+			return fmt.Errorf("check study exists: %w", err)
+		}
+		if !exists {
+			return errdefs.NotFound("study", studyID)
+		}
+		return mutation(tx)
+	})
 }
 
 func insertSSTableRefTx(ctx context.Context, tx *sql.Tx, studyID string, ref domain.SSTableRef) error {
