@@ -8,6 +8,7 @@ type HTTPServices struct {
 	StudyService
 	FileTransferService
 	SignalReadService
+	SignalQueryService
 	SignalWriteService
 	EventService
 	QualityService
@@ -21,6 +22,7 @@ type HTTPServices struct {
 type TCPServices struct {
 	TCPStudyService
 	TCPSignalReadService
+	SignalQueryService
 	TCPSignalWriteService
 	TCPEventService
 	TCPRuntimeService

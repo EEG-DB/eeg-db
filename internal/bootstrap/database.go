@@ -98,8 +98,9 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 		FileTransferService: application.NewFileTransferService(
 			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database.GetStudy),
 		),
-		SignalReadService: database, SignalWriteService: database,
-		EventService: database.Events(), QualityService: database.Quality(),
+		SignalReadService: database, SignalQueryService: application.NewSignalQueryService(database, database),
+		SignalWriteService: database,
+		EventService:       database.Events(), QualityService: database.Quality(),
 		MaintenanceService: database.Maintenance(), RuntimeService: runtime,
 		AnalysisService: application.NewAnalysisService(database.Events(), database),
 		AuthService:     runtime.Auth(),
@@ -110,8 +111,10 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 func TCPServices(database *db.Database) application.TCPServices {
 	runtime := database.Runtime()
 	return application.TCPServices{
-		TCPStudyService: database, TCPSignalReadService: database, TCPSignalWriteService: database,
-		TCPEventService: database.Events(), TCPRuntimeService: runtime,
+		TCPStudyService: database, TCPSignalReadService: database,
+		SignalQueryService:    application.NewSignalQueryService(database, database),
+		TCPSignalWriteService: database,
+		TCPEventService:       database.Events(), TCPRuntimeService: runtime,
 		AuthService: runtime.Auth(),
 	}
 }

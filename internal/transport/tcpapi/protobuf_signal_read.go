@@ -7,6 +7,7 @@ import (
 	"net"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
@@ -83,56 +84,32 @@ func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn n
 		return nil, invalidProtobufRequest("end_index must be >= start_index")
 	}
 
-	if request.DownsampleFactor != nil {
-		if len(references) > 0 {
-			return nil, invalidProtobufRequest("reference channels cannot be combined with downsample")
-		}
-		factor := request.GetDownsampleFactor()
-		if factor == 0 || factor > math.MaxInt32 {
-			return nil, invalidProtobufRequest("downsample_factor out of range: %d", factor)
-		}
-		if !useIndex {
-			study, getErr := s.services.GetStudyMetadata(ctx, request.GetStudyId())
-			if getErr != nil {
-				return nil, protobufServiceError(getErr)
-			}
-			startIndex, endIndex = study.StartIndex, study.EndIndex
-			if endIndex == 0 {
-				endIndex = math.MaxUint64
-			}
-		}
-		method := request.GetDownsampleMethod()
-		if method == "" {
-			method = "mean"
-		}
-		samples, effectiveRate, queryErr := s.services.QueryChannelDownsample(ctx, request.GetStudyId(), channelID, startIndex, endIndex, int(factor), method)
-		if queryErr != nil {
-			return nil, protobufServiceError(queryErr)
-		}
-		raw, count, dataType, encodeErr := encodeSampleBytes(samples)
-		if encodeErr != nil {
-			return nil, protobufServiceError(encodeErr)
-		}
-		return queryChannelEnvelope(request, startIndex, raw, count, dataType, false, "", nil, factor, effectiveRate), nil
+	factor := request.GetDownsampleFactor()
+	if request.DownsampleFactor != nil && (factor == 0 || factor > math.MaxInt32) {
+		return nil, invalidProtobufRequest("downsample_factor out of range: %d", factor)
 	}
-
-	dataType, err := s.services.GetChannelDataType(ctx, request.GetStudyId(), channelID)
+	result, err := s.services.QuerySignal(ctx, application.SignalQuery{
+		StudyID: request.GetStudyId(), ChannelID: channelID,
+		UseIndex: useIndex, StartIndex: startIndex, EndIndex: endIndex,
+		StartTimeUS: request.GetStartTimeUs(), EndTimeUS: request.GetEndTimeUs(),
+		Physical: request.GetPhysical(), References: references,
+		Downsample: int(factor), DownsampleMethod: request.GetDownsampleMethod(),
+	})
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
-	samples, physical, unit, err := s.queryProtobufChannel(ctx, request, channelID, references, dataType, useIndex, useTime)
-	if err != nil {
-		return nil, err
-	}
-	raw, count, wireType, err := encodeSampleBytes(samples)
+	raw, count, wireType, err := encodeSampleBytes(result.Samples)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
 	s.services.Audit("query_channel", request.GetStudyId(), map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
-		"sample_count": count, "data_type": dataType, "physical": physical, "references": references,
+		"sample_count": count, "data_type": result.DataType, "physical": request.GetPhysical(), "references": references,
 	})
-	return queryChannelEnvelope(request, startIndex, raw, count, wireType, physical, unit, request.GetReferenceChannelIds(), 0, 0), nil
+	return queryChannelEnvelope(
+		request, startIndex, raw, count, wireType, request.GetPhysical(), result.Unit,
+		request.GetReferenceChannelIds(), uint32(result.DownsampleFactor), result.EffectiveSampleRate,
+	), nil
 }
 
 func validateProtobufRead(studyID string, rawChannelID uint32, startIndex uint64, sampleCount uint32) (uint16, uint64, error) {
