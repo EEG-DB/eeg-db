@@ -47,6 +47,17 @@ func (s *Quality) QualitySummaries(ctx context.Context, studyID string) ([]domai
 	return s.store.QualitySummaries(ctx, studyID)
 }
 
+// QueryQualityOverview returns annotations and rollups from one metadata snapshot.
+func (s *Quality) QueryQualityOverview(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, []domain.QualitySummary, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	if err := s.store.RequireStudy(ctx, filter.StudyID); err != nil {
+		return nil, nil, err
+	}
+	return s.store.QueryQualityOverview(ctx, filter)
+}
+
 // QualityScore computes a quality score for a study, channel, or index range.
 func (s *Quality) QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error) {
 	if err := ctx.Err(); err != nil {

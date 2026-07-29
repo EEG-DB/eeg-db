@@ -72,7 +72,10 @@ func (s *Store) QueryQualityAnnotations(ctx context.Context, filter domain.Query
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return queryQualityAnnotations(ctx, s.db, filter)
+}
 
+func queryQualityAnnotations(ctx context.Context, q studyExecutor, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
 	query := `SELECT id, study_id, channel_id, start_index, end_index, start_time_us, end_time_us,
 		type, severity, confidence, source, algorithm, algorithm_version, metrics_json,
 		created_at, updated_at, reviewed_by, review_note
@@ -112,7 +115,7 @@ func (s *Store) QueryQualityAnnotations(ctx context.Context, filter domain.Query
 	}
 	query += ` ORDER BY start_index, channel_id, id`
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -136,8 +139,11 @@ func (s *Store) QualitySummaries(ctx context.Context, studyID string) ([]domain.
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return queryQualitySummaries(ctx, s.db, studyID)
+}
 
-	rows, err := s.db.QueryContext(ctx, `SELECT study_id, channel_id, annotation_count, bad_count, unusable_count,
+func queryQualitySummaries(ctx context.Context, q studyExecutor, studyID string) ([]domain.QualitySummary, error) {
+	rows, err := q.QueryContext(ctx, `SELECT study_id, channel_id, annotation_count, bad_count, unusable_count,
 		bad_sample_count, unusable_sample_count, worst_severity, last_quality_scan_at,
 		algorithm, algorithm_version, updated_at
 		FROM quality_summaries WHERE study_id = ? ORDER BY channel_id`, studyID)
@@ -155,6 +161,28 @@ func (s *Store) QualitySummaries(ctx context.Context, studyID string) ([]domain.
 		out = append(out, summary)
 	}
 	return out, rows.Err()
+}
+
+// QueryQualityOverview returns annotations and summaries from one read snapshot.
+func (s *Store) QueryQualityOverview(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, []domain.QualitySummary, error) {
+	if filter.StudyID == "" {
+		return nil, nil, fmt.Errorf("study ID is required")
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var annotations []domain.QualityAnnotation
+	var summaries []domain.QualitySummary
+	err := s.db.View(ctx, func(tx *sql.Tx) error {
+		var err error
+		annotations, err = queryQualityAnnotations(ctx, tx, filter)
+		if err != nil {
+			return err
+		}
+		summaries, err = queryQualitySummaries(ctx, tx, filter.StudyID)
+		return err
+	})
+	return annotations, summaries, err
 }
 
 // DeleteStudyQuality removes all quality metadata for a study.

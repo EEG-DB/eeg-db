@@ -11,8 +11,15 @@ import (
 
 type qualityOperationsStub struct {
 	QualityOperations
-	added       []domain.QualityAnnotation
-	annotations []domain.QualityAnnotation
+	added         []domain.QualityAnnotation
+	annotations   []domain.QualityAnnotation
+	summaries     []domain.QualitySummary
+	overviewCalls int
+}
+
+func (s *qualityOperationsStub) QueryQualityOverview(_ context.Context, _ domain.QueryQualityFilter) ([]domain.QualityAnnotation, []domain.QualitySummary, error) {
+	s.overviewCalls++
+	return s.annotations, s.summaries, nil
 }
 
 func (s *qualityOperationsStub) AddQualityAnnotation(_ context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
@@ -92,5 +99,28 @@ func TestQualityServiceOwnsSignalFilterPolicy(t *testing.T) {
 	})
 	if !errors.Is(err, errdefs.ErrInvalidArgument) {
 		t.Fatalf("error = %v, want invalid argument", err)
+	}
+}
+
+func TestQualityServiceReturnsOneOverviewSnapshot(t *testing.T) {
+	operations := &qualityOperationsStub{
+		annotations: []domain.QualityAnnotation{{StudyID: "study", Type: domain.QualityTypeFlatline}},
+		summaries:   []domain.QualitySummary{{StudyID: "study", AnnotationCount: 1}},
+	}
+	service := NewQualityService(
+		channelExportStudyStub{study: &domain.StudyMetadata{StudyID: "study"}},
+		operations,
+	)
+
+	overview, err := service.QueryQualityOverview(context.Background(), domain.QueryQualityFilter{StudyID: "study"})
+
+	if err != nil {
+		t.Fatalf("QueryQualityOverview: %v", err)
+	}
+	if overview.Count != 1 || len(overview.Annotations) != 1 || len(overview.Summaries) != 1 {
+		t.Fatalf("unexpected overview: %+v", overview)
+	}
+	if operations.overviewCalls != 1 {
+		t.Fatalf("overview calls = %d, want 1", operations.overviewCalls)
 	}
 }

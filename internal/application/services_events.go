@@ -69,6 +69,7 @@ type QualityOperations interface {
 	QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
 	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
 	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
+	QueryQualityOverview(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, []domain.QualitySummary, error)
 	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
 }
 
@@ -83,6 +84,14 @@ type QualityService interface {
 	QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
 	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
 	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
+	QueryQualityOverview(ctx context.Context, filter domain.QueryQualityFilter) (QualityOverview, error)
 	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
 	ReviewSignalQuality(ctx context.Context, request SignalQualityReview) (SignalQualityDecision, error)
+}
+
+type QualityOverview struct {
+	StudyID     string                     `json:"study_id"`
+	Count       int                        `json:"count"`
+	Annotations []domain.QualityAnnotation `json:"annotations"`
+	Summaries   []domain.QualitySummary    `json:"summaries"`
 }

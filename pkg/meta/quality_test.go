@@ -59,6 +59,14 @@ func TestStoreQualityAnnotationsAndSummaries(t *testing.T) {
 	require.Len(t, summaries, 2)
 	assert.Equal(t, domain.QualitySeverityUnusable, summaries[0].WorstSeverity)
 	assert.Equal(t, 1, summaries[0].UnusableCount)
+
+	overviewAnnotations, overviewSummaries, err := store.QueryQualityOverview(
+		context.Background(),
+		domain.QueryQualityFilter{StudyID: study.StudyID, ChannelID: &ch, StartIndex: &start, EndIndex: &end},
+	)
+	require.NoError(t, err)
+	assert.Len(t, overviewAnnotations, 2)
+	assert.Equal(t, summaries, overviewSummaries)
 }
 
 func TestReplaceQualityScanRollsBackAnnotationsAndEventsTogether(t *testing.T) {

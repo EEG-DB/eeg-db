@@ -42,25 +42,15 @@ func (s *databaseScope) handleQueryQuality(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	annotations, err := s.services.QueryQualityAnnotations(r.Context(), filter)
-	if err != nil {
-		writeServiceError(w, err)
-		return
-	}
-	summaries, err := s.services.QualitySummaries(r.Context(), studyID)
+	overview, err := s.services.QueryQualityOverview(r.Context(), filter)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
 	s.auditRequest(r, audit.ActionQueryQuality, studyID, map[string]interface{}{
-		"count": len(annotations),
+		"count": overview.Count,
 	})
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"study_id":    studyID,
-		"count":       len(annotations),
-		"annotations": annotations,
-		"summaries":   summaries,
-	})
+	writeJSON(w, http.StatusOK, overview)
 }
 
 // handleAddQualityAnnotation godoc

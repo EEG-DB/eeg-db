@@ -73,6 +73,20 @@ func (s *qualityService) QualitySummaries(ctx context.Context, studyID string) (
 	return s.operations.QualitySummaries(ctx, studyID)
 }
 
+func (s *qualityService) QueryQualityOverview(ctx context.Context, filter domain.QueryQualityFilter) (QualityOverview, error) {
+	if err := s.validateFilter(ctx, filter); err != nil {
+		return QualityOverview{}, err
+	}
+	annotations, summaries, err := s.operations.QueryQualityOverview(ctx, filter)
+	if err != nil {
+		return QualityOverview{}, err
+	}
+	return QualityOverview{
+		StudyID: filter.StudyID, Count: len(annotations),
+		Annotations: annotations, Summaries: summaries,
+	}, nil
+}
+
 func (s *qualityService) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
 	if _, err := s.studies.GetStudyMetadata(ctx, studyID); err != nil {
 		return domain.QualityScanReport{}, err

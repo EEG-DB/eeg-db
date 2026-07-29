@@ -96,6 +96,26 @@ func (h *Handle) Update(ctx context.Context, fn func(*sql.Tx) error) error {
 	return nil
 }
 
+// View executes fn in a read-only transaction so related queries observe one
+// SQLite snapshot.
+func (h *Handle) View(ctx context.Context, fn func(*sql.Tx) error) error {
+	h.gate.RLock()
+	defer h.gate.RUnlock()
+
+	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("begin sqlite read transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit sqlite read transaction: %w", err)
+	}
+	return nil
+}
+
 // Checkpoint flushes the WAL into the main database and truncates the WAL file.
 func (h *Handle) Checkpoint(ctx context.Context) error {
 	h.gate.Lock()
