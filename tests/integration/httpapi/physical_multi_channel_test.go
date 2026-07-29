@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -52,6 +53,41 @@ func TestAPIMultiChannelQuery(t *testing.T) {
 	channels, ok := resp["channels"].([]interface{})
 	require.True(t, ok)
 	assert.Len(t, channels, 2)
+}
+
+func TestAPIMultiChannelQuerySupportsTypedChannels(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "multi typed",
+		"channels": []domain.ChannelDef{
+			{ChannelID: 0, Label: "F32", DataType: domain.DataTypeFLOAT32, SampleRate: 100},
+			{ChannelID: 1, Label: "I64", DataType: domain.DataTypeINT64, SampleRate: 100},
+		},
+	})
+	_, err := server.Database.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{
+		DataType: domain.DataTypeFLOAT32, Float32: []float32{1.5, 2.5},
+	})
+	require.NoError(t, err)
+	_, err = server.Database.WriteContinuousBatch(context.Background(), study.StudyID, 1, 0, domain.SampleBatch{
+		DataType: domain.DataTypeINT64, Int64: []int64{3, 4},
+	})
+	require.NoError(t, err)
+
+	rr := makeRequest(t, server, http.MethodGet,
+		"/api/v1/studies/"+study.StudyID+"/channels/data?ids=0,1&idx_start=0&idx_end=2", nil)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	var response struct {
+		Channels []struct {
+			DataType string `json:"data_type"`
+			Samples  []any  `json:"samples"`
+		} `json:"channels"`
+	}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &response))
+	require.Len(t, response.Channels, 2)
+	assert.Equal(t, "float32", response.Channels[0].DataType)
+	assert.Equal(t, "int64", response.Channels[1].DataType)
+	assert.Len(t, response.Channels[0].Samples, 2)
+	assert.Len(t, response.Channels[1].Samples, 2)
 }
 
 func TestAPIQueryChannelRereference(t *testing.T) {

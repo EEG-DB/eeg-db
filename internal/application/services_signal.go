@@ -44,7 +44,8 @@ type MultiChannelSignalReadService interface {
 	QueryChannelsByIndex(ctx context.Context, studyID string, channelIDs []uint16, startIndex, endIndex uint64, physical bool, referenceIDs []uint16) ([]query.ChannelResult, error)
 }
 
-// SignalReadService is the complete HTTP signal query boundary.
+// SignalReadService is the complete database-facing signal read capability
+// used to compose higher-level application query services.
 type SignalReadService interface {
 	SignalMetadataService
 	Int16SignalReadService

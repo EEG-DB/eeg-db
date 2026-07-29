@@ -100,9 +100,10 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 		FileTransferService: application.NewFileTransferService(
 			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database.GetStudy),
 		),
-		SignalReadService: database, SignalQueryService: signalQueries,
-		SignalWriteService: database,
-		EventService:       database.Events(), QualityService: qualityService,
+		SignalQueryService:      signalQueries,
+		MultiSignalQueryService: application.NewMultiSignalQueryService(database, signalQueries),
+		SignalWriteService:      database,
+		EventService:            database.Events(), QualityService: qualityService,
 		MaintenanceService: database.Maintenance(), RuntimeService: runtime,
 		AnalysisService:      application.NewAnalysisService(database.Events(), database, qualityService),
 		ChannelExportService: application.NewChannelExportService(database, signalQueries),

@@ -7,8 +7,8 @@ package application
 type HTTPServices struct {
 	StudyService
 	FileTransferService
-	SignalReadService
 	SignalQueryService
+	MultiSignalQueryService
 	SignalWriteService
 	EventService
 	QualityService

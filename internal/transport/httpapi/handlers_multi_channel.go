@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // handleQueryMultiChannel queries multiple channels: GET .../channels/data?ids=0,1,2
@@ -67,10 +67,6 @@ func (s *databaseScope) handleQueryMultiChannel(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if s.rejectIndexWindowTooLarge(w, startIndex, endIndex, len(channelIDs)) {
-		return
-	}
-
 	physical := q.Get("physical") == "1" || strings.EqualFold(q.Get("physical"), "true")
 	referenceIDs, err := parseReferenceQuery(q)
 	if err != nil {
@@ -78,30 +74,28 @@ func (s *databaseScope) handleQueryMultiChannel(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	results, err := s.services.QueryChannelsByIndex(r.Context(), studyID, channelIDs, startIndex, endIndex, physical, referenceIDs)
+	result, err := s.services.QuerySignals(r.Context(), application.MultiSignalQuery{
+		StudyID: studyID, ChannelIDs: channelIDs,
+		StartIndex: startIndex, EndIndex: endIndex,
+		Physical: physical, References: referenceIDs,
+		MaxSamples: s.maxQuerySamples,
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	totalSamples := 0
-	for _, res := range results {
-		totalSamples += res.SampleCount
-	}
-	if s.rejectIfQueryTooLarge(w, totalSamples) {
+		writeServiceError(w, err)
 		return
 	}
 
 	s.auditRequest(r, audit.ActionQueryChannels, studyID, map[string]interface{}{
 		"channel_ids":   channelIDs,
-		"idx_start":     startIndex,
-		"idx_end":       endIndex,
-		"sample_count":  totalSamples,
+		"idx_start":     result.StartIndex,
+		"idx_end":       result.EndIndex,
+		"sample_count":  result.SampleCount,
 		"physical":      physical,
 		"reference_ids": referenceIDs,
 	})
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"study_id": studyID,
-		"channels": results,
+		"channels": result.Channels,
 	})
 }
 
@@ -161,25 +155,4 @@ func parseReferenceQuery(q url.Values) ([]uint16, error) {
 		return nil, nil
 	}
 	return ids, nil
-}
-
-func physicalResponse(study *domain.StudyMetadata, channelID uint16, samples []int16) map[string]interface{} {
-	physMin, physMax := -500.0, 500.0
-	unit := "uV"
-	for _, ch := range study.Channels {
-		if ch.ChannelID == channelID {
-			physMin, physMax = ch.PhysicalMin, ch.PhysicalMax
-			if ch.Unit != "" {
-				unit = ch.Unit
-			}
-			break
-		}
-	}
-	phys := domain.Int16SamplesToPhysical(samples, physMin, physMax)
-	return map[string]interface{}{
-		"sample_count": len(phys),
-		"data_type":    "physical",
-		"unit":         unit,
-		"samples":      phys,
-	}
 }
