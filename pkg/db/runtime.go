@@ -66,32 +66,15 @@ func (r *Runtime) Stats(ctx context.Context) (map[string]interface{}, error) {
 
 // StorageStats returns lightweight SSTable reference statistics from metadata.
 func (r *Runtime) StorageStats(ctx context.Context) (map[string]interface{}, error) {
-	referenced := 0
-	tombstoned := 0
-	remoteOnly := 0
-	var bytes int64
-	studies, err := r.database.store.GetAll(ctx)
+	stats, err := r.database.store.SSTableStats(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, study := range studies {
-		for _, ref := range study.SSTableFiles {
-			if ref.Tombstone {
-				tombstoned++
-				continue
-			}
-			referenced++
-			bytes += ref.DataSize
-			if ref.RemoteKey != "" {
-				remoteOnly++
-			}
-		}
-	}
 	return map[string]interface{}{
-		"referenced_sstables":  referenced,
-		"tombstoned_sstables":  tombstoned,
-		"remote_only_sstables": remoteOnly,
-		"referenced_bytes":     bytes,
+		"referenced_sstables":  stats.Referenced,
+		"tombstoned_sstables":  stats.Tombstoned,
+		"remote_only_sstables": stats.RemoteOnly,
+		"referenced_bytes":     stats.ActiveBytes,
 	}, nil
 }
 
