@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,7 +26,7 @@ func TestManagerOwnsAccessAndAuditFiles(t *testing.T) {
 	require.NoError(t, err)
 
 	manager.AccessLogger("http.access").Info("http access", "path", "/health")
-	manager.AuditLogger().Log("read", "study-1", nil)
+	manager.AuditLogger().Log(audit.Event{Action: "read", StudyID: "study-1"})
 	require.NoError(t, manager.Close())
 
 	accessData, err := os.ReadFile(accessPath)
@@ -48,8 +49,8 @@ func TestManagerRotatesAuditFile(t *testing.T) {
 	require.NoError(t, err)
 
 	detail := map[string]interface{}{"payload": strings.Repeat("x", 700*1024)}
-	manager.AuditLogger().Log("first", "study-1", detail)
-	manager.AuditLogger().Log("second", "study-1", detail)
+	manager.AuditLogger().Log(audit.Event{Action: "first", StudyID: "study-1", Detail: detail})
+	manager.AuditLogger().Log(audit.Event{Action: "second", StudyID: "study-1", Detail: detail})
 	require.NoError(t, manager.Close())
 
 	current, err := os.ReadFile(path)
