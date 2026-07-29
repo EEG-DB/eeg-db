@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
@@ -189,23 +190,24 @@ func (s *databaseScope) handleExportChannelArrow(w http.ResponseWriter, r *http.
 		}
 		endIndex = n
 	}
-	study, err := s.services.GetStudyMetadata(r.Context(), studyID)
+	result, err := s.services.QueryChannelExport(r.Context(), application.ChannelExportQuery{
+		StudyID: studyID, ChannelID: channelID,
+		StartIndex: startIndex, EndIndex: endIndex,
+		MaxSamples: s.maxQuerySamples,
+	})
 	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+		writeServiceError(w, err)
 		return
 	}
-	if endIndex == 0 {
-		endIndex = study.EndIndex
-	}
-	data, err := exportChannelArrow(r.Context(), s.services, study, channelID, startIndex, endIndex)
+	data, err := encodeChannelArrow(result)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	s.auditRequest(r, audit.ActionExportArrow, studyID, map[string]interface{}{
 		"channel_id": channelID,
-		"idx_start":  startIndex,
-		"idx_end":    endIndex,
+		"idx_start":  result.StartIndex,
+		"idx_end":    result.EndIndex,
 		"bytes":      len(data),
 	})
 	w.Header().Set("Content-Type", "application/vnd.apache.arrow.stream")

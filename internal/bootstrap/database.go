@@ -93,17 +93,19 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 // HTTPServices composes the dependencies consumed by the HTTP transport.
 func HTTPServices(database *db.Database) application.HTTPServices {
 	runtime := database.Runtime()
+	signalQueries := application.NewSignalQueryService(database, database)
 	return application.HTTPServices{
 		StudyService: database,
 		FileTransferService: application.NewFileTransferService(
 			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database.GetStudy),
 		),
-		SignalReadService: database, SignalQueryService: application.NewSignalQueryService(database, database),
+		SignalReadService: database, SignalQueryService: signalQueries,
 		SignalWriteService: database,
 		EventService:       database.Events(), QualityService: database.Quality(),
 		MaintenanceService: database.Maintenance(), RuntimeService: runtime,
-		AnalysisService: application.NewAnalysisService(database.Events(), database, database.Quality()),
-		AuthService:     runtime.Auth(),
+		AnalysisService:      application.NewAnalysisService(database.Events(), database, database.Quality()),
+		ChannelExportService: application.NewChannelExportService(database, signalQueries),
+		AuthService:          runtime.Auth(),
 	}
 }
 
