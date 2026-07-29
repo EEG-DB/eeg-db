@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
 
@@ -50,11 +51,16 @@ func (s *databaseScope) createAdminJob(w http.ResponseWriter, r *http.Request) {
 	case "check":
 		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitCheck(req.Quick))
 	case "quality_scan":
-		if strings.TrimSpace(req.StudyID) == "" {
+		studyID := strings.TrimSpace(req.StudyID)
+		if studyID == "" {
 			writeError(w, http.StatusBadRequest, "study_id is required for quality_scan")
 			return
 		}
-		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitQualityScan(strings.TrimSpace(req.StudyID), req.DetectorOptions))
+		job := s.adminJobs.SubmitQualityScan(studyID, req.DetectorOptions)
+		s.auditRequest(r, audit.ActionScanQuality, studyID, map[string]interface{}{
+			"async": true, "job_id": job.ID,
+		})
+		writeJSON(w, http.StatusAccepted, job)
 	default:
 		writeError(w, http.StatusBadRequest, "job type must be one of: check, quality_scan")
 	}

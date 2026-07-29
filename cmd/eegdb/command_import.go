@@ -12,7 +12,7 @@ type importCommandService interface {
 	ImportEDF(ctx context.Context, filePath string, attrs domain.StudyAttrs) (*domain.Study, error)
 }
 
-func runImport(ctx context.Context, service importCommandService, edfPath string) error {
+func runImport(ctx context.Context, service importCommandService, edfPath string) (*domain.Study, error) {
 	log := logging.L("main")
 	log.Info("importing EDF", "file_path", edfPath)
 
@@ -22,7 +22,7 @@ func runImport(ctx context.Context, service importCommandService, edfPath string
 	})
 	if err != nil {
 		log.Error("import EDF failed", "file_path", edfPath, "err", err)
-		return fmt.Errorf("import failed: %w", err)
+		return nil, fmt.Errorf("import failed: %w", err)
 	}
 
 	fmt.Printf("Import complete:\n")
@@ -34,5 +34,5 @@ func runImport(ctx context.Context, service importCommandService, edfPath string
 	fmt.Printf("  Samples: %d\n", study.NumSamples)
 	fmt.Printf("  Index range: [%d, %d)\n", study.StartIndex, study.EndIndex)
 
-	return nil
+	return study, nil
 }

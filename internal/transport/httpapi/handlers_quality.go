@@ -92,6 +92,9 @@ func (s *databaseScope) handleAddQualityAnnotation(w http.ResponseWriter, r *htt
 		writeServiceError(w, err)
 		return
 	}
+	s.auditRequest(r, audit.ActionAddQuality, studyID, map[string]interface{}{
+		"id": stored.ID, "type": stored.Type, "severity": stored.Severity, "source": stored.Source,
+	})
 	writeJSON(w, http.StatusCreated, stored)
 }
 
@@ -127,7 +130,11 @@ func (s *databaseScope) handleQualityScan(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if r.URL.Query().Get("async") == "1" || strings.EqualFold(r.URL.Query().Get("async"), "true") {
-		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitQualityScan(studyID, opts))
+		job := s.adminJobs.SubmitQualityScan(studyID, opts)
+		s.auditRequest(r, audit.ActionScanQuality, studyID, map[string]interface{}{
+			"async": true, "job_id": job.ID,
+		})
+		writeJSON(w, http.StatusAccepted, job)
 		return
 	}
 	report, err := s.services.ScanQuality(r.Context(), studyID, opts)
@@ -135,6 +142,11 @@ func (s *databaseScope) handleQualityScan(w http.ResponseWriter, r *http.Request
 		writeServiceError(w, err)
 		return
 	}
+	s.auditRequest(r, audit.ActionScanQuality, studyID, map[string]interface{}{
+		"algorithm": report.Algorithm, "algorithm_version": report.AlgorithmVersion,
+		"detector_options": report.DetectorOptions, "scanned_channels": report.ScannedChannels,
+		"annotations": len(report.Annotations),
+	})
 	writeJSON(w, http.StatusOK, report)
 }
 

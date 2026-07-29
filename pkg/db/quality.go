@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
@@ -23,12 +22,6 @@ func (s *Quality) AddQualityAnnotation(ctx context.Context, annotation domain.Qu
 	if err != nil {
 		return domain.QualityAnnotation{}, err
 	}
-	s.audit(audit.Event{Action: audit.ActionAddQuality, StudyID: annotation.StudyID, Detail: map[string]interface{}{
-		"id":       stored.ID,
-		"type":     stored.Type,
-		"severity": stored.Severity,
-		"source":   stored.Source,
-	}})
 	return stored, nil
 }
 
@@ -181,14 +174,6 @@ func (s *Quality) ScanQuality(ctx context.Context, studyID string, opts quality.
 	if err != nil {
 		return domain.QualityScanReport{}, err
 	}
-	s.audit(audit.Event{Action: audit.ActionScanQuality, StudyID: studyID, Detail: map[string]interface{}{
-		"algorithm":         quality.BasicDetectorAlgorithm,
-		"algorithm_version": quality.BasicDetectorVersion,
-		"detector_options":  opts,
-		"scanned_channels":  scanned,
-		"annotations":       len(annotations),
-		"artifact_events":   len(artifactEvents),
-	}})
 	return domain.QualityScanReport{
 		StudyID:          studyID,
 		Algorithm:        quality.BasicDetectorAlgorithm,

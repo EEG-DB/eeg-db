@@ -126,7 +126,6 @@ func Open(opts Options) (result *Database, err error) {
 		store:               store,
 		operationMu:         &db.opMu,
 		queryChannelByIndex: db.QueryChannelByIndex,
-		audit:               db.runtime.Audit,
 	}
 	db.imports = &Imports{
 		dataDir:     db.dataDir,
@@ -136,7 +135,6 @@ func Open(opts Options) (result *Database, err error) {
 		logger:      db.logger,
 		operationMu: &db.opMu,
 		createStudy: db.createStudy,
-		audit:       db.runtime.Audit,
 	}
 	db.maintenance = &Maintenance{
 		dataDir:           db.dataDir,

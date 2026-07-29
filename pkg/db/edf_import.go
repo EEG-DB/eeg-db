@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/ingest"
@@ -90,12 +89,6 @@ func (s *Imports) importEDFWithSource(
 	}
 	s.logger.Info("EDF import complete", "study_id", studyID, "channels", result.NumChannels,
 		"samples", result.NumSamples, "blocks", result.NumBlocks, "duration", result.Duration)
-	s.audit(audit.Event{Action: audit.ActionImportEDF, StudyID: studyID, Detail: map[string]interface{}{
-		"file": filePath, "source_uri": sourceMeta.SourceURI, "original_name": sourceMeta.OriginalName,
-		"sha256": sourceMeta.SHA256, "size_bytes": sourceMeta.SizeBytes, "imported_by": sourceMeta.ImportedBy,
-		"software_version": sourceMeta.SoftwareVersion, "format": sourceMeta.Format,
-		"channels": result.NumChannels, "samples": result.NumSamples,
-	}})
 	return study, nil
 }
 

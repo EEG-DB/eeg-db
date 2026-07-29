@@ -670,6 +670,7 @@ func TestAPIImportStoresSourceHashAndAuditsOperations(t *testing.T) {
 	assert.Contains(t, audit, `"action":"query_channel"`)
 	assert.Contains(t, audit, `"action":"export_edf"`)
 	assert.Contains(t, audit, `"action":"delete_study"`)
+	assert.Equal(t, 1, strings.Count(audit, `"action":"import_edf"`))
 	assert.Equal(t, 1, strings.Count(audit, `"action":"delete_study"`))
 }
 

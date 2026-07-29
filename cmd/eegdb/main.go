@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -115,7 +116,13 @@ func main() {
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandImport:
 		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
-			return runImport(ctx, database.Imports(), cmd.path)
+			study, importErr := runImport(ctx, database.Imports(), cmd.path)
+			if importErr == nil {
+				database.Runtime().Audit(audit.Event{Action: audit.ActionImportEDF, StudyID: study.StudyID, Detail: map[string]interface{}{
+					"file": cmd.path, "channels": len(study.Channels), "samples": study.NumSamples,
+				}})
+			}
+			return importErr
 		})
 		if err != nil {
 			log.Error("import failed", "err", err)
@@ -124,7 +131,13 @@ func main() {
 		log.Info("import completed successfully")
 	case commandQuery:
 		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
-			return runQuery(ctx, database, cmd.studyID, cmd.channel)
+			queryErr := runQuery(ctx, database, cmd.studyID, cmd.channel)
+			if queryErr == nil {
+				database.Runtime().Audit(audit.Event{Action: audit.ActionQueryChannel, StudyID: cmd.studyID, Detail: map[string]interface{}{
+					"channel": cmd.channel,
+				}})
+			}
+			return queryErr
 		})
 		if err != nil {
 			log.Error("query failed", "err", err)

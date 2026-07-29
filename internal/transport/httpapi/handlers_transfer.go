@@ -92,6 +92,7 @@ func (s *databaseScope) finishImportEDF(w http.ResponseWriter, r *http.Request) 
 			writeError(w, http.StatusInternalServerError, "resume failed: "+err.Error())
 			return
 		}
+		s.auditImportRequest(r, study, map[string]interface{}{"resume_job_id": jobID})
 		writeJSON(w, http.StatusOK, toImportEDFResponse(study))
 		return
 	}
@@ -113,15 +114,39 @@ func (s *databaseScope) finishImportEDF(w http.ResponseWriter, r *http.Request) 
 	study, err := s.services.ImportEDF(r.Context(), file, header.Filename, attrs, source)
 	if err != nil {
 		if partial, jobID, incomplete := application.IncompleteImportDetails(err); incomplete {
-			resp := toImportEDFResponse(partial.Metadata())
+			metadata := partial.Metadata()
+			resp := toImportEDFResponse(metadata)
 			resp.ResumeJobID = jobID
+			s.auditImportRequest(r, metadata, map[string]interface{}{
+				"resume_job_id": jobID,
+				"incomplete":    true,
+			})
 			writeJSON(w, http.StatusAccepted, resp)
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "import failed: "+err.Error())
 		return
 	}
+	s.auditImportRequest(r, study, nil)
 	writeJSON(w, http.StatusCreated, toImportEDFResponse(study))
+}
+
+func (s *databaseScope) auditImportRequest(r *http.Request, study *domain.StudyMetadata, detail map[string]interface{}) {
+	if detail == nil {
+		detail = make(map[string]interface{})
+	}
+	detail["channels"] = len(study.Channels)
+	detail["samples"] = study.NumSamples
+	detail["format"] = study.SourceFileFormat
+	if source := study.SourceFile; source != nil {
+		detail["source_uri"] = source.SourceURI
+		detail["original_name"] = source.OriginalName
+		detail["sha256"] = source.SHA256
+		detail["size_bytes"] = source.SizeBytes
+		detail["imported_by"] = source.ImportedBy
+		detail["software_version"] = source.SoftwareVersion
+	}
+	s.auditRequest(r, audit.ActionImportEDF, study.StudyID, detail)
 }
 
 // handleExportEDF exports a study to EDF format
