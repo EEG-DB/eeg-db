@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 )
 
 type catalog struct {
@@ -16,6 +17,9 @@ func openCatalog(rootDir string) (*catalog, error) {
 	c := &catalog{rootDir: rootDir}
 	if err := os.MkdirAll(c.databasesDir(), 0o755); err != nil {
 		return nil, fmt.Errorf("create database catalog: %w", err)
+	}
+	if err := os.MkdirAll(c.trashDir(), 0o755); err != nil {
+		return nil, fmt.Errorf("create database trash: %w", err)
 	}
 	return c, nil
 }
@@ -43,10 +47,23 @@ func (c *catalog) CreateDir(name string) (string, error) {
 }
 
 func (c *catalog) Delete(name string) error {
-	if err := os.RemoveAll(c.databaseDir(name)); err != nil {
-		return fmt.Errorf("delete database %s: %w", name, err)
+	retired, err := c.retire(name)
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(retired); err != nil {
+		return fmt.Errorf("purge retired database %s at %s: %w", name, retired, err)
 	}
 	return nil
+}
+
+func (c *catalog) retire(name string) (string, error) {
+	source := c.databaseDir(name)
+	retired := filepath.Join(c.trashDir(), fmt.Sprintf("%s-%d", name, time.Now().UTC().UnixNano()))
+	if err := os.Rename(source, retired); err != nil {
+		return "", fmt.Errorf("retire database %s: %w", name, err)
+	}
+	return retired, nil
 }
 
 func (c *catalog) List() ([]string, error) {
@@ -73,6 +90,10 @@ func (c *catalog) List() ([]string, error) {
 
 func (c *catalog) databasesDir() string {
 	return filepath.Join(c.rootDir, databasesDirName)
+}
+
+func (c *catalog) trashDir() string {
+	return filepath.Join(c.rootDir, "trash")
 }
 
 func (c *catalog) databaseDir(name string) string {

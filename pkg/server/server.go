@@ -115,7 +115,7 @@ func (s *Server) CreateDatabase(name string) error {
 		entry.database, err = s.openDatabaseAt(name, dbDir)
 	}
 	if err != nil && dbDir != "" {
-		_ = s.catalog.Delete(name)
+		err = errors.Join(err, s.catalog.Delete(name))
 	}
 	_, err = s.finishOpening(name, entry, err)
 	return err
