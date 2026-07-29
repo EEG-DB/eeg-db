@@ -43,6 +43,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 	}
 	defer serverInstance.Close()
 	serviceResolver := bootstrap.NewDatabaseServiceResolver(serverInstance)
+	defer serviceResolver.Close()
 	if err := ensureServerAuthReady(ctx, serverInstance); err != nil {
 		return err
 	}

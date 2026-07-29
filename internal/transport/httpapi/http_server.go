@@ -2,11 +2,9 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
@@ -38,15 +36,8 @@ type HTTPServer struct {
 	maxQuerySamples int
 	querySem        chan struct{}
 	adminJobs       *application.AdminJobService
-	databaseJobs    *databaseJobRegistry
-	stopLifecycle   func()
 	observability   observabilityConfig
 	httpMetrics     httpMetrics
-}
-
-type databaseJobRegistry struct {
-	mu   sync.RWMutex
-	jobs map[string]*application.AdminJobService
 }
 
 // NewHTTPServer creates a new HTTP API server.
@@ -70,9 +61,6 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 		logger:          logger,
 		accessLogger:    accessLogger,
 		maxQuerySamples: cfg.MaxQuerySamples,
-		databaseJobs: &databaseJobRegistry{
-			jobs: make(map[string]*application.AdminJobService),
-		},
 		observability: observabilityConfig{
 			accessLogEnabled:      cfg.AccessLogEnabled,
 			accessLogIncludeQuery: cfg.AccessLogIncludeQuery,
@@ -81,10 +69,6 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 	if cfg.MaxQueryConcurrent > 0 {
 		s.querySem = make(chan struct{}, cfg.MaxQueryConcurrent)
 	}
-	if lifecycle, ok := serviceResolver.(application.DatabaseLifecycleSource); ok {
-		s.stopLifecycle = lifecycle.SubscribeDatabaseLifecycle(s.handleDatabaseLifecycle)
-	}
-
 	mux := http.NewServeMux()
 	s.registerRoutes(mux, cfg)
 
@@ -122,54 +106,5 @@ func (s *HTTPServer) Stop() error {
 	s.logger.Info("API server shutting down")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if s.stopLifecycle != nil {
-		s.stopLifecycle()
-		s.stopLifecycle = nil
-	}
-	s.databaseJobs.mu.Lock()
-	jobsByDatabase := s.databaseJobs.jobs
-	s.databaseJobs.jobs = make(map[string]*application.AdminJobService)
-	s.databaseJobs.mu.Unlock()
-	var jobErr error
-	for _, jobs := range jobsByDatabase {
-		if err := jobs.CloseContext(ctx); err != nil {
-			jobErr = errors.Join(jobErr, err)
-		}
-	}
-	return errors.Join(jobErr, s.httpServer.Shutdown(ctx))
-}
-
-func (s *HTTPServer) handleDatabaseLifecycle(event application.DatabaseLifecycleEvent) {
-	if event.Type != application.DatabaseLifecycleDeleted {
-		return
-	}
-	s.databaseJobs.mu.Lock()
-	jobs := s.databaseJobs.jobs[event.DatabaseID]
-	delete(s.databaseJobs.jobs, event.DatabaseID)
-	s.databaseJobs.mu.Unlock()
-	if jobs != nil {
-		jobs.Close()
-	}
-}
-
-func (s *HTTPServer) adminJobsForDatabase(databaseID string) (*application.AdminJobService, error) {
-	s.databaseJobs.mu.RLock()
-	jobs := s.databaseJobs.jobs[databaseID]
-	s.databaseJobs.mu.RUnlock()
-	if jobs != nil {
-		return jobs, nil
-	}
-	jobs = application.NewAdminJobService(&databaseAdminOperations{
-		resolver:   s.serviceResolver,
-		databaseID: databaseID,
-	})
-	s.databaseJobs.mu.Lock()
-	if existing := s.databaseJobs.jobs[databaseID]; existing != nil {
-		s.databaseJobs.mu.Unlock()
-		jobs.Close()
-		return existing, nil
-	}
-	s.databaseJobs.jobs[databaseID] = jobs
-	s.databaseJobs.mu.Unlock()
-	return jobs, nil
+	return s.httpServer.Shutdown(ctx)
 }

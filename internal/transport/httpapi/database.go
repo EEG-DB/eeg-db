@@ -34,16 +34,11 @@ func (s *HTTPServer) databaseHandler(permission auth.Permission, handler databas
 		}
 		defer lease.Release()
 		services := lease.Services
-		jobs, err := s.adminJobsForDatabase(databaseID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
 
 		scoped := &databaseScope{
 			HTTPServer: s,
 			services:   services,
-			adminJobs:  jobs,
+			adminJobs:  lease.AdminJobs,
 		}
 		ctx := requestctx.WithDatabaseID(r.Context(), databaseID)
 		r = r.WithContext(ctx)

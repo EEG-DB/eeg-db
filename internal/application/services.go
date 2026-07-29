@@ -32,8 +32,9 @@ type TCPServices struct {
 
 // HTTPServiceLease pins one database while its HTTP services are in use.
 type HTTPServiceLease struct {
-	Services HTTPServices
-	Release  func()
+	Services  HTTPServices
+	AdminJobs *AdminJobService
+	Release   func()
 }
 
 // TCPServiceLease pins one database while its TCP services are in use.
@@ -51,22 +52,6 @@ type ProcessServices struct {
 type ProcessServiceLease struct {
 	Services ProcessServices
 	Release  func()
-}
-
-type DatabaseLifecycleEventType string
-
-const (
-	DatabaseLifecycleCreated DatabaseLifecycleEventType = "created"
-	DatabaseLifecycleDeleted DatabaseLifecycleEventType = "deleted"
-)
-
-type DatabaseLifecycleEvent struct {
-	Type       DatabaseLifecycleEventType
-	DatabaseID string
-}
-
-type DatabaseLifecycleSource interface {
-	SubscribeDatabaseLifecycle(listener func(DatabaseLifecycleEvent)) func()
 }
 
 // DatabaseServiceResolver selects per-database application services without

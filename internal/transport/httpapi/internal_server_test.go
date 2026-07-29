@@ -31,13 +31,28 @@ func (blockingAdminJobOperations) ScanQuality(ctx context.Context, _ string, _ q
 	return domain.QualityScanReport{}, ctx.Err()
 }
 
+type adminJobResolver struct {
+	application.DatabaseServiceResolver
+	jobs *application.AdminJobService
+}
+
+func (r adminJobResolver) AcquireHTTP(databaseID string) (application.HTTPServiceLease, error) {
+	lease, err := r.DatabaseServiceResolver.AcquireHTTP(databaseID)
+	if err == nil {
+		lease.AdminJobs = r.jobs
+	}
+	return lease, err
+}
+
 func TestAdminJobsCanCancelPendingJob(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{Port: 0}, nil)
+	resolver := bootstrap.NewDatabaseServiceResolver(databaseServer)
+	t.Cleanup(func() { require.NoError(t, resolver.Close()) })
 	jobs := application.NewAdminJobService(blockingAdminJobOperations{})
-	server.databaseJobs.jobs["default"] = jobs
+	t.Cleanup(jobs.Close)
+	server := NewHTTPServer(adminJobResolver{DatabaseServiceResolver: resolver, jobs: jobs}, HTTPServerConfig{Port: 0}, nil)
 	job := jobs.SubmitCheck(true)
 
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/databases/default/admin/jobs/"+job.ID, nil)
@@ -54,11 +69,13 @@ func TestAdminJobsAreRemovedWithDatabaseLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	require.NoError(t, databaseServer.CreateDatabase("jobs"))
-	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{Port: 0}, nil)
-	t.Cleanup(func() { require.NoError(t, server.Stop()) })
+	resolver := bootstrap.NewDatabaseServiceResolver(databaseServer)
+	t.Cleanup(func() { require.NoError(t, resolver.Close()) })
 
-	jobs, err := server.adminJobsForDatabase("jobs")
+	lease, err := resolver.AcquireHTTP("jobs")
 	require.NoError(t, err)
+	jobs := lease.AdminJobs
+	lease.Release()
 	job := jobs.SubmitCheck(true)
 	require.Eventually(t, func() bool {
 		current, ok := jobs.Get(job.ID)
@@ -66,15 +83,13 @@ func TestAdminJobsAreRemovedWithDatabaseLifecycle(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 
 	require.NoError(t, databaseServer.DeleteDatabase("jobs"))
-	server.databaseJobs.mu.RLock()
-	_, retained := server.databaseJobs.jobs["jobs"]
-	server.databaseJobs.mu.RUnlock()
-	assert.False(t, retained)
 	assert.Equal(t, application.AdminJobStatusCanceled, jobs.SubmitCheck(true).Status)
 
 	require.NoError(t, databaseServer.CreateDatabase("jobs"))
-	recreated, err := server.adminJobsForDatabase("jobs")
+	recreatedLease, err := resolver.AcquireHTTP("jobs")
 	require.NoError(t, err)
+	recreated := recreatedLease.AdminJobs
+	recreatedLease.Release()
 	assert.NotSame(t, jobs, recreated)
 	assert.Empty(t, recreated.List())
 }
