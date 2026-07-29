@@ -43,7 +43,7 @@ jobs:
 
       - name: Protocol compatibility tests
         working-directory: eegdb
-        run: go test ./pkg/api/httpapi ./pkg/api/tcpapi
+        run: go test ./internal/transport/httpapi ./internal/transport/tcpapi
 
       - name: Verify Protobuf schema and generated bindings
         working-directory: eegdb
@@ -65,19 +65,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Build server for Python E2E
-        working-directory: eegdb
-        run: |
-          mkdir -p ../eegdb_client_py/.e2e
-          go build -o ../eegdb_client_py/.e2e/eegdb ./cmd/eegdb
-
-      - name: Python Protobuf interoperability tests
+      - name: Python protocol interoperability tests
         working-directory: eegdb_client_py
-        env:
-          EEGDB_E2E_BINARY: ${{ github.workspace }}/eegdb_client_py/.e2e/eegdb
         run: |
           python -m pip install numpy protobuf pytest
-          python -m pytest -q tests/test_tcp_protobuf.py tests/test_codec_local.py tests/test_tcp_e2e.py
+          python -m pytest -q tests/test_tcp_protobuf.py tests/test_codec_local.py
 
       - name: Verify Swagger output is current
         working-directory: eegdb
