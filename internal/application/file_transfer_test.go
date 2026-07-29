@@ -30,7 +30,7 @@ func (transferStudyService) FindStudyMetadata(context.Context, map[string]string
 func (transferStudyService) UpdateStudyMetadata(context.Context, string, domain.StudyMetadataUpdate) (*domain.StudyMetadata, error) {
 	return nil, nil
 }
-func (transferStudyService) DeleteStudyWithAuditDetail(context.Context, string, map[string]interface{}) error {
+func (transferStudyService) DeleteStudy(context.Context, string) error {
 	return nil
 }
 

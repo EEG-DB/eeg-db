@@ -151,6 +151,9 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 		writeServiceError(w, err)
 		return
 	}
+	s.auditRequest(r, audit.ActionCreateStudy, study.StudyID, map[string]interface{}{
+		"channel_count": len(study.Channels),
+	})
 
 	writeJSON(w, http.StatusCreated, newStudyResponse(study))
 }
@@ -256,6 +259,10 @@ func (s *databaseScope) handleUpdateStudy(w http.ResponseWriter, r *http.Request
 		writeServiceError(w, err)
 		return
 	}
+	s.auditRequest(r, audit.ActionUpdateStudy, studyID, map[string]interface{}{
+		"name_changed":       req.Name != nil,
+		"attributes_changed": req.Attributes != nil,
+	})
 
 	writeJSON(w, http.StatusOK, newStudyResponse(study))
 }
@@ -280,10 +287,11 @@ func (s *databaseScope) handleDeleteStudy(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if err := s.services.DeleteStudyWithAuditDetail(r.Context(), studyID, requestAuditDetail(r)); err != nil {
+	if err := s.services.DeleteStudy(r.Context(), studyID); err != nil {
 		writeServiceError(w, err)
 		return
 	}
+	s.auditRequest(r, audit.ActionDeleteStudy, studyID, nil)
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

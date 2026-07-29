@@ -14,7 +14,7 @@ type StudyService interface {
 	ListStudies(ctx context.Context) ([]string, error)
 	FindStudyMetadata(ctx context.Context, attrs map[string]string) ([]*domain.StudyMetadata, error)
 	UpdateStudyMetadata(ctx context.Context, studyID string, update domain.StudyMetadataUpdate) (*domain.StudyMetadata, error)
-	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
+	DeleteStudy(ctx context.Context, studyID string) error
 }
 
 // ImportBackend is the database-facing ingestion capability used by the file
@@ -46,5 +46,5 @@ type TCPStudyService interface {
 	ListStudies(ctx context.Context) ([]string, error)
 	FindStudyMetadata(ctx context.Context, attrs map[string]string) ([]*domain.StudyMetadata, error)
 	UpdateStudyMetadata(ctx context.Context, studyID string, update domain.StudyMetadataUpdate) (*domain.StudyMetadata, error)
-	DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error
+	DeleteStudy(ctx context.Context, studyID string) error
 }

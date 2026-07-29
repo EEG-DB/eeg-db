@@ -12,7 +12,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn net.Conn, request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {
 	if request.GetName() == "" {
 		return nil, invalidProtobufRequest("name is required")
 	}
@@ -35,6 +35,9 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, request
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
+	s.auditMutation(conn, audit.ActionCreateStudy, study.StudyID, map[string]interface{}{
+		"channel_count": len(study.Channels),
+	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_CreateStudyResponse{
 		CreateStudyResponse: &protocolv1.CreateStudyResponse{Study: studyToProto(study)},
 	}}, nil
@@ -95,7 +98,7 @@ func (s *protobufSession) handleProtobufSearchStudies(ctx context.Context, conn 
 	}}, nil
 }
 
-func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, request *protocolv1.UpdateStudyRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, conn net.Conn, request *protocolv1.UpdateStudyRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -114,6 +117,9 @@ func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, request
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
+	s.auditMutation(conn, audit.ActionUpdateStudy, request.GetStudyId(), map[string]interface{}{
+		"name_changed": request.Name != nil, "attributes_changed": request.GetAttributes() != nil,
+	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_UpdateStudyResponse{
 		UpdateStudyResponse: &protocolv1.UpdateStudyResponse{Study: studyToProto(study)},
 	}}, nil
@@ -123,17 +129,16 @@ func (s *protobufSession) handleProtobufDeleteStudy(ctx context.Context, conn ne
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
-	if err := s.services.DeleteStudyWithAuditDetail(ctx, request.GetStudyId(), map[string]interface{}{
-		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(),
-	}); err != nil {
+	if err := s.services.DeleteStudy(ctx, request.GetStudyId()); err != nil {
 		return nil, protobufServiceError(err)
 	}
+	s.auditMutation(conn, audit.ActionDeleteStudy, request.GetStudyId(), nil)
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_DeleteStudyResponse{
 		DeleteStudyResponse: &protocolv1.DeleteStudyResponse{StudyId: request.GetStudyId()},
 	}}, nil
 }
 
-func (s *protobufSession) handleProtobufWriteSample(ctx context.Context, request *protocolv1.WriteSampleRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufWriteSample(ctx context.Context, conn net.Conn, request *protocolv1.WriteSampleRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -149,12 +154,15 @@ func (s *protobufSession) handleProtobufWriteSample(ctx context.Context, request
 	s.writeMu.Lock()
 	s.writeCount++
 	s.writeMu.Unlock()
+	s.auditMutation(conn, audit.ActionWriteSamples, request.GetStudyId(), map[string]interface{}{
+		"channel_id": request.GetChannelId(), "start_index": request.GetSampleIndex(), "count": 1, "data_type": "int16",
+	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteSampleResponse{
 		WriteSampleResponse: &protocolv1.WriteSampleResponse{Written: 1},
 	}}, nil
 }
 
-func (s *protobufSession) handleProtobufWriteBatch(ctx context.Context, request *protocolv1.WriteBatchRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufWriteBatch(ctx context.Context, conn net.Conn, request *protocolv1.WriteBatchRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -180,24 +188,29 @@ func (s *protobufSession) handleProtobufWriteBatch(ctx context.Context, request 
 	s.writeMu.Lock()
 	s.writeCount += uint64(written)
 	s.writeMu.Unlock()
+	s.auditMutation(conn, audit.ActionWriteSamples, request.GetStudyId(), map[string]interface{}{
+		"channel_id": request.GetChannelId(), "start_index": request.GetStartIndex(),
+		"count": written, "data_type": request.GetDataType().String(),
+	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteBatchResponse{
 		WriteBatchResponse: &protocolv1.WriteBatchResponse{Written: uint32(written)},
 	}}, nil
 }
 
-func (s *protobufSession) handleProtobufFlushStudy(ctx context.Context, request *protocolv1.FlushStudyRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufFlushStudy(ctx context.Context, conn net.Conn, request *protocolv1.FlushStudyRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
 	if err := s.services.FlushMemTable(ctx, request.GetStudyId()); err != nil {
 		return nil, protobufServiceError(err)
 	}
+	s.auditMutation(conn, audit.ActionFlushStudy, request.GetStudyId(), nil)
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_FlushStudyResponse{
 		FlushStudyResponse: &protocolv1.FlushStudyResponse{StudyId: request.GetStudyId()},
 	}}, nil
 }
 
-func (s *protobufSession) handleProtobufWriteEvents(ctx context.Context, request *protocolv1.WriteEventsRequest) (*protocolv1.Envelope, error) {
+func (s *protobufSession) handleProtobufWriteEvents(ctx context.Context, conn net.Conn, request *protocolv1.WriteEventsRequest) (*protocolv1.Envelope, error) {
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
@@ -215,6 +228,7 @@ func (s *protobufSession) handleProtobufWriteEvents(ctx context.Context, request
 	if err := s.services.AppendEvents(ctx, request.GetStudyId(), events); err != nil {
 		return nil, protobufServiceError(err)
 	}
+	s.auditMutation(conn, audit.ActionWriteEvents, request.GetStudyId(), map[string]interface{}{"count": len(events)})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteEventsResponse{
 		WriteEventsResponse: &protocolv1.WriteEventsResponse{Written: uint32(len(events))},
 	}}, nil
@@ -311,4 +325,16 @@ func nonNegativeUint64(value int64) uint64 {
 		return 0
 	}
 	return uint64(value)
+}
+
+func (s *protobufSession) auditMutation(conn net.Conn, action audit.Action, studyID string, detail map[string]interface{}) {
+	if detail == nil {
+		detail = make(map[string]interface{})
+	}
+	detail["protocol"] = "tcp"
+	detail["database_id"] = s.databaseID
+	if conn != nil && conn.RemoteAddr() != nil {
+		detail["remote_addr"] = conn.RemoteAddr().String()
+	}
+	s.services.Audit(audit.Event{Action: action, StudyID: studyID, Detail: detail})
 }

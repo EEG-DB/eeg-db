@@ -5,6 +5,7 @@ import (
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/internal/bootstrap"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/db"
 	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
@@ -17,6 +18,8 @@ type tcpServiceStub struct {
 	application.TCPEventService
 	application.TCPRuntimeService
 }
+
+func (tcpServiceStub) Audit(audit.Event) {}
 
 func TestNewTCPServerResolvesDatabaseServices(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir()})

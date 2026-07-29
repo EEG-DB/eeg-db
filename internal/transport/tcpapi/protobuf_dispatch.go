@@ -78,7 +78,7 @@ func (s *protobufSession) dispatchProtobufEnvelope(ctx context.Context, conn net
 	case *protocolv1.Envelope_CloseRequest:
 		return nil, true
 	case *protocolv1.Envelope_CreateStudyRequest:
-		response, err = s.handleProtobufCreateStudy(ctx, body.CreateStudyRequest)
+		response, err = s.handleProtobufCreateStudy(ctx, conn, body.CreateStudyRequest)
 	case *protocolv1.Envelope_ListStudiesRequest:
 		response, err = s.handleProtobufListStudies(ctx, conn)
 	case *protocolv1.Envelope_GetStudyRequest:
@@ -86,13 +86,13 @@ func (s *protobufSession) dispatchProtobufEnvelope(ctx context.Context, conn net
 	case *protocolv1.Envelope_SearchStudiesRequest:
 		response, err = s.handleProtobufSearchStudies(ctx, conn, body.SearchStudiesRequest)
 	case *protocolv1.Envelope_UpdateStudyRequest:
-		response, err = s.handleProtobufUpdateStudy(ctx, body.UpdateStudyRequest)
+		response, err = s.handleProtobufUpdateStudy(ctx, conn, body.UpdateStudyRequest)
 	case *protocolv1.Envelope_DeleteStudyRequest:
 		response, err = s.handleProtobufDeleteStudy(ctx, conn, body.DeleteStudyRequest)
 	case *protocolv1.Envelope_WriteSampleRequest:
-		response, err = s.handleProtobufWriteSample(ctx, body.WriteSampleRequest)
+		response, err = s.handleProtobufWriteSample(ctx, conn, body.WriteSampleRequest)
 	case *protocolv1.Envelope_WriteBatchRequest:
-		response, err = s.handleProtobufWriteBatch(ctx, body.WriteBatchRequest)
+		response, err = s.handleProtobufWriteBatch(ctx, conn, body.WriteBatchRequest)
 	case *protocolv1.Envelope_ReadBatchRequest:
 		response, err = s.handleProtobufReadBatch(ctx, conn, body.ReadBatchRequest)
 	case *protocolv1.Envelope_ReadCompressedBatchRequest:
@@ -100,9 +100,9 @@ func (s *protobufSession) dispatchProtobufEnvelope(ctx context.Context, conn net
 	case *protocolv1.Envelope_QueryChannelRequest:
 		response, err = s.handleProtobufQueryChannel(ctx, conn, body.QueryChannelRequest)
 	case *protocolv1.Envelope_FlushStudyRequest:
-		response, err = s.handleProtobufFlushStudy(ctx, body.FlushStudyRequest)
+		response, err = s.handleProtobufFlushStudy(ctx, conn, body.FlushStudyRequest)
 	case *protocolv1.Envelope_WriteEventsRequest:
-		response, err = s.handleProtobufWriteEvents(ctx, body.WriteEventsRequest)
+		response, err = s.handleProtobufWriteEvents(ctx, conn, body.WriteEventsRequest)
 	case *protocolv1.Envelope_ReadEventsRequest:
 		response, err = s.handleProtobufReadEvents(ctx, conn, body.ReadEventsRequest)
 	case *protocolv1.Envelope_StatsRequest:

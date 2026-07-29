@@ -167,11 +167,6 @@ func (db *Database) UpdateStudyMetadata(ctx context.Context, studyID string, upd
 
 // DeleteStudy logically deletes a study and schedules physical cleanup.
 func (db *Database) DeleteStudy(ctx context.Context, studyID string) error {
-	return db.DeleteStudyWithAuditDetail(ctx, studyID, nil)
-}
-
-// DeleteStudyWithAuditDetail deletes a study with extra audit context.
-func (db *Database) DeleteStudyWithAuditDetail(ctx context.Context, studyID string, detail map[string]interface{}) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -201,9 +196,6 @@ func (db *Database) DeleteStudyWithAuditDetail(ctx context.Context, studyID stri
 	auditDetail := map[string]interface{}{"sstable_count": sstableCount}
 	if sourceHash != "" {
 		auditDetail["source_sha256"] = sourceHash
-	}
-	for key, value := range detail {
-		auditDetail[key] = value
 	}
 	db.runtime.Audit(audit.Event{Action: audit.ActionDeleteStudy, StudyID: studyID, Detail: auditDetail})
 	return nil

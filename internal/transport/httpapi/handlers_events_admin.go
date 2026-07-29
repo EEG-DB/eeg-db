@@ -232,8 +232,9 @@ func (s *databaseScope) handleAdminCompact(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := s.services.CompactStudy(r.Context(), studyID); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
+	s.auditRequest(r, audit.ActionCompactStudy, studyID, nil)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "study_id": studyID})
 }

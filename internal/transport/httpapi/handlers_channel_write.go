@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"google.golang.org/protobuf/proto"
 )
@@ -83,6 +84,9 @@ func (s *databaseScope) handleWriteSample(w http.ResponseWriter, r *http.Request
 		writeServiceError(w, err)
 		return
 	}
+	s.auditRequest(r, audit.ActionWriteSamples, studyID, map[string]interface{}{
+		"channel_id": channelID, "start_index": sampleIndex, "count": 1, "data_type": "int16",
+	})
 
 	if isProtobuf {
 		response, err := proto.Marshal(&protocolv1.WriteSampleResponse{Written: 1})
@@ -200,6 +204,9 @@ func (s *databaseScope) handleWriteBatch(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	s.auditRequest(r, audit.ActionWriteSamples, studyID, map[string]interface{}{
+		"channel_id": channelID, "count": written,
+	})
 
 	if isProtobuf {
 		response, err := proto.Marshal(&protocolv1.WriteBatchResponse{Written: uint32(written)})
@@ -239,9 +246,10 @@ func (s *databaseScope) handleFlushMemTable(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := s.services.FlushMemTable(r.Context(), studyID); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
+	s.auditRequest(r, audit.ActionFlushStudy, studyID, nil)
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "flushed"})
 }

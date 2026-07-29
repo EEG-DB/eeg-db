@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
@@ -41,6 +42,7 @@ func (s *databaseScope) listAPITokens(w http.ResponseWriter, r *http.Request) {
 			Revoked:   revoked,
 		})
 	}
+	s.auditRequest(r, audit.ActionListTokens, "", map[string]interface{}{"count": len(out)})
 	writeJSON(w, http.StatusOK, map[string]interface{}{"tokens": out})
 }
 
@@ -69,6 +71,9 @@ func (s *databaseScope) createAPIToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.auditRequest(r, audit.ActionCreateToken, "", map[string]interface{}{
+		"created_token_id": rec.ID, "created_token_name": rec.Name, "created_token_role": rec.Role,
+	})
 	writeJSON(w, http.StatusCreated, map[string]interface{}{
 		"id":    rec.ID,
 		"name":  rec.Name,
@@ -97,6 +102,7 @@ func (s *databaseScope) handleAdminTokenRevoke(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.auditRequest(r, audit.ActionRevokeToken, "", map[string]interface{}{"revoked_token_id": id})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
 }
 

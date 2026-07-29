@@ -22,6 +22,7 @@ type Action string
 
 const (
 	ActionCreateStudy        Action = "create_study"
+	ActionUpdateStudy        Action = "update_study"
 	ActionDeleteStudy        Action = "delete_study"
 	ActionListStudies        Action = "list_studies"
 	ActionGetStudy           Action = "get_study"
@@ -30,6 +31,9 @@ const (
 	ActionQueryChannels      Action = "query_channels"
 	ActionQueryEvents        Action = "query_events"
 	ActionWriteEvents        Action = "write_events"
+	ActionWriteSamples       Action = "write_samples"
+	ActionFlushStudy         Action = "flush_study"
+	ActionCompactStudy       Action = "compact_study"
 	ActionQueryTrials        Action = "query_trials"
 	ActionQueryEpochs        Action = "query_epochs"
 	ActionQueryERP           Action = "query_erp"
@@ -43,6 +47,9 @@ const (
 	ActionAddQuality         Action = "quality_annotation_add"
 	ActionScanQuality        Action = "quality_scan"
 	ActionRetentionDelete    Action = "retention_delete"
+	ActionListTokens         Action = "list_tokens"
+	ActionCreateToken        Action = "create_token"
+	ActionRevokeToken        Action = "revoke_token"
 )
 
 // Event is the operation data supplied by application and transport callers.
