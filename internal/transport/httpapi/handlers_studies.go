@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -169,7 +170,7 @@ func (s *databaseScope) handleListStudies(w http.ResponseWriter, r *http.Request
 		writeServiceError(w, err)
 		return
 	}
-	s.auditRequest(r, "list_studies", "", map[string]interface{}{
+	s.auditRequest(r, audit.ActionListStudies, "", map[string]interface{}{
 		"count": len(ids),
 	})
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -204,7 +205,7 @@ func (s *databaseScope) handleGetStudy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.auditRequest(r, "get_study", studyID, nil)
+	s.auditRequest(r, audit.ActionGetStudy, studyID, nil)
 	writeJSON(w, http.StatusOK, newStudyResponse(study))
 }
 
@@ -338,7 +339,7 @@ func (s *databaseScope) handleSearchStudies(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	s.auditRequest(r, "search_studies", "", map[string]interface{}{
+	s.auditRequest(r, audit.ActionSearchStudies, "", map[string]interface{}{
 		"attrs": attrs,
 		"count": len(results),
 	})

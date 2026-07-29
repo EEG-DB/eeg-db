@@ -68,13 +68,11 @@ func TestValidateTCPProof(t *testing.T) {
 }
 
 func TestAllowsRoles(t *testing.T) {
-	assert.True(t, auth.Allows(auth.RoleRead, "GET", "/api/v1/studies"))
-	assert.False(t, auth.Allows(auth.RoleRead, "POST", "/api/v1/studies"))
-	assert.True(t, auth.Allows(auth.RoleWrite, "POST", "/api/v1/studies"))
-	assert.False(t, auth.Allows(auth.RoleWrite, "POST", "/api/v1/admin/compact"))
-	assert.True(t, auth.Allows(auth.RoleAdmin, "POST", "/api/v1/admin/compact"))
-	assert.False(t, auth.Allows(auth.RoleWrite, "POST", "/api/v1/databases/lab/admin/compact"))
-	assert.True(t, auth.Allows(auth.RoleWrite, "POST", "/api/v1/databases/lab/studies"))
+	assert.True(t, auth.Allows(auth.RoleRead, auth.PermissionRead))
+	assert.False(t, auth.Allows(auth.RoleRead, auth.PermissionWrite))
+	assert.True(t, auth.Allows(auth.RoleWrite, auth.PermissionWrite))
+	assert.False(t, auth.Allows(auth.RoleWrite, auth.PermissionAdmin))
+	assert.True(t, auth.Allows(auth.RoleAdmin, auth.PermissionAdmin))
 }
 
 func stringsHasPrefix(s, prefix string) bool {

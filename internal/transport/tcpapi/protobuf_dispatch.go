@@ -130,9 +130,10 @@ func protobufErrorEnvelope(code protocolv1.ErrorCode, message string, retryable 
 }
 
 func allowsProtobufMessage(role auth.Role, envelope *protocolv1.Envelope) bool {
-	if role == auth.RoleAdmin {
-		return true
-	}
+	return auth.Allows(role, protobufPermission(envelope))
+}
+
+func protobufPermission(envelope *protocolv1.Envelope) auth.Permission {
 	switch envelope.GetBody().(type) {
 	case *protocolv1.Envelope_HeartbeatRequest,
 		*protocolv1.Envelope_CloseRequest,
@@ -144,7 +145,7 @@ func allowsProtobufMessage(role auth.Role, envelope *protocolv1.Envelope) bool {
 		*protocolv1.Envelope_ReadCompressedBatchRequest,
 		*protocolv1.Envelope_QueryChannelRequest,
 		*protocolv1.Envelope_ReadEventsRequest:
-		return role == auth.RoleRead || role == auth.RoleWrite
+		return auth.PermissionRead
 	case *protocolv1.Envelope_CreateStudyRequest,
 		*protocolv1.Envelope_UpdateStudyRequest,
 		*protocolv1.Envelope_DeleteStudyRequest,
@@ -152,9 +153,9 @@ func allowsProtobufMessage(role auth.Role, envelope *protocolv1.Envelope) bool {
 		*protocolv1.Envelope_WriteBatchRequest,
 		*protocolv1.Envelope_FlushStudyRequest,
 		*protocolv1.Envelope_WriteEventsRequest:
-		return role == auth.RoleWrite
+		return auth.PermissionWrite
 	default:
-		return false
+		return 0
 	}
 }
 

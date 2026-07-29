@@ -20,6 +20,15 @@ const (
 	RoleAdmin Role = "admin"
 )
 
+// Permission is a protocol-independent access requirement.
+type Permission uint8
+
+const (
+	PermissionRead Permission = iota + 1
+	PermissionWrite
+	PermissionAdmin
+)
+
 // TokenRecord is a stored token (never includes plaintext secret).
 type TokenRecord struct {
 	ID        int64
@@ -183,31 +192,39 @@ func (s *Service) ActiveCount(ctx context.Context) (int, error) {
 	return s.tokens.ActiveCount(ctx)
 }
 
-// Allows checks whether role may perform method on path.
-func Allows(role Role, method, path string) bool {
+// Allows reports whether role satisfies a protocol-independent permission.
+func Allows(role Role, permission Permission) bool {
 	if role == RoleAdmin {
 		return true
 	}
-	if isAdminAPIPath(path) {
+	switch permission {
+	case PermissionRead:
+		return role == RoleRead || role == RoleWrite
+	case PermissionWrite:
+		return role == RoleWrite
+	case PermissionAdmin:
+		return false
+	default:
 		return false
 	}
-	if method == httpMethodGet || method == httpMethodHead {
-		return role == RoleRead || role == RoleWrite
-	}
-	return role == RoleWrite
 }
 
-func isAdminAPIPath(path string) bool {
+func httpPermission(method, path string) Permission {
 	if strings.HasPrefix(path, "/api/v1/admin/") {
-		return true
+		return PermissionAdmin
 	}
 	const databasesPrefix = "/api/v1/databases/"
-	if !strings.HasPrefix(path, databasesPrefix) {
-		return false
+	if strings.HasPrefix(path, databasesPrefix) {
+		rest := strings.TrimPrefix(path, databasesPrefix)
+		slash := strings.IndexByte(rest, '/')
+		if slash >= 0 && strings.HasPrefix(rest[slash:], "/admin/") {
+			return PermissionAdmin
+		}
 	}
-	rest := strings.TrimPrefix(path, databasesPrefix)
-	slash := strings.IndexByte(rest, '/')
-	return slash >= 0 && strings.HasPrefix(rest[slash:], "/admin/")
+	if method == httpMethodGet || method == httpMethodHead {
+		return PermissionRead
+	}
+	return PermissionWrite
 }
 
 const httpMethodGet = "GET"

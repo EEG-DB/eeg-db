@@ -66,7 +66,7 @@ func HTTPMiddleware(svc HTTPAuthenticator, next http.Handler) http.Handler {
 			writeUnauthorized(w)
 			return
 		}
-		if !Allows(rec.Role, r.Method, r.URL.Path) {
+		if !Allows(rec.Role, httpPermission(r.Method, r.URL.Path)) {
 			writeForbidden(w)
 			return
 		}

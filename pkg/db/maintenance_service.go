@@ -7,6 +7,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/meta"
@@ -27,7 +28,7 @@ type Maintenance struct {
 	flushMemTable     func(context.Context, string) error
 	deleteStudy       func(context.Context, string) error
 	maybeOffload      func(context.Context, string, *domain.SSTableRef) error
-	audit             func(string, string, map[string]interface{})
+	audit             func(audit.Event)
 }
 
 // Maintenance returns the administrative service associated with this Database.

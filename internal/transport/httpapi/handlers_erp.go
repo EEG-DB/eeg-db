@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -109,7 +110,7 @@ func (s *databaseScope) handleQueryERP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	s.auditRequest(r, "query_erp", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryERP, studyID, map[string]interface{}{
 		"count":          result.Count,
 		"rejected_count": result.RejectedCount,
 		"channels":       channelIDs,

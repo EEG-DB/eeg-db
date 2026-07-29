@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/ingest"
@@ -26,7 +27,7 @@ type Quality struct {
 	store               *meta.Store
 	operationMu         *sync.RWMutex
 	queryChannelByIndex func(context.Context, string, uint16, uint64, uint64) ([]int16, error)
-	audit               func(string, string, map[string]interface{})
+	audit               func(audit.Event)
 }
 
 // Quality returns the quality service associated with this Database.
@@ -43,7 +44,7 @@ type Imports struct {
 	logger      *slog.Logger
 	operationMu *sync.RWMutex
 	createStudy func(context.Context, *domain.Study) error
-	audit       func(string, string, map[string]interface{})
+	audit       func(audit.Event)
 }
 
 // Imports returns the ingestion service associated with this Database.

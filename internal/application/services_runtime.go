@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/maintenance"
 )
@@ -25,7 +26,7 @@ type HTTPAuthService interface {
 
 // RuntimeService exposes operational data used by HTTP endpoints.
 type RuntimeService interface {
-	Audit(action, studyID string, detail map[string]interface{})
+	Audit(event audit.Event)
 	Stats(ctx context.Context) (map[string]interface{}, error)
 	StorageStats(ctx context.Context) (map[string]interface{}, error)
 	MemTableStats() map[string]interface{}
@@ -39,7 +40,7 @@ type TCPAuthService interface {
 
 // TCPRuntimeService is the operational subset used by TCP sessions.
 type TCPRuntimeService interface {
-	Audit(action, studyID string, detail map[string]interface{})
+	Audit(event audit.Event)
 	Stats(ctx context.Context) (map[string]interface{}, error)
 	StorageStats(ctx context.Context) (map[string]interface{}, error)
 	MemTableStats() map[string]interface{}

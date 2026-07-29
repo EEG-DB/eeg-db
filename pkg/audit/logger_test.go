@@ -11,7 +11,7 @@ func TestLoggerWritesJSONLToInjectedOutput(t *testing.T) {
 	var output bytes.Buffer
 	logger := NewLogger(&output)
 
-	logger.Log("read", "study-1", map[string]interface{}{"request_id": "request-1"})
+	logger.Log(Event{Action: "read", StudyID: "study-1", Detail: map[string]interface{}{"request_id": "request-1"}})
 
 	require.Contains(t, output.String(), `"action":"read"`)
 	require.Contains(t, output.String(), `"study_id":"study-1"`)
@@ -23,6 +23,6 @@ func TestLoggerWritesJSONLToInjectedOutput(t *testing.T) {
 func TestNilLoggerIsNoOp(t *testing.T) {
 	var logger *Logger
 	require.NotPanics(t, func() {
-		logger.Log("read", "study-1", nil)
+		logger.Log(Event{Action: "read", StudyID: "study-1"})
 	})
 }

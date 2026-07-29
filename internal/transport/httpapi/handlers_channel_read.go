@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/audit"
 )
 
 // ChannelDataResponse represents channel query response.
@@ -76,7 +77,7 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 	if qualityMarks != nil {
 		response["quality_annotations"] = qualityMarks
 	}
-	s.auditRequest(r, "query_channel", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryChannel, studyID, map[string]interface{}{
 		"channel_id": channelID, "idx_start": request.StartIndex, "idx_end": request.EndIndex,
 		"sample_count": result.SampleCount, "data_type": result.DataType,
 	})

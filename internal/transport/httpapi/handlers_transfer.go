@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -153,7 +154,7 @@ func (s *databaseScope) handleExportEDF(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-EEGDB-Source-File-Format", artifact.SourceFileFormat)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", artifact.Filename))
-	s.auditRequest(r, "export_edf", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionExportEDF, studyID, map[string]interface{}{
 		"format": artifact.SourceFileFormat,
 		"output": artifact.Filename,
 	})

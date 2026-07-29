@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -76,7 +77,7 @@ func (s *databaseScope) handleQueryMultiPSD(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	s.auditRequest(r, "query_multi_psd", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryPSD, studyID, map[string]interface{}{
 		"channels":   channelIDs,
 		"idx_start":  params.StartIndex,
 		"idx_end":    params.EndIndex,

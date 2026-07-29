@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/quality"
 )
@@ -51,7 +52,7 @@ func (s *databaseScope) handleQueryQuality(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.auditRequest(r, "query_quality", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryQuality, studyID, map[string]interface{}{
 		"count": len(annotations),
 	})
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -177,7 +178,7 @@ func (s *databaseScope) handleQualityScore(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.auditRequest(r, "query_quality_score", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryQualityScore, studyID, map[string]interface{}{
 		"channel_id":  filter.ChannelID,
 		"idx_start":   filter.StartIndex,
 		"idx_end":     filter.EndIndex,
@@ -259,7 +260,7 @@ func (s *databaseScope) handleQualityScores(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	s.auditRequest(r, "query_quality_scores", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryQualityScores, studyID, map[string]interface{}{
 		"channels":      channelIDs,
 		"idx_start":     baseFilter.StartIndex,
 		"idx_end":       baseFilter.EndIndex,

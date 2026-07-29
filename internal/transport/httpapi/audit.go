@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/requestctx"
@@ -38,12 +39,12 @@ func requestAuditDetail(r *http.Request) map[string]interface{} {
 	return detail
 }
 
-func (s *databaseScope) auditRequest(r *http.Request, action, studyID string, detail map[string]interface{}) {
+func (s *databaseScope) auditRequest(r *http.Request, action audit.Action, studyID string, detail map[string]interface{}) {
 	auditDetail := requestAuditDetail(r)
 	for k, v := range detail {
 		auditDetail[k] = v
 	}
-	s.services.Audit(action, studyID, auditDetail)
+	s.services.Audit(audit.Event{Action: action, StudyID: studyID, Detail: auditDetail})
 }
 
 func sourceFileFromRequest(r *http.Request, originalName string) *domain.SourceFileMetadata {

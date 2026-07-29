@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -48,7 +49,7 @@ func (s *databaseScope) handleQueryTrials(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.auditRequest(r, "query_trials", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryTrials, studyID, map[string]interface{}{
 		"count":         len(trials),
 		"trial_id":      filter.TrialID,
 		"stimulus_code": filter.StimulusCode,

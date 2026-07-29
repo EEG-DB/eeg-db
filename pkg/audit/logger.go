@@ -17,11 +17,46 @@ type Logger struct {
 	mu     sync.Mutex
 }
 
+// Action is a stable, protocol-independent operation name.
+type Action string
+
+const (
+	ActionCreateStudy        Action = "create_study"
+	ActionDeleteStudy        Action = "delete_study"
+	ActionListStudies        Action = "list_studies"
+	ActionGetStudy           Action = "get_study"
+	ActionSearchStudies      Action = "search_studies"
+	ActionQueryChannel       Action = "query_channel"
+	ActionQueryChannels      Action = "query_channels"
+	ActionQueryEvents        Action = "query_events"
+	ActionWriteEvents        Action = "write_events"
+	ActionQueryTrials        Action = "query_trials"
+	ActionQueryEpochs        Action = "query_epochs"
+	ActionQueryERP           Action = "query_erp"
+	ActionQueryPSD           Action = "query_psd"
+	ActionQueryQuality       Action = "query_quality"
+	ActionQueryQualityScore  Action = "query_quality_score"
+	ActionQueryQualityScores Action = "query_quality_scores"
+	ActionExportArrow        Action = "export_arrow"
+	ActionExportEDF          Action = "export_edf"
+	ActionImportEDF          Action = "import_edf"
+	ActionAddQuality         Action = "quality_annotation_add"
+	ActionScanQuality        Action = "quality_scan"
+	ActionRetentionDelete    Action = "retention_delete"
+)
+
+// Event is the operation data supplied by application and transport callers.
+type Event struct {
+	Action  Action
+	StudyID string
+	Detail  map[string]interface{}
+}
+
 // Record is one audit log entry.
 type Record struct {
 	Time   time.Time              `json:"time"`
 	LogID  string                 `json:"log_id"`
-	Action string                 `json:"action"`
+	Action Action                 `json:"action"`
 	Study  string                 `json:"study_id,omitempty"`
 	Detail map[string]interface{} `json:"detail,omitempty"`
 }
@@ -36,17 +71,17 @@ func NewLoggerWithLogID(output io.Writer, logID string) *Logger {
 	return &Logger{output: output, logID: logID}
 }
 
-// Log appends one record.
-func (l *Logger) Log(action, studyID string, detail map[string]interface{}) {
+// Log appends one event as an audit record.
+func (l *Logger) Log(event Event) {
 	if l == nil || l.output == nil {
 		return
 	}
 	rec := Record{
 		Time:   time.Now().UTC(),
 		LogID:  l.logID,
-		Action: action,
-		Study:  studyID,
-		Detail: detail,
+		Action: event.Action,
+		Study:  event.StudyID,
+		Detail: event.Detail,
 	}
 	data, err := json.Marshal(rec)
 	if err != nil {

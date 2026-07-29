@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -86,7 +87,7 @@ func (db *Database) createStudy(ctx context.Context, study *domain.Study) error 
 		detail["software_version"] = study.SourceFile.SoftwareVersion
 		detail["format"] = study.SourceFile.Format
 	}
-	db.runtime.Audit("create_study", study.StudyID, detail)
+	db.runtime.Audit(audit.Event{Action: audit.ActionCreateStudy, StudyID: study.StudyID, Detail: detail})
 	return nil
 }
 
@@ -195,7 +196,7 @@ func (db *Database) DeleteStudyWithAuditDetail(ctx context.Context, studyID stri
 	for key, value := range detail {
 		auditDetail[key] = value
 	}
-	db.runtime.Audit("delete_study", studyID, auditDetail)
+	db.runtime.Audit(audit.Event{Action: audit.ActionDeleteStudy, StudyID: studyID, Detail: auditDetail})
 	return nil
 }
 

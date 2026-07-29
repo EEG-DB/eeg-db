@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -93,7 +94,7 @@ func (s *databaseScope) handleReadEventsHTTP(w http.ResponseWriter, r *http.Requ
 	if filter.ChannelID != nil {
 		detail["channel_id"] = *filter.ChannelID
 	}
-	s.auditRequest(r, "query_events", studyID, detail)
+	s.auditRequest(r, audit.ActionQueryEvents, studyID, detail)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"study_id": studyID,
 		"count":    len(events),
@@ -134,7 +135,7 @@ func (s *databaseScope) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.auditRequest(r, "write_events", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionWriteEvents, studyID, map[string]interface{}{
 		"count": len(req.Events),
 	})
 	writeJSON(w, http.StatusCreated, map[string]interface{}{
@@ -201,7 +202,7 @@ func (s *databaseScope) handleExportChannelArrow(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.auditRequest(r, "export_arrow", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionExportArrow, studyID, map[string]interface{}{
 		"channel_id": channelID,
 		"idx_start":  startIndex,
 		"idx_end":    endIndex,

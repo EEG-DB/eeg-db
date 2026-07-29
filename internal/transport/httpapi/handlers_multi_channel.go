@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -90,7 +91,7 @@ func (s *databaseScope) handleQueryMultiChannel(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	s.auditRequest(r, "query_channels", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryChannels, studyID, map[string]interface{}{
 		"channel_ids":   channelIDs,
 		"idx_start":     startIndex,
 		"idx_end":       endIndex,

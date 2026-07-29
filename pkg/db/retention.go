@@ -3,6 +3,8 @@ package db
 import (
 	"context"
 	"time"
+
+	"github.com/eegdb/eegdb/pkg/audit"
 )
 
 // RunRetentionPolicy deletes studies older than RetentionDays.
@@ -20,7 +22,7 @@ func (m *Maintenance) RunRetentionPolicy(ctx context.Context) error {
 			m.logger.Warn("retention delete failed", "study_id", studyID, "err", err)
 			continue
 		}
-		m.audit("retention_delete", studyID, nil)
+		m.audit(audit.Event{Action: audit.ActionRetentionDelete, StudyID: studyID})
 	}
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -122,7 +123,7 @@ func (s *databaseScope) handleQueryEpochs(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	s.auditRequest(r, "query_epochs", studyID, map[string]interface{}{
+	s.auditRequest(r, audit.ActionQueryEpochs, studyID, map[string]interface{}{
 		"count":          result.Count,
 		"rejected_count": result.RejectedCount,
 		"pre_ms":         preMS,
