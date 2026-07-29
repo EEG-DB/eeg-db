@@ -127,17 +127,20 @@ type ERPResult struct {
 type AnalysisService interface {
 	QueryEpochs(ctx context.Context, query EpochQuery) (EpochResult, error)
 	QueryERP(ctx context.Context, query ERPQuery) (ERPResult, error)
+	QueryPSD(ctx context.Context, query PSDQuery) (PSDResult, error)
+	QueryQualityScores(ctx context.Context, query QualityScoresQuery) (QualityScoresResult, error)
 }
 
 type analysisService struct {
 	events  EventService
 	signals MultiChannelSignalReadService
+	quality QualityService
 }
 
 // NewAnalysisService composes event lookup and signal reads into analysis use
 // cases shared by transports.
-func NewAnalysisService(events EventService, signals MultiChannelSignalReadService) AnalysisService {
-	return &analysisService{events: events, signals: signals}
+func NewAnalysisService(events EventService, signals MultiChannelSignalReadService, quality QualityService) AnalysisService {
+	return &analysisService{events: events, signals: signals, quality: quality}
 }
 
 func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (EpochResult, error) {

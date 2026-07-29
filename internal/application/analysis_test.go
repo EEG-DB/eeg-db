@@ -19,6 +19,28 @@ type analysisOperationsStub struct {
 	readIdx int
 }
 
+type qualityScoreStub struct {
+	QualityService
+	filters []domain.QueryQualityFilter
+}
+
+func (s *qualityScoreStub) QualityScore(_ context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error) {
+	s.filters = append(s.filters, filter)
+	return domain.QualityScore{
+		StudyID:    filter.StudyID,
+		ChannelID:  filter.ChannelID,
+		StartIndex: valueOrZero(filter.StartIndex),
+		EndIndex:   valueOrZero(filter.EndIndex),
+	}, nil
+}
+
+func valueOrZero(value *uint64) uint64 {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
+
 func (s *analysisOperationsStub) QueryEvents(_ context.Context, _ string, filter domain.QueryEventsFilter) ([]domain.Event, error) {
 	if filter.Type == domain.EventTypeArtifact {
 		return nil, nil
@@ -76,7 +98,7 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: []float64{3, 5}}},
 		},
 	}
-	service := NewAnalysisService(operations, operations)
+	service := NewAnalysisService(operations, operations, nil)
 
 	epochs, err := service.QueryEpochs(context.Background(), EpochQuery{
 		Study: study.Metadata(), StudyID: "study", PostMS: 2, Channels: []uint16{1}, MaxSamples: 10,
@@ -99,7 +121,7 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 func TestAnalysisServiceEnforcesSampleLimitBeforeReading(t *testing.T) {
 	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000}}}
 	operations := &analysisOperationsStub{events: []domain.Event{{Onset: 1000}}}
-	service := NewAnalysisService(operations, operations)
+	service := NewAnalysisService(operations, operations, nil)
 
 	_, err := service.QueryEpochs(context.Background(), EpochQuery{
 		Study: study.Metadata(), StudyID: "study", PostMS: 10, Channels: []uint16{1}, MaxSamples: 5,
@@ -109,4 +131,36 @@ func TestAnalysisServiceEnforcesSampleLimitBeforeReading(t *testing.T) {
 	require.ErrorAs(t, err, &limitErr)
 	assert.Equal(t, 10, limitErr.Requested)
 	assert.Equal(t, 0, operations.readIdx)
+}
+
+func TestAnalysisServiceBuildsMultiGranularityQualityScores(t *testing.T) {
+	quality := &qualityScoreStub{}
+	service := NewAnalysisService(nil, nil, quality)
+	study := (&domain.Study{
+		StartIndex: 10,
+		EndIndex:   30,
+		Channels: []domain.ChannelDef{
+			{ChannelID: 1},
+			{ChannelID: 2},
+		},
+	}).Metadata()
+
+	result, err := service.QueryQualityScores(context.Background(), QualityScoresQuery{
+		StudyID:      "study",
+		Study:        study,
+		Filter:       domain.QueryQualityFilter{StudyID: "study"},
+		Channels:     []uint16{1, 2},
+		RangeSamples: 10,
+		RangeStep:    10,
+		MaxRanges:    10,
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "study", result.StudyID)
+	assert.Len(t, result.Channels, 2)
+	assert.Len(t, result.Ranges, 4)
+	assert.Len(t, quality.filters, 7)
+	assert.Nil(t, quality.filters[0].ChannelID)
+	assert.Equal(t, uint64(10), result.Ranges[0].StartIndex)
+	assert.Equal(t, uint64(20), result.Ranges[0].EndIndex)
 }

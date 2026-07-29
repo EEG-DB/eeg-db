@@ -14,15 +14,6 @@ import (
 
 const maxQualityScoreRanges = 10000
 
-type qualityScoresResponse struct {
-	StudyID      string                `json:"study_id"`
-	Study        domain.QualityScore   `json:"study"`
-	Channels     []domain.QualityScore `json:"channels"`
-	Ranges       []domain.QualityScore `json:"ranges,omitempty"`
-	RangeSamples uint64                `json:"range_samples,omitempty"`
-	RangeStep    uint64                `json:"range_step,omitempty"`
-}
-
 // handleQueryQuality godoc
 // @Summary      Query quality annotations
 // @Description  Query quality annotations and summaries for a study
@@ -221,7 +212,7 @@ func (s *databaseScope) handleQualityScore(w http.ResponseWriter, r *http.Reques
 // @Param        idx_end      query  int     false  "End sample index"
 // @Param        range_samples query int     false  "Samples per score window"
 // @Param        range_step   query  int     false  "Score window step"
-// @Success      200  {object}  qualityScoresResponse
+// @Success      200  {object}  application.QualityScoresResult
 // @Failure      400  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
@@ -249,41 +240,23 @@ func (s *databaseScope) handleQualityScores(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	studyScore, err := s.services.QualityScore(r.Context(), baseFilter)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	channelScores := make([]domain.QualityScore, 0, len(channelIDs))
-	for _, channelID := range channelIDs {
-		filter := baseFilter
-		ch := channelID
-		filter.ChannelID = &ch
-		score, err := s.services.QualityScore(r.Context(), filter)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		channelScores = append(channelScores, score)
-	}
-
 	rangeSamples, rangeStep, err := parseQualityRangeParams(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	rangeScores := []domain.QualityScore(nil)
-	if rangeSamples > 0 {
-		start, end := qualityScoreIndexBounds(study, baseFilter)
-		if end <= start {
-			writeError(w, http.StatusBadRequest, "quality score range is empty")
-			return
-		}
-		rangeScores, err = application.ComputeQualityRangeScores(r.Context(), s.services.QualityService, baseFilter, channelIDs, start, end, rangeSamples, rangeStep, maxQualityScoreRanges)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
+	result, err := s.services.QueryQualityScores(r.Context(), application.QualityScoresQuery{
+		StudyID:      studyID,
+		Study:        study,
+		Filter:       baseFilter,
+		Channels:     channelIDs,
+		RangeSamples: rangeSamples,
+		RangeStep:    rangeStep,
+		MaxRanges:    maxQualityScoreRanges,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 
 	s.auditRequest(r, "query_quality_scores", studyID, map[string]interface{}{
@@ -292,16 +265,9 @@ func (s *databaseScope) handleQualityScores(w http.ResponseWriter, r *http.Reque
 		"idx_end":       baseFilter.EndIndex,
 		"range_samples": rangeSamples,
 		"range_step":    rangeStep,
-		"range_scores":  len(rangeScores),
+		"range_scores":  len(result.Ranges),
 	})
-	writeJSON(w, http.StatusOK, qualityScoresResponse{
-		StudyID:      studyID,
-		Study:        studyScore,
-		Channels:     channelScores,
-		Ranges:       rangeScores,
-		RangeSamples: rangeSamples,
-		RangeStep:    rangeStep,
-	})
+	writeJSON(w, http.StatusOK, result)
 }
 
 func parseQualityFilter(studyID string, r *http.Request) (domain.QueryQualityFilter, error) {
@@ -398,21 +364,6 @@ func parseOptionalUint64(value string) (uint64, error) {
 		return 0, nil
 	}
 	return strconv.ParseUint(value, 10, 64)
-}
-
-func qualityScoreIndexBounds(study *domain.StudyMetadata, filter domain.QueryQualityFilter) (uint64, uint64) {
-	start := study.StartIndex
-	end := study.EndIndex
-	if end <= start && study.NumSamples > 0 {
-		end = uint64(study.NumSamples)
-	}
-	if filter.StartIndex != nil {
-		start = *filter.StartIndex
-	}
-	if filter.EndIndex != nil {
-		end = *filter.EndIndex
-	}
-	return start, end
 }
 
 func (s *databaseScope) qualityMarksForChannelQuery(w http.ResponseWriter, r *http.Request, studyID string, channelID uint16, useIndex bool, startIndex, endIndex uint64, startTime, endTime int64) ([]domain.QualityAnnotation, bool, bool) {

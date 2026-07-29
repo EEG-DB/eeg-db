@@ -65,7 +65,12 @@ func (s *databaseScope) handleQueryMultiPSD(w http.ResponseWriter, r *http.Reque
 	if s.rejectIndexWindowTooLarge(w, params.StartIndex, params.EndIndex, len(channelIDs)) {
 		return
 	}
-	channels, err := application.ComputePSDChannels(r.Context(), s.services.SignalReadService, studyID, study, channelIDs, params)
+	result, err := s.services.QueryPSD(r.Context(), application.PSDQuery{
+		StudyID:  studyID,
+		Study:    study,
+		Channels: channelIDs,
+		Params:   params,
+	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -82,14 +87,7 @@ func (s *databaseScope) handleQueryMultiPSD(w http.ResponseWriter, r *http.Reque
 		"fmin":       params.FMin,
 		"fmax":       params.FMax,
 	})
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"study_id":   studyID,
-		"idx_start":  params.StartIndex,
-		"idx_end":    params.EndIndex,
-		"physical":   params.Physical,
-		"references": params.References,
-		"channels":   channels,
-	})
+	writeJSON(w, http.StatusOK, result)
 }
 
 func parseFloatQuery(value string, fallback float64) (float64, error) {
