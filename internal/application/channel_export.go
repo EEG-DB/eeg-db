@@ -30,16 +30,16 @@ type ChannelExportService interface {
 	QueryChannelExport(ctx context.Context, request ChannelExportQuery) (ChannelExportResult, error)
 }
 
-type channelExportStudyReader interface {
+type StudyMetadataReader interface {
 	GetStudyMetadata(ctx context.Context, studyID string) (*domain.StudyMetadata, error)
 }
 
 type channelExportService struct {
-	studies channelExportStudyReader
+	studies StudyMetadataReader
 	signals SignalQueryService
 }
 
-func NewChannelExportService(studies channelExportStudyReader, signals SignalQueryService) ChannelExportService {
+func NewChannelExportService(studies StudyMetadataReader, signals SignalQueryService) ChannelExportService {
 	return &channelExportService{studies: studies, signals: signals}
 }
 

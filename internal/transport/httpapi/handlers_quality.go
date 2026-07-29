@@ -44,12 +44,12 @@ func (s *databaseScope) handleQueryQuality(w http.ResponseWriter, r *http.Reques
 	}
 	annotations, err := s.services.QueryQualityAnnotations(r.Context(), filter)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 	summaries, err := s.services.QualitySummaries(r.Context(), studyID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 	s.auditRequest(r, audit.ActionQueryQuality, studyID, map[string]interface{}{
@@ -87,15 +87,9 @@ func (s *databaseScope) handleAddQualityAnnotation(w http.ResponseWriter, r *htt
 		return
 	}
 	annotation.StudyID = studyID
-	if annotation.Source == "" {
-		annotation.Source = domain.QualitySourceManual
-	}
-	if annotation.ReviewedBy == "" {
-		annotation.ReviewedBy = requestOperator(r)
-	}
-	stored, err := s.services.AddQualityAnnotation(r.Context(), annotation)
+	stored, err := s.services.AddQualityAnnotationByOperator(r.Context(), annotation, requestOperator(r))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, stored)
@@ -143,7 +137,7 @@ func (s *databaseScope) handleQualityScan(w http.ResponseWriter, r *http.Request
 	}
 	report, err := s.services.ScanQuality(r.Context(), studyID, opts)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
@@ -175,7 +169,7 @@ func (s *databaseScope) handleQualityScore(w http.ResponseWriter, r *http.Reques
 	}
 	score, err := s.services.QualityScore(r.Context(), filter)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 	s.auditRequest(r, audit.ActionQueryQualityScore, studyID, map[string]interface{}{
@@ -374,14 +368,6 @@ func (s *databaseScope) qualityMarksForChannelQuery(w http.ResponseWriter, r *ht
 	if filterMode == "" {
 		filterMode = "all"
 	}
-	if !validQualityFilterMode(filterMode) {
-		writeError(w, http.StatusBadRequest, "quality_filter must be one of: all, clean, exclude_bad, exclude_unusable")
-		return nil, false, false
-	}
-	if filterMode == "all" && !includeMarks {
-		return nil, false, true
-	}
-
 	filter := domain.QueryQualityFilter{StudyID: studyID, ChannelID: &channelID}
 	if useIndex {
 		filter.StartIndex = &startIndex
@@ -394,53 +380,20 @@ func (s *databaseScope) qualityMarksForChannelQuery(w http.ResponseWriter, r *ht
 			filter.EndTimeUS = &endTime
 		}
 	}
-	annotations, err := s.services.QueryQualityAnnotations(r.Context(), filter)
+	decision, err := s.services.ReviewSignalQuality(r.Context(), application.SignalQualityReview{
+		Filter: filter, IncludeMarks: includeMarks, FilterMode: filterMode,
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, err)
 		return nil, false, false
 	}
-	blocking := blockingQualityAnnotations(annotations, filterMode)
-	if len(blocking) > 0 {
+	if len(decision.Blocking) > 0 {
 		writeJSON(w, http.StatusConflict, map[string]interface{}{
-			"error":               fmt.Sprintf("query range overlaps %d quality annotation(s)", len(blocking)),
-			"quality_filter":      filterMode,
-			"quality_annotations": blocking,
+			"error":               fmt.Sprintf("query range overlaps %d quality annotation(s)", len(decision.Blocking)),
+			"quality_filter":      decision.FilterMode,
+			"quality_annotations": decision.Blocking,
 		})
 		return nil, true, true
 	}
-	if includeMarks {
-		return annotations, false, true
-	}
-	return nil, false, true
-}
-
-func blockingQualityAnnotations(annotations []domain.QualityAnnotation, mode string) []domain.QualityAnnotation {
-	var out []domain.QualityAnnotation
-	for _, annotation := range annotations {
-		switch mode {
-		case "clean":
-			if annotation.Severity != domain.QualitySeverityInfo {
-				out = append(out, annotation)
-			}
-		case "exclude_bad":
-			if annotation.Severity == domain.QualitySeverityBad || annotation.Severity == domain.QualitySeverityUnusable {
-				out = append(out, annotation)
-			}
-		case "exclude_unusable":
-			if annotation.Severity == domain.QualitySeverityUnusable {
-				out = append(out, annotation)
-			}
-		case "all", "":
-		}
-	}
-	return out
-}
-
-func validQualityFilterMode(mode string) bool {
-	switch mode {
-	case "all", "clean", "exclude_bad", "exclude_unusable":
-		return true
-	default:
-		return false
-	}
+	return decision.Annotations, false, true
 }

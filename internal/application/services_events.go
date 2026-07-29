@@ -20,11 +20,26 @@ type TCPEventService interface {
 	QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
 }
 
-// QualityService provides quality annotations, summaries, scoring, and scans.
-type QualityService interface {
+// QualityOperations is the database-facing quality capability.
+type QualityOperations interface {
 	AddQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error)
 	QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
 	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
 	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
 	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
+}
+
+type QualityScoreService interface {
+	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
+}
+
+// QualityService owns validation, operator attribution, and query filtering
+// policy in addition to delegating quality persistence and scoring.
+type QualityService interface {
+	AddQualityAnnotationByOperator(ctx context.Context, annotation domain.QualityAnnotation, operator string) (domain.QualityAnnotation, error)
+	QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
+	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
+	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
+	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
+	ReviewSignalQuality(ctx context.Context, request SignalQualityReview) (SignalQualityDecision, error)
 }

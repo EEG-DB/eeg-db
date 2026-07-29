@@ -134,12 +134,12 @@ type AnalysisService interface {
 type analysisService struct {
 	events  EventService
 	signals MultiChannelSignalReadService
-	quality QualityService
+	quality QualityScoreService
 }
 
 // NewAnalysisService composes event lookup and signal reads into analysis use
 // cases shared by transports.
-func NewAnalysisService(events EventService, signals MultiChannelSignalReadService, quality QualityService) AnalysisService {
+func NewAnalysisService(events EventService, signals MultiChannelSignalReadService, quality QualityScoreService) AnalysisService {
 	return &analysisService{events: events, signals: signals, quality: quality}
 }
 

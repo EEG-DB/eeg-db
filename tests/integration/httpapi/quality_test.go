@@ -46,6 +46,36 @@ func TestAPIQualityManualAnnotation(t *testing.T) {
 	assert.NotEmpty(t, resp.Summaries)
 }
 
+func TestAPIQualityAnnotationRejectsInvalidDomainValues(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := postStudy(t, server, map[string]interface{}{
+		"name": "quality validation",
+		"channels": []map[string]interface{}{
+			{"channel_id": 0, "data_type": domain.DataTypeADC_RAW_INT16, "sample_rate": 256},
+		},
+	})
+
+	tests := []map[string]interface{}{
+		{"channel_id": 0, "start_index": 1, "end_index": 2, "type": "invalid"},
+		{"channel_id": 0, "start_index": 1, "end_index": 2, "type": domain.QualityTypeFlatline, "severity": "invalid"},
+		{"channel_id": 0, "start_index": 2, "end_index": 1, "type": domain.QualityTypeFlatline},
+		{"channel_id": 0, "start_index": 1, "end_index": 2, "type": domain.QualityTypeFlatline, "confidence": 2},
+	}
+	for _, body := range tests {
+		rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/quality", body)
+		assert.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+	}
+
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/quality", map[string]interface{}{
+		"channel_id": 7, "start_index": 1, "end_index": 2, "type": domain.QualityTypeFlatline,
+	})
+	assert.Equal(t, http.StatusNotFound, rr.Code, rr.Body.String())
+
+	rr = makeRequest(t, server, http.MethodGet,
+		"/api/v1/studies/"+study.StudyID+"/channels/0/data?quality_filter=invalid", nil)
+	assert.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+}
+
 func TestAPIChannelQueryQualityMarksAndFilter(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{

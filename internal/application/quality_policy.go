@@ -1,0 +1,175 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
+	"github.com/eegdb/eegdb/pkg/quality"
+)
+
+const (
+	QualityFilterAll             = "all"
+	QualityFilterClean           = "clean"
+	QualityFilterExcludeBad      = "exclude_bad"
+	QualityFilterExcludeUnusable = "exclude_unusable"
+)
+
+type SignalQualityReview struct {
+	Filter       domain.QueryQualityFilter
+	IncludeMarks bool
+	FilterMode   string
+}
+
+type SignalQualityDecision struct {
+	Annotations []domain.QualityAnnotation
+	Blocking    []domain.QualityAnnotation
+	FilterMode  string
+}
+
+type qualityService struct {
+	studies    StudyMetadataReader
+	operations QualityOperations
+}
+
+func NewQualityService(studies StudyMetadataReader, operations QualityOperations) QualityService {
+	return &qualityService{studies: studies, operations: operations}
+}
+
+func (s *qualityService) AddQualityAnnotationByOperator(ctx context.Context, annotation domain.QualityAnnotation, operator string) (domain.QualityAnnotation, error) {
+	annotation = domain.NormalizeQualityAnnotation(annotation)
+	if annotation.Source == domain.QualitySourceAuto {
+		return domain.QualityAnnotation{}, errdefs.InvalidArgument("automatic quality annotations are owned by detector scans")
+	}
+	if annotation.ReviewedBy == "" {
+		annotation.ReviewedBy = operator
+	}
+	if err := s.validateAnnotation(ctx, annotation); err != nil {
+		return domain.QualityAnnotation{}, err
+	}
+	return s.operations.AddQualityAnnotation(ctx, annotation)
+}
+
+func (s *qualityService) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
+	if err := s.validateFilter(ctx, filter); err != nil {
+		return nil, err
+	}
+	return s.operations.QueryQualityAnnotations(ctx, filter)
+}
+
+func (s *qualityService) QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error) {
+	if err := s.validateFilter(ctx, filter); err != nil {
+		return domain.QualityScore{}, err
+	}
+	return s.operations.QualityScore(ctx, filter)
+}
+
+func (s *qualityService) QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error) {
+	if _, err := s.studies.GetStudyMetadata(ctx, studyID); err != nil {
+		return nil, err
+	}
+	return s.operations.QualitySummaries(ctx, studyID)
+}
+
+func (s *qualityService) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+	if _, err := s.studies.GetStudyMetadata(ctx, studyID); err != nil {
+		return domain.QualityScanReport{}, err
+	}
+	opts = opts.Normalize()
+	if err := opts.Validate(); err != nil {
+		return domain.QualityScanReport{}, errdefs.InvalidArgument(err.Error())
+	}
+	return s.operations.ScanQuality(ctx, studyID, opts)
+}
+
+func (s *qualityService) ReviewSignalQuality(ctx context.Context, request SignalQualityReview) (SignalQualityDecision, error) {
+	mode := strings.TrimSpace(request.FilterMode)
+	if mode == "" {
+		mode = QualityFilterAll
+	}
+	if !validQualityFilterMode(mode) {
+		return SignalQualityDecision{}, errdefs.InvalidArgument(
+			"quality_filter must be one of: all, clean, exclude_bad, exclude_unusable",
+		)
+	}
+	decision := SignalQualityDecision{FilterMode: mode}
+	if mode == QualityFilterAll && !request.IncludeMarks {
+		return decision, nil
+	}
+	annotations, err := s.QueryQualityAnnotations(ctx, request.Filter)
+	if err != nil {
+		return SignalQualityDecision{}, err
+	}
+	decision.Blocking = blockingQualityAnnotations(annotations, mode)
+	if request.IncludeMarks {
+		decision.Annotations = annotations
+	}
+	return decision, nil
+}
+
+func (s *qualityService) validateAnnotation(ctx context.Context, annotation domain.QualityAnnotation) error {
+	if err := domain.ValidateQualityAnnotation(annotation); err != nil {
+		return errdefs.InvalidArgument(err.Error())
+	}
+	study, err := s.studies.GetStudyMetadata(ctx, annotation.StudyID)
+	if err != nil {
+		return err
+	}
+	if annotation.ChannelID != nil {
+		if _, ok := FindChannel(study, *annotation.ChannelID); !ok {
+			return errdefs.NotFound("channel", fmt.Sprintf("%s/%d", annotation.StudyID, *annotation.ChannelID))
+		}
+	}
+	if annotation.EndIndex != 0 && study.EndIndex != 0 && annotation.EndIndex > study.EndIndex {
+		return errdefs.InvalidArgument(fmt.Sprintf("quality end_index %d exceeds study end_index %d", annotation.EndIndex, study.EndIndex))
+	}
+	return nil
+}
+
+func (s *qualityService) validateFilter(ctx context.Context, filter domain.QueryQualityFilter) error {
+	if err := domain.ValidateQualityFilter(filter); err != nil {
+		return errdefs.InvalidArgument(err.Error())
+	}
+	study, err := s.studies.GetStudyMetadata(ctx, filter.StudyID)
+	if err != nil {
+		return err
+	}
+	if filter.ChannelID != nil {
+		if _, ok := FindChannel(study, *filter.ChannelID); !ok {
+			return errdefs.NotFound("channel", fmt.Sprintf("%s/%d", filter.StudyID, *filter.ChannelID))
+		}
+	}
+	return nil
+}
+
+func blockingQualityAnnotations(annotations []domain.QualityAnnotation, mode string) []domain.QualityAnnotation {
+	var out []domain.QualityAnnotation
+	for _, annotation := range annotations {
+		switch mode {
+		case QualityFilterClean:
+			if annotation.Severity != domain.QualitySeverityInfo {
+				out = append(out, annotation)
+			}
+		case QualityFilterExcludeBad:
+			if annotation.Severity == domain.QualitySeverityBad || annotation.Severity == domain.QualitySeverityUnusable {
+				out = append(out, annotation)
+			}
+		case QualityFilterExcludeUnusable:
+			if annotation.Severity == domain.QualitySeverityUnusable {
+				out = append(out, annotation)
+			}
+		}
+	}
+	return out
+}
+
+func validQualityFilterMode(mode string) bool {
+	switch mode {
+	case QualityFilterAll, QualityFilterClean, QualityFilterExcludeBad, QualityFilterExcludeUnusable:
+		return true
+	default:
+		return false
+	}
+}

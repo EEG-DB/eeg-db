@@ -184,7 +184,7 @@ func ERPTimeAxis(preMS int64, samples int, sampleRate float64) []float64 {
 }
 
 // ComputeQualityRangeScores scores fixed windows for each selected channel.
-func ComputeQualityRangeScores(ctx context.Context, service QualityService, base domain.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64, limit int) ([]domain.QualityScore, error) {
+func ComputeQualityRangeScores(ctx context.Context, service QualityScoreService, base domain.QueryQualityFilter, channelIDs []uint16, start, end, window, step uint64, limit int) ([]domain.QualityScore, error) {
 	if window == 0 || step == 0 {
 		return nil, fmt.Errorf("range_samples and range_step must be > 0")
 	}

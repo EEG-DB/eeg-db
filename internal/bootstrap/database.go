@@ -94,6 +94,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 func HTTPServices(database *db.Database) application.HTTPServices {
 	runtime := database.Runtime()
 	signalQueries := application.NewSignalQueryService(database, database)
+	qualityService := application.NewQualityService(database, database.Quality())
 	return application.HTTPServices{
 		StudyService: database,
 		FileTransferService: application.NewFileTransferService(
@@ -101,9 +102,9 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 		),
 		SignalReadService: database, SignalQueryService: signalQueries,
 		SignalWriteService: database,
-		EventService:       database.Events(), QualityService: database.Quality(),
+		EventService:       database.Events(), QualityService: qualityService,
 		MaintenanceService: database.Maintenance(), RuntimeService: runtime,
-		AnalysisService:      application.NewAnalysisService(database.Events(), database, database.Quality()),
+		AnalysisService:      application.NewAnalysisService(database.Events(), database, qualityService),
 		ChannelExportService: application.NewChannelExportService(database, signalQueries),
 		AuthService:          runtime.Auth(),
 	}
