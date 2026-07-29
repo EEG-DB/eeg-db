@@ -146,8 +146,7 @@ CREATE TABLE IF NOT EXISTS quality_annotations (
     created_at         TEXT NOT NULL,
     updated_at         TEXT NOT NULL,
     reviewed_by        TEXT NOT NULL DEFAULT '',
-    review_note        TEXT NOT NULL DEFAULT '',
-    FOREIGN KEY(study_id) REFERENCES studies(study_id) ON DELETE CASCADE
+    review_note        TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_quality_annotations_study_range
@@ -170,8 +169,7 @@ CREATE TABLE IF NOT EXISTS quality_summaries (
     algorithm                 TEXT NOT NULL DEFAULT '',
     algorithm_version         TEXT NOT NULL DEFAULT '',
     updated_at                TEXT NOT NULL,
-    PRIMARY KEY(study_id, channel_id),
-    FOREIGN KEY(study_id) REFERENCES studies(study_id) ON DELETE CASCADE
+    PRIMARY KEY(study_id, channel_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_quality_summaries_study

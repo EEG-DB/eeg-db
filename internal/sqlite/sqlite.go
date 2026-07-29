@@ -34,7 +34,7 @@ type Handle struct {
 // Open opens a SQLite handle with the project's required pragmas.
 //
 // Pragmas are encoded in the DSN so modernc applies connection-scoped settings
-// such as foreign_keys and busy_timeout to every pooled connection.
+// such as busy_timeout to every pooled connection.
 func Open(ctx context.Context, path string, options Options) (*Handle, error) {
 	if options.BusyTimeout <= 0 {
 		options.BusyTimeout = defaultBusyTimeout
@@ -67,7 +67,6 @@ func connectionString(path string, options Options) string {
 	}
 	params := url.Values{}
 	params.Add("_pragma", "journal_mode(WAL)")
-	params.Add("_pragma", "foreign_keys(ON)")
 	params.Add("_pragma", "synchronous(NORMAL)")
 	params.Add("_pragma", "busy_timeout("+strconv.FormatInt(options.BusyTimeout.Milliseconds(), 10)+")")
 	return (&url.URL{

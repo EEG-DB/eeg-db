@@ -28,7 +28,7 @@ func TestOpenAppliesConnectionPragmasToPool(t *testing.T) {
 	for _, conn := range []*sql.Conn{first, second} {
 		var foreignKeys int
 		require.NoError(t, conn.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&foreignKeys))
-		require.Equal(t, 1, foreignKeys)
+		require.Zero(t, foreignKeys)
 
 		var busyTimeout int
 		require.NoError(t, conn.QueryRowContext(ctx, `PRAGMA busy_timeout`).Scan(&busyTimeout))

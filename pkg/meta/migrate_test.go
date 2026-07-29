@@ -58,6 +58,16 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	).Scan(&eventColumnCount))
 	assert.Equal(t, 6, eventColumnCount)
 
+	var foreignKeyCount int
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM pragma_foreign_key_list('quality_annotations')`,
+	).Scan(&foreignKeyCount))
+	assert.Equal(t, 0, foreignKeyCount)
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM pragma_foreign_key_list('quality_summaries')`,
+	).Scan(&foreignKeyCount))
+	assert.Equal(t, 0, foreignKeyCount)
+
 	require.NoError(t, migrate(context.Background(), db))
 }
 
