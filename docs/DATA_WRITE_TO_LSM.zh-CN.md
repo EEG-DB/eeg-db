@@ -156,6 +156,7 @@ EEG-SSTable (.edb)
 │   ├── 动态 Channel Bitmap
 │   ├── Chunk Header，24 B × chunk count
 │   ├── 各 Chunk 压缩数据或 Bundle 引用
+│   │   └── codec 内部可再拆为 Segment/Partition/Frame
 │   ├── 可选多通道 Bundle Payload
 │   └── Block CRC32 + padding，8 B
 ├── Block Index，32 B × block count
@@ -177,6 +178,7 @@ Chunk Header 保存 `DataType`、最终 `CompressAlgo`、样本数、压缩前�
 
 ```text
 typed samples
+  -> 按 codec Segment/Partition 切分
   -> 单通道信号编码
   -> 可选 LZ4/Zstd 二级包装或格式编码候选
   -> 可选多通道 Bundle 候选
@@ -197,7 +199,148 @@ typed samples
 
 `BlockCodecBest` 不是固定算法名，而是尝试多个候选并选择 payload 最短者。LZ4/Zstd 包装只有在“压缩结果 + 4 字节内层长度”仍比原信号 payload 更小时才会保留，否则继续使用内层编码。
 
-### 6.2 跨通道 Bundle
+### 6.2 Compression Segment：Chunk 内部为什么还要分段
+
+#### 6.2.1 Block、Chunk、Segment 和 Partition 的关系
+
+代码中有几个容易混淆的“分段”概念，它们处在不同层级：
+
+```text
+SSTable File
+└── Block：按 SampleIndex/最大时间跨度组织的一组多通道数据
+    └── ColumnChunk：Block 内某一个 Channel 的连续 typed samples
+        └── Codec Segment：约固定时长的编码窗口
+            └── Algorithm Partition/Frame：某些 codec 自己的独立解码单元
+```
+
+| 名称 | 决定参数 | 典型默认值 | 主要目的 |
+| --- | --- | --- | --- |
+| SSTable Block | `max_block_duration_ms` 或当前实际接线的 `import_max_block_duration_ms` | 实时设计值 1 秒，导入 10 秒 | 文件索引、按时间范围定位、多通道对齐 |
+| ColumnChunk | Block、通道采样率、索引连续性 | 一个 Block 内每通道一个或多个 Chunk | 保存通道类型、起点、样本数和最终 codec |
+| Codec Segment | `segment_duration_sec × sample_rate` | 1 秒对应的样本数 | 限制局部统计范围，避免一个异常跳变影响整个 Chunk，并支持范围解码 |
+| Rice Partition | codec 内固定值 | 256 样本 | 独立选择 predictor 和 Rice 参数，独立解码 |
+| FLAC Frame | 使用 Codec Segment 的样本数 | 约 1 秒，最少 16 样本 | FLAC 帧级预测和范围跳过 |
+
+Block 决定“从文件中读哪一块”，Segment/Partition 决定“进入 Chunk 后解码哪一小段”。例如，512 Hz 通道写入一个 10 秒 Block 时，Chunk 有 5120 个样本；默认 `segment_duration_sec=1` 时，Delta+BitPack 会在这个 Chunk 内形成 10 个 512 样本 Segment。
+
+#### 6.2.2 Segment 长度如何计算
+
+统一计算位于 codec 的 `internal/codec/segment`：
+
+```text
+segmentSamples = round(sampleRate × segmentDurationSec)
+```
+
+规则如下：
+
+- 默认 `segmentDurationSec = 1.0`；
+- 已知采样率时四舍五入到整数样本，并保证至少 1 个样本；
+- 采样率未知或小于等于 0 时使用 `FallbackSamples = 250`；
+- EEGDB 打开数据库时调用 `SetSegmentDurationSec`；该值是进程全局配置，只初始化一次，同一进程随后打开的数据库必须使用相同值；
+- DWT/DCT 会再把计算结果向上取到 2 的幂，DWT 最少 8 点，DCT 最少 16 点；
+- FLAC 使用计算结果作为 block size，最少 16 点。
+
+常见换算示例：
+
+| 采样率 | `segment_duration_sec` | Segment 样本数 | 近似时间跨度 |
+| ---: | ---: | ---: | ---: |
+| 250 Hz | 1.0 s | 250 | 1.0 s |
+| 512 Hz | 1.0 s | 512 | 1.0 s |
+| 1000 Hz | 0.5 s | 500 | 0.5 s |
+| 未知 | 任意正值 | 250 fallback | 无法从采样率精确换算 |
+
+#### 6.2.3 Delta+BitPack 的 EDBS 分段格式
+
+`int16` 和 `int24/int32` 的 Delta+BitPack 首先按上述样本数切段。Chunk 不超过一个 Segment 时直接保存单段裸 payload；只有超过 Segment 长度时才增加 `EDBS` 容器：
+
+```text
+EDBS segmented payload
+├── Magic                 4 B   "EDBS"
+├── SegmentCount          u32
+└── repeated SegmentCount times
+    ├── NumSamples        u32
+    └── DeltaBitPackBlob  variable
+```
+
+EDBS 不保存显式 offset 表。解码器从前向后读取每段 `NumSamples`，再从段内 bit width 推导 blob 长度，因此可以扫描并跳过与查询范围无交集的段，而不对这些段执行 Delta 还原。
+
+每个 Segment 的 Delta+BitPack 都重新保存首值并重新计算 bit width：
+
+```text
+int16 segment blob
+├── FirstValue  int16, 2 B
+├── BitWidth    u8,    1 B
+└── Packed signed deltas for samples[1:]
+
+int32-hosted int24 segment blob
+├── FirstValue  int32, 4 B
+├── BitWidth    u8,    1 B
+└── Packed signed deltas for samples[1:]
+```
+
+编码步骤是：
+
+1. 计算相邻样本差值 `delta[i] = sample[i] - sample[i-1]`；
+2. 找到该 Segment 的最大绝对 delta；
+3. 以“幅值位数 + 1 个符号位”得到统一 `BitWidth`；全零 delta 的 width 为 0；
+4. 将所有 delta 按二进制补码连续 bit-pack；
+5. 下一 Segment 重新从自己的 `FirstValue` 开始，不依赖上一段。
+
+独立重置有三个效果：
+
+- 一个运动伪迹、饱和跳变或电极瞬变只会抬高所在 Segment 的 bit width，不会放大整个 10 秒 Chunk；
+- 范围读取只需解压覆盖 `[start,end)` 的 Segment；
+- 任一 Segment 都有独立首值，解码不需要从 Chunk 第一个样本开始累计 delta。
+
+代价是 EDBS 固定 8 B，加上每段 4 B 样本数，以及每段自己的 3 B（int16）或 5 B（int32）首值/width 头。Segment 太短会增加 header 比例和候选比较成本；太长则更容易被局部异常拉高 bit width，并扩大范围读取的最小解码量。
+
+#### 6.2.4 Segment 范围解码路径
+
+查询先把绝对样本范围换算为 Chunk 内部的 `sampleStart/sampleEnd`，再进入 codec：
+
+```text
+SSTable Block Index 定位 Block
+  -> Chunk Header 得到 StartIndex 和 NumSamples
+  -> 绝对查询范围换算成 Chunk 内 [sampleStart, sampleEnd)
+  -> 扫描 EDBS Segment 元数据
+  -> 跳过完全位于范围外的 Segment blob
+  -> 仅 Delta 解码相交 Segment
+  -> 截取首尾 Segment 的局部区间并拼接
+```
+
+如果 Delta+BitPack payload 又被 LZ4/Zstd 包装，读取时需要先解压整个二级包装，得到完整 EDBS 内层，然后才能按 Segment 选择性做 Delta 解码。因此 Segment 能减少 Delta 重建工作和输出分配，但不能让一个单体 LZ4/Zstd payload 直接从中间开始解压。
+
+#### 6.2.5 其他 codec 如何使用分段
+
+| Codec | 分段方式 | 是否受 `segment_duration_sec` 影响 | 范围读取特点 |
+| --- | --- | --- | --- |
+| Delta+BitPack | EDBS，按采样率换算 | 是 | 跳过无关 Segment，只解相交段 |
+| DWT 有损 | 按时长换算后向上取 2 的幂，每段系数独立量化并单独 Zstd | 是 | 当前解码入口重建完整 Chunk，再由上层截取范围 |
+| DCT 有损 | 按时长换算后向上取 2 的幂，每段独立保留高幅值系数并单独 Zstd | 是 | 当前解码入口重建完整 Chunk，再由上层截取范围 |
+| 单/多通道 FLAC | FLAC frame/block size 使用 Segment 样本数 | 是 | 逐 frame 扫描，跳过查询范围前的 frame |
+| Predictive Rice | 固定 256 样本 Partition | 否 | 每个 Partition 有首值、predictor、Rice `k` 和 byte length，只解相交 Partition |
+| Multi-Channel/Graph Rice | 每通道或通道残差使用 Predictive Rice | 否 | 只解目标区间所需的参考/父通道 Partition |
+| FrameBitPack | 整个 Chunk 一个 base + bit width | 否 | 可直接从目标 bit offset 读取范围 |
+| Gorilla XOR、Simple8b、Event 字典 | 当前没有基于该全局 Segment 的外层切分 | 否 | 当前对应读取路径通常先解完整 Chunk |
+| WavPack | 使用 WavPack 自己的块结构 | 否 | 由 WavPack range decoder 处理 |
+
+Predictive Rice 的 Partition 与 EDBS Segment 目标类似，但配置不同。每个 256 样本 Partition 会在 previous、linear、zero 三种 predictor 中选择残差 bit 成本最低者，再选择 Rice 参数 `k`；Partition Header 保存样本数、predictor、`k`、payload byte length 和首值，因此可以直接跳过不相交 Partition。
+
+#### 6.2.6 Segment 与二级压缩、Best 策略的关系
+
+Segment 是信号编码的一部分，候选选择在它之后进行：
+
+```text
+int16/int24 samples
+  -> 按 Segment 生成 EDBS Delta+BitPack 候选
+  -> 可选将整个 EDBS payload 包装为 LZ4 或 Zstd
+  -> 同时尝试 Predictive Rice / FLAC / WavPack 等候选
+  -> 按完整 payload 字节数选择最小者
+```
+
+所以 `CompressAlgo=DeltaBitPack` 表示 Chunk 保存 EDBS 或兼容的单段裸 Delta blob；`CompressAlgo=LZ4/Zstd` 在整数 PCM 路径表示内层仍是 EDBS/Delta+BitPack。最终如果 Best 选择了 Rice、FLAC、WavPack 或跨通道 Bundle，EDBS 候选不会写入文件，但 `segment_duration_sec` 仍可能影响 FLAC frame 大小。
+
+### 6.3 跨通道 Bundle
 
 同一个 Block 中至少两个 Chunk 同时满足以下条件时，可尝试 bundle：
 
@@ -214,7 +357,7 @@ Writer 会比较独立 Chunk 总大小与候选 bundle 总大小：
 
 只有 bundle 加上每通道引用描述仍然更小时才采用。每个 Chunk 保留自己的 Channel Header，但数据区改为指向共享 Bundle Payload，因此仍能按单通道范围读取。
 
-### 6.3 可选有损压缩
+### 6.4 可选有损压缩
 
 `import_lossy_codec` 可配置：
 
@@ -320,6 +463,8 @@ storage:
 | MemTable 和 Flush | `pkg/engine/memtable.go`、`pkg/db/flush.go` |
 | SSTable 布局与写入 | `pkg/sstable/layout.go`、`pkg/sstable/writer.go` |
 | Chunk 与 Bundle 压缩 | `pkg/sstable/chunk_codec.go`、`pkg/sstable/bundle.go` |
+| Segment 配置与 EDBS | `../eegdb-codec/internal/codec/segment/`、`../eegdb-codec/internal/codec/signal/deltabp/segmented.go` |
+| Rice Partition | `../eegdb-codec/internal/codec/signal/rice/rice.go` |
 | 分层合并 | `pkg/engine/compaction/compact.go`、`pkg/db/compaction.go` |
 | 元数据原子发布 | `pkg/meta/storage.go`、`pkg/meta/migrate.go` |
 | EDF/BDF 直接导入 | `pkg/ingest/edf.go`、`pkg/ingest/import_resume.go` |
