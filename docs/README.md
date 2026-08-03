@@ -1,6 +1,7 @@
 # Documentation
 
 - [Architecture](ARCHITECTURE.md)
+- [数据写入与 LSM 落盘流程](DATA_WRITE_TO_LSM.zh-CN.md)
 - [Roadmap](ROADMAP.md)
 - [TCP message type registry](TCP_MESSAGE_TYPES.md)
 - [English README](../README.md)
