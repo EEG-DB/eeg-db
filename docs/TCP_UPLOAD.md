@@ -1,207 +1,117 @@
-# TCP Upload Protocol (Python Client)
+# TCP Upload and Download Protocol
 
-This document describes the binary TCP protocol for high-throughput EEG data upload.
-FIF/CDT files should be parsed on the Python client; the server accepts typed sample batches.
+本文说明当前 EEGDB Protobuf TCP v1 的上传和下载流程。FIF、CDT 等格式由 Python 客户端解析，服务端接收强类型采样批次。完整 schema 以 [`proto/eegdb/v1/protocol.proto`](../proto/eegdb/v1/protocol.proto) 为准。
 
-## Connection Flow
+旧版 `msg_type + 手写二进制/JSON payload` 协议已经移除，也没有兼容模式。
 
-1. **Handshake** (`0x01`) — protocol version negotiation
-2. **CreateStudy** (`0x12`) — register channel definitions
-3. **WriteBatch** (`0x11`) — stream samples per channel
-4. **WriteEvents** (`0x13`) — optional annotations
-5. **FlushStudy** (`0x14`) — force memtable → SSTable flush
-6. **Close** (`0xFF`) — graceful disconnect
+## 连接流程
 
-## Frame Format
+1. 客户端连接 TCP 端口，并发送带 `database_id` 的 `HandshakeRequest`。
+2. 服务端获取该数据库租约，返回 `HandshakeResponse`。
+3. 若 `auth_required=true`，客户端使用 nonce 发送 `AuthRequest`；token 明文不上传。
+4. 认证完成后，同一连接的每个请求必须重复相同的 `database_id`。
+5. 客户端按上传、查询或下载流程交换 Envelope。
+6. 客户端发送 `CloseRequest` 或直接关闭 socket；服务端释放数据库租约。
 
-```
-Length(4 LE) + ProtobufEnvelope
-Envelope fields: version(1)=2, msg_type(2)=uint8, payload(4)=bytes
-```
+握手读取超时固定为 5 秒。握手后使用 `server.read_timeout` 和 `server.write_timeout`。切换 `database_id` 会返回 `ERROR_CODE_INVALID_REQUEST`，但不会切换会话所持有的数据库。
 
-The canonical frame uses `EDB` Magic, a little-endian length, a Protobuf
-Envelope, and CRC32C.
-## Message Types
-
-| Type | Name | Direction |
-|------|------|-----------|
-| `0x01` | HandshakeReq | C→S |
-| `0x02` | HandshakeResp | S→C |
-| `0x10` | WriteSample | C→S |
-| `0x11` | WriteBatch | C→S |
-| `0x12` | CreateStudy | C→S / S→C |
-| `0x13` | WriteEvents | C→S |
-| `0x14` | FlushStudy | C→S |
-| `0x20` | HeartbeatReq | C→S |
-| `0x21` | HeartbeatResp | S→C |
-| `0x40` | ListStudiesReq | C→S |
-| `0x41` | ListStudiesResp | S→C |
-| `0x42` | GetStudyReq | C→S |
-| `0x43` | GetStudyResp | S→C |
-| `0x44` | SearchStudiesReq | C→S |
-| `0x45` | SearchStudiesResp | S→C |
-| `0x46` | ReadBatchReq | C→S |
-| `0x47` | ReadBatchResp | S→C |
-| `0x48` | ReadEventsReq | C→S |
-| `0x49` | ReadEventsResp | S→C |
-| `0x30` | Error | S→C |
-| `0xFF` | Close | either |
-
-Protocol version **2** adds query/download messages. Version **1** upload-only clients remain accepted.
-
-## WriteBatch data_type
-
-| Value | Type | Bytes/sample |
-|-------|------|--------------|
-| `0x01` | INT16 | 2 |
-| `0x02` | INT24 | 4 |
-| `0x03` | FLOAT32 | 4 |
-| `0x04` | FLOAT64 | 8 |
-| `0x05` | INT64 | 8 |
-
-Payload: `[study_id_len:1][study_id][channel_id:2][data_type:1][start_index:8][sample_count:4][data...]`
-
-FLOAT32 values are IEEE754 little-endian (`struct.pack('<f', x)` in Python).
-
-## CreateStudy
-
-Request: `[name_len:1][name][channels_json_len:4][channels_json][attrs_json_len:4][attrs_json][source_file_json_len:4][source_file_json]`
-
-`channels_json` is a JSON array of channel definitions matching `domain.ChannelDef` fields:
-`channel_id`, `label`, `sample_rate`, `data_type`, `physical_min`, `physical_max`, etc.
-
-`attrs_json` is optional. When present it is a JSON object
-matching `domain.StudyAttrs` (`lab`, `paradigm`, `device_type`, ...).
-
-`source_file_json` is optional. When present it is a JSON
-object matching `domain.SourceFileMetadata`; FIF/CDT clients should compute and send this
-metadata before streaming converted samples:
-
-```json
-{
-  "original_name": "sample_eeg.fif",
-  "source_uri": "file:///data/sample_eeg.fif",
-  "format": "fif",
-  "sha256": "<hex sha256 of original source file>",
-  "size_bytes": 123456,
-  "imported_by": "python-uploader",
-  "software_version": "eegdb-uploader-1.2.3"
-}
-```
-
-The server stores `source_file` on the Study and includes it in `create_study` audit records.
-If `imported_at` or `software_version` are omitted, the server fills reasonable defaults.
-
-MemTable flush for TCP streams uses the same block codec, lossy codec, and block duration as
-EDF import (`import_block_codec`, `import_lossy_codec`, `import_max_block_duration_ms`).
-Typed WriteBatch data accumulates in the memtable (like INT16 and ImportEDF) and is flushed on
-`FlushStudy`, memtable full, periodic flush, or server close — not after every batch.
-
-Response (same msg type `0x12`): `[study_id_len:1][study_id]`
-
-## WriteEvents
-
-Payload: `[study_id_len:1][study_id][event_bytes_len:4][event_bytes]`
-
-Each event (little-endian):
-
-```
-onset int64 | duration int64 | channel_id uint16 | code_len uint16 | code | desc_len uint16 | desc
-```
-
-## Python Mapping (MNE/FIF)
-
-| MNE content | TCP |
-|-------------|-----|
-| Raw EEG float (µV) | WriteBatch `0x03` FLOAT32 |
-| Digital int16 ADC | WriteBatch `0x01` INT16 |
-| Annotations | WriteEvents `0x13` |
-
-## Notes
-
-- INT16 and non-INT16 typed batches use WAL. Data stays in memtable until `FlushStudy` (or
-  memtable full / close); call `FlushStudy` after the upload stream so SSTables are durable.
-  If a request fails mid-stream, reconnect and retry from the last acknowledged index.
-- WAL records use CRC32 checksums.
-- Study ID is server-assigned via CreateStudy; do not reuse IDs across sessions.
-
-## Query / Download (v1)
-
-### ListStudies (`0x40` / `0x41`)
-
-Request: empty payload.
-
-Response: `[json_len:4][json]` where JSON is `{"studies":[{study_id,name,num_samples,num_channels,created_at,attributes,...}]}`.
-
-### GetStudy (`0x42` / `0x43`)
-
-Request: `[study_id_len:1][study_id]`
-
-Response: `[json_len:4][json]` — full `domain.Study` JSON (without SSTable paths or inline events).
-
-## Compressed Download + Local Decode
-
-Protocol v1 also supports downloading compressed batches for Python-side decode:
-
-| Msg | Direction | Purpose |
-|-----|-----------|---------|
-| `0x4A` | client → server | `ReadCompressedBatchReq` |
-| `0x4B` | server → client | `ReadCompressedBatchResp` |
-
-Request payload:
+## 帧格式
 
 ```text
-[study_id_len:1][study_id:N]
-[channel_id:2][data_type:1][start_index:8][sample_count:4][codec:1]
++----------+------------------+----------------+------------------+
+| Magic    | Envelope length  | Envelope       | CRC32C           |
+| "EDB" 3B | uint32 LE 4B     | N bytes        | uint32 LE 4B     |
++----------+------------------+----------------+------------------+
 ```
 
-`codec` is the block codec selector used by Go:
+- 长度只计算序列化后的 Protobuf `Envelope`，合法范围为 1 byte 到 64 MiB。
+- CRC32C 使用 Castagnoli polynomial，覆盖 `Magic || encoded_length || Envelope`。
+- `Envelope.protocol_version` 当前固定为 `1`。
+- `Envelope.request_id` 用于请求/响应配对。
+- 消息类型来自 `Envelope.body` 的 `oneof`，不存在独立 `msg_type` 字节。
 
-| Value | Codec |
-|-------|-------|
-| `0` | lz4 |
-| `1` | zstd |
-| `2` | flac |
-| `3` | wavpack |
-| `4` | best |
+认证后的畸形帧属于可恢复错误。服务端返回 `ERROR_CODE_INVALID_FRAME`，重新搜索 `EDB` magic，并使用有上限的指数退避；合法帧会重置连续错误计数。
 
-Response payload:
+## 上传流程
 
 ```text
-[study_id_len:1][study_id:N]
-[channel_id:2][data_type:1][start_index:8][sample_count:4]
-[algo:1][payload_len:4][compressed_payload:N]
+CreateStudyRequest
+  → WriteBatchRequest（按时间窗口、逐通道重复）
+  → WriteEventsRequest（可选）
+  → FlushStudyRequest
 ```
 
-Python clients can decode `compressed_payload` locally through the optional
-`eegdb-codec` native read codec:
+### CreateStudy
+
+`CreateStudyRequest` 包含 `name`、`StudyAttributes attributes`、`repeated ChannelDefinition channels` 和可选的 `SourceFileMetadata source_file`。
+
+Study ID 由服务端生成，后续写入必须使用响应中的 `study.study_id`。Study 的信号 schema 创建后不可通过普通元数据更新改变。
+
+### WriteBatch
+
+`WriteBatchRequest` 包含 `study_id`、`channel_id`、`data_type`、`start_index`、`sample_count` 和 `samples_le`。
+
+`samples_le` 是与 `data_type` 一致的 little-endian 连续采样：
+
+| DataType | Go/Python 承载类型 | Bytes/sample |
+|---|---|---:|
+| `DATA_TYPE_INT16` | `int16` / `numpy.int16` | 2 |
+| `DATA_TYPE_INT24` | `int32` / `numpy.int32` | 4 |
+| `DATA_TYPE_FLOAT32` | `float32` / `numpy.float32` | 4 |
+| `DATA_TYPE_FLOAT64` | `float64` / `numpy.float64` | 8 |
+| `DATA_TYPE_INT64` | `int64` / `numpy.int64` | 8 |
+
+INT24 使用 int32 容器传输，但有效值必须在 24-bit 有符号范围内。服务端校验采样数量、字节长度、数据类型和通道定义后调用 `db.WriteContinuousBatch`。
+
+所有类型都先写 WAL，再进入 MemTable。达到容量阈值、后台 flush、显式 `FlushStudy` 或正常关闭会把数据写成 SSTable。上传客户端应在全部批次和事件成功后显式 flush；收到 `WriteBatchResponse` 只表示该批已被服务端接受并写入热路径。
+
+### WriteEvents
+
+`WriteEventsRequest` 直接携带 `repeated Event events`，没有 JSON 或自定义 event bytes。事件可包含 type、onset/duration、channel、code、trial、source、confidence 和 attributes。
+
+## 查询与下载
+
+### ReadBatch
+
+`ReadBatchRequest` 按 `study_id/channel_id/data_type/start_index/sample_count` 读取原始 little-endian 采样，单次 `sample_count` 上限为 65536。客户端通常循环分批读取直到返回数量小于请求数量或达到 Study 末尾。
+
+### ReadCompressedBatch
+
+服务端先读取请求窗口，再使用请求的 `BlockCodec` 重编码并返回实际 `sample_count`、`compression_algorithm` 和 `compressed_data`。
+
+Protobuf `BlockCodec` 的 `1..5` 分别映射 codec 库的稳定 ID `0..4`；`BLOCK_CODEC_UNSPECIFIED` 选择 Best。`compression_algorithm` 必须和 payload 一起交给 `eegdb-codec` 解码，不能仅根据请求的 BlockCodec 推断最终算法。
+
+### QueryChannel
+
+`QueryChannelRequest` 支持二选一的时间范围或样本索引范围，并可请求 physical value 转换、reference channels 重参考、downsample factor 和 method。返回值仍放在 `samples_le`，`physical=true` 时按响应数据类型解析。
+
+### Study、事件与统计
+
+- `ListStudies`、`GetStudy`、`SearchStudies` 返回强类型 `Study`，不返回 SSTable 路径。
+- `ReadEvents` 使用强类型 `EventFilter` 过滤事件。
+- `Stats` 返回 Study 数、MemTable 状态及被引用 SSTable 的数量和大小。
+
+完整 Envelope 字段号索引见 [TCP_MESSAGE_TYPES.md](TCP_MESSAGE_TYPES.md)。
+
+## Python 客户端映射
+
+```text
+readers/*
+  → SourceFile
+  → upload/pipeline.py
+  → transport/tcp_client.py
+  → EDB/Protobuf frame
+```
+
+Python 上传器按共享时间窗口交错发送各通道，混合采样率通道会换算各自的 `start_index` 和批次长度。FLOAT 数据原样上传；压缩和可选 µV 有损量化由服务端 flush SSTable 时统一执行。
+
+本地压缩下载解码需要安装 `eegdb-codec` Python wheel，或设置 `EEGDB_CODEC_LIB` 指向未打包的共享库。
+
+## 修改协议后的同步步骤
 
 ```bash
-git clone git@github.com:eegdb/eegdb-codec.git
-cd eegdb-codec
-make codec-wheel
-python -m pip install dist/python/eegdb_codec-*.whl
+make sync-python-protocol
+make test-protocol
 ```
 
-Set `EEGDB_CODEC_LIB` only when loading an unpackaged shared library directly.
-
-### SearchStudies (`0x44` / `0x45`)
-
-Request: `[json_len:4][attrs_json]` — flat string map (AND semantics), same as HTTP `/search`.
-
-Response: same shape as ListStudiesResp.
-
-### ReadBatch (`0x46` / `0x47`)
-
-Request header (no sample data): same as WriteBatch header  
-`[study_id_len:1][study_id][channel_id:2][data_type:1][start_index:8][sample_count:4]`
-
-Response payload: identical to WriteBatch (includes sample bytes). Max `sample_count` = 65536.
-
-### ReadEvents (`0x48` / `0x49`)
-
-Request: `[study_id_len:1][study_id][filter_json_len:4][filter_json]`
-
-Optional filter JSON: `{"start_us":0,"end_us":0,"channel_id":null,"code_prefix":""}`
-
-Response: event bytes (same encoding as WriteEvents body, without study id prefix).
+前者重新生成 Go/Python binding 和 golden frames，并同步到兄弟 Python 仓库；CI 中 `make check-python-protocol` 只检查同步状态，不修改 Python 仓库。

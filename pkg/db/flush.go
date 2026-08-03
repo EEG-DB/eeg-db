@@ -25,6 +25,8 @@ func (db *Database) FlushMemTable(ctx context.Context, studyID string) error {
 	if err != nil {
 		return err
 	}
+	// Flush 先生成不可变 SSTable，再通过回调原子发布元数据引用；发布成功后
+	// MemTable/WAL 才能被安全清理，避免 catalog 指向半成品文件。
 	path, err := db.memtables.Flush(studyID, manifest.Channels, func(studyID string, path string) error {
 		return db.onMemTableFlushed(studyID, path)
 	})

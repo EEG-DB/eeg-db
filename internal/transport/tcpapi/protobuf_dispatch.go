@@ -66,6 +66,8 @@ func protobufServiceError(err error) error {
 }
 
 func (s *protobufSession) dispatchProtobufEnvelope(ctx context.Context, conn net.Conn, request *protocolv1.Envelope) (*protocolv1.Envelope, bool) {
+	// 会话层已完成帧校验、握手、认证和权限判断；这里仅把 oneof 消息分派到
+	// application 服务，并保证响应沿用原 request_id/database_id 供客户端配对。
 	var (
 		response *protocolv1.Envelope
 		err      error
@@ -114,6 +116,7 @@ func (s *protobufSession) dispatchProtobufEnvelope(ctx context.Context, conn net
 		}
 	}
 	if err != nil {
+		// 将领域错误统一收敛为稳定的线协议错误码，避免把 Go 错误类型泄漏给客户端。
 		requestErr, ok := err.(*protobufRequestError)
 		if !ok {
 			requestErr = &protobufRequestError{code: protocolv1.ErrorCode_ERROR_CODE_INTERNAL, message: err.Error()}

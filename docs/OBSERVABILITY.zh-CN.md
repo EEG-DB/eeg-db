@@ -46,6 +46,7 @@ audit:
 - `GET /api/v1/process/admin/logging`：查看进程级运行时日志设置。
 - `PUT` 或 `PATCH /api/v1/process/admin/logging`：动态调整整个进程的日志等级、性能日志和慢操作阈值。
 
-进程管理员凭据由默认数据库持有；其他数据库的管理员令牌不能访问这些端点。
+进程管理员凭据独立存放在 `<storage.data_dir>/process`，不属于默认数据库；任意数据库
+的管理员令牌都不能替代进程管理员令牌访问这些端点。
 
 生产环境建议保持 pprof 关闭，只在受限网络中临时启用。`/metrics` 也应通过反向代理或网络策略限制访问。

@@ -42,6 +42,8 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		return fmt.Errorf("open server: %w", err)
 	}
 	defer serverInstance.Close()
+	// Resolver 把传输层使用的 databaseID 转换成“数据库租约 + 窄服务集合”。
+	// 请求/会话释放租约前，对应数据库不能被关闭或删除。
 	serviceResolver := bootstrap.NewDatabaseServiceResolver(serverInstance)
 	defer serviceResolver.Close()
 	if err := ensureServerAuthReady(ctx, serverInstance); err != nil {
@@ -131,6 +133,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 	fmt.Println("Press Ctrl+C to stop")
 
 	results := make(chan serverResult, len(processes))
+	// 两种协议独立监听，但共享 catalog、数据库实例和进程级退出信号。
 	for _, process := range processes {
 		process := process
 		go func() {
@@ -140,6 +143,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 
 	select {
 	case <-ctx.Done():
+		// 收到 SIGINT/SIGTERM 时先停止接入，再等待所有监听协程退出。
 		for _, process := range processes {
 			if err := process.stop(); err != nil {
 				log.Warn("failed to stop server", "server", process.name, "err", err)
@@ -150,6 +154,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		}
 		return nil
 	case first := <-results:
+		// 任一监听器意外退出都停止另一个，避免只剩半套 API 继续对外服务。
 		for _, process := range processes {
 			if process.name == first.name {
 				continue

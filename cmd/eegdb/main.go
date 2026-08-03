@@ -36,6 +36,8 @@ import (
 // @schemes http
 
 func main() {
+	// main 只负责进程级编排：解析命令、加载配置、初始化日志，再把具体
+	// serve/import/query 等用例交给 bootstrap 组装出的服务。存储逻辑不应下沉到这里。
 	cmd, err := parseCLI(os.Args[1:], os.Getenv)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "command: %v\n\n", err)
@@ -85,6 +87,7 @@ func main() {
 	log.Info("EEGDB starting")
 
 	if cmd.kind == commandServe {
+		// 常驻模式同时托管 HTTP/TCP；其他分支都是打开单个数据库后执行一次即退出。
 		if err := runServers(ctx, cfg, logFiles); err != nil {
 			log.Error("server failed", "err", err)
 			exit(1)

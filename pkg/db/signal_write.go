@@ -105,6 +105,8 @@ func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, ch
 		for i := range indices {
 			indices[i] = startIndex + uint64(i)
 		}
+		// 持久性顺序必须是 WAL 在前、MemTable 在后；否则进程在两步之间崩溃时
+		// 内存中已确认的采样无法通过 recovery 重放。
 		if db.wal != nil {
 			if err := db.wal.WriteBatch(studyID, channelID, indices, values); err != nil {
 				return 0, err
@@ -121,6 +123,7 @@ func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, ch
 		}
 		return len(values), nil
 	}
+	// 非 int16 类型共用 typed WAL/MemTable 路径，具体编码延迟到 flush 写 SSTable 时完成。
 	values := batch.Values()
 	if db.wal != nil {
 		if err := db.wal.WriteTypedBatch(studyID, channelID, startIndex, batch.DataType, values); err != nil {
