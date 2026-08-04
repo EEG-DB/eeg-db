@@ -17,6 +17,7 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.False(t, cfg.Server.TCPEnabled)
 	assert.Equal(t, "./data", cfg.Storage.DataDir)
 	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
+	assert.Equal(t, 2, cfg.Storage.MemTableCount)
 	assert.Equal(t, uint32(1000), cfg.Storage.MaxBlockDurationMs)
 	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxBlockDurationMs)
 	assert.Equal(t, 1.0, cfg.Storage.SegmentDurationSec)
@@ -35,6 +36,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 8080, cfg.Server.HTTPPort)
 	assert.Equal(t, 8081, cfg.Server.TCPPort)
 	assert.Equal(t, int64(67108864), cfg.Storage.MemTableSize)
+	assert.Equal(t, 2, cfg.Storage.MemTableCount)
 	assert.Equal(t, "1h", cfg.Storage.CompactionInterval)
 	assert.Equal(t, 1000000, cfg.Query.MaxSamples)
 	assert.Equal(t, 16, cfg.Query.MaxConcurrent)
@@ -84,6 +86,7 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 		"bad query limit":       "query:\n  max_samples: -1\n",
 		"bad query concurrency": "query:\n  max_concurrent: -1\n",
 		"bad query timeout":     "query:\n  timeout: -1s\n",
+		"one memtable":          "storage:\n  memtable_count: 1\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.yaml")

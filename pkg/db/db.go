@@ -60,6 +60,9 @@ func Open(opts Options) (result *Database, err error) {
 	defer logging.StartTimer(dbLog, "open", "data_dir", opts.DataDir)()
 
 	applyOptionsDefaults(&opts)
+	if opts.MemTableCount < 2 {
+		return nil, fmt.Errorf("memtable count must be at least 2")
+	}
 	if err := configureSegmentDuration(opts.SegmentDurationSec); err != nil {
 		return nil, err
 	}
@@ -103,6 +106,7 @@ func Open(opts Options) (result *Database, err error) {
 			opts.ImportBlockCodec,
 			opts.ImportLossyCodec,
 			opts.ImportLossyParams,
+			opts.MemTableCount,
 		),
 		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
 		logger:      dbLog,
@@ -192,6 +196,7 @@ func Open(opts Options) (result *Database, err error) {
 	db.logger.Info("database opened", "data_dir", opts.DataDir)
 	db.logger.Debug("database config",
 		"memtable_size", opts.MemTableSize,
+		"memtable_count", opts.MemTableCount,
 		"block_duration_ms", opts.BlockDurationMs,
 		"flush_interval", opts.FlushInterval)
 	return db, nil
@@ -214,12 +219,12 @@ func (db *Database) closeResources(flush bool) error {
 	db.stopBackgroundGC()
 	db.stopBackgroundCompaction()
 
+	db.opMu.Lock()
+	defer db.opMu.Unlock()
+
 	if db.memtables != nil {
 		db.memtables.StopBackgroundFlush()
 	}
-
-	db.opMu.Lock()
-	defer db.opMu.Unlock()
 
 	var errs []error
 	if flush && !db.opts.SkipFlushOnClose && db.memtables != nil {
@@ -280,6 +285,7 @@ func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, cha
 		"channel_id", channelID,
 		"start_index", startIndex,
 		"end_index", endIndex)
+	memTables := db.memtables.GetMemTables(studyID)
 	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
@@ -336,8 +342,7 @@ func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, cha
 	}
 
 	// Also read from memtable for unflushed data in range
-	mt := db.memtables.GetMemTable(studyID)
-	if mt != nil {
+	for _, mt := range memTables {
 		memStart := highWater
 		if memStart < startIndex {
 			memStart = startIndex
@@ -345,6 +350,9 @@ func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, cha
 		records := mt.ReadChannelRange(channelID, memStart, endIndex)
 		for _, rec := range records {
 			allSamples = append(allSamples, rec.Value)
+			if rec.SampleIndex+1 > highWater {
+				highWater = rec.SampleIndex + 1
+			}
 		}
 		db.logger.Debug("query channel by index: appended memtable samples", "count", len(records))
 	}
@@ -398,6 +406,7 @@ func (db *Database) QueryChannelInt24ByIndex(ctx context.Context, studyID string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	memTables := db.memtables.GetMemTables(studyID)
 	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
@@ -445,19 +454,22 @@ func (db *Database) QueryChannelInt24ByIndex(ctx context.Context, studyID string
 		}
 	}
 
-	mt := db.memtables.GetMemTable(studyID)
-	if mt != nil {
+	for _, mt := range memTables {
 		memStart := highWater
 		if memStart < startIndex {
 			memStart = startIndex
 		}
 		if typed := mt.ReadTypedInt24Range(channelID, memStart, endIndex); len(typed) > 0 {
 			allSamples = append(allSamples, typed...)
+			highWater = memStart + uint64(len(typed))
 		} else {
 			// Fallback: sparse int16 memtable widened to int32.
 			records := mt.ReadChannelRange(channelID, memStart, endIndex)
 			for _, rec := range records {
 				allSamples = append(allSamples, int32(rec.Value))
+				if rec.SampleIndex+1 > highWater {
+					highWater = rec.SampleIndex + 1
+				}
 			}
 		}
 	}

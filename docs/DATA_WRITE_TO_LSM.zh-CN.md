@@ -31,15 +31,16 @@ flowchart TD
     R -- 是 --> RB[按固定窗口对齐多通道]
     R -- 否 --> W[先追加 WAL]
     RB --> W
-    W --> M[写入 Study MemTable]
+    W --> M[写入 active MemTable]
     M --> Q{容量、定时、显式 Flush 或关闭?}
     Q -- 否 --> M
-    Q -- 是 --> B[按采样率和连续索引切分时间块]
+    Q -- 是 --> I[active 切换为 immutable，并创建新 active]
+    I --> B[按采样率和连续索引切分时间块]
     B --> C[逐 Chunk 信号编码和可选跨通道 Bundle]
     C --> S0[生成 L0 .edb 并 fsync]
     S0 --> P[SQLite 原子发布 SSTableRef]
-    P --> CL[清空 MemTable]
-    CL --> CP[WAL Sync + Checkpoint，删除旧 WAL]
+    P --> CL[移除已发布的 immutable]
+    CL --> CP[WAL Checkpoint 到该代 Sequence，删除已覆盖 WAL]
     P --> K{同层活动文件不少于 2 个?}
     K -- L0 --> S1[读取、合并、重编码为 L1]
     K -- L1 --> S2[读取、合并、重编码为 L2]
@@ -100,7 +101,7 @@ WAL 目录和文件形态为：
 
 ### 3.4 MemTable：按 Study、通道和类型组织
 
-每个 Study 最多对应一个当前 MemTable，内部有两类容器：
+每个 Study 默认维护 2 个 MemTable：1 个 active MemTable 接收写入，最多 1 个 immutable MemTable 等待或正在刷盘。`memtable_count` 可以增加总数，但不得小于 2。单个 MemTable 内部有两类容器：
 
 ```text
 MemTable
@@ -114,7 +115,7 @@ MemTable
 
 `records` 在 Flush 前按 `SampleIndex` 排序；typed buffer 要求同一通道后续批次从上批结尾连续追加。MemTable 同时服务热数据查询和落盘前聚合。
 
-当前实现没有传统 LSM 中“可写 MemTable 原子切换为独立 Immutable MemTable”的阶段。Flush 会持有当前 MemTable 的写锁完成 SSTable 构建，成功发布后再清空它。
+active 达到 `memtable_size` 后会原子切换为 immutable，并立即创建新的 active，因此 SSTable 编码和发布不会阻塞下一代正常写入。immutable 槽位全部占满且新 active 也已满时，写入会等待最老的 immutable 完成，以限制内存占用。查询按“最老 immutable → 最新 immutable → active”的顺序合并尚未落盘的数据。
 
 ## 4. Flush：MemTable 如何生成 L0 SSTable
 
@@ -133,8 +134,8 @@ Flush 可由以下条件触发：
 4. 相同 `blockStart` 的不同通道组成一个 Block，Chunk 按 `channel_id` 排序；
 5. Writer 对 Chunk 编码，写完 Header、数据块、索引、Bloom 和 Footer，并 `fsync` 文件；
 6. 构造 `SSTableRef{Level: 0}`，在 SQLite 事务中发布文件引用并推进 Study 高水位；
-7. 只有发布成功后才清空 MemTable；
-8. 最后同步 WAL、写 checkpoint 并删除已覆盖的 `.wal` 文件。
+7. 发布成功后从 immutable 队列移除这一代 MemTable；
+8. 最后把 WAL checkpoint 精确推进到该代 MemTable 的最大 Sequence，只删除完全被覆盖的 `.wal` 文件；新 active 对应的 WAL 仍保留。
 
 如果第 6 步发布失败，新 `.edb` 会被删除，MemTable 和 WAL 保留。若在发布前崩溃，WAL 可回放；若在发布后、Checkpoint 前崩溃，查询侧和 compaction 的高水位逻辑负责处理可能的重叠数据。
 
@@ -372,7 +373,7 @@ Writer 会比较独立 Chunk 总大小与候选 bundle 总大小：
 | 层级 | 产生方式 | 物理位置与格式 | 文件组织 | 压缩策略 | 生命周期 |
 | --- | --- | --- | --- | --- | --- |
 | WAL | 实时写入先行追加 | `<data_dir>/wal/<study_id>/*.wal` | 每样本一条带 Sequence 和 CRC 的记录 | 不压缩 | SSTable 发布、MemTable 清空后 Checkpoint 并清理 |
-| MemTable | WAL 成功后写入 | 进程内存，按 Study 独立 | `channel_id -> records/typed buffer` | 不压缩 | 达容量、定时、显式或关闭时 Flush |
+| MemTable | WAL 成功后写入 | 进程内存，按 Study 独立 | 默认 1 active + 1 immutable；每表为 `channel_id -> records/typed buffer` | 不压缩 | active 达容量后切换，immutable 后台 Flush；槽位耗尽时写入背压 |
 | L0 | MemTable Flush；EDF/BDF 直接导入 | `<data_dir>/sstables/*.edb` | 可有多个时间范围相邻或重叠的不可变文件 | Flush/导入配置的 codec；可 bundle/有损 | 同一 Study 至少 2 个活动 L0 时可合并到 L1 |
 | L1 | 合并至少 2 个活动 L0 | `<data_dir>/sstables/<study>_L1_*.edb` | 读取源文件，按通道合并、重新分块并写成单文件 | `compact_block_codec`，默认 Zstd；compaction 不延续有损模式，但源数据若已是有损则无法恢复精度 | 至少 2 个活动 L1 时可合并到 L2 |
 | L2 | 合并至少 2 个活动 L1 | `<data_dir>/sstables/<study>_L2_*.edb` | 当前最高稳定层，格式与其他层相同 | 同 L1，重新编码 | 当前没有 L2→L3 compaction；可进入冷存储 |
@@ -444,6 +445,8 @@ SSTable 是不可变文件。更新不是原地修改样本，而是生成新文
 
 ```yaml
 storage:
+  memtable_size: 67108864
+  memtable_count: 2
   flush_block_codec: lz4
   import_block_codec: best
   compact_block_codec: zstd
@@ -451,7 +454,9 @@ storage:
 
 但当前 `db.Open` 构造 MemTableManager 时实际传入的是 `ImportBlockDurationMs`、`ImportBlockCodec` 和 `ImportLossyCodec`，而不是 `BlockDurationMs`、`FlushBlockCodec`。因此现版本的实时 MemTable Flush 实际与 EDF 导入共享 import 块时长、codec 和有损设置；`flush_block_codec` 与 `max_block_duration_ms` 虽已进入 Options，目前没有接到该构造路径。排查压缩结果或调参时应以这条实际调用链为准。
 
-另外，WAL 中虽然定义了 64 MiB 上限常量，当前写路径尚未据此执行 segment rotation；文档中的 WAL 文件编号不能理解为已经实现按大小自动轮转。
+`memtable_count` 统计 active 和 immutable 的总数，默认值 2 与常见 LSM 的双 write-buffer 配置一致。增加数量可以吸收更长的 flush 尾延迟，但每个 Study 的内存上限也会近似按 `memtable_size * memtable_count` 增长。
+
+另外，WAL 中虽然定义了 64 MiB 上限常量，当前写路径尚未据此执行 segment rotation；文档中的 WAL 文件编号不能理解为已经实现按大小自动轮转。MemTable checkpoint 会关闭当前 WAL 文件，使后续写入进入新的编号文件。
 
 ## 11. 代码索引
 

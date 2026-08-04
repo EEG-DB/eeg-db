@@ -8,6 +8,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -58,6 +60,12 @@ func NewWAL(basePath string) (*WAL, error) {
 
 // Write appends a record to the WAL for the given study
 func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+	_, err := w.WriteTracked(studyID, channelID, sampleIndex, value)
+	return err
+}
+
+// WriteTracked appends one record and returns its WAL sequence.
+func (w *WAL) WriteTracked(studyID string, channelID uint16, sampleIndex uint64, value int16) (uint64, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -67,7 +75,7 @@ func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value 
 		wf, err = w.openWalFile(studyID)
 		if err != nil {
 			walLogger.Error("open wal file failed", "study_id", studyID, "err", err)
-			return err
+			return 0, err
 		}
 		w.files[studyID] = wf
 		walLogger.Debug("opened new wal file", "study_id", studyID)
@@ -85,16 +93,22 @@ func (w *WAL) Write(studyID string, channelID uint16, sampleIndex uint64, value 
 
 	if err := wf.write(rec); err != nil {
 		walLogger.Error("write wal record failed", "study_id", studyID, "err", err)
-		return err
+		return 0, err
 	}
 
-	return nil
+	return rec.Sequence, nil
 }
 
 // WriteBatch writes multiple records efficiently
 func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint64, values []int16) error {
+	_, err := w.WriteBatchTracked(studyID, channelID, sampleIndices, values)
+	return err
+}
+
+// WriteBatchTracked appends a batch and returns its highest WAL sequence.
+func (w *WAL) WriteBatchTracked(studyID string, channelID uint16, sampleIndices []uint64, values []int16) (uint64, error) {
 	if len(sampleIndices) != len(values) {
-		return fmt.Errorf("sampleIndices and values length mismatch")
+		return 0, fmt.Errorf("sampleIndices and values length mismatch")
 	}
 
 	w.mu.Lock()
@@ -106,11 +120,12 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint6
 		wf, err = w.openWalFile(studyID)
 		if err != nil {
 			walLogger.Error("open wal file failed", "study_id", studyID, "err", err)
-			return err
+			return 0, err
 		}
 		w.files[studyID] = wf
 	}
 
+	var maxSequence uint64
 	for i := range sampleIndices {
 		rec := WALRecord{
 			Sequence:    w.bumpSequenceLocked(studyID),
@@ -123,19 +138,26 @@ func (w *WAL) WriteBatch(studyID string, channelID uint16, sampleIndices []uint6
 		}
 		if err := wf.write(rec); err != nil {
 			walLogger.Error("write batch wal record failed", "study_id", studyID, "err", err)
-			return err
+			return 0, err
 		}
+		maxSequence = rec.Sequence
 	}
 
 	walLogger.Debug("wrote batch records", "count", len(sampleIndices), "study_id", studyID)
-	return nil
+	return maxSequence, nil
 }
 
 // WriteTypedBatch writes typed contiguous records to the WAL.
 func (w *WAL) WriteTypedBatch(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) error {
+	_, err := w.WriteTypedBatchTracked(studyID, channelID, startIndex, dataType, data)
+	return err
+}
+
+// WriteTypedBatchTracked appends typed records and returns the highest WAL sequence.
+func (w *WAL) WriteTypedBatchTracked(studyID string, channelID uint16, startIndex uint64, dataType uint8, data interface{}) (uint64, error) {
 	values, err := typedValuesToRaw(dataType, data)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	w.mu.Lock()
@@ -147,11 +169,12 @@ func (w *WAL) WriteTypedBatch(studyID string, channelID uint16, startIndex uint6
 		wf, err = w.openWalFile(studyID)
 		if err != nil {
 			walLogger.Error("open wal file failed", "study_id", studyID, "err", err)
-			return err
+			return 0, err
 		}
 		w.files[studyID] = wf
 	}
 
+	var maxSequence uint64
 	for i, raw := range values {
 		rec := WALRecord{
 			Sequence:    w.bumpSequenceLocked(studyID),
@@ -166,12 +189,13 @@ func (w *WAL) WriteTypedBatch(studyID string, channelID uint16, startIndex uint6
 		}
 		if err := wf.write(rec); err != nil {
 			walLogger.Error("write typed wal record failed", "study_id", studyID, "err", err)
-			return err
+			return 0, err
 		}
+		maxSequence = rec.Sequence
 	}
 
 	walLogger.Debug("wrote typed batch records", "count", len(values), "study_id", studyID, "data_type", dataType)
-	return nil
+	return maxSequence, nil
 }
 
 // Sync forces WAL data to disk for a study
@@ -268,16 +292,20 @@ func (w *WAL) openWalFile(studyID string) (*walFile, error) {
 		return nil, fmt.Errorf("create study wal dir: %w", err)
 	}
 
-	// Find next sequence number
+	// Use a monotonically increasing segment number. Partial checkpoints may
+	// retain a segment containing records newer than the flushed MemTable.
 	entries, _ := os.ReadDir(studyDir)
-	seq := 1
+	maxSegment := 0
 	for _, entry := range entries {
 		if !entry.IsDir() && filepath.Ext(entry.Name()) == ".wal" {
-			seq++
+			base := strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))
+			if segment, err := strconv.Atoi(base); err == nil && segment > maxSegment {
+				maxSegment = segment
+			}
 		}
 	}
 
-	filename := filepath.Join(studyDir, fmt.Sprintf("%06d.wal", seq))
+	filename := filepath.Join(studyDir, fmt.Sprintf("%06d.wal", maxSegment+1))
 	file, err := os.Create(filename)
 	if err != nil {
 		return nil, fmt.Errorf("create wal file: %w", err)
@@ -548,27 +576,36 @@ func typedValuesToRaw(dataType uint8, data interface{}) ([]uint64, error) {
 	}
 }
 
-// Checkpoint persists flushed data by recording the max WAL sequence and removing old WAL files.
+// Checkpoint persists all current WAL data and removes fully checkpointed files.
 func (w *WAL) Checkpoint(studyID string) error {
-	defer logging.StartTimer(walLogger, "checkpoint", "study_id", studyID)()
 	w.mu.Lock()
 	defer w.mu.Unlock()
-
-	walLogger.Info("checkpointing WAL", "study_id", studyID)
-	studyDir := filepath.Join(w.basePath, studyID)
-	if err := os.MkdirAll(studyDir, 0755); err != nil {
-		return fmt.Errorf("create study wal dir: %w", err)
-	}
-
-	if wf, ok := w.files[studyID]; ok {
-		if err := wf.sync(); err != nil {
-			return fmt.Errorf("sync wal before checkpoint: %w", err)
-		}
-	}
 
 	maxSeq, err := w.maxSequenceLocked(studyID)
 	if err != nil {
 		return err
+	}
+	return w.checkpointUpToLocked(studyID, maxSeq)
+}
+
+// CheckpointUpTo records that WAL entries through sequence have been published.
+// WAL files containing newer active-MemTable records are retained for recovery.
+func (w *WAL) CheckpointUpTo(studyID string, sequence uint64) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.checkpointUpToLocked(studyID, sequence)
+}
+
+func (w *WAL) checkpointUpToLocked(studyID string, sequence uint64) error {
+	defer logging.StartTimer(walLogger, "checkpoint", "study_id", studyID, "sequence", sequence)()
+	walLogger.Info("checkpointing WAL", "study_id", studyID, "sequence", sequence)
+	studyDir := filepath.Join(w.basePath, studyID)
+	if err := os.MkdirAll(studyDir, 0755); err != nil {
+		return fmt.Errorf("create study wal dir: %w", err)
+	}
+	current := readCheckpoint(studyDir)
+	if sequence < current {
+		return fmt.Errorf("checkpoint sequence moved backwards: current %d, requested %d", current, sequence)
 	}
 	if wf, ok := w.files[studyID]; ok {
 		if err := wf.close(); err != nil {
@@ -576,7 +613,7 @@ func (w *WAL) Checkpoint(studyID string) error {
 		}
 		delete(w.files, studyID)
 	}
-	if err := writeCheckpoint(studyDir, maxSeq); err != nil {
+	if err := writeCheckpoint(studyDir, sequence); err != nil {
 		return err
 	}
 
@@ -591,6 +628,20 @@ func (w *WAL) Checkpoint(studyID string) error {
 			continue
 		}
 		path := filepath.Join(studyDir, entry.Name())
+		records, err := w.readWalFile(path)
+		if err != nil {
+			return fmt.Errorf("read wal file %s: %w", path, err)
+		}
+		fullyCheckpointed := true
+		for _, rec := range records {
+			if rec.Sequence > sequence {
+				fullyCheckpointed = false
+				break
+			}
+		}
+		if !fullyCheckpointed {
+			continue
+		}
 		if err := os.Remove(path); err != nil {
 			walLogger.Warn("remove wal file failed", "path", path, "err", err)
 			continue
@@ -598,9 +649,11 @@ func (w *WAL) Checkpoint(studyID string) error {
 		deleted++
 	}
 
-	w.lastSeq[studyID] = maxSeq
+	if w.lastSeq[studyID] < sequence {
+		w.lastSeq[studyID] = sequence
+	}
 
-	walLogger.Info("checkpoint complete", "study_id", studyID, "seq", maxSeq, "removed_files", deleted)
+	walLogger.Info("checkpoint complete", "study_id", studyID, "seq", sequence, "removed_files", deleted)
 	return nil
 }
 

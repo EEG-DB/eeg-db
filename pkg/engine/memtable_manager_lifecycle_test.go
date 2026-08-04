@@ -4,9 +4,12 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -125,6 +128,59 @@ func TestMemTableManagerFlushNoData(t *testing.T) {
 	path, err := mm.Flush("study-001", nil, nil)
 	assert.NoError(t, err)
 	assert.Empty(t, path)
+}
+
+func TestMemTableManagerRotatesToImmutableWithoutBlockingActiveWrites(t *testing.T) {
+	tmpDir := t.TempDir()
+	wal, err := NewWAL(filepath.Join(tmpDir, "wal"))
+	require.NoError(t, err)
+	defer wal.Close()
+
+	mm := NewMemTableManager(wal, filepath.Join(tmpDir, "sstables"), 14, 0, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), 2)
+	mm.SetStudyChannels("study-001", testChannelDefinitions())
+	flushStarted := make(chan struct{})
+	releaseFlush := make(chan struct{})
+	var callbacks atomic.Int32
+	mm.SetFlushCallback(func(_ string, _ string) error {
+		if callbacks.Add(1) == 1 {
+			close(flushStarted)
+			<-releaseFlush
+		}
+		return nil
+	})
+
+	require.NoError(t, mm.Write("study-001", 0, 1, 10))
+	select {
+	case <-flushStarted:
+	case <-time.After(time.Second):
+		t.Fatal("immutable flush did not start")
+	}
+
+	writeDone := make(chan error, 1)
+	go func() { writeDone <- mm.Write("study-001", 0, 2, 20) }()
+	select {
+	case err := <-writeDone:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("active MemTable write blocked behind immutable flush")
+	}
+	require.Equal(t, 2, mm.GetMemTableCount("study-001"))
+	tables := mm.GetMemTables("study-001")
+	require.Len(t, tables, 2)
+	require.Equal(t, int16(10), tables[0].ReadChannel(0)[0].Value)
+	require.Equal(t, int16(20), tables[1].ReadChannel(0)[0].Value)
+
+	close(releaseFlush)
+	_, err = mm.Flush("study-001", nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, 0, mm.GetMemTableCount("study-001"))
+	recovered, err := wal.Recover("study-001")
+	require.NoError(t, err)
+	require.Empty(t, recovered)
+}
+
+func testChannelDefinitions() []domain.ChannelDef {
+	return []domain.ChannelDef{{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}
 }
 
 func TestMemTableManagerWriteAndFlushExtra(t *testing.T) {

@@ -26,6 +26,7 @@ func (db *Database) QueryChannelFloat32ByIndex(ctx context.Context, studyID stri
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	memTables := db.memtables.GetMemTables(studyID)
 	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
@@ -68,13 +69,14 @@ func (db *Database) QueryChannelFloat32ByIndex(ctx context.Context, studyID stri
 		}
 	}
 
-	mt := db.memtables.GetMemTable(studyID)
-	if mt != nil {
+	for _, mt := range memTables {
 		memStart := highWater
 		if memStart < startIndex {
 			memStart = startIndex
 		}
-		all = append(all, mt.ReadTypedFloat32Range(channelID, memStart, endIndex)...)
+		samples := mt.ReadTypedFloat32Range(channelID, memStart, endIndex)
+		all = append(all, samples...)
+		highWater = memStart + uint64(len(samples))
 	}
 	return all, nil
 }
@@ -99,6 +101,7 @@ func (db *Database) QueryChannelFloat64ByIndex(ctx context.Context, studyID stri
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	memTables := db.memtables.GetMemTables(studyID)
 	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
@@ -141,13 +144,14 @@ func (db *Database) QueryChannelFloat64ByIndex(ctx context.Context, studyID stri
 		}
 	}
 
-	mt := db.memtables.GetMemTable(studyID)
-	if mt != nil {
+	for _, mt := range memTables {
 		memStart := highWater
 		if memStart < startIndex {
 			memStart = startIndex
 		}
-		all = append(all, mt.ReadTypedFloat64Range(channelID, memStart, endIndex)...)
+		samples := mt.ReadTypedFloat64Range(channelID, memStart, endIndex)
+		all = append(all, samples...)
+		highWater = memStart + uint64(len(samples))
 	}
 	return all, nil
 }
@@ -172,6 +176,7 @@ func (db *Database) QueryChannelInt64ByIndex(ctx context.Context, studyID string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	memTables := db.memtables.GetMemTables(studyID)
 	manifest, err := db.store.GetSignalManifest(ctx, studyID)
 	if err != nil {
 		return nil, err
@@ -214,13 +219,14 @@ func (db *Database) QueryChannelInt64ByIndex(ctx context.Context, studyID string
 		}
 	}
 
-	mt := db.memtables.GetMemTable(studyID)
-	if mt != nil {
+	for _, mt := range memTables {
 		memStart := highWater
 		if memStart < startIndex {
 			memStart = startIndex
 		}
-		all = append(all, mt.ReadTypedInt64Range(channelID, memStart, endIndex)...)
+		samples := mt.ReadTypedInt64Range(channelID, memStart, endIndex)
+		all = append(all, samples...)
+		highWater = memStart + uint64(len(samples))
 	}
 	return all, nil
 }

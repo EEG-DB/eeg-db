@@ -41,19 +41,8 @@ func (db *Database) writeInt16Direct(studyID string, channelID uint16, startInde
 	for i := range indices {
 		indices[i] = startIndex + uint64(i)
 	}
-	if db.wal != nil {
-		if err := db.wal.WriteBatch(studyID, channelID, indices, values); err != nil {
-			return err
-		}
-	}
-	mt := db.memtables.GetMemTable(studyID)
-	if err := mt.WriteBatch(channelID, indices, values); err != nil {
+	if _, err := db.memtables.WriteBatch(studyID, channelID, indices, values); err != nil {
 		return fmt.Errorf("ringbuf write: %w", err)
-	}
-	if mt.IsFull() {
-		if err := db.FlushMemTable(context.Background(), studyID); err != nil {
-			return err
-		}
 	}
 	return nil
 }

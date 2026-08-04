@@ -13,6 +13,7 @@ type Options struct {
 	DataDir               string
 	DatabaseID            string              // logical database identifier for audit and metrics
 	MemTableSize          int64               // max memtable size in bytes
+	MemTableCount         int                 // mutable plus immutable MemTables per study
 	BlockDurationMs       uint32              // max memtable/stream block span (ms); continuous data fills one block up to this
 	ImportBlockDurationMs uint32              // max EDF import block span (ms); continuous import uses one block up to this
 	FlushInterval         time.Duration       // automatic flush interval (0 = disabled)
@@ -39,6 +40,7 @@ func DefaultOptions() Options {
 	return Options{
 		DataDir:               "./data",
 		MemTableSize:          64 * 1024 * 1024,
+		MemTableCount:         2,
 		BlockDurationMs:       domain.DefaultBlockDurationMs,
 		ImportBlockDurationMs: domain.DefaultImportBlockDurationMs,
 		FlushInterval:         5 * time.Minute,
@@ -63,6 +65,9 @@ func applyOptionsDefaults(opts *Options) {
 	}
 	if opts.MemTableSize == 0 {
 		opts.MemTableSize = def.MemTableSize
+	}
+	if opts.MemTableCount == 0 {
+		opts.MemTableCount = def.MemTableCount
 	}
 	if opts.BlockDurationMs == 0 {
 		opts.BlockDurationMs = def.BlockDurationMs

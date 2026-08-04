@@ -61,6 +61,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 	return db.Options{
 		DataDir:               cfg.Storage.DataDir,
 		MemTableSize:          cfg.Storage.MemTableSize,
+		MemTableCount:         cfg.Storage.MemTableCount,
 		BlockDurationMs:       cfg.Storage.MaxBlockDurationMs,
 		ImportBlockDurationMs: cfg.Storage.ImportMaxBlockDurationMs,
 		FlushInterval:         flush,

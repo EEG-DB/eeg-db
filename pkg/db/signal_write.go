@@ -66,21 +66,7 @@ func (db *Database) WriteSampleBatch(ctx context.Context, studyID string, channe
 	if db.ringbuf != nil && len(sampleIndices) > 0 && isContiguousIndices(sampleIndices) {
 		return len(values), db.ringbuf.WriteInt16(studyID, channelID, sampleIndices[0], values)
 	}
-	if db.wal != nil {
-		if err := db.wal.WriteBatch(studyID, channelID, sampleIndices, values); err != nil {
-			return 0, err
-		}
-	}
-	mt := db.memtables.GetMemTable(studyID)
-	if err := mt.WriteBatch(channelID, sampleIndices, values); err != nil {
-		return 0, err
-	}
-	if mt.IsFull() {
-		if err := db.FlushMemTable(ctx, studyID); err != nil {
-			db.logger.Warn("auto-flush after batch write failed", "study_id", studyID, "err", err)
-		}
-	}
-	return len(sampleIndices), nil
+	return db.memtables.WriteBatch(studyID, channelID, sampleIndices, values)
 }
 
 // WriteContinuousBatch writes a contiguous typed sample block.
@@ -105,28 +91,9 @@ func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, ch
 		for i := range indices {
 			indices[i] = startIndex + uint64(i)
 		}
-		if db.wal != nil {
-			if err := db.wal.WriteBatch(studyID, channelID, indices, values); err != nil {
-				return 0, err
-			}
-		}
-		mt := db.memtables.GetMemTable(studyID)
-		if err := mt.WriteBatch(channelID, indices, values); err != nil {
-			return 0, err
-		}
-		if mt.IsFull() {
-			if err := db.FlushMemTable(ctx, studyID); err != nil {
-				db.logger.Warn("auto-flush after continuous int16 write failed", "study_id", studyID, "err", err)
-			}
-		}
-		return len(values), nil
+		return db.memtables.WriteBatch(studyID, channelID, indices, values)
 	}
 	values := batch.Values()
-	if db.wal != nil {
-		if err := db.wal.WriteTypedBatch(studyID, channelID, startIndex, batch.DataType, values); err != nil {
-			return 0, err
-		}
-	}
 	n, err := db.memtables.WriteContinuousBatch(studyID, channelID, startIndex, batch.DataType, values)
 	if err == nil {
 		db.logger.Debug("continuous batch written", "study_id", studyID, "channel_id", channelID, "count", n, "data_type", batch.DataType)

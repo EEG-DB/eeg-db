@@ -38,6 +38,7 @@ type ServerConfig struct {
 type StorageConfig struct {
 	DataDir                  string `yaml:"data_dir"`
 	MemTableSize             int64  `yaml:"memtable_size"`
+	MemTableCount            int    `yaml:"memtable_count"`
 	MaxBlockDurationMs       uint32 `yaml:"max_block_duration_ms"`        // max flush block span (ms)
 	ImportMaxBlockDurationMs uint32 `yaml:"import_max_block_duration_ms"` // max import block span (ms)
 	FlushInterval            string `yaml:"flush_interval"`
@@ -158,6 +159,7 @@ func defaultStorageConfig() StorageConfig {
 	return StorageConfig{
 		DataDir:                  "./data",
 		MemTableSize:             64 * 1024 * 1024,
+		MemTableCount:            2,
 		MaxBlockDurationMs:       domain.DefaultBlockDurationMs,
 		ImportMaxBlockDurationMs: domain.DefaultImportBlockDurationMs,
 		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
@@ -205,6 +207,9 @@ func (c *Config) validate() error {
 	}
 	if c.Storage.MemTableSize <= 0 {
 		return fmt.Errorf("storage.memtable_size must be positive")
+	}
+	if c.Storage.MemTableCount < 2 {
+		return fmt.Errorf("storage.memtable_count must be at least 2")
 	}
 	if c.Query.MaxSamples < 0 {
 		return fmt.Errorf("query.max_samples must be non-negative")

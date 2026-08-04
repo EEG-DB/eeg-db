@@ -16,6 +16,8 @@ storage:
   data_dir: ./data
   # MemTable size in bytes before auto-flush (default 64 MiB)
   memtable_size: 67108864
+  # Total MemTables per study: one active plus immutable flush buffers (default 2)
+  memtable_count: 2
   # Max block span (ms). Continuous data fills one block until this cap; index gaps start a new block.
   max_block_duration_ms: 60000           # realtime memtable flush
   import_max_block_duration_ms: 10000  # EDF import: max 10s per block (continuous data fills until cap)

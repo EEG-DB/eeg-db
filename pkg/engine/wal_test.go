@@ -173,6 +173,32 @@ func TestWALSequenceMonotonic(t *testing.T) {
 		"sequence numbers should be monotonically increasing")
 }
 
+func TestWALCheckpointUpToRetainsNewerMemTableRecords(t *testing.T) {
+	basePath := t.TempDir()
+	wal, err := NewWAL(basePath)
+	require.NoError(t, err)
+	defer wal.Close()
+
+	first, err := wal.WriteTracked("study_partial", 0, 1, 10)
+	require.NoError(t, err)
+	_, err = wal.WriteTracked("study_partial", 0, 2, 20)
+	require.NoError(t, err)
+	require.NoError(t, wal.CheckpointUpTo("study_partial", first))
+
+	records, err := wal.Recover("study_partial")
+	require.NoError(t, err)
+	require.Len(t, records, 1)
+	assert.Equal(t, uint64(2), records[0].SampleIndex)
+
+	require.NoError(t, wal.Write("study_partial", 0, 3, 30))
+	require.NoError(t, wal.Sync("study_partial"))
+	records, err = wal.Recover("study_partial")
+	require.NoError(t, err)
+	require.Len(t, records, 2)
+	assert.Equal(t, uint64(2), records[0].SampleIndex)
+	assert.Equal(t, uint64(3), records[1].SampleIndex)
+}
+
 func TestWALRecoverAfterClose(t *testing.T) {
 	basePath := t.TempDir()
 
