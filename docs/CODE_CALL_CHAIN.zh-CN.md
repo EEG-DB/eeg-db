@@ -6,20 +6,25 @@
 
 ```text
 cmd/eegdb/main.go
-  -> config.Load / bootstrap.DBOptions
-  -> server.Open
-      -> catalog: 扫描 databases/<name>
-      -> runtime registry: 打开 default Database
-      -> db.Open
-      -> meta.NewStore: 打开 SQLite 元数据
-      -> meta.NewIndex / meta.NewEventIndex: 建查询索引
-      -> engine.NewWAL: 打开写前日志
-      -> engine.NewMemTableManager: 准备热写入缓冲
-      -> ingest.NewEDFImporter: 准备服务端 EDF 导入器
-      -> recoverAllStudies: 从 WAL 恢复未 flush 的热数据
-      -> resumeStudyDeletions: 续跑未完成删除
-  -> httpapi.NewHTTPServer: 注册 HTTP API
-  -> tcpapi.NewTCPServer: 注册 TCP 上传/查询协议
+  -> parseCLI / config.Load
+  -> bootstrap.ApplyLogging / InitCluster
+  -> runServers
+      -> bootstrap.DBOptions
+      -> server.Open
+          -> openCatalog: 扫描 databases/<name>
+          -> meta.NewTokenStore: 打开独立的 process 管理员令牌库
+          -> 创建或打开 default Database
+              -> db.Open
+              -> meta.NewStore: 打开 SQLite 元数据和查询索引
+              -> engine.NewWAL: 打开写前日志
+              -> engine.NewMemTableManager: 准备热写入缓冲
+              -> ingest.NewEDFImporter: 准备服务端 EDF 导入器
+              -> recoverAllStudies: 从 WAL 恢复未 flush 的热数据
+              -> resumeStudyDeletions: 续跑未完成删除
+      -> bootstrap.NewDatabaseServiceResolver
+      -> httpapi.NewHTTPServer: 注册 HTTP API
+      -> tcpapi.NewTCPServer: 注册 TCP 上传/查询协议
+      -> 并发启动已启用的监听器；任一异常退出会停止另一个
 ```
 
 `db.Database` 是存储门面。HTTP 请求和 TCP 会话先从 `server.Server`
@@ -31,15 +36,18 @@ cmd/eegdb/main.go
 ```text
 httpapi.NewHTTPServer
   -> registerRoutes
-      -> /api/v1/databases/{database}/studies
-      -> /api/v1/databases/{database}/studies/{id}/...
-      -> /api/v1/databases/{database}/import/edf
-      -> /api/v1/databases/{database}/admin/...
-  -> server.AcquireDatabase(database_id)
-  -> bootstrap.HTTPServices
-  -> auth.HTTPMiddleware（使用目标 Database 的 token catalog）
+      -> /health、/metrics、/swagger
+      -> /api/v1/process/...（进程管理员作用域）
+      -> /api/v1/databases/{databaseID}/...（数据库作用域）
+  -> requestIDMiddleware
   -> loggingMiddleware
   -> ipAllowMiddleware
+  -> databaseHandler
+      -> DatabaseServiceResolver.AcquireHTTP(databaseID)
+      -> 使用目标 Database 的 token catalog 鉴权
+      -> 注入 HTTPServices / AdminJobService
+      -> handler
+      -> Release database lease
 ```
 
 `registerRoutes` 是 study 子资源的分发点：
@@ -53,6 +61,9 @@ httpapi.NewHTTPServer
 /api/v1/databases/{database}/studies/{id}/quality       -> handleQueryQuality / handleAddQualityAnnotation
 /api/v1/databases/{database}/studies/{id}/quality/scan  -> handleQualityScan
 /api/v1/databases/{database}/studies/{id}/quality/score -> handleQualityScore
+/api/v1/databases/{database}/studies/{id}/quality/scores -> handleQualityScores
+/api/v1/databases/{database}/studies/{id}/channels/data -> handleQueryMultiChannel
+/api/v1/databases/{database}/studies/{id}/channels/{ch}/arrow -> handleExportChannelArrow
 ```
 
 新接口统一使用 study 级入口。比如 PSD 单通道也走 `/psd?channels=0`，不再维护旧式 `/channels/{ch}/psd`。
@@ -63,8 +74,9 @@ httpapi.NewHTTPServer
 python_client / 自定义 TCP 客户端
   -> tcpapi.TCPServer.Start
   -> handleProtobufConnection
-      -> Envelope.handshake_request
-      -> 可选 Envelope.auth_request
+      -> ProtobufFrameReader 读取并校验 EDB frame
+      -> Envelope.handshake_request（选择 database_id 并持有租约）
+      -> 可选 Envelope.auth_request（nonce challenge-response）
       -> ProtobufFrameReader 循环读取 EDB frame
           -> create_study_request -> db.CreateStudy
           -> write_batch_request  -> db.WriteContinuousBatch
@@ -76,6 +88,7 @@ python_client / 自定义 TCP 客户端
 
 TCP 适合大批量样本，因为它避免了 HTTP multipart/JSON 的额外开销。研究、
 通道、采样和事件都使用 `proto/eegdb/v1/protocol.proto` 生成的强类型消息。
+协议没有独立 `msg_type` 或手写 JSON payload；类型由 `Envelope.body` oneof 决定。
 
 ## 4. 写入落盘链条
 
@@ -91,7 +104,9 @@ API/TCP
           -> sstable.Writer
           -> eegdb-codec/pkg/codec.Encode*
           -> 写 .edb 文件
-          -> db.onMemTableFlushed 更新 Study 的 SSTable 引用
+          -> db.onMemTableFlushed 原子发布 Study 的 SSTable 引用
+          -> 清空 MemTable
+          -> WAL Sync / Checkpoint
 ```
 
 导入文件时走冷写路径：
@@ -147,15 +162,17 @@ Trial/ERP 调用链：
 
 ```text
 handleQueryTrials
-  -> db.QueryTrials
+  -> application.eventService.QueryTrials
+      -> db.Events.QueryTrials
       -> QueryEvents
       -> 按 trial_id 分组 stimulus/response/artifact/marker
 
 handleQueryERP
-  -> QueryEvents 找 stimulus/response 锚点
-  -> QueryChannelsByIndex 读取每个 epoch
-  -> baseline correction
-  -> 聚合 mean/std/sem/count
+  -> application.analysisService.QueryERP
+      -> QueryEvents 找 stimulus/response 锚点
+      -> QueryChannelsByIndex 读取每个 epoch
+      -> baseline correction
+      -> 聚合 mean/std/sem/count
 ```
 
 ## 7. PSD 与质量检测
@@ -173,10 +190,11 @@ handleQueryMultiPSD
 质量扫描：
 
 ```text
-handleQualityScan
+handleQualityScan / AdminJobService
   -> quality.DetectorOptions.Normalize
   -> quality.DetectorOptions.Validate
-  -> db.ScanQuality
+  -> application.qualityService.ScanQuality
+    -> db.Quality.ScanQuality
       -> QueryChannelByIndex
       -> quality.DetectInt16Channel
           -> flatline / saturation / spike / line_noise / high_frequency_noise / eye_blink
@@ -191,7 +209,7 @@ handleQualityScan
 
 1. 看 `cmd/eegdb/main.go` 理解进程如何组装。
 2. 看 `internal/transport/httpapi/http_server.go` 理解 HTTP 路由。
-3. 看 `internal/transport/tcpapi/tcp_server.go`、`protobuf_dispatch.go` 和 `protobuf_handlers.go` 理解 TCP 协议。
+3. 看 `internal/transport/tcpapi/tcp_server.go`、`protobuf_session.go`、`protobuf_frame.go`、`protobuf_dispatch.go` 和 `protobuf_handlers.go` 理解 TCP 协议。
 4. 看 `pkg/db/db.go` 理解 DB 门面和组件组合。
 5. 看 `pkg/sstable/writer.go` / `reader.go` 理解物理文件。
 6. 看 `pkg/quality/detector.go`、`pkg/query/psd.go`、`internal/transport/httpapi/handlers_erp.go` 理解分析功能。

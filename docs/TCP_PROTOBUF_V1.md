@@ -3,7 +3,13 @@
 This protocol replaces every earlier EEGDB TCP wire format. It intentionally
 does not provide a compatibility mode.
 
+本协议替代 EEGDB 早期所有 TCP 线协议，并且不提供旧格式兼容模式。客户端和服务端必须使用当前 Protobuf v1 Envelope。
+
 ## Frame
+
+### 中文说明
+
+每个 TCP 帧由 3 字节 `EDB` magic、4 字节小端 Envelope 长度、Protobuf Envelope 和 4 字节 CRC32C 组成。长度只包含 Envelope，最大为 64 MiB；CRC 覆盖 magic、原始长度字节和原始 Envelope 字节。
 
 ```text
 +----------+------------------+----------------+------------------+
@@ -26,12 +32,22 @@ message.
 
 ## Database selection
 
+### 中文说明
+
+握手请求通过 `database_id` 选择数据库并持有租约。后续每个请求都必须重复相同 ID，不能在同一连接中切换数据库；服务端响应会回显所选择的 ID。
+
 Every request `Envelope` must set `database_id`. The handshake selects and
 authenticates one database for the connection. Every later request must repeat
 the same value; attempts to switch databases return `ERROR_CODE_INVALID_REQUEST`
 without closing the connection. Responses echo the selected `database_id`.
 
 ## Recovery after authentication
+
+### 中文说明
+
+认证完成后，magic、长度、CRC 或 Protobuf 内容错误不会立即断开连接。解析器会重新搜索 `EDB` magic，并对连续坏帧进行有上限的指数退避。超大帧会在分配 payload 内存前被拒绝。
+
+握手或认证失败、连接关闭、不可恢复的 socket 错误以及服务端退出仍会结束会话。
 
 An authenticated connection is not closed because of a bad magic value,
 invalid length, CRC mismatch, malformed Protobuf, or unsupported message.
@@ -53,6 +69,10 @@ or timeout. Client disconnects, fatal socket errors, and server shutdown also
 end a connection.
 
 ## Contract source
+
+### 中文说明
+
+`proto/eegdb/v1/protocol.proto` 是唯一协议源。修改后应运行 `make sync-python-protocol`，同步 Go/Python binding 和双方共同校验的 golden frames。`eegdb-codec` 只负责数据编解码，不包含传输 schema。
 
 [`proto/eegdb/v1/protocol.proto`](../proto/eegdb/v1/protocol.proto) is the only
 TCP API schema source. Go and Python code must be generated from it and must

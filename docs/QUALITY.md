@@ -4,7 +4,13 @@ EEGDB keeps raw EEG samples immutable. Bad leads, dirty segments, and review
 decisions are stored as quality annotations attached to a study, optional
 channel, and sample/time range.
 
+EEGDB 不修改原始 EEG 采样。坏导、伪迹区间和人工复核结果以质量标注形式保存，并关联 Study、可选通道以及样本或时间范围。
+
 ## Data Model
+
+### 中文说明
+
+详细标注存放在 `quality_annotations`，Study/通道级汇总存放在 `quality_summaries`。标注包含范围、问题类型、严重程度、来源、算法版本和检测指标。`channel_id` 为空时表示 Study 全局范围。
 
 Quality annotations are stored in SQLite metadata tables:
 
@@ -24,6 +30,12 @@ Important fields:
 - `metrics_json`
 
 ## HTTP API
+
+### 中文说明
+
+质量 API 支持查询标注、添加人工标注、同步或异步运行自动检测，以及按 Study、通道和固定窗口计算质量分数。异步扫描由数据库级 AdminJob 管理，可查询或取消。
+
+检测器目前覆盖 flatline、saturation、high amplitude、spike、工频噪声、高频噪声、眨眼和 bad channel。未提供的参数会填充默认值；非法阈值返回 HTTP 400。
 
 List quality annotations and summaries:
 
@@ -82,8 +94,10 @@ POST /api/v1/databases/{database}/admin/jobs
 ```
 
 Omitted detector options are filled from the current defaults and returned as
-`detector_options` in the scan response. Invalid ranges, such as ratios outside
-`0..1` or bad thresholds below warning thresholds, are rejected with HTTP `400`.
+`detector_options` in the scan response. Bounded coverage ratios such as
+`saturation_ratio` and `bad_channel_ratio` must be within `0..1`; spectral
+power ratios must be non-negative. Bad thresholds below their warning
+thresholds are rejected with HTTP `400`.
 
 The detector marks:
 
@@ -115,6 +129,10 @@ GET /api/v1/databases/{database}/studies/{study_id}/quality/scores?channels=0,1&
 sparser range scoring.
 
 ## Query Integration
+
+### 中文说明
+
+普通 int16 通道查询可以附带重叠质量标注，也可以用 `quality_filter` 拒绝包含指定严重程度问题的窗口。过滤失败返回 HTTP 409 和阻塞标注，不会静默删掉样本，因此多通道和时间对齐保持不变。
 
 Plain int16 channel reads can include overlapping quality annotations:
 

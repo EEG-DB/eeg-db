@@ -91,8 +91,11 @@ func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, ch
 		for i := range indices {
 			indices[i] = startIndex + uint64(i)
 		}
+		// MemTableManager keeps the durability boundary atomic: WAL first,
+		// then the current active MemTable, including generation rotation.
 		return db.memtables.WriteBatch(studyID, channelID, indices, values)
 	}
+	// 非 int16 类型共用 typed WAL/MemTable 路径，具体编码延迟到 flush 写 SSTable 时完成。
 	values := batch.Values()
 	n, err := db.memtables.WriteContinuousBatch(studyID, channelID, startIndex, batch.DataType, values)
 	if err == nil {

@@ -32,6 +32,7 @@ func NewDatabaseServiceResolver(databases *server.Server) *DatabaseServiceResolv
 }
 
 func (r *DatabaseServiceResolver) AcquireHTTP(databaseID string) (application.HTTPServiceLease, error) {
+	// 先持有数据库租约，再构造请求所需服务；任何后续失败都必须释放租约。
 	lease, err := r.databases.AcquireDatabase(databaseID)
 	if err != nil {
 		return application.HTTPServiceLease{}, err
@@ -128,6 +129,8 @@ func (r *DatabaseServiceResolver) adminJobsForDatabase(databaseID string) (*appl
 		return jobs, nil
 	}
 
+	// 后台任务不能复用 HTTP 请求租约：请求结束后任务仍可能运行，因此每次执行时
+	// 由 databaseAdminOperations 重新获取一个独立租约。
 	jobs = application.NewAdminJobService(&databaseAdminOperations{
 		databases:  r.databases,
 		databaseID: databaseID,
