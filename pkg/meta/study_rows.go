@@ -414,8 +414,8 @@ func loadStudyEvents(ctx context.Context, q studyExecutor, studyID string) ([]do
 func loadStudySSTableFiles(ctx context.Context, q studyExecutor, studyID string) ([]domain.SSTableRef, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT file_path, shard_id, start_index, end_index, num_blocks,
-		       data_size, level, remote_key, created_at, tombstone
-		FROM study_sstable_files WHERE study_id = ? ORDER BY created_at, file_path`, studyID)
+		       data_size, level, remote_key, max_write_sequence, created_at, tombstone
+		FROM study_sstable_files WHERE study_id = ? ORDER BY max_write_sequence, created_at, file_path`, studyID)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +432,7 @@ func loadStudySSTableFiles(ctx context.Context, q studyExecutor, studyID string)
 		)
 		if err := rows.Scan(
 			&ref.FilePath, &ref.ShardID, &startIndex, &endIndex, &ref.NumBlocks,
-			&ref.DataSize, &ref.Level, &ref.RemoteKey, &createdAt, &tombstone,
+			&ref.DataSize, &ref.Level, &ref.RemoteKey, &ref.MaxWriteSequence, &createdAt, &tombstone,
 		); err != nil {
 			return nil, err
 		}
@@ -539,10 +539,10 @@ func replaceStudySSTableFilesTx(ctx context.Context, tx *sql.Tx, studyID string,
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO study_sstable_files(
 				study_id, file_path, shard_id, start_index, end_index,
-				num_blocks, data_size, level, remote_key, created_at, tombstone
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				num_blocks, data_size, level, remote_key, max_write_sequence, created_at, tombstone
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			studyID, ref.FilePath, ref.ShardID, ref.IndexRange.Start, ref.IndexRange.End,
-			ref.NumBlocks, ref.DataSize, ref.Level, ref.RemoteKey, createdAt.UTC().Format(time.RFC3339Nano), tombstone,
+			ref.NumBlocks, ref.DataSize, ref.Level, ref.RemoteKey, ref.MaxWriteSequence, createdAt.UTC().Format(time.RFC3339Nano), tombstone,
 		); err != nil {
 			return fmt.Errorf("insert study sstable file %s: %w", ref.FilePath, err)
 		}

@@ -302,15 +302,6 @@ func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint6
 		if entry.MaxIndex <= startIndex {
 			continue
 		}
-		if r.channelBlooms != nil {
-			if bf := r.channelBlooms[channelID]; bf != nil {
-				bucket := entry.MinIndex / bloomBucketSamples * bloomBucketSamples
-				if !bf.MaybeContains(bloomChannelKey(channelID, bucket)) {
-					continue
-				}
-			}
-		}
-
 		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID, startIndex, endIndex)
 		if err != nil {
 			return nil, fmt.Errorf("read block %d: %w", i, err)

@@ -141,7 +141,7 @@ func TestMemTableManagerRotatesToImmutableWithoutBlockingActiveWrites(t *testing
 	flushStarted := make(chan struct{})
 	releaseFlush := make(chan struct{})
 	var callbacks atomic.Int32
-	mm.SetFlushCallback(func(_ string, _ string) error {
+	mm.SetFlushCallback(func(_ string, _ string, _ uint64) error {
 		if callbacks.Add(1) == 1 {
 			close(flushStarted)
 			<-releaseFlush

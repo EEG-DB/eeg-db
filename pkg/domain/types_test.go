@@ -191,6 +191,16 @@ func TestSSTableRefBasic(t *testing.T) {
 	assert.Equal(t, uint64(5000), ref.IndexRange.End)
 }
 
+func TestSSTableRefLessPrefersLogicalSequenceOverCreationTime(t *testing.T) {
+	newerLogicalWrite := SSTableRef{FilePath: "retry.edb", MaxWriteSequence: 30, CreatedAt: time.Unix(10, 0)}
+	staleCompactionOutput := SSTableRef{FilePath: "compact.edb", MaxWriteSequence: 20, CreatedAt: time.Unix(20, 0)}
+	assert.True(t, SSTableRefLess(staleCompactionOutput, newerLogicalWrite))
+	assert.False(t, SSTableRefLess(newerLogicalWrite, staleCompactionOutput))
+	legacy := SSTableRef{FilePath: "legacy.edb", CreatedAt: time.Unix(30, 0)}
+	assert.True(t, SSTableRefLess(legacy, staleCompactionOutput))
+	assert.False(t, SSTableRefLess(staleCompactionOutput, legacy))
+}
+
 func TestStudyBasic(t *testing.T) {
 	now := time.Now().UTC()
 	study := Study{

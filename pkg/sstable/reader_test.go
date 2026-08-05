@@ -141,6 +141,52 @@ func TestReaderReadChannelRangeNoOverlap(t *testing.T) {
 	assert.Empty(t, samples)
 }
 
+func TestReaderReadChannelChunksByIndexPreservesGapsAndClips(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "range-chunks.edb")
+	channels := []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}
+	writer, err := NewWriter(path, 1000)
+	require.NoError(t, err)
+	require.NoError(t, writer.WriteChannelDirectory(channels))
+	require.NoError(t, writer.WriteBlock(100, []domain.ColumnChunk{{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 100, Samples: []int16{1, 2, 3, 4}}}))
+	require.NoError(t, writer.WriteBlock(200, []domain.ColumnChunk{{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 200, Samples: []int16{5, 6, 7, 8}}}))
+	require.NoError(t, writer.Close())
+
+	reader, err := NewReader(path)
+	require.NoError(t, err)
+	defer reader.Close()
+	chunks, err := reader.ReadChannelChunksByIndex(0, 102, 202)
+	require.NoError(t, err)
+	require.Len(t, chunks, 2)
+	assert.Equal(t, uint64(102), chunks[0].StartIndex)
+	assert.Equal(t, []int16{3, 4}, chunks[0].Samples)
+	assert.Equal(t, uint64(200), chunks[1].StartIndex)
+	assert.Equal(t, []int16{5, 6}, chunks[1].Samples)
+}
+
+func TestReaderFindsNonContiguousChannelBlocks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "interleaved-channels.edb")
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "slow", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1},
+		{ChannelID: 1, Label: "fast", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 2},
+	}
+	writer, err := NewWriter(path, 1000)
+	require.NoError(t, err)
+	require.NoError(t, writer.WriteChannelDirectory(channels))
+	require.NoError(t, writer.WriteBlock(0, []domain.ColumnChunk{{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 0, Samples: []int16{1}}}))
+	require.NoError(t, writer.WriteBlock(100, []domain.ColumnChunk{{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 100, Samples: []int16{2}}}))
+	require.NoError(t, writer.WriteBlock(200, []domain.ColumnChunk{{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 200, Samples: []int16{3}}}))
+	require.NoError(t, writer.Close())
+
+	reader, err := NewReader(path)
+	require.NoError(t, err)
+	defer reader.Close()
+	chunks, err := reader.ReadChannelChunks(0)
+	require.NoError(t, err)
+	require.Len(t, chunks, 2)
+	assert.Equal(t, uint64(0), chunks[0].StartIndex)
+	assert.Equal(t, uint64(200), chunks[1].StartIndex)
+}
+
 func TestReaderReadChannelNotFound(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")

@@ -194,12 +194,8 @@ func buildChannelBloomTable(blockEntries []BlockIndexEntry, channelEntries []Cha
 		}
 		expected := int(ce.NumBlocks)*4 + 8
 		bf := NewBloomFilter(expected, 0.01)
-		for blk := ce.FirstBlockIdx; blk < ce.FirstBlockIdx+ce.NumBlocks; blk++ {
-			if int(blk) >= len(blockEntries) {
-				break
-			}
-			entry := blockEntries[blk]
-			channels := blockChannels[int(blk)]
+		for blockIndex, entry := range blockEntries {
+			channels := blockChannels[blockIndex]
 			hasChannel := false
 			for _, cid := range channels {
 				if cid == ce.ChannelID {

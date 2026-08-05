@@ -108,6 +108,37 @@ func TestContinuousRetransmissionOverridesFlushedData(t *testing.T) {
 	assert.Equal(t, []float32{1, 20, 30, 4}, got)
 }
 
+func TestQueryChannelSpansPreservesGapsBeforeAndAfterFlush(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}})
+	_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{1, 2}})
+	require.NoError(t, err)
+	_, err = db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 10, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{10, 11}})
+	require.NoError(t, err)
+
+	assertSpans := func() {
+		spans, queryErr := db.QueryChannelSpansByIndex(context.Background(), study.StudyID, 0, 0, 12)
+		require.NoError(t, queryErr)
+		require.Len(t, spans, 2)
+		assert.Equal(t, domain.SampleSpan[int16]{StartIndex: 0, Values: []int16{1, 2}}, spans[0])
+		assert.Equal(t, domain.SampleSpan[int16]{StartIndex: 10, Values: []int16{10, 11}}, spans[1])
+	}
+	assertSpans()
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	assertSpans()
+}
+
+func TestFlushPersistsLogicalWriteSequence(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 512}}})
+	require.NoError(t, writeFloat32Batch(db, study.StudyID, 0, []float32{1, 2, 3}))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	manifest, err := db.store.GetSignalManifest(context.Background(), study.StudyID)
+	require.NoError(t, err)
+	require.Len(t, manifest.SSTableFiles, 1)
+	assert.Equal(t, uint64(3), manifest.SSTableFiles[0].MaxWriteSequence)
+}
+
 func writeFloat32Batch(db *Database, studyID string, start uint64, values []float32) error {
 	_, err := db.WriteContinuousBatch(context.Background(), studyID, 0, start, domain.SampleBatch{DataType: domain.DataTypeFLOAT32, Float32: values})
 	return err

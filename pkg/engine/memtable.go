@@ -216,7 +216,7 @@ func (mt *MemTable) ReadChannel(channelID uint16) []MemTableRecord {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
 
-	return mt.records[channelID]
+	return append([]MemTableRecord(nil), mt.records[channelID]...)
 }
 
 // ReadChannelRange reads records for a channel in a sample index range [start, end).
@@ -224,20 +224,18 @@ func (mt *MemTable) ReadChannelRange(channelID uint16, start, end uint64) []MemT
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
 
-	all := mt.records[channelID]
-	// Binary search for start
-	left := sort.Search(len(all), func(i int) bool {
-		return all[i].SampleIndex >= start
-	})
-	// Binary search for end
-	right := sort.Search(len(all), func(i int) bool {
-		return all[i].SampleIndex >= end
-	})
-
-	if left >= len(all) || right <= left {
-		return nil
+	indexed := make(map[uint64]MemTableRecord)
+	for _, record := range mt.records[channelID] {
+		if record.SampleIndex >= start && record.SampleIndex < end {
+			indexed[record.SampleIndex] = record
+		}
 	}
-	return all[left:right]
+	out := make([]MemTableRecord, 0, len(indexed))
+	for _, record := range indexed {
+		out = append(out, record)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SampleIndex < out[j].SampleIndex })
+	return out
 }
 
 // SnapshotChannelChunks returns this generation's channel data with sample
@@ -390,18 +388,19 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 		if maxSamples == 0 {
 			maxSamples = defaultMaxSamples
 		}
-		sort.Slice(recs, func(i, j int) bool { return recs[i].SampleIndex < recs[j].SampleIndex })
-		indices := make([]uint64, len(recs))
-		for i, rec := range recs {
-			indices[i] = rec.SampleIndex
+		indexed := make(map[uint64]int16, len(recs))
+		for _, rec := range recs {
+			indexed[rec.SampleIndex] = rec.Value
 		}
+		indices := make([]uint64, 0, len(indexed))
+		for index := range indexed {
+			indices = append(indices, index)
+		}
+		sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
 		for _, sp := range blockseg.SpansFromIndices(indices, maxSamples) {
 			samples := make([]int16, sp.Count)
-			for _, rec := range recs {
-				if rec.SampleIndex < sp.Start || rec.SampleIndex >= sp.Start+sp.Count {
-					continue
-				}
-				samples[rec.SampleIndex-sp.Start] = rec.Value
+			for offset := uint64(0); offset < sp.Count; offset++ {
+				samples[offset] = indexed[sp.Start+offset]
 			}
 			chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
 				ChannelID:  chID,

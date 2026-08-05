@@ -8,7 +8,7 @@ import (
 	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 )
 
-const schemaVersion = 3
+const schemaVersion = 4
 
 const currentSchema = `
 CREATE TABLE IF NOT EXISTS studies (
@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS study_sstable_files (
     data_size   INTEGER NOT NULL DEFAULT 0,
     level       INTEGER NOT NULL DEFAULT 0,
     remote_key  TEXT NOT NULL DEFAULT '',
+    max_write_sequence INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT NOT NULL,
     tombstone   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (study_id, file_path)
@@ -191,6 +192,24 @@ func migrate(ctx context.Context, db *sqliteinfra.Handle) error {
 				`ALTER TABLE studies ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'`,
 			); err != nil {
 				return fmt.Errorf("add study deletion state: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx,
+				`ALTER TABLE study_sstable_files ADD COLUMN max_write_sequence INTEGER NOT NULL DEFAULT 0`,
+			); err != nil {
+				return fmt.Errorf("add SSTable write sequence: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
+				return fmt.Errorf("set metadata schema version: %w", err)
+			}
+			return nil
+		})
+	}
+	if userVersion == 3 {
+		return db.Update(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx,
+				`ALTER TABLE study_sstable_files ADD COLUMN max_write_sequence INTEGER NOT NULL DEFAULT 0`,
+			); err != nil {
+				return fmt.Errorf("add SSTable write sequence: %w", err)
 			}
 			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
 				return fmt.Errorf("set metadata schema version: %w", err)

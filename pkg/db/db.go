@@ -140,18 +140,19 @@ func Open(opts Options) (result *Database, err error) {
 		createStudy: db.createStudy,
 	}
 	db.maintenance = &Maintenance{
-		dataDir:           db.dataDir,
-		store:             store,
-		memtables:         db.memtables,
-		logger:            db.logger,
-		operationMu:       &db.opMu,
-		gcGracePeriod:     opts.GCGracePeriod,
-		retentionDays:     opts.RetentionDays,
-		compactBlockCodec: opts.CompactBlockCodec,
-		flushMemTable:     db.FlushMemTable,
-		deleteStudy:       db.DeleteStudy,
-		maybeOffload:      db.maybeOffloadSSTable,
-		audit:             db.runtime.Audit,
+		dataDir:            db.dataDir,
+		store:              store,
+		memtables:          db.memtables,
+		logger:             db.logger,
+		operationMu:        &db.opMu,
+		gcGracePeriod:      opts.GCGracePeriod,
+		retentionDays:      opts.RetentionDays,
+		compactBlockCodec:  opts.CompactBlockCodec,
+		flushMemTable:      db.FlushMemTable,
+		deleteStudy:        db.DeleteStudy,
+		maybeOffload:       db.maybeOffloadSSTable,
+		ensureSSTableLocal: db.ensureSSTableLocal,
+		audit:              db.runtime.Audit,
 	}
 
 	if err := db.initColdStorage(opts.ColdStorage); err != nil {
@@ -166,8 +167,8 @@ func Open(opts Options) (result *Database, err error) {
 
 	// When a MemTable flush writes a new SSTable file, Database must attach that file
 	// to the study metadata; otherwise later reads cannot discover the chunk.
-	db.memtables.SetFlushCallback(func(studyID string, path string) error {
-		return db.onMemTableFlushed(studyID, path)
+	db.memtables.SetFlushCallback(func(studyID string, path string, maxWriteSequence uint64) error {
+		return db.onMemTableFlushed(studyID, path, maxWriteSequence)
 	})
 
 	// Recover WAL data for all existing studies

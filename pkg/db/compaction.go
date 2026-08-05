@@ -17,13 +17,13 @@ func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
 	m.operationMu.RLock()
 	defer m.operationMu.RUnlock()
 
-	if err := m.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL0); err != nil {
+	if err := m.compactStudyAtLevel(ctx, studyID, 0, compaction.CompactStudyL0); err != nil {
 		return err
 	}
-	return m.compactStudyAtLevel(ctx, studyID, compaction.CompactStudyL1)
+	return m.compactStudyAtLevel(ctx, studyID, 1, compaction.CompactStudyL1)
 }
 
-func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, compactFn func(*storage.StudyRecord, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
+func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, sourceLevel int, compactFn func(*storage.StudyRecord, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -33,7 +33,18 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, c
 	}
 	study := &storage.StudyRecord{
 		Study:        &domain.Study{StudyID: studyID, Channels: manifest.Channels},
-		SSTableFiles: manifest.SSTableFiles,
+		SSTableFiles: append([]domain.SSTableRef(nil), manifest.SSTableFiles...),
+	}
+	for i := range study.SSTableFiles {
+		ref := &study.SSTableFiles[i]
+		if ref.Tombstone || ref.Level != sourceLevel {
+			continue
+		}
+		path, localErr := m.ensureSSTableLocal(*ref)
+		if localErr != nil {
+			return localErr
+		}
+		ref.FilePath = path
 	}
 	outPath, newRef, removed, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), m.compactBlockCodec)
 	if err != nil {

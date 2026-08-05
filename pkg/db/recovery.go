@@ -41,9 +41,9 @@ func (db *Database) recoverAllStudies() error {
 }
 
 // onMemTableFlushed records the SSTable created by a memtable flush.
-func (db *Database) onMemTableFlushed(studyID string, path string) error {
+func (db *Database) onMemTableFlushed(studyID string, path string, maxWriteSequence uint64) error {
 	ctx := context.Background()
-	ref := domain.SSTableRef{FilePath: path, Level: 0, CreatedAt: time.Now().UTC()}
+	ref := domain.SSTableRef{FilePath: path, Level: 0, MaxWriteSequence: maxWriteSequence, CreatedAt: time.Now().UTC()}
 	if reader, err := sstable.NewReader(path); err == nil {
 		header := reader.Header()
 		ref.IndexRange = domain.IndexRange{Start: header.MinIndex, End: header.MaxIndex}

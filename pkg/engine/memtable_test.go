@@ -259,3 +259,23 @@ func TestMemTableManagerFlushEmpty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, path)
 }
+
+func TestOutOfOrderContinuousRetryDoesNotRegressNextIndex(t *testing.T) {
+	mm := NewMemTableManager(nil, t.TempDir(), 1024*1024, 0, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	_, err := mm.WriteContinuousBatch("study", 0, 100, domain.DataTypeADC_RAW_INT16, []int16{1, 2})
+	require.NoError(t, err)
+	_, err = mm.WriteContinuousBatch("study", 0, 0, domain.DataTypeADC_RAW_INT16, []int16{3, 4})
+	require.NoError(t, err)
+	require.NoError(t, mm.Write("study", 0, 0, 9))
+
+	chunks := mm.GetMemTable("study").SnapshotChannelChunks(0)
+	found := false
+	for _, chunk := range chunks {
+		for i, value := range chunk.Samples {
+			if chunk.StartIndex+uint64(i) == 102 && value == 9 {
+				found = true
+			}
+		}
+	}
+	assert.True(t, found, "auto-indexed sample should follow the highest uploaded end index")
+}

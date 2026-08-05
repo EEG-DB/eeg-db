@@ -19,6 +19,11 @@ type openFile struct {
 	reader *sstable.Reader
 }
 
+const (
+	maxCompactionInputs          = 8
+	compactionMergeWindowSamples = uint64(1 << 20)
+)
+
 // CompactStudyL0 merges level-0 SSTables for a study into a single L1 file.
 // Returns empty outPath when compaction is not needed (<2 L0 files).
 func CompactStudyL0(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
@@ -38,10 +43,10 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 			continue
 		}
 		if ref.FilePath == "" {
-			continue
+			return "", domain.SSTableRef{}, nil, fmt.Errorf("compaction input has no local path")
 		}
 		if _, statErr := os.Stat(ref.FilePath); statErr != nil {
-			continue
+			return "", domain.SSTableRef{}, nil, fmt.Errorf("stat compaction input %s: %w", ref.FilePath, statErr)
 		}
 		src = append(src, ref)
 	}
@@ -49,12 +54,16 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 		return "", domain.SSTableRef{}, nil, nil
 	}
 
-	sort.Slice(src, func(i, j int) bool {
-		if src[i].CreatedAt.Equal(src[j].CreatedAt) {
-			return src[i].IndexRange.Start < src[j].IndexRange.Start
+	sort.Slice(src, func(i, j int) bool { return domain.SSTableRefLess(src[i], src[j]) })
+	if len(src) > maxCompactionInputs {
+		src = src[:maxCompactionInputs]
+	}
+	var maxWriteSequence uint64
+	for _, ref := range src {
+		if ref.MaxWriteSequence > maxWriteSequence {
+			maxWriteSequence = ref.MaxWriteSequence
 		}
-		return src[i].CreatedAt.Before(src[j].CreatedAt)
-	})
+	}
 
 	var files []openFile
 	defer func() {
@@ -86,7 +95,7 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return "", domain.SSTableRef{}, nil, err
 	}
-	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L%d_%d%s", study.StudyID, dstLevel, time.Now().UnixMilli(), domain.SSTableFileExt))
+	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L%d_%d%s", study.StudyID, dstLevel, time.Now().UnixNano(), domain.SSTableFileExt))
 
 	if !eegcodec.ValidBlockCodec(blockCodec) {
 		blockCodec = eegcodec.BlockCodecZstd
@@ -127,46 +136,49 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 		return "", domain.SSTableRef{}, nil, nil
 	}
 
-	chunkMap := make(map[uint64][]domain.ColumnChunk)
-	for _, ch := range channels {
-		maxSamples := maxSamplesByChannel[ch.ChannelID]
-		if maxSamples == 0 {
-			maxSamples = defaultMaxSamples
+	for windowStart := minIndex; windowStart < maxIndex; {
+		windowEnd := windowStart + compactionMergeWindowSamples
+		if windowEnd < windowStart || windowEnd > maxIndex {
+			windowEnd = maxIndex
 		}
-		merged, mergeErr := mergeChannel(files, ch, minIndex, maxIndex)
-		if mergeErr != nil {
-			writer.Close()
-			os.Remove(outPath)
-			return "", domain.SSTableRef{}, nil, mergeErr
-		}
-		if len(merged) == 0 {
-			continue
-		}
-		for _, run := range merged {
-			total := columnChunkCount(run)
-			for _, sp := range blockseg.SpansFromRange(run.StartIndex, total, maxSamples) {
-				off := int(sp.Start - run.StartIndex)
-				part := sliceColumnChunk(run, off, off+int(sp.Count))
-				part.StartIndex = sp.Start
-				chunkMap[sp.Start] = append(chunkMap[sp.Start], part)
+		chunkMap := make(map[uint64][]domain.ColumnChunk)
+		for _, ch := range channels {
+			maxSamples := maxSamplesByChannel[ch.ChannelID]
+			if maxSamples == 0 {
+				maxSamples = defaultMaxSamples
+			}
+			merged, mergeErr := mergeChannel(files, ch, windowStart, windowEnd)
+			if mergeErr != nil {
+				writer.Close()
+				os.Remove(outPath)
+				return "", domain.SSTableRef{}, nil, mergeErr
+			}
+			for _, run := range merged {
+				total := columnChunkCount(run)
+				for _, sp := range blockseg.SpansFromRange(run.StartIndex, total, maxSamples) {
+					off := int(sp.Start - run.StartIndex)
+					part := sliceColumnChunk(run, off, off+int(sp.Count))
+					part.StartIndex = sp.Start
+					chunkMap[sp.Start] = append(chunkMap[sp.Start], part)
+				}
 			}
 		}
-	}
 
-	var blockStarts []uint64
-	for bs := range chunkMap {
-		blockStarts = append(blockStarts, bs)
-	}
-	sort.Slice(blockStarts, func(i, j int) bool { return blockStarts[i] < blockStarts[j] })
-
-	for _, blockStart := range blockStarts {
-		chunks := chunkMap[blockStart]
-		sort.Slice(chunks, func(i, j int) bool { return chunks[i].ChannelID < chunks[j].ChannelID })
-		if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
-			writer.Close()
-			os.Remove(outPath)
-			return "", domain.SSTableRef{}, nil, fmt.Errorf("write block: %w", err)
+		blockStarts := make([]uint64, 0, len(chunkMap))
+		for blockStart := range chunkMap {
+			blockStarts = append(blockStarts, blockStart)
 		}
+		sort.Slice(blockStarts, func(i, j int) bool { return blockStarts[i] < blockStarts[j] })
+		for _, blockStart := range blockStarts {
+			chunks := chunkMap[blockStart]
+			sort.Slice(chunks, func(i, j int) bool { return chunks[i].ChannelID < chunks[j].ChannelID })
+			if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
+				writer.Close()
+				os.Remove(outPath)
+				return "", domain.SSTableRef{}, nil, fmt.Errorf("write block: %w", err)
+			}
+		}
+		windowStart = windowEnd
 	}
 
 	if err := writer.Close(); err != nil {
@@ -179,9 +191,10 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 	}
 
 	newRef = domain.SSTableRef{
-		FilePath:  outPath,
-		Level:     dstLevel,
-		CreatedAt: time.Now().UTC(),
+		FilePath:         outPath,
+		Level:            dstLevel,
+		MaxWriteSequence: maxWriteSequence,
+		CreatedAt:        time.Now().UTC(),
 	}
 	if fi, statErr := os.Stat(outPath); statErr == nil {
 		newRef.DataSize = fi.Size()
@@ -225,7 +238,7 @@ func mergeChannel(files []openFile, ch domain.ChannelDef, startIndex, endIndex u
 		if f.ref.IndexRange.End > 0 && f.ref.IndexRange.End <= startIndex {
 			continue
 		}
-		decoded, err := f.reader.ReadChannelChunks(ch.ChannelID)
+		decoded, err := f.reader.ReadChannelChunksByIndex(ch.ChannelID, startIndex, endIndex)
 		if err != nil {
 			return nil, err
 		}

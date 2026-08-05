@@ -28,8 +28,8 @@ func TestCompactStudyL0MergesContiguousFiles(t *testing.T) {
 		StudyID:  "study-1",
 		Channels: channels,
 	}, SSTableFiles: []domain.SSTableRef{
-		tableRef(first, 0, 0, 3, time.Unix(1, 0)),
-		tableRef(second, 0, 3, 5, time.Unix(2, 0)),
+		tableRefWithSequence(first, 0, 0, 3, time.Unix(1, 0), 3),
+		tableRefWithSequence(second, 0, 3, 5, time.Unix(2, 0), 5),
 	},
 	}
 
@@ -44,6 +44,7 @@ func TestCompactStudyL0MergesContiguousFiles(t *testing.T) {
 	assert.Equal(t, domain.IndexRange{Start: 0, End: 5}, newRef.IndexRange)
 	assert.Positive(t, newRef.DataSize)
 	assert.NotZero(t, newRef.NumBlocks)
+	assert.Equal(t, uint64(5), newRef.MaxWriteSequence)
 	assert.ElementsMatch(t, []string{first, second}, removed)
 
 	reader, err := sstable.NewReader(outPath)
@@ -131,6 +132,9 @@ func TestCompactStudyLevelNoOpAndEmptyRange(t *testing.T) {
 	},
 	}
 	outPath, _, removed, err := CompactStudyL0(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
+	require.ErrorContains(t, err, "stat compaction input")
+	study.SSTableFiles = []domain.SSTableRef{tableRef(table, 0, 0, 1, time.Now())}
+	outPath, _, removed, err = CompactStudyL0(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
 	require.NoError(t, err)
 	assert.Empty(t, outPath)
 	assert.Empty(t, removed)
@@ -205,10 +209,15 @@ func writeInt16Table(t *testing.T, dir, name string, channels []domain.ChannelDe
 }
 
 func tableRef(path string, level int, start, end uint64, createdAt time.Time) domain.SSTableRef {
+	return tableRefWithSequence(path, level, start, end, createdAt, 0)
+}
+
+func tableRefWithSequence(path string, level int, start, end uint64, createdAt time.Time, maxWriteSequence uint64) domain.SSTableRef {
 	return domain.SSTableRef{
-		FilePath:  path,
-		Level:     level,
-		CreatedAt: createdAt,
+		FilePath:         path,
+		Level:            level,
+		CreatedAt:        createdAt,
+		MaxWriteSequence: maxWriteSequence,
 		IndexRange: domain.IndexRange{
 			Start: start,
 			End:   end,

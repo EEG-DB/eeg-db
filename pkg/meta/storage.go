@@ -112,10 +112,10 @@ func insertSSTableRefTx(ctx context.Context, tx *sql.Tx, studyID string, ref dom
 	if _, err := tx.ExecContext(ctx, `
 		INSERT OR REPLACE INTO study_sstable_files(
 			study_id, file_path, shard_id, start_index, end_index,
-			num_blocks, data_size, level, remote_key, created_at, tombstone
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			num_blocks, data_size, level, remote_key, max_write_sequence, created_at, tombstone
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		studyID, ref.FilePath, ref.ShardID, ref.IndexRange.Start, ref.IndexRange.End,
-		ref.NumBlocks, ref.DataSize, ref.Level, ref.RemoteKey,
+		ref.NumBlocks, ref.DataSize, ref.Level, ref.RemoteKey, ref.MaxWriteSequence,
 		createdAt.UTC().Format(time.RFC3339Nano), tombstone,
 	); err != nil {
 		return fmt.Errorf("insert sstable ref: %w", err)

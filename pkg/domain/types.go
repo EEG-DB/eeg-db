@@ -212,8 +212,42 @@ type SSTableRef struct {
 	DataSize   int64      `json:"data_size"`
 	Level      int        `json:"level"`                // 0=L0 flush, 1=L1 compact, ...
 	RemoteKey  string     `json:"remote_key,omitempty"` // cold tier object key (S3/local cold dir)
-	CreatedAt  time.Time  `json:"created_at,omitempty"`
-	Tombstone  bool       `json:"tombstone,omitempty"`
+	// MaxWriteSequence is the highest logical WAL write sequence represented by
+	// this file. Compaction carries the maximum of its inputs forward; it must
+	// never be replaced with the output file's wall-clock creation time.
+	MaxWriteSequence uint64    `json:"max_write_sequence,omitempty"`
+	CreatedAt        time.Time `json:"created_at,omitempty"`
+	Tombstone        bool      `json:"tombstone,omitempty"`
+}
+
+// SSTableRefLess orders immutable generations from oldest to newest. Files
+// produced by WAL-backed writes use their logical sequence; legacy/imported
+// files without one retain the wall-clock fallback for compatibility.
+func SSTableRefLess(a, b SSTableRef) bool {
+	if a.MaxWriteSequence != b.MaxWriteSequence {
+		if a.MaxWriteSequence == 0 {
+			return true
+		}
+		if b.MaxWriteSequence == 0 {
+			return false
+		}
+		return a.MaxWriteSequence < b.MaxWriteSequence
+	}
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return a.CreatedAt.Before(b.CreatedAt)
+	}
+	if a.IndexRange.Start != b.IndexRange.Start {
+		return a.IndexRange.Start < b.IndexRange.Start
+	}
+	return a.FilePath < b.FilePath
+}
+
+// SampleSpan is a contiguous run of samples whose first value is located at
+// StartIndex. Multiple spans preserve gaps without allocating placeholder
+// samples for missing indices.
+type SampleSpan[T any] struct {
+	StartIndex uint64 `json:"start_index"`
+	Values     []T    `json:"values"`
 }
 
 // SourceFileMetadata records provenance for an imported source file.

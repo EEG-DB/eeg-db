@@ -15,7 +15,10 @@ import (
 const DefaultMemTableCount = 2
 
 // MemTableFlushFunc is called after an immutable MemTable has been written.
-type MemTableFlushFunc func(studyID string, path string) error
+// maxWriteSequence identifies the newest logical write represented by the
+// file, allowing readers and compaction to order generations independently of
+// wall-clock time.
+type MemTableFlushFunc func(studyID string, path string, maxWriteSequence uint64) error
 
 type memTableGeneration struct {
 	table          *MemTable
@@ -271,7 +274,7 @@ func (mm *MemTableManager) flushGeneration(studyID string, generation *memTableG
 		return "", err
 	}
 	if onFlush != nil {
-		if err := onFlush(studyID, outputPath); err != nil {
+		if err := onFlush(studyID, outputPath, generation.maxWALSequence); err != nil {
 			_ = os.Remove(outputPath)
 			return "", fmt.Errorf("flush callback: %w", err)
 		}
@@ -369,7 +372,9 @@ func (mm *MemTableManager) WriteContinuousBatch(studyID string, channelID uint16
 		return 0, err
 	}
 	state.active.maxWALSequence = sequence
-	state.nextIndex[channelID] = startIndex + uint64(count)
+	if next := startIndex + uint64(count); next > state.nextIndex[channelID] {
+		state.nextIndex[channelID] = next
+	}
 	mm.rotateIfFullLocked(studyID, state)
 	return count, nil
 }

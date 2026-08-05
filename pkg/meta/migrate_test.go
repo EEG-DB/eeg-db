@@ -58,6 +58,12 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	).Scan(&eventColumnCount))
 	assert.Equal(t, 6, eventColumnCount)
 
+	var sequenceColumnCount int
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM pragma_table_info('study_sstable_files') WHERE name = 'max_write_sequence'`,
+	).Scan(&sequenceColumnCount))
+	assert.Equal(t, 1, sequenceColumnCount)
+
 	var foreignKeyCount int
 	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM pragma_foreign_key_list('quality_annotations')`,
@@ -87,7 +93,10 @@ func TestMigrateAddsDeletionStateToVersionTwo(t *testing.T) {
 	db, err := sqliteinfra.Open(context.Background(), filepath.Join(t.TempDir(), "meta.db"), sqliteinfra.Options{})
 	require.NoError(t, err)
 	defer db.Close()
-	_, err = db.ExecContext(context.Background(), `CREATE TABLE studies (study_id TEXT PRIMARY KEY); PRAGMA user_version = 2`)
+	_, err = db.ExecContext(context.Background(), `
+		CREATE TABLE studies (study_id TEXT PRIMARY KEY);
+		CREATE TABLE study_sstable_files (study_id TEXT, file_path TEXT);
+		PRAGMA user_version = 2`)
 	require.NoError(t, err)
 
 	require.NoError(t, migrate(context.Background(), db))
@@ -95,6 +104,27 @@ func TestMigrateAddsDeletionStateToVersionTwo(t *testing.T) {
 	var columns int
 	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM pragma_table_info('studies') WHERE name = 'deletion_state'`,
+	).Scan(&columns))
+	assert.Equal(t, 1, columns)
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM pragma_table_info('study_sstable_files') WHERE name = 'max_write_sequence'`,
+	).Scan(&columns))
+	assert.Equal(t, 1, columns)
+}
+
+func TestMigrateAddsWriteSequenceToVersionThree(t *testing.T) {
+	db, err := sqliteinfra.Open(context.Background(), filepath.Join(t.TempDir(), "meta.db"), sqliteinfra.Options{})
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.ExecContext(context.Background(), `
+		CREATE TABLE study_sstable_files (study_id TEXT, file_path TEXT);
+		PRAGMA user_version = 3`)
+	require.NoError(t, err)
+
+	require.NoError(t, migrate(context.Background(), db))
+	var columns int
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM pragma_table_info('study_sstable_files') WHERE name = 'max_write_sequence'`,
 	).Scan(&columns))
 	assert.Equal(t, 1, columns)
 }

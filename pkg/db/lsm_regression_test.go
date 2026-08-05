@@ -1,0 +1,90 @@
+package db
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestLogicalSequencePreventsStaleCompactionOutputOverwritingRetry(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}})
+	root := filepath.Join(db.dataDir, "sstables")
+	staleOutput := writeLSMTestTable(t, root, "stale-l1.edb", study.Channels, 0, []int16{1, 2})
+	retry := writeLSMTestTable(t, root, "retry-l0.edb", study.Channels, 1, []int16{9})
+
+	// The stale compacted file was physically created later, but represents an
+	// older logical generation than the TCP retry.
+	require.NoError(t, db.store.AddSSTableRef(context.Background(), study.StudyID, domain.SSTableRef{
+		FilePath: staleOutput, Level: 1, IndexRange: domain.IndexRange{Start: 0, End: 2},
+		MaxWriteSequence: 20, CreatedAt: time.Now().Add(time.Hour),
+	}))
+	require.NoError(t, db.store.AddSSTableRef(context.Background(), study.StudyID, domain.SSTableRef{
+		FilePath: retry, Level: 0, IndexRange: domain.IndexRange{Start: 1, End: 2},
+		MaxWriteSequence: 30, CreatedAt: time.Now().Add(-time.Hour),
+	}))
+
+	got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 2)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{1, 9}, got)
+}
+
+func TestCompactionCarriesHighestLogicalSequence(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}})
+	_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{1, 2}})
+	require.NoError(t, err)
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	_, err = db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 1, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{8, 9}})
+	require.NoError(t, err)
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+
+	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
+	manifest, err := db.store.GetSignalManifest(context.Background(), study.StudyID)
+	require.NoError(t, err)
+	var compacted *domain.SSTableRef
+	for i := range manifest.SSTableFiles {
+		if !manifest.SSTableFiles[i].Tombstone && manifest.SSTableFiles[i].Level == 1 {
+			compacted = &manifest.SSTableFiles[i]
+		}
+	}
+	require.NotNil(t, compacted)
+	assert.Equal(t, uint64(4), compacted.MaxWriteSequence)
+	got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 3)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{1, 8, 9}, got)
+}
+
+func TestIndexedBatchRetransmissionIsDeduplicatedDuringFlush(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}})
+	_, err := db.WriteSampleBatch(context.Background(), study.StudyID, 0, []uint64{1, 2}, []int16{1, 2})
+	require.NoError(t, err)
+	_, err = db.WriteSampleBatch(context.Background(), study.StudyID, 0, []uint64{1}, []int16{9})
+	require.NoError(t, err)
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+
+	got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 1, 3)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{9, 2}, got)
+}
+
+func writeLSMTestTable(t *testing.T, dir, name string, channels []domain.ChannelDef, start uint64, values []int16) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	writer, err := sstable.NewWriter(path, domain.DefaultBlockDurationMs)
+	require.NoError(t, err)
+	require.NoError(t, writer.WriteChannelDirectory(channels))
+	require.NoError(t, writer.WriteBlock(int64(start), []domain.ColumnChunk{{
+		ChannelID: channels[0].ChannelID, DataType: domain.DataTypeADC_RAW_INT16,
+		StartIndex: start, Samples: values,
+	}}))
+	require.NoError(t, writer.Close())
+	return path
+}

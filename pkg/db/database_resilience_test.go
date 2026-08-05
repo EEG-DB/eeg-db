@@ -328,9 +328,8 @@ func TestDBQueryChannelWithCorruptedSSTable(t *testing.T) {
 		},
 	})
 
-	samples, err := db.QueryChannel(context.Background(), s.StudyID, 0)
-	require.NoError(t, err)
-	assert.Empty(t, samples)
+	_, err := db.QueryChannel(context.Background(), s.StudyID, 0)
+	require.ErrorContains(t, err, "open SSTable")
 }
 
 func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
@@ -350,9 +349,8 @@ func TestDBQueryChannelRangeWithCorruptedSSTable(t *testing.T) {
 		},
 	})
 
-	samples, err := db.QueryChannelRange(context.Background(), s.StudyID, 0, 0, 1000000)
-	require.NoError(t, err)
-	assert.Empty(t, samples)
+	_, err := db.QueryChannelRange(context.Background(), s.StudyID, 0, 0, 1000000)
+	require.ErrorContains(t, err, "open SSTable")
 }
 
 func TestDBWriteSampleAndFlushEmptyMemtable(t *testing.T) {
@@ -388,9 +386,8 @@ func TestDBMultipleSSTableFiles(t *testing.T) {
 		},
 	})
 
-	samples, err := db.QueryChannel(context.Background(), s.StudyID, 0)
-	require.NoError(t, err)
-	assert.Empty(t, samples)
+	_, err := db.QueryChannel(context.Background(), s.StudyID, 0)
+	require.ErrorContains(t, err, "open SSTable")
 }
 
 func TestDBCreateStudyWithAutoTimestamp(t *testing.T) {

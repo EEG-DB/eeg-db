@@ -22,12 +22,9 @@ func (r *Reader) readAllChunks(channelID uint16) ([]domain.ColumnChunk, error) {
 	}
 
 	var chunks []domain.ColumnChunk
-	firstIdx := int(cie.FirstBlockIdx)
-	for i := 0; i < int(cie.NumBlocks); i++ {
-		blockIdx := firstIdx + i
-		if blockIdx >= len(r.blockEntries) {
-			return nil, fmt.Errorf("block index out of range: %d", blockIdx)
-		}
+	// Channel blocks are not necessarily contiguous in the global block index:
+	// gaps and mixed sample rates can interleave blocks from other channels.
+	for blockIdx := range r.blockEntries {
 		entry := r.blockEntries[blockIdx]
 		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID, 0, 0)
 		if err != nil {
@@ -44,6 +41,50 @@ func (r *Reader) readAllChunks(channelID uint16) ([]domain.ColumnChunk, error) {
 // Unlike the typed convenience readers, it preserves gaps between chunks.
 func (r *Reader) ReadChannelChunks(channelID uint16) ([]domain.ColumnChunk, error) {
 	return r.readAllChunks(channelID)
+}
+
+// ReadChannelChunksByIndex decodes only blocks overlapping [startIndex,
+// endIndex) and preserves the original sample indices and gaps.
+func (r *Reader) ReadChannelChunksByIndex(channelID uint16, startIndex, endIndex uint64) ([]domain.ColumnChunk, error) {
+	if startIndex >= endIndex {
+		return nil, nil
+	}
+	found := false
+	for i := range r.channelEntries {
+		if r.channelEntries[i].ChannelID == channelID {
+			found = true
+			if r.channelEntries[i].NumBlocks == 0 {
+				return nil, nil
+			}
+			break
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("channel %d not found", channelID)
+	}
+
+	startBlockIdx := r.findBlockIndexByIndex(startIndex)
+	if startBlockIdx < 0 {
+		startBlockIdx = 0
+	}
+	var chunks []domain.ColumnChunk
+	for i := startBlockIdx; i < len(r.blockEntries); i++ {
+		entry := r.blockEntries[i]
+		if entry.MinIndex >= endIndex {
+			break
+		}
+		if entry.MaxIndex <= startIndex {
+			continue
+		}
+		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID, startIndex, endIndex)
+		if err != nil {
+			return nil, fmt.Errorf("read block %d: %w", i, err)
+		}
+		if chunk != nil && domain.ColumnChunkCount(*chunk) > 0 {
+			chunks = append(chunks, *chunk)
+		}
+	}
+	return chunks, nil
 }
 
 func appendChunksInt16(chunks []domain.ColumnChunk) ([]int16, error) {

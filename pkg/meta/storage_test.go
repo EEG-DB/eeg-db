@@ -24,9 +24,10 @@ func TestPublishSSTableAdvancesStorageWithoutReplacingCatalog(t *testing.T) {
 	require.NoError(t, store.Create(context.Background(), study))
 
 	ref := domain.SSTableRef{
-		FilePath:   "/data/published.edb",
-		IndexRange: domain.IndexRange{Start: 10, End: 20},
-		NumBlocks:  2,
+		FilePath:         "/data/published.edb",
+		IndexRange:       domain.IndexRange{Start: 10, End: 20},
+		NumBlocks:        2,
+		MaxWriteSequence: 42,
 	}
 	require.NoError(t, store.PublishSSTable(context.Background(), study.StudyID, ref, 20, 20))
 
@@ -37,6 +38,7 @@ func TestPublishSSTableAdvancesStorageWithoutReplacingCatalog(t *testing.T) {
 	require.Len(t, got.SSTableFiles, 1)
 	assert.Equal(t, uint64(20), got.EndIndex)
 	assert.Equal(t, int64(20), got.NumSamples)
+	assert.Equal(t, uint64(42), got.SSTableFiles[0].MaxWriteSequence)
 }
 
 func TestCommitCompactionRollsBackAllMetadataOnInvalidInput(t *testing.T) {
