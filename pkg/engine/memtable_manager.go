@@ -483,7 +483,7 @@ func (mm *MemTableManager) Recover(studyID string, channels []domain.ChannelDef)
 			state.mu.Unlock()
 			return err
 		}
-		if rec.DataType == 0 || rec.DataType == domain.DataTypeADC_RAW_INT16 {
+		if rec.DataType == 0 {
 			state.active.table.Write(rec.ChannelID, rec.SampleIndex, rec.Value)
 		} else if err := writeRecoveredTypedRecord(state.active.table, rec); err != nil {
 			state.mu.Unlock()
@@ -502,6 +502,8 @@ func (mm *MemTableManager) Recover(studyID string, channels []domain.ChannelDef)
 
 func writeRecoveredTypedRecord(mt *MemTable, rec WALRecord) error {
 	switch rec.DataType {
+	case domain.DataTypeADC_RAW_INT16:
+		return mt.WriteTypedContinuous(rec.ChannelID, rec.SampleIndex, rec.DataType, []int16{rec.Value})
 	case domain.DataTypeADC_RAW_INT24:
 		return mt.WriteTypedContinuous(rec.ChannelID, rec.SampleIndex, rec.DataType, []int32{int32(uint32(rec.RawValue))})
 	case domain.DataTypeFLOAT32:

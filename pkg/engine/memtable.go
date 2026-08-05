@@ -27,13 +27,14 @@ type MemTableRecord struct {
 type MemTable struct {
 	studyID   string
 	records   map[uint16][]MemTableRecord // channelID -> sorted records
-	typed     map[uint16]*TypedChannelBuffer
+	typed     map[uint16]*TypedBatchSkipList
 	mu        sync.RWMutex
 	size      int64 // approximate size in bytes
 	maxSize   int64
 	createdAt time.Time
 	minIndex  uint64
 	maxIndex  uint64
+	hasData   bool
 	nextIndex map[uint16]uint64 // channelID -> next expected sample index
 }
 
@@ -43,7 +44,7 @@ func NewMemTable(studyID string, maxSize int64) *MemTable {
 	return &MemTable{
 		studyID:   studyID,
 		records:   make(map[uint16][]MemTableRecord),
-		typed:     make(map[uint16]*TypedChannelBuffer),
+		typed:     make(map[uint16]*TypedBatchSkipList),
 		maxSize:   maxSize,
 		createdAt: time.Now(),
 		minIndex:  0,
@@ -72,12 +73,13 @@ func (mt *MemTable) Write(channelID uint16, sampleIndex uint64, value int16) {
 	mt.records[channelID] = append(mt.records[channelID], rec)
 	mt.size += 14 // approx size: 2 + 8 + 4 = 14 bytes (was 12 with int64 timestamp)
 
-	if mt.minIndex == 0 || sampleIndex < mt.minIndex {
+	if !mt.hasData || sampleIndex < mt.minIndex {
 		mt.minIndex = sampleIndex
 	}
 	if sampleIndex > mt.maxIndex {
 		mt.maxIndex = sampleIndex
 	}
+	mt.hasData = true
 }
 
 // ResolveSampleIndex returns the index that Write will use for a sample. It is
@@ -109,12 +111,13 @@ func (mt *MemTable) WriteBatch(channelID uint16, sampleIndices []uint64, values 
 		mt.records[channelID] = append(mt.records[channelID], rec)
 		mt.size += 14
 
-		if mt.minIndex == 0 || sampleIndices[i] < mt.minIndex {
+		if !mt.hasData || sampleIndices[i] < mt.minIndex {
 			mt.minIndex = sampleIndices[i]
 		}
 		if sampleIndices[i] > mt.maxIndex {
 			mt.maxIndex = sampleIndices[i]
 		}
+		mt.hasData = true
 	}
 
 	// Update nextIndex
@@ -135,32 +138,26 @@ func (mt *MemTable) WriteTypedContinuous(channelID uint16, startIndex uint64, da
 
 	tb, ok := mt.typed[channelID]
 	if !ok {
-		tb = &TypedChannelBuffer{}
+		tb = NewTypedBatchSkipList()
 		mt.typed[channelID] = tb
 	}
-	before := tb.count()
-	if err := tb.WriteContinuous(startIndex, dataType, data); err != nil {
+	oldBytes, newBytes, err := tb.Insert(startIndex, dataType, data)
+	if err != nil {
 		return err
 	}
-	added := tb.count() - before
-	switch dataType {
-	case domain.DataTypeFLOAT32, domain.DataTypeADC_RAW_INT24:
-		mt.size += int64(added * 4)
-	case domain.DataTypeFLOAT64, domain.DataTypeINT64:
-		mt.size += int64(added * 8)
-	case domain.DataTypeADC_RAW_INT16:
-		mt.size += int64(added * 2)
-	}
+	mt.size += newBytes - oldBytes
+	added := typedValueCount(dataType, data)
 	last := startIndex + uint64(added) - 1
 	if last > mt.maxIndex {
 		mt.maxIndex = last
 	}
-	if mt.minIndex == 0 || startIndex < mt.minIndex {
+	if !mt.hasData || startIndex < mt.minIndex {
 		mt.minIndex = startIndex
 	}
 	if added > 0 && startIndex+uint64(added) > mt.nextIndex[channelID] {
 		mt.nextIndex[channelID] = startIndex + uint64(added)
 	}
+	mt.hasData = true
 	return nil
 }
 
@@ -168,44 +165,50 @@ func (mt *MemTable) WriteTypedContinuous(channelID uint16, startIndex uint64, da
 func (mt *MemTable) ReadTypedFloat32Range(channelID uint16, startIndex, endIndex uint64) []float32 {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
-	tb := mt.typed[channelID]
-	if tb == nil {
-		return nil
-	}
-	return tb.ReadFloat32ByIndex(startIndex, endIndex)
+	return readTypedRuns(mt.typed[channelID], startIndex, endIndex, func(b *TypedChannelBuffer, start, end uint64) []float32 { return b.ReadFloat32ByIndex(start, end) })
 }
 
 // ReadTypedInt24Range reads int24 from in-memory typed buffer.
 func (mt *MemTable) ReadTypedInt24Range(channelID uint16, startIndex, endIndex uint64) []int32 {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
-	tb := mt.typed[channelID]
-	if tb == nil {
-		return nil
-	}
-	return tb.ReadInt24ByIndex(startIndex, endIndex)
+	return readTypedRuns(mt.typed[channelID], startIndex, endIndex, func(b *TypedChannelBuffer, start, end uint64) []int32 { return b.ReadInt24ByIndex(start, end) })
 }
 
 // ReadTypedFloat64Range reads float64 from in-memory typed buffer.
 func (mt *MemTable) ReadTypedFloat64Range(channelID uint16, startIndex, endIndex uint64) []float64 {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
-	tb := mt.typed[channelID]
-	if tb == nil {
-		return nil
-	}
-	return tb.ReadFloat64ByIndex(startIndex, endIndex)
+	return readTypedRuns(mt.typed[channelID], startIndex, endIndex, func(b *TypedChannelBuffer, start, end uint64) []float64 { return b.ReadFloat64ByIndex(start, end) })
 }
 
 // ReadTypedInt64Range reads int64 from in-memory typed buffer.
 func (mt *MemTable) ReadTypedInt64Range(channelID uint16, startIndex, endIndex uint64) []int64 {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
-	tb := mt.typed[channelID]
-	if tb == nil {
+	return readTypedRuns(mt.typed[channelID], startIndex, endIndex, func(b *TypedChannelBuffer, start, end uint64) []int64 { return b.ReadInt64ByIndex(start, end) })
+}
+
+// ReadTypedInt16Range reads int16 continuous-upload batches from the skip list.
+func (mt *MemTable) ReadTypedInt16Range(channelID uint16, startIndex, endIndex uint64) []int16 {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	return readTypedRuns(mt.typed[channelID], startIndex, endIndex, func(b *TypedChannelBuffer, start, end uint64) []int16 {
+		return b.ReadInt16ByIndex(start, end)
+	})
+}
+
+func readTypedRuns[T any](list *TypedBatchSkipList, startIndex, endIndex uint64, read func(*TypedChannelBuffer, uint64, uint64) []T) []T {
+	if list == nil || startIndex >= endIndex {
 		return nil
 	}
-	return tb.ReadInt64ByIndex(startIndex, endIndex)
+	for _, run := range list.materialize() {
+		runEnd := run.StartIndex + uint64(run.count())
+		if startIndex >= run.StartIndex && startIndex < runEnd {
+			return read(run, startIndex, endIndex)
+		}
+	}
+	return nil
 }
 
 // ReadChannel reads all records for a channel
@@ -241,11 +244,7 @@ func (mt *MemTable) ReadChannelRange(channelID uint16, start, end uint64) []MemT
 func (mt *MemTable) Size() int64 {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
-	var extra int64
-	for _, tb := range mt.typed {
-		extra += tb.approxBytes()
-	}
-	return mt.size + extra
+	return mt.size
 }
 
 // RecordCount returns the total number of samples currently held in memory.
@@ -273,7 +272,36 @@ func (mt *MemTable) IsFull() bool {
 func (mt *MemTable) IndexRange() (uint64, uint64) {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
-	return mt.minIndex, mt.maxIndex
+	var minIndex, maxIndex uint64
+	hasData := false
+	for _, records := range mt.records {
+		for _, record := range records {
+			if !hasData || record.SampleIndex < minIndex {
+				minIndex = record.SampleIndex
+			}
+			if !hasData || record.SampleIndex > maxIndex {
+				maxIndex = record.SampleIndex
+			}
+			hasData = true
+		}
+	}
+	for _, batches := range mt.typed {
+		for node := batches.head.forward[0]; node != nil; node = node.forward[0] {
+			count := node.buffer.count()
+			if count == 0 {
+				continue
+			}
+			end := node.start + uint64(count) - 1
+			if !hasData || node.start < minIndex {
+				minIndex = node.start
+			}
+			if !hasData || end > maxIndex {
+				maxIndex = end
+			}
+			hasData = true
+		}
+	}
+	return minIndex, maxIndex
 }
 
 // NextIndex returns the next expected sample index for a channel
@@ -346,64 +374,66 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 		}
 	}
 
-	for chID, tb := range mt.typed {
+	for chID, batches := range mt.typed {
 		maxSamples := maxSamplesByChannel[chID]
 		if maxSamples == 0 {
 			maxSamples = defaultMaxSamples
 		}
-		switch tb.DataType {
-		case domain.DataTypeFLOAT32:
-			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Float32), maxSamples) {
-				off := int(sp.Start - tb.StartIndex)
-				chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-					ChannelID:  chID,
-					DataType:   domain.DataTypeFLOAT32,
-					Float32:    append([]float32(nil), tb.Float32[off:off+int(sp.Count)]...),
-					StartIndex: sp.Start,
-				})
+		for _, tb := range batches.materialize() {
+			switch tb.DataType {
+			case domain.DataTypeFLOAT32:
+				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Float32), maxSamples) {
+					off := int(sp.Start - tb.StartIndex)
+					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
+						ChannelID:  chID,
+						DataType:   domain.DataTypeFLOAT32,
+						Float32:    append([]float32(nil), tb.Float32[off:off+int(sp.Count)]...),
+						StartIndex: sp.Start,
+					})
+				}
+			case domain.DataTypeADC_RAW_INT16:
+				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int16), maxSamples) {
+					off := int(sp.Start - tb.StartIndex)
+					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
+						ChannelID:  chID,
+						DataType:   domain.DataTypeADC_RAW_INT16,
+						Samples:    append([]int16(nil), tb.Int16[off:off+int(sp.Count)]...),
+						StartIndex: sp.Start,
+					})
+				}
+			case domain.DataTypeADC_RAW_INT24:
+				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int24), maxSamples) {
+					off := int(sp.Start - tb.StartIndex)
+					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
+						ChannelID:  chID,
+						DataType:   domain.DataTypeADC_RAW_INT24,
+						Samples24:  append([]int32(nil), tb.Int24[off:off+int(sp.Count)]...),
+						StartIndex: sp.Start,
+					})
+				}
+			case domain.DataTypeFLOAT64:
+				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Float64), maxSamples) {
+					off := int(sp.Start - tb.StartIndex)
+					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
+						ChannelID:  chID,
+						DataType:   domain.DataTypeFLOAT64,
+						Float64:    append([]float64(nil), tb.Float64[off:off+int(sp.Count)]...),
+						StartIndex: sp.Start,
+					})
+				}
+			case domain.DataTypeINT64:
+				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int64), maxSamples) {
+					off := int(sp.Start - tb.StartIndex)
+					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
+						ChannelID:  chID,
+						DataType:   domain.DataTypeINT64,
+						Int64:      append([]int64(nil), tb.Int64[off:off+int(sp.Count)]...),
+						StartIndex: sp.Start,
+					})
+				}
+			default:
+				chunkMap[tb.StartIndex] = append(chunkMap[tb.StartIndex], tb.toColumnChunk(chID))
 			}
-		case domain.DataTypeADC_RAW_INT16:
-			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int16), maxSamples) {
-				off := int(sp.Start - tb.StartIndex)
-				chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-					ChannelID:  chID,
-					DataType:   domain.DataTypeADC_RAW_INT16,
-					Samples:    append([]int16(nil), tb.Int16[off:off+int(sp.Count)]...),
-					StartIndex: sp.Start,
-				})
-			}
-		case domain.DataTypeADC_RAW_INT24:
-			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int24), maxSamples) {
-				off := int(sp.Start - tb.StartIndex)
-				chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-					ChannelID:  chID,
-					DataType:   domain.DataTypeADC_RAW_INT24,
-					Samples24:  append([]int32(nil), tb.Int24[off:off+int(sp.Count)]...),
-					StartIndex: sp.Start,
-				})
-			}
-		case domain.DataTypeFLOAT64:
-			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Float64), maxSamples) {
-				off := int(sp.Start - tb.StartIndex)
-				chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-					ChannelID:  chID,
-					DataType:   domain.DataTypeFLOAT64,
-					Float64:    append([]float64(nil), tb.Float64[off:off+int(sp.Count)]...),
-					StartIndex: sp.Start,
-				})
-			}
-		case domain.DataTypeINT64:
-			for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int64), maxSamples) {
-				off := int(sp.Start - tb.StartIndex)
-				chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-					ChannelID:  chID,
-					DataType:   domain.DataTypeINT64,
-					Int64:      append([]int64(nil), tb.Int64[off:off+int(sp.Count)]...),
-					StartIndex: sp.Start,
-				})
-			}
-		default:
-			chunkMap[tb.StartIndex] = append(chunkMap[tb.StartIndex], tb.toColumnChunk(chID))
 		}
 	}
 
@@ -439,9 +469,10 @@ func (mt *MemTable) Clear() {
 
 	memtableLogger.Debug("clearing memtable", "study_id", mt.studyID)
 	mt.records = make(map[uint16][]MemTableRecord)
-	mt.typed = make(map[uint16]*TypedChannelBuffer)
+	mt.typed = make(map[uint16]*TypedBatchSkipList)
 	mt.size = 0
 	mt.minIndex = 0
 	mt.maxIndex = 0
+	mt.hasData = false
 	// Note: nextIndex is preserved across flushes to maintain continuity
 }

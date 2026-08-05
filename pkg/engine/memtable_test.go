@@ -67,6 +67,50 @@ func TestMemTableManagerRecoverTypedWAL(t *testing.T) {
 	assert.Equal(t, values, got)
 }
 
+func TestTypedBatchSkipListOutOfOrderRetransmitAndOverlap(t *testing.T) {
+	mt := NewMemTable("study_skiplist", 1024*1024)
+
+	require.NoError(t, mt.WriteTypedContinuous(0, 4, domain.DataTypeFLOAT32, []float32{40, 41}))
+	require.NoError(t, mt.WriteTypedContinuous(0, 0, domain.DataTypeFLOAT32, []float32{10, 11, 12, 13}))
+	// Same-key retry replaces the whole old batch.
+	require.NoError(t, mt.WriteTypedContinuous(0, 4, domain.DataTypeFLOAT32, []float32{50, 51}))
+	// Later overlapping data wins for the overlapping sample indices.
+	require.NoError(t, mt.WriteTypedContinuous(0, 2, domain.DataTypeFLOAT32, []float32{20, 21, 22}))
+
+	got := mt.ReadTypedFloat32Range(0, 0, 6)
+	assert.Equal(t, []float32{10, 11, 20, 21, 22, 51}, got)
+	assert.Equal(t, int64(6), mt.RecordCount())
+}
+
+func TestTypedBatchSkipListKeepsIndexGaps(t *testing.T) {
+	mt := NewMemTable("study_skiplist_gap", 1024*1024)
+	require.NoError(t, mt.WriteTypedContinuous(0, 10, domain.DataTypeINT64, []int64{1, 2}))
+	require.NoError(t, mt.WriteTypedContinuous(0, 20, domain.DataTypeINT64, []int64{3, 4}))
+
+	assert.Equal(t, []int64{1, 2}, mt.ReadTypedInt64Range(0, 10, 30))
+	assert.Equal(t, []int64{3, 4}, mt.ReadTypedInt64Range(0, 20, 30))
+	assert.Nil(t, mt.ReadTypedInt64Range(0, 12, 20))
+}
+
+func TestTypedBatchSkipListFlushAggregatesSortedRuns(t *testing.T) {
+	dir := t.TempDir()
+	mt := NewMemTable("study_skiplist_flush", 1024*1024)
+	require.NoError(t, mt.WriteTypedContinuous(0, 3, domain.DataTypeFLOAT32, []float32{30, 31}))
+	require.NoError(t, mt.WriteTypedContinuous(0, 0, domain.DataTypeFLOAT32, []float32{10, 11, 12}))
+	require.NoError(t, mt.WriteTypedContinuous(0, 1, domain.DataTypeFLOAT32, []float32{20, 21}))
+
+	path := filepath.Join(dir, "skiplist.edb")
+	_, err := mt.Flush(path, []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 512}}, domain.DefaultBlockDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	require.NoError(t, err)
+
+	reader, err := sstable.NewReader(path)
+	require.NoError(t, err)
+	defer reader.Close()
+	got, err := reader.ReadChannelFloat32ByIndex(0, 0, 5)
+	require.NoError(t, err)
+	assert.Equal(t, []float32{10, 20, 21, 30, 31}, got)
+}
+
 func TestMemTableReadChannelRange(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
 

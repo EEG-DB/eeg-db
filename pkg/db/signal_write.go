@@ -87,13 +87,10 @@ func (db *Database) WriteContinuousBatch(ctx context.Context, studyID string, ch
 		if db.ringbuf != nil {
 			return len(values), db.ringbuf.WriteInt16(studyID, channelID, startIndex, values)
 		}
-		indices := make([]uint64, len(values))
-		for i := range indices {
-			indices[i] = startIndex + uint64(i)
-		}
-		// MemTableManager keeps the durability boundary atomic: WAL first,
-		// then the current active MemTable, including generation rotation.
-		return db.memtables.WriteBatch(studyID, channelID, indices, values)
+		// TCP/continuous batches retain their start-index boundary in the
+		// MemTable skip list so retries and out-of-order batches can be merged
+		// deterministically at read/flush time.
+		return db.memtables.WriteContinuousBatch(studyID, channelID, startIndex, batch.DataType, values)
 	}
 	// 非 int16 类型共用 typed WAL/MemTable 路径，具体编码延迟到 flush 写 SSTable 时完成。
 	values := batch.Values()

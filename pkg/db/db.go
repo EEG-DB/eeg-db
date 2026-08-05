@@ -347,6 +347,11 @@ func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, cha
 		if memStart < startIndex {
 			memStart = startIndex
 		}
+		if typed := mt.ReadTypedInt16Range(channelID, memStart, endIndex); len(typed) > 0 {
+			allSamples = append(allSamples, typed...)
+			highWater = memStart + uint64(len(typed))
+			continue
+		}
 		records := mt.ReadChannelRange(channelID, memStart, endIndex)
 		for _, rec := range records {
 			allSamples = append(allSamples, rec.Value)

@@ -2,9 +2,168 @@ package engine
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/eegdb/eegdb/pkg/domain"
 )
+
+const typedBatchSkipListMaxLevel = 16
+
+type typedBatchNode struct {
+	start   uint64
+	order   uint64
+	buffer  *TypedChannelBuffer
+	forward []*typedBatchNode
+}
+
+// TypedBatchSkipList indexes independently uploaded typed batches by their
+// start index. An exact-key retransmission replaces the prior batch. The write
+// order is retained so overlapping ranges can be resolved with last-write-wins
+// semantics when the batches are materialized for reads or flushes.
+type TypedBatchSkipList struct {
+	head     *typedBatchNode
+	level    int
+	dataType uint8
+	order    uint64
+}
+
+func NewTypedBatchSkipList() *TypedBatchSkipList {
+	return &TypedBatchSkipList{
+		head:  &typedBatchNode{forward: make([]*typedBatchNode, typedBatchSkipListMaxLevel)},
+		level: 1,
+	}
+}
+
+func typedBatchLevel(key uint64) int {
+	// Deterministic mixing avoids a random source while retaining a geometric
+	// level distribution for sequential sample indices.
+	x := key + 0x9e3779b97f4a7c15
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
+	x ^= x >> 31
+	level := 1
+	for level < typedBatchSkipListMaxLevel && x&1 == 0 {
+		level++
+		x >>= 1
+	}
+	return level
+}
+
+func (s *TypedBatchSkipList) Insert(startIndex uint64, dataType uint8, data interface{}) (oldBytes, newBytes int64, err error) {
+	if s.dataType != 0 && s.dataType != dataType {
+		return 0, 0, fmt.Errorf("data type mismatch: have %d got %d", s.dataType, dataType)
+	}
+	buffer := &TypedChannelBuffer{}
+	if err := buffer.WriteContinuous(startIndex, dataType, data); err != nil {
+		return 0, 0, err
+	}
+	update := make([]*typedBatchNode, typedBatchSkipListMaxLevel)
+	current := s.head
+	for i := s.level - 1; i >= 0; i-- {
+		for current.forward[i] != nil && current.forward[i].start < startIndex {
+			current = current.forward[i]
+		}
+		update[i] = current
+	}
+	s.order++
+	if existing := current.forward[0]; existing != nil && existing.start == startIndex {
+		oldBytes = existing.buffer.approxBytes()
+		existing.buffer = buffer
+		existing.order = s.order
+		s.dataType = dataType
+		return oldBytes, buffer.approxBytes(), nil
+	}
+	level := typedBatchLevel(startIndex)
+	if level > s.level {
+		for i := s.level; i < level; i++ {
+			update[i] = s.head
+		}
+		s.level = level
+	}
+	node := &typedBatchNode{start: startIndex, order: s.order, buffer: buffer, forward: make([]*typedBatchNode, level)}
+	for i := 0; i < level; i++ {
+		node.forward[i] = update[i].forward[i]
+		update[i].forward[i] = node
+	}
+	s.dataType = dataType
+	return 0, buffer.approxBytes(), nil
+}
+
+func (s *TypedBatchSkipList) buffersByWriteOrder() []*typedBatchNode {
+	var nodes []*typedBatchNode
+	for node := s.head.forward[0]; node != nil; node = node.forward[0] {
+		nodes = append(nodes, node)
+	}
+	sort.Slice(nodes, func(i, j int) bool { return nodes[i].order < nodes[j].order })
+	return nodes
+}
+
+func (s *TypedBatchSkipList) count() int {
+	total := 0
+	for _, run := range s.materialize() {
+		total += run.count()
+	}
+	return total
+}
+
+func (s *TypedBatchSkipList) approxBytes() int64 {
+	var total int64
+	for node := s.head.forward[0]; node != nil; node = node.forward[0] {
+		total += node.buffer.approxBytes()
+	}
+	return total
+}
+
+// materialize applies batches in arrival order, then groups the resulting
+// samples into sorted contiguous runs. This is deliberately deferred until a
+// read or flush, keeping insertion at skip-list cost.
+func (s *TypedBatchSkipList) materialize() []*TypedChannelBuffer {
+	switch s.dataType {
+	case domain.DataTypeADC_RAW_INT16:
+		return materializeTyped[int16](s, func(b *TypedChannelBuffer) []int16 { return b.Int16 }, func(b *TypedChannelBuffer, v []int16) { b.Int16 = v })
+	case domain.DataTypeADC_RAW_INT24:
+		return materializeTyped[int32](s, func(b *TypedChannelBuffer) []int32 { return b.Int24 }, func(b *TypedChannelBuffer, v []int32) { b.Int24 = v })
+	case domain.DataTypeFLOAT32:
+		return materializeTyped[float32](s, func(b *TypedChannelBuffer) []float32 { return b.Float32 }, func(b *TypedChannelBuffer, v []float32) { b.Float32 = v })
+	case domain.DataTypeFLOAT64:
+		return materializeTyped[float64](s, func(b *TypedChannelBuffer) []float64 { return b.Float64 }, func(b *TypedChannelBuffer, v []float64) { b.Float64 = v })
+	case domain.DataTypeINT64:
+		return materializeTyped[int64](s, func(b *TypedChannelBuffer) []int64 { return b.Int64 }, func(b *TypedChannelBuffer, v []int64) { b.Int64 = v })
+	default:
+		return nil
+	}
+}
+
+func materializeTyped[T any](s *TypedBatchSkipList, values func(*TypedChannelBuffer) []T, set func(*TypedChannelBuffer, []T)) []*TypedChannelBuffer {
+	byIndex := make(map[uint64]T)
+	for _, node := range s.buffersByWriteOrder() {
+		for i, value := range values(node.buffer) {
+			byIndex[node.start+uint64(i)] = value
+		}
+	}
+	indices := make([]uint64, 0, len(byIndex))
+	for index := range byIndex {
+		indices = append(indices, index)
+	}
+	sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
+	var runs []*TypedChannelBuffer
+	for i := 0; i < len(indices); {
+		start := indices[i]
+		end := i + 1
+		for end < len(indices) && indices[end] == indices[end-1]+1 {
+			end++
+		}
+		out := &TypedChannelBuffer{DataType: s.dataType, StartIndex: start}
+		runValues := make([]T, end-i)
+		for j := i; j < end; j++ {
+			runValues[j-i] = byIndex[indices[j]]
+		}
+		set(out, runValues)
+		runs = append(runs, out)
+		i = end
+	}
+	return runs
+}
 
 // TypedChannelBuffer holds a contiguous typed sample run for one channel.
 type TypedChannelBuffer struct {

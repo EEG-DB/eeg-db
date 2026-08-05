@@ -22,6 +22,68 @@ EEGDB 的信号存储不是任意 `key -> value` 的键值 LSM，而是针对 EE
 
 其中 `study_id` 决定独立的写入和合并范围，`channel_id + sample_index` 决定 SSTable 内的列和顺序。
 
+### 1.1 Study：顶层逻辑聚合与隔离边界
+
+`Study` 表示一次 EEG 记录实体，也是写入、查询、恢复、压缩合并和删除的隔离边界。它包含以下几组内容：
+
+- **身份与目录信息**：`StudyID`、名称、创建时间、`SubjectID`、`PatientID`；
+- **信号范围摘要**：`StartIndex`、`EndIndex`、`NumSamples`；
+- **可检索属性**：实验室、负责人、设备、范式、群体、条件、Session、伦理审批及自定义键值；
+- **通道清单**：固定的 `[]ChannelDef`，描述 Study 内每一列信号；
+- **事件与试次语义**：事件独立保存，通过 `study_id` 归属 Study，查询时可进一步按 `trial_id` 聚合为 Trial；
+- **采集与导入信息**：记录起始时间、EDF Data Record 时长、源格式与格式告警；
+- **源文件溯源**：原文件名、URI、SHA-256、大小、修改/导入时间、导入者和软件版本；
+- **物理信号引用**：活动或 tombstone 状态的 `SSTableRef`。物理路径属于内部存储信息，不进入公共 Study 元数据投影。
+
+逻辑上可以把它看成下面的聚合：
+
+```text
+Study (study_id)
+├── Base Metadata：身份、时间、样本范围、采集格式
+├── Attributes：标准属性 + Custom 键值
+├── Channels[]：固定信号列定义
+├── Events[] ──按 trial_id──> Trial 视图
+├── SourceFile：导入来源与校验信息
+├── QualityAnnotations / QualitySummaries
+└── Signal Storage
+    ├── WAL + MemTable：尚未稳定落盘的热数据
+    └── SSTableRefs[] ──> L0/L1/L2 .edb 文件或冷存储对象
+```
+
+物理上 Study 没有被序列化为一个大对象。SQLite 将它拆为 `studies`、`study_attrs`、`study_channels`、`study_events`、`study_source_files`、`study_sstable_files`、`quality_annotations` 和 `quality_summaries` 等表，密集样本则位于 `.edb` 文件。各部分以 `study_id` 关联。这样目录查询无需读取信号文件，通道读取也无需加载事件和所有属性。
+
+读取侧为不同用途提供较小投影：公共 `StudyMetadata` 不暴露服务器本地路径、事件行和 SSTable 引用；`SignalManifest` 只包含样本边界、通道定义和 SSTable 引用；恢复流程只加载 `StudyID + Channels`。通道 schema 创建后不可通过元数据更新接口修改，避免已有样本与解释规则失配。
+
+### 1.2 StudyAttrs：可检索实验属性
+
+`StudyAttrs` 的标准字段包括 `Lab`、`PrincipalInvestigator`、`DeviceType`、`DeviceSerial`、`SamplingRate`、`Paradigm`、`Population`、`Condition`、`Session` 和 `EthicsApproval`，并允许 `Custom map[string]string` 扩展。保存时标准字段与自定义字段都展平为 `attr_key -> attr_value` 行，并对键值建立索引，因此可以在不修改表结构的情况下增加项目特有属性。这里的 `Session` 当前是 Study 的检索属性，不是拥有独立生命周期的子实体。
+
+### 1.3 ChannelDef：Study 内固定的信号列定义
+
+每个 `ChannelDef` 由 `ChannelID` 唯一定位，包含标签、通道类型、单位、数据类型、采样率、每 Record 样本数、物理/数字范围、`ScaleFactor`、`Offset`、传感器和预滤波信息。它同时承担三项职责：写入时校验通道和样本类型；SSTable Writer 构造 256 B Channel Directory；读取或导出时将数字值解释为正确单位和物理量。不同通道可有不同采样率，但同一通道的样本以自己的 `SampleIndex` 连续递增。
+
+### 1.4 Event 与 Trial：时间语义层
+
+`Event` 包含事件 ID、类型、微秒级 onset/duration、通道范围、code、描述、`trial_id`、来源、置信度和自定义属性。事件类型为 stimulus、response、artifact 或 marker；`ChannelID=0xFFFF` 表示全局事件。事件写入 SQLite 的 `study_events`，不进入信号 WAL、MemTable 或 `.edb` Chunk。
+
+`Trial` 不是独立持久化表，而是把同一 `trial_id` 的事件按时间聚合得到的查询视图。它组织 stimulus、response、marker、artifact 和完整事件序列，并可计算反应时间、正确性、条件及试次属性。
+
+### 1.5 ColumnChunk、Block 与多采样率组织
+
+`ColumnChunk` 是写入 SSTable 前的单通道连续数组，保存 `ChannelID`、`DataType`、`StartIndex`，以及与类型匹配的一个样本切片。Block 是文件中的时间范围容器：相同起点附近的多个通道 Chunk 按 `channel_id` 排列在同一 Block。Chunk 的 `SampleStartOffset` 和样本数独立保存，因此不同采样率通道不必拥有相同的数组长度。索引缺口会切出新的连续 Span，而不会用虚构样本填充。
+
+### 1.6 SSTableRef：逻辑 Study 到物理文件的桥梁
+
+`SSTableRef` 记录文件路径、Shard、样本索引范围、Block 数、大小、LSM Level、冷存储 `RemoteKey`、创建时间和 tombstone 状态。查询先用这些引用筛选可能命中的文件，再读取 `.edb` 内部索引。Flush 或 compaction 都遵循“先完整写新文件，再用 SQLite 事务发布引用”的顺序；旧引用先标记 tombstone，宽限期后才物理删除。
+
+### 1.7 WAL、MemTable 与 SSTable 的职责边界
+
+这三种结构保存的是同一信号在不同生命周期阶段的表示：WAL 是按 Sequence 排列的恢复日志；MemTable 是按 Study、通道、类型组织的内存聚合；SSTable 是按 Block/Chunk 编排、带索引和压缩的不可变文件。WAL 和 MemTable 不保存完整 Study 元数据，只携带定位样本所需的 Study、Channel、Index、类型和值；通道解释规则从 SQLite 中的 Channel Manifest 取得。
+
+### 1.8 质量结构：标注与汇总分离
+
+`QualityAnnotation` 描述某 Study、可选通道及样本/时间范围内的质量问题，保存类型、严重度、置信度、来源、算法版本、指标和人工复核信息。`QualitySummary` 是按 Study/通道维护的聚合统计，用于快速显示标注数、坏样本数、最差严重度和最近扫描信息。质量数据与原始信号分离，既不会改写样本，也不会参与 LSM compaction；质量检测产生的 artifact 还可以用约定来源镜像为 Event。
+
 ## 2. 总体流程
 
 ```mermaid
