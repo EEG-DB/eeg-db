@@ -801,8 +801,10 @@ func TestAPIExportEDF(t *testing.T) {
 func TestAPIBDFImportExportRoundtrip(t *testing.T) {
 	server, _ := setupTestServer(t)
 
-	// Build a multipart upload from testdata/sample.bdf
-	bdfData, err := os.ReadFile("../../../testdata/sample.bdf")
+	// Build a multipart upload from a generated BDF fixture.
+	bdfPath, err := edffixture.CreateSampleBDF(t.TempDir())
+	require.NoError(t, err)
+	bdfData, err := os.ReadFile(bdfPath)
 	require.NoError(t, err)
 
 	var body bytes.Buffer

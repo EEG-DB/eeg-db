@@ -139,15 +139,17 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 			os.Remove(outPath)
 			return "", domain.SSTableRef{}, nil, mergeErr
 		}
-		if merged == nil {
+		if len(merged) == 0 {
 			continue
 		}
-		total := columnChunkCount(*merged)
-		for _, sp := range blockseg.SpansFromRange(merged.StartIndex, total, maxSamples) {
-			off := int(sp.Start - merged.StartIndex)
-			part := sliceColumnChunk(*merged, off, off+int(sp.Count))
-			part.StartIndex = sp.Start
-			chunkMap[sp.Start] = append(chunkMap[sp.Start], part)
+		for _, run := range merged {
+			total := columnChunkCount(run)
+			for _, sp := range blockseg.SpansFromRange(run.StartIndex, total, maxSamples) {
+				off := int(sp.Start - run.StartIndex)
+				part := sliceColumnChunk(run, off, off+int(sp.Count))
+				part.StartIndex = sp.Start
+				chunkMap[sp.Start] = append(chunkMap[sp.Start], part)
+			}
 		}
 	}
 
@@ -208,63 +210,85 @@ func sliceColumnChunk(c domain.ColumnChunk, from, to int) domain.ColumnChunk {
 		out.Float32 = append([]float32(nil), c.Float32[from:to]...)
 	case domain.DataTypeFLOAT64:
 		out.Float64 = append([]float64(nil), c.Float64[from:to]...)
+	case domain.DataTypeINT64:
+		out.Int64 = append([]int64(nil), c.Int64[from:to]...)
 	}
 	return out
 }
 
-func mergeChannel(files []openFile, ch domain.ChannelDef, startIndex, endIndex uint64) (*domain.ColumnChunk, error) {
-	highWater := startIndex
-	merged := domain.ColumnChunk{ChannelID: ch.ChannelID, DataType: ch.DataType, StartIndex: startIndex}
-
+func mergeChannel(files []openFile, ch domain.ChannelDef, startIndex, endIndex uint64) ([]domain.ColumnChunk, error) {
+	var chunks []domain.ColumnChunk
 	for _, f := range files {
 		if f.ref.Tombstone {
 			continue
 		}
-		if f.ref.IndexRange.End > 0 && f.ref.IndexRange.End <= highWater {
+		if f.ref.IndexRange.End > 0 && f.ref.IndexRange.End <= startIndex {
 			continue
 		}
-		effectiveStart := highWater
-		if effectiveStart < startIndex {
-			effectiveStart = startIndex
+		decoded, err := f.reader.ReadChannelChunks(ch.ChannelID)
+		if err != nil {
+			return nil, err
 		}
+		for _, chunk := range decoded {
+			count := domain.ColumnChunkCount(chunk)
+			chunkEnd := chunk.StartIndex + uint64(count)
+			if count == 0 || chunkEnd <= startIndex || chunk.StartIndex >= endIndex {
+				continue
+			}
+			from, to := 0, count
+			if chunk.StartIndex < startIndex {
+				from = int(startIndex - chunk.StartIndex)
+			}
+			if chunkEnd > endIndex {
+				to -= int(chunkEnd - endIndex)
+			}
+			part := sliceColumnChunk(chunk, from, to)
+			part.StartIndex = chunk.StartIndex + uint64(from)
+			chunks = append(chunks, part)
+		}
+	}
+	switch ch.DataType {
+	case domain.DataTypeADC_RAW_INT16:
+		return mergeIndexed[int16](ch, chunks, func(c domain.ColumnChunk) []int16 { return c.Samples }, func(c *domain.ColumnChunk, v []int16) { c.Samples = v }), nil
+	case domain.DataTypeADC_RAW_INT24:
+		return mergeIndexed[int32](ch, chunks, func(c domain.ColumnChunk) []int32 { return c.Samples24 }, func(c *domain.ColumnChunk, v []int32) { c.Samples24 = v }), nil
+	case domain.DataTypeFLOAT32:
+		return mergeIndexed[float32](ch, chunks, func(c domain.ColumnChunk) []float32 { return c.Float32 }, func(c *domain.ColumnChunk, v []float32) { c.Float32 = v }), nil
+	case domain.DataTypeFLOAT64:
+		return mergeIndexed[float64](ch, chunks, func(c domain.ColumnChunk) []float64 { return c.Float64 }, func(c *domain.ColumnChunk, v []float64) { c.Float64 = v }), nil
+	case domain.DataTypeINT64:
+		return mergeIndexed[int64](ch, chunks, func(c domain.ColumnChunk) []int64 { return c.Int64 }, func(c *domain.ColumnChunk, v []int64) { c.Int64 = v }), nil
+	default:
+		return nil, fmt.Errorf("unsupported channel data type %d", ch.DataType)
+	}
+}
 
-		var count int
-		var err error
-		switch ch.DataType {
-		case domain.DataTypeADC_RAW_INT16:
-			var s []int16
-			s, err = f.reader.ReadChannelByIndex(ch.ChannelID, effectiveStart, endIndex)
-			merged.Samples = append(merged.Samples, s...)
-			count = len(s)
-		case domain.DataTypeADC_RAW_INT24:
-			var s []int32
-			s, err = f.reader.ReadChannelInt24ByIndex(ch.ChannelID, effectiveStart, endIndex)
-			merged.Samples24 = append(merged.Samples24, s...)
-			count = len(s)
-		case domain.DataTypeFLOAT32:
-			var s []float32
-			s, err = f.reader.ReadChannelFloat32ByIndex(ch.ChannelID, effectiveStart, endIndex)
-			merged.Float32 = append(merged.Float32, s...)
-			count = len(s)
-		case domain.DataTypeFLOAT64:
-			var s []float64
-			s, err = f.reader.ReadChannelFloat64ByIndex(ch.ChannelID, effectiveStart, endIndex)
-			merged.Float64 = append(merged.Float64, s...)
-			count = len(s)
-		default:
-			continue
-		}
-		if err != nil || count == 0 {
-			continue
-		}
-		if f.ref.IndexRange.End > highWater {
-			highWater = f.ref.IndexRange.End
-		} else if end := effectiveStart + uint64(count); end > highWater {
-			highWater = end
+func mergeIndexed[T any](ch domain.ChannelDef, chunks []domain.ColumnChunk, values func(domain.ColumnChunk) []T, set func(*domain.ColumnChunk, []T)) []domain.ColumnChunk {
+	indexed := make(map[uint64]T)
+	for _, chunk := range chunks { // files/chunks are oldest to newest: later values win
+		for i, value := range values(chunk) {
+			indexed[chunk.StartIndex+uint64(i)] = value
 		}
 	}
-	if columnChunkCount(merged) == 0 {
-		return nil, nil
+	indices := make([]uint64, 0, len(indexed))
+	for index := range indexed {
+		indices = append(indices, index)
 	}
-	return &merged, nil
+	sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
+	var out []domain.ColumnChunk
+	for i := 0; i < len(indices); {
+		end := i + 1
+		for end < len(indices) && indices[end] == indices[end-1]+1 {
+			end++
+		}
+		run := domain.ColumnChunk{ChannelID: ch.ChannelID, DataType: ch.DataType, StartIndex: indices[i]}
+		runValues := make([]T, end-i)
+		for j := i; j < end; j++ {
+			runValues[j-i] = indexed[indices[j]]
+		}
+		set(&run, runValues)
+		out = append(out, run)
+		i = end
+	}
+	return out
 }

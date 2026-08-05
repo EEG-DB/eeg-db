@@ -79,9 +79,11 @@ func (db *Database) createStudy(ctx context.Context, study *storage.StudyRecord)
 		db.memtables.SetStudyChannels(study.StudyID, study.Channels)
 	}
 	if db.ringbuf != nil && len(study.Channels) > 0 {
-		ids := make([]uint16, len(study.Channels))
-		for i, ch := range study.Channels {
-			ids[i] = ch.ChannelID
+		ids := make([]uint16, 0, len(study.Channels))
+		for _, ch := range study.Channels {
+			if ch.DataType == domain.DataTypeADC_RAW_INT16 {
+				ids = append(ids, ch.ChannelID)
+			}
 		}
 		db.ringbuf.RegisterStudy(study.StudyID, ids)
 	}

@@ -240,6 +240,44 @@ func (mt *MemTable) ReadChannelRange(channelID uint16, start, end uint64) []MemT
 	return all[left:right]
 }
 
+// SnapshotChannelChunks returns this generation's channel data with sample
+// indices preserved. Sparse int16 records are grouped into contiguous chunks;
+// typed upload batches are already materialized with last-write-wins semantics.
+func (mt *MemTable) SnapshotChannelChunks(channelID uint16) []domain.ColumnChunk {
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	var chunks []domain.ColumnChunk
+	if records := mt.records[channelID]; len(records) > 0 {
+		indexed := make(map[uint64]int16, len(records))
+		for _, record := range records {
+			indexed[record.SampleIndex] = record.Value
+		}
+		indices := make([]uint64, 0, len(indexed))
+		for index := range indexed {
+			indices = append(indices, index)
+		}
+		sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
+		for i := 0; i < len(indices); {
+			end := i + 1
+			for end < len(indices) && indices[end] == indices[end-1]+1 {
+				end++
+			}
+			values := make([]int16, end-i)
+			for j := i; j < end; j++ {
+				values[j-i] = indexed[indices[j]]
+			}
+			chunks = append(chunks, domain.ColumnChunk{ChannelID: channelID, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: indices[i], Samples: values})
+			i = end
+		}
+	}
+	if batches := mt.typed[channelID]; batches != nil {
+		for _, run := range batches.materialize() {
+			chunks = append(chunks, run.toColumnChunk(channelID))
+		}
+	}
+	return chunks
+}
+
 // Size returns approximate size in bytes
 func (mt *MemTable) Size() int64 {
 	mt.mu.RLock()

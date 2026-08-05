@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"sync"
 
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/engine/ringbuf"
 	"github.com/eegdb/eegdb/pkg/ingest"
@@ -96,16 +96,15 @@ func Open(opts Options) (result *Database, err error) {
 		opts:    opts,
 		store:   store,
 		wal:     wal,
-		// TCP/memtable flush uses the same block duration, codec, and lossy settings as EDF import
-		// so streamed uploads form multi-channel time blocks like ImportEDF.
+		// Streaming flush settings are independent from file-import settings.
 		memtables: engine.NewMemTableManager(
 			wal,
 			sstableDir,
 			opts.MemTableSize,
-			opts.ImportBlockDurationMs,
-			opts.ImportBlockCodec,
-			opts.ImportLossyCodec,
-			opts.ImportLossyParams,
+			opts.BlockDurationMs,
+			opts.FlushBlockCodec,
+			eegcodec.LossyCodecNone,
+			eegcodec.DefaultLossyParams(),
 			opts.MemTableCount,
 		),
 		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
@@ -173,8 +172,7 @@ func Open(opts Options) (result *Database, err error) {
 
 	// Recover WAL data for all existing studies
 	if err := db.recoverAllStudies(); err != nil {
-		dbLog.Warn("WAL recovery failed", "err", err)
-		// Don't fail open - recovery is best-effort
+		return nil, fmt.Errorf("recover WAL: %w", err)
 	}
 	if err := db.resumeStudyDeletions(context.Background()); err != nil {
 		dbLog.Warn("resume study deletions failed", "err", err)
@@ -274,99 +272,7 @@ func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, cha
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	defer logging.StartTimer(db.logger, "query_channel_by_index",
-		"study_id", studyID,
-		"channel_id", channelID,
-		"start_index", startIndex,
-		"end_index", endIndex)()
-
-	db.logger.Debug("query channel by index",
-		"study_id", studyID,
-		"channel_id", channelID,
-		"start_index", startIndex,
-		"end_index", endIndex)
-	memTables := db.memtables.GetMemTables(studyID)
-	manifest, err := db.store.GetSignalManifest(ctx, studyID)
-	if err != nil {
-		return nil, err
-	}
-
-	var allSamples []int16
-
-	// Sort SSTable files by their start index so high-water mark de-dup works
-	// correctly when a recovery produces overlapping files.
-	files := make([]domain.SSTableRef, len(manifest.SSTableFiles))
-	copy(files, manifest.SSTableFiles)
-	sortSSTableRefs(files)
-
-	highWater := startIndex
-	for _, ref := range files {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if ref.Tombstone {
-			continue
-		}
-		// Skip files whose entire range lies before what we have already read.
-		if ref.IndexRange.End > 0 && ref.IndexRange.End <= highWater {
-			continue
-		}
-		effectiveStart := highWater
-		if effectiveStart < startIndex {
-			effectiveStart = startIndex
-		}
-		reader, err := db.openSSTableReader(ref)
-		if err != nil {
-			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
-			continue
-		}
-		if !reader.MaybeHasChannelData(channelID, effectiveStart, endIndex) {
-			reader.Close()
-			continue
-		}
-		samples, err := reader.ReadChannelByIndex(channelID, effectiveStart, endIndex)
-		reader.Close()
-		if err != nil {
-			db.logger.Warn("read channel by index failed",
-				"channel_id", channelID,
-				"path", ref.FilePath,
-				"err", err)
-			continue
-		}
-		allSamples = append(allSamples, samples...)
-		if len(samples) > 0 {
-			if end := effectiveStart + uint64(len(samples)); end > highWater {
-				highWater = end
-			}
-		}
-	}
-
-	// Also read from memtable for unflushed data in range
-	for _, mt := range memTables {
-		memStart := highWater
-		if memStart < startIndex {
-			memStart = startIndex
-		}
-		if typed := mt.ReadTypedInt16Range(channelID, memStart, endIndex); len(typed) > 0 {
-			allSamples = append(allSamples, typed...)
-			highWater = memStart + uint64(len(typed))
-			continue
-		}
-		records := mt.ReadChannelRange(channelID, memStart, endIndex)
-		for _, rec := range records {
-			allSamples = append(allSamples, rec.Value)
-			if rec.SampleIndex+1 > highWater {
-				highWater = rec.SampleIndex + 1
-			}
-		}
-		db.logger.Debug("query channel by index: appended memtable samples", "count", len(records))
-	}
-
-	db.logger.Debug("query channel by index complete",
-		"study_id", studyID,
-		"channel_id", channelID,
-		"sample_count", len(allSamples))
-	return allSamples, nil
+	return db.queryMergedInt16(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelRange reads samples for a channel within a time range (in microseconds).
@@ -411,74 +317,7 @@ func (db *Database) QueryChannelInt24ByIndex(ctx context.Context, studyID string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	memTables := db.memtables.GetMemTables(studyID)
-	manifest, err := db.store.GetSignalManifest(ctx, studyID)
-	if err != nil {
-		return nil, err
-	}
-
-	var allSamples []int32
-	files := make([]domain.SSTableRef, len(manifest.SSTableFiles))
-	copy(files, manifest.SSTableFiles)
-	sortSSTableRefs(files)
-
-	highWater := startIndex
-	for _, ref := range files {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if ref.Tombstone {
-			continue
-		}
-		if ref.IndexRange.End > 0 && ref.IndexRange.End <= highWater {
-			continue
-		}
-		effectiveStart := highWater
-		if effectiveStart < startIndex {
-			effectiveStart = startIndex
-		}
-		reader, err := db.openSSTableReader(ref)
-		if err != nil {
-			db.logger.Warn("open sstable failed", "path", ref.FilePath, "err", err)
-			continue
-		}
-		samples, err := reader.ReadChannelInt24ByIndex(channelID, effectiveStart, endIndex)
-		reader.Close()
-		if err != nil {
-			db.logger.Warn("read int24 channel by index failed",
-				"channel_id", channelID,
-				"path", ref.FilePath,
-				"err", err)
-			continue
-		}
-		allSamples = append(allSamples, samples...)
-		if len(samples) > 0 {
-			if end := effectiveStart + uint64(len(samples)); end > highWater {
-				highWater = end
-			}
-		}
-	}
-
-	for _, mt := range memTables {
-		memStart := highWater
-		if memStart < startIndex {
-			memStart = startIndex
-		}
-		if typed := mt.ReadTypedInt24Range(channelID, memStart, endIndex); len(typed) > 0 {
-			allSamples = append(allSamples, typed...)
-			highWater = memStart + uint64(len(typed))
-		} else {
-			// Fallback: sparse int16 memtable widened to int32.
-			records := mt.ReadChannelRange(channelID, memStart, endIndex)
-			for _, rec := range records {
-				allSamples = append(allSamples, int32(rec.Value))
-				if rec.SampleIndex+1 > highWater {
-					highWater = rec.SampleIndex + 1
-				}
-			}
-		}
-	}
-	return allSamples, nil
+	return db.queryMergedInt24(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelInt24Range reads int24 samples in a time range (microseconds).

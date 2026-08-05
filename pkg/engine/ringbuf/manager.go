@@ -193,6 +193,7 @@ func (cb *channelBuffer) extract(windowStart, windowEnd uint64) ([]int16, bool) 
 		return nil, false
 	}
 	out := make([]int16, want)
+	covered := make([]bool, want)
 	filled := 0
 	for _, seg := range cb.segments {
 		segEnd := seg.start + uint64(len(seg.values))
@@ -208,8 +209,12 @@ func (cb *channelBuffer) extract(windowStart, windowEnd uint64) ([]int16, bool) 
 			overlapEnd = segEnd
 		}
 		for idx := overlapStart; idx < overlapEnd; idx++ {
-			out[idx-windowStart] = seg.values[idx-seg.start]
-			filled++
+			position := idx - windowStart
+			out[position] = seg.values[idx-seg.start]
+			if !covered[position] {
+				covered[position] = true
+				filled++
+			}
 		}
 	}
 	if filled != want {
@@ -230,20 +235,13 @@ func (cb *channelBuffer) consume(windowStart, windowEnd uint64) {
 			next = append(next, seg)
 			continue
 		}
-		if seg.start >= windowStart && segEnd <= windowEnd {
-			continue
-		}
 		if seg.start < windowStart {
-			trim := int(windowStart - seg.start)
-			seg.values = append([]int16(nil), seg.values[trim:]...)
-			seg.start = windowStart
+			leftCount := int(windowStart - seg.start)
+			next = append(next, segment{start: seg.start, values: append([]int16(nil), seg.values[:leftCount]...)})
 		}
 		if segEnd > windowEnd {
-			keep := int(windowEnd - seg.start)
-			seg.values = seg.values[:keep]
-		}
-		if len(seg.values) > 0 {
-			next = append(next, seg)
+			rightOffset := int(windowEnd - seg.start)
+			next = append(next, segment{start: windowEnd, values: append([]int16(nil), seg.values[rightOffset:]...)})
 		}
 	}
 	cb.segments = next

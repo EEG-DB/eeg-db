@@ -80,6 +80,38 @@ func TestCompactStudyL1ProducesL2(t *testing.T) {
 	assert.Len(t, removed, 2)
 }
 
+func TestCompactStudyPreservesGapsAndInt64(t *testing.T) {
+	root := t.TempDir()
+	channels := []domain.ChannelDef{{ChannelID: 0, Label: "counter", DataType: domain.DataTypeINT64, SampleRate: 10}}
+	write := func(name string, start uint64, values []int64) string {
+		path := filepath.Join(root, name)
+		writer, err := sstable.NewWriter(path, 1000)
+		require.NoError(t, err)
+		require.NoError(t, writer.WriteChannelDirectory(channels))
+		require.NoError(t, writer.WriteBlock(int64(start), []domain.ColumnChunk{{ChannelID: 0, DataType: domain.DataTypeINT64, StartIndex: start, Int64: values}}))
+		require.NoError(t, writer.Close())
+		return path
+	}
+	first := write("first-i64.edb", 0, []int64{1, 2})
+	second := write("second-i64.edb", 10, []int64{10, 11})
+	study := &storage.StudyRecord{Study: &domain.Study{StudyID: "study-gap-i64", Channels: channels}, SSTableFiles: []domain.SSTableRef{
+		tableRef(first, 0, 0, 2, time.Unix(1, 0)),
+		tableRef(second, 0, 10, 12, time.Unix(2, 0)),
+	}}
+	out, _, _, err := CompactStudyL0(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
+	require.NoError(t, err)
+	reader, err := sstable.NewReader(out)
+	require.NoError(t, err)
+	defer reader.Close()
+	chunks, err := reader.ReadChannelChunks(0)
+	require.NoError(t, err)
+	require.Len(t, chunks, 2)
+	assert.Equal(t, uint64(0), chunks[0].StartIndex)
+	assert.Equal(t, []int64{1, 2}, chunks[0].Int64)
+	assert.Equal(t, uint64(10), chunks[1].StartIndex)
+	assert.Equal(t, []int64{10, 11}, chunks[1].Int64)
+}
+
 func TestCompactStudyLevelNoOpAndEmptyRange(t *testing.T) {
 	root := t.TempDir()
 	channels := []domain.ChannelDef{{
@@ -142,6 +174,11 @@ func TestSliceColumnChunkPreservesTypedValues(t *testing.T) {
 			name:  "float64",
 			chunk: domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeFLOAT64, Float64: []float64{1, 2, 3}},
 			want:  domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeFLOAT64, Float64: []float64{2, 3}},
+		},
+		{
+			name:  "int64",
+			chunk: domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeINT64, Int64: []int64{1, 2, 3}},
+			want:  domain.ColumnChunk{ChannelID: 1, DataType: domain.DataTypeINT64, Int64: []int64{2, 3}},
 		},
 	}
 	for _, tt := range tests {

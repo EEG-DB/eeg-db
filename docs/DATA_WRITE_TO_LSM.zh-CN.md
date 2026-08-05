@@ -157,7 +157,7 @@ WAL 目录和文件形态为：
 └── checkpoint
 ```
 
-每条 WAL 记录包含单调 `Sequence`、`StudyID`、`ChannelID`、`SampleIndex`、`DataType`、原始值和 CRC32。`int16` 使用紧凑记录；其他类型统一用 64 位 `RawValue` 保存其位表示。WAL 写入当前经过 `bufio.Writer`，普通写接口不会逐条 `fsync`；`Sync`、Checkpoint 或关闭文件时才 flush 并同步到磁盘，因此它能保证 WAL 先于 MemTable 修改，但单次接口返回不等价于已完成掉电级持久化。
+每条 WAL 记录包含单调 `Sequence`、`StudyID`、`ChannelID`、`SampleIndex`、`DataType`、原始值和 CRC32。`int16` 使用紧凑记录；其他类型统一用 64 位 `RawValue` 保存其位表示。WAL 写入经过 `bufio.Writer`，单样本或一个批次追加完成后会 flush 并 `fsync`，成功响应因此位于掉电级持久化边界之后；随后才修改 MemTable。
 
 数据库启动时读取所有 Study 的 WAL，只回放 `Sequence > checkpoint` 的合法记录；CRC 错误记录会被跳过。回放数据重新进入 MemTable，达到容量阈值时可以再次 Flush。
 
@@ -169,13 +169,13 @@ WAL 目录和文件形态为：
 MemTable
 ├── records[channel_id] -> []MemTableRecord
 │   └── int16 的显式/稀疏 SampleIndex 写入
-├── typed[channel_id] -> TypedChannelBuffer
-│   └── 连续 int16/int24/float32/float64/int64 数组
+├── typed[channel_id] -> TypedBatchSkipList(start_index)
+│   └── 按批次起点排序的 int16/int24/float32/float64/int64 数组
 ├── nextIndex[channel_id]
 └── minIndex / maxIndex / approximate size
 ```
 
-`records` 在 Flush 前按 `SampleIndex` 排序；typed buffer 要求同一通道后续批次从上批结尾连续追加。MemTable 同时服务热数据查询和落盘前聚合。
+`records` 在 Flush 前按 `SampleIndex` 排序；连续 typed batch 按 `start_index` 插入跳表，可以乱序到达。相同起点的重传替换旧批次，不同起点发生重叠时以后到达的数据覆盖重叠样本。查询和 Flush 会按真实索引聚合为一个或多个连续 Span，索引缺口保持为独立 Span。MemTable 同时服务热数据查询和落盘前聚合。
 
 active 达到 `memtable_size` 后会原子切换为 immutable，并立即创建新的 active，因此 SSTable 编码和发布不会阻塞下一代正常写入。immutable 槽位全部占满且新 active 也已满时，写入会等待最老的 immutable 完成，以限制内存占用。查询按“最老 immutable → 最新 immutable → active”的顺序合并尚未落盘的数据。
 
@@ -435,7 +435,7 @@ Writer 会比较独立 Chunk 总大小与候选 bundle 总大小：
 | 层级 | 产生方式 | 物理位置与格式 | 文件组织 | 压缩策略 | 生命周期 |
 | --- | --- | --- | --- | --- | --- |
 | WAL | 实时写入先行追加 | `<data_dir>/wal/<study_id>/*.wal` | 每样本一条带 Sequence 和 CRC 的记录 | 不压缩 | SSTable 发布、MemTable 清空后 Checkpoint 并清理 |
-| MemTable | WAL 成功后写入 | 进程内存，按 Study 独立 | 默认 1 active + 1 immutable；每表为 `channel_id -> records/typed buffer` | 不压缩 | active 达容量后切换，immutable 后台 Flush；槽位耗尽时写入背压 |
+| MemTable | WAL 成功后写入 | 进程内存，按 Study 独立 | 默认 1 active + 1 immutable；每表为 `channel_id -> records/typed batch skip list` | 不压缩 | active 达容量后切换，immutable 后台 Flush；槽位耗尽时写入背压 |
 | L0 | MemTable Flush；EDF/BDF 直接导入 | `<data_dir>/sstables/*.edb` | 可有多个时间范围相邻或重叠的不可变文件 | Flush/导入配置的 codec；可 bundle/有损 | 同一 Study 至少 2 个活动 L0 时可合并到 L1 |
 | L1 | 合并至少 2 个活动 L0 | `<data_dir>/sstables/<study>_L1_*.edb` | 读取源文件，按通道合并、重新分块并写成单文件 | `compact_block_codec`，默认 Zstd；compaction 不延续有损模式，但源数据若已是有损则无法恢复精度 | 至少 2 个活动 L1 时可合并到 L2 |
 | L2 | 合并至少 2 个活动 L1 | `<data_dir>/sstables/<study>_L2_*.edb` | 当前最高稳定层，格式与其他层相同 | 同 L1，重新编码 | 当前没有 L2→L3 compaction；可进入冷存储 |
@@ -455,7 +455,7 @@ L0 是所有新 SSTable 的入口层：实时 Flush 明确写 `Level=0`；EDF/BD
 4. 根据通道采样率重新切块；
 5. 用 compaction codec 写一个新的 L1 文件。
 
-当前 compaction 的通道合并分支覆盖 `int16`、`int24`、`float32` 和 `float64`，尚未覆盖 `int64`。因此包含 `int64` 信号的 Study 不应依赖现有 compaction 保留该类型的数据；这是当前实现边界，不是 SSTable 格式限制。
+当前 compaction 的通道合并分支覆盖 `int16`、`int24`、`float32`、`float64` 和 `int64`。合并时保留每个 Chunk 的真实 `StartIndex`，按新文件/新批次覆盖旧值，并把带缺口的数据重新组织为多个连续 Span。
 
 新文件完整落盘后，在一个 SQLite 事务中发布 L1、把所有输入引用标记为 tombstone，并加入 `pending_gc`。随后尽力在旧 `.edb` File Header 上写 tombstone 标记；达到 GC 宽限期后才物理删除。
 
@@ -514,11 +514,11 @@ storage:
   compact_block_codec: zstd
 ```
 
-但当前 `db.Open` 构造 MemTableManager 时实际传入的是 `ImportBlockDurationMs`、`ImportBlockCodec` 和 `ImportLossyCodec`，而不是 `BlockDurationMs`、`FlushBlockCodec`。因此现版本的实时 MemTable Flush 实际与 EDF 导入共享 import 块时长、codec 和有损设置；`flush_block_codec` 与 `max_block_duration_ms` 虽已进入 Options，目前没有接到该构造路径。排查压缩结果或调参时应以这条实际调用链为准。
+`db.Open` 构造 MemTableManager 时传入 `BlockDurationMs` 和 `FlushBlockCodec`；EDF/BDF 导入独立使用 `ImportBlockDurationMs`、`ImportBlockCodec` 和导入有损配置。实时 TCP Flush 默认保持无损，不会继承文件导入的有损设置。
 
 `memtable_count` 统计 active 和 immutable 的总数，默认值 2 与常见 LSM 的双 write-buffer 配置一致。增加数量可以吸收更长的 flush 尾延迟，但每个 Study 的内存上限也会近似按 `memtable_size * memtable_count` 增长。
 
-另外，WAL 中虽然定义了 64 MiB 上限常量，当前写路径尚未据此执行 segment rotation；文档中的 WAL 文件编号不能理解为已经实现按大小自动轮转。MemTable checkpoint 会关闭当前 WAL 文件，使后续写入进入新的编号文件。
+WAL 每次写入或批量写入完成后会 flush 并同步文件；当前 segment 达到 64 MiB 后关闭并轮转到下一个编号文件。MemTable checkpoint 只删除最大 Sequence 已完全被发布 SSTable 覆盖的 WAL 文件。
 
 ## 11. 代码索引
 

@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"time"
 
@@ -23,15 +24,17 @@ func (db *Database) recoverAllStudies() error {
 		if len(study.Channels) > 0 {
 			db.memtables.SetStudyChannels(study.StudyID, study.Channels)
 			if db.ringbuf != nil {
-				ids := make([]uint16, len(study.Channels))
-				for i, ch := range study.Channels {
-					ids[i] = ch.ChannelID
+				ids := make([]uint16, 0, len(study.Channels))
+				for _, ch := range study.Channels {
+					if ch.DataType == domain.DataTypeADC_RAW_INT16 {
+						ids = append(ids, ch.ChannelID)
+					}
 				}
 				db.ringbuf.RegisterStudy(study.StudyID, ids)
 			}
 		}
 		if err := db.memtables.Recover(study.StudyID, study.Channels); err != nil {
-			dbLog.Warn("recover study failed", "study_id", study.StudyID, "err", err)
+			return fmt.Errorf("recover study %s: %w", study.StudyID, err)
 		}
 	}
 	return nil

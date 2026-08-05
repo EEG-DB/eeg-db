@@ -92,6 +92,27 @@ func TestQueryChannelFloat32RoundTrip(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+func TestContinuousRetransmissionOverridesFlushedData(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 512}}})
+	require.NoError(t, writeFloat32Batch(db, study.StudyID, 0, []float32{1, 2, 3, 4}))
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	require.NoError(t, writeFloat32Batch(db, study.StudyID, 1, []float32{20, 30}))
+
+	got, err := db.QueryChannelFloat32ByIndex(context.Background(), study.StudyID, 0, 0, 4)
+	require.NoError(t, err)
+	assert.Equal(t, []float32{1, 20, 30, 4}, got)
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	got, err = db.QueryChannelFloat32ByIndex(context.Background(), study.StudyID, 0, 0, 4)
+	require.NoError(t, err)
+	assert.Equal(t, []float32{1, 20, 30, 4}, got)
+}
+
+func writeFloat32Batch(db *Database, studyID string, start uint64, values []float32) error {
+	_, err := db.WriteContinuousBatch(context.Background(), studyID, 0, start, domain.SampleBatch{DataType: domain.DataTypeFLOAT32, Float32: values})
+	return err
+}
+
 func TestFloat32BatchPersistsAfterReopen(t *testing.T) {
 	dir := t.TempDir()
 	opts := DefaultOptions()

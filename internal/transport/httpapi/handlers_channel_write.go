@@ -14,6 +14,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+const maxSampleWriteBodyBytes = int64(64 << 20)
+
 // WriteSampleRequest represents a single sample write request.
 // @Description Request body for writing a single sample
 type WriteSampleRequest struct {
@@ -35,6 +37,7 @@ type WriteSampleRequest struct {
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data [post]
 func (s *databaseScope) handleWriteSample(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxSampleWriteBodyBytes)
 
 	studyID, channelID, ok := pathStudyAndChannel(r)
 	if !ok {
@@ -131,6 +134,7 @@ type WriteBatchResponse struct {
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/studies/{studyID}/batch [post]
 func (s *databaseScope) handleWriteBatch(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxSampleWriteBodyBytes)
 
 	studyID := r.PathValue("studyID")
 	if studyID == "" {

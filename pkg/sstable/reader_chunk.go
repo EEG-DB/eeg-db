@@ -40,6 +40,12 @@ func (r *Reader) readAllChunks(channelID uint16) ([]domain.ColumnChunk, error) {
 	return chunks, nil
 }
 
+// ReadChannelChunks returns decoded chunks with their original sample indices.
+// Unlike the typed convenience readers, it preserves gaps between chunks.
+func (r *Reader) ReadChannelChunks(channelID uint16) ([]domain.ColumnChunk, error) {
+	return r.readAllChunks(channelID)
+}
+
 func appendChunksInt16(chunks []domain.ColumnChunk) ([]int16, error) {
 	var out []int16
 	for _, c := range chunks {

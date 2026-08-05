@@ -3,8 +3,10 @@ package engine
 import (
 	"bufio"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -95,6 +97,9 @@ func (w *WAL) WriteTracked(studyID string, channelID uint16, sampleIndex uint64,
 		walLogger.Error("write wal record failed", "study_id", studyID, "err", err)
 		return 0, err
 	}
+	if err := w.commitLocked(studyID, wf); err != nil {
+		return 0, err
+	}
 
 	return rec.Sequence, nil
 }
@@ -144,6 +149,9 @@ func (w *WAL) WriteBatchTracked(studyID string, channelID uint16, sampleIndices 
 	}
 
 	walLogger.Debug("wrote batch records", "count", len(sampleIndices), "study_id", studyID)
+	if err := w.commitLocked(studyID, wf); err != nil {
+		return 0, err
+	}
 	return maxSequence, nil
 }
 
@@ -195,7 +203,25 @@ func (w *WAL) WriteTypedBatchTracked(studyID string, channelID uint16, startInde
 	}
 
 	walLogger.Debug("wrote typed batch records", "count", len(values), "study_id", studyID, "data_type", dataType)
+	if err := w.commitLocked(studyID, wf); err != nil {
+		return 0, err
+	}
 	return maxSequence, nil
+}
+
+func (w *WAL) commitLocked(studyID string, wf *walFile) error {
+	if wf.size < walMaxFileSize {
+		if err := wf.sync(); err != nil {
+			return fmt.Errorf("sync WAL for study %s: %w", studyID, err)
+		}
+		return nil
+	}
+	if err := wf.close(); err != nil {
+		return fmt.Errorf("rotate WAL for study %s: %w", studyID, err)
+	}
+	delete(w.files, studyID)
+	walLogger.Info("rotated WAL segment", "study_id", studyID, "size", wf.size)
+	return nil
 }
 
 // Sync forces WAL data to disk for a study
@@ -331,20 +357,22 @@ func (w *WAL) readWalFile(path string) ([]WALRecord, error) {
 	for {
 		// Read record length (4 bytes)
 		lenBuf := make([]byte, 4)
-		if _, err := reader.Read(lenBuf); err != nil {
-			break // EOF or error, stop reading
+		if _, err := io.ReadFull(reader, lenBuf); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, fmt.Errorf("read WAL record length from %s: %w", path, err)
 		}
 		recLen := binary.LittleEndian.Uint32(lenBuf)
 		if recLen < walRecordHeaderSize || recLen > 1024 {
-			// Corrupted record, skip
-			break
+			return nil, fmt.Errorf("invalid WAL record length %d in %s", recLen, path)
 		}
 
 		// Read record data
 		data := make([]byte, recLen)
 		copy(data[0:4], lenBuf)
-		if _, err := reader.Read(data[4:]); err != nil {
-			break
+		if _, err := io.ReadFull(reader, data[4:]); err != nil {
+			return nil, fmt.Errorf("read WAL record body from %s: %w", path, err)
 		}
 
 		// Parse record
@@ -366,6 +394,7 @@ type walFile struct {
 	writer  *bufio.Writer
 	studyID string
 	mu      sync.Mutex
+	size    int64
 }
 
 func (wf *walFile) write(rec WALRecord) error {
@@ -377,6 +406,7 @@ func (wf *walFile) write(rec WALRecord) error {
 	if _, err := wf.writer.Write(data); err != nil {
 		return fmt.Errorf("write wal record: %w", err)
 	}
+	wf.size += int64(len(data))
 
 	return nil
 }

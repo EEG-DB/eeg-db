@@ -44,3 +44,34 @@ func TestManagerOutOfOrderWithinWindow(t *testing.T) {
 	require.NoError(t, m.Flush("s1"))
 	assert.Equal(t, 4, flushed)
 }
+
+func TestManagerPreservesTailAcrossMultipleWindows(t *testing.T) {
+	var writes [][]int16
+	m := NewManager(4, func(_ string, _ uint16, _ uint64, values []int16) error {
+		writes = append(writes, append([]int16(nil), values...))
+		return nil
+	})
+	m.RegisterStudy("s1", []uint16{0})
+	require.NoError(t, m.WriteInt16("s1", 0, 0, []int16{0, 1, 2, 3, 4, 5, 6, 7}))
+	require.Equal(t, [][]int16{{0, 1, 2, 3}, {4, 5, 6, 7}}, writes)
+}
+
+func TestManagerRetransmissionDoesNotOvercountCoverage(t *testing.T) {
+	var writes [][]int16
+	m := NewManager(4, func(_ string, _ uint16, _ uint64, values []int16) error {
+		writes = append(writes, append([]int16(nil), values...))
+		return nil
+	})
+	m.RegisterStudy("s1", []uint16{0})
+	require.NoError(t, m.WriteInt16("s1", 0, 0, []int16{0, 1, 2, 3}))
+	// Start a fresh manager so both overlapping segments are present before the
+	// window becomes complete. The later segment wins at overlapping indices.
+	m = NewManager(4, func(_ string, _ uint16, _ uint64, values []int16) error {
+		writes = append(writes, append([]int16(nil), values...))
+		return nil
+	})
+	m.RegisterStudy("s2", []uint16{0})
+	require.NoError(t, m.WriteInt16("s2", 0, 0, []int16{0, 1}))
+	require.NoError(t, m.WriteInt16("s2", 0, 1, []int16{10, 11, 12}))
+	require.Equal(t, []int16{0, 10, 11, 12}, writes[len(writes)-1])
+}

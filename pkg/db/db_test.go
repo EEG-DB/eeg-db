@@ -421,7 +421,8 @@ func TestDBImportBDFThenQueryInt24(t *testing.T) {
 func TestDBBDFTestdataImportGetExportRoundtrip(t *testing.T) {
 	db := openTestDB(t)
 
-	bdfPath := "../../testdata/sample.bdf"
+	bdfPath, err := edffixture.CreateSampleBDF(t.TempDir())
+	require.NoError(t, err)
 
 	// 1. Import (same as POST /api/v1/import/edf)
 	study, err := db.Imports().ImportEDF(context.Background(), bdfPath, domain.StudyAttrs{Lab: "bdf_api_test"})

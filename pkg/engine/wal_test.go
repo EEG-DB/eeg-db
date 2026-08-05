@@ -106,6 +106,27 @@ func TestWALRecoverSkipsChecksumMismatch(t *testing.T) {
 	assert.Empty(t, records)
 }
 
+func TestWALRecoverRejectsTruncatedRecord(t *testing.T) {
+	basePath := t.TempDir()
+	wal, err := NewWAL(basePath)
+	require.NoError(t, err)
+	require.NoError(t, wal.Write("study_truncated", 0, 1, 42))
+	require.NoError(t, wal.Close())
+
+	path := filepath.Join(basePath, "study_truncated", "000001.wal")
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	require.NoError(t, err)
+	_, err = file.Write([]byte{1, 2})
+	require.NoError(t, err)
+	require.NoError(t, file.Close())
+
+	wal2, err := NewWAL(basePath)
+	require.NoError(t, err)
+	defer wal2.Close()
+	_, err = wal2.Recover("study_truncated")
+	require.ErrorContains(t, err, "record length")
+}
+
 func TestWALRecoverEmpty(t *testing.T) {
 	basePath := t.TempDir()
 	wal, err := NewWAL(basePath)
