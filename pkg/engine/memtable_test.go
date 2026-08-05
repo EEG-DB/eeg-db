@@ -279,3 +279,29 @@ func TestOutOfOrderContinuousRetryDoesNotRegressNextIndex(t *testing.T) {
 	}
 	assert.True(t, found, "auto-indexed sample should follow the highest uploaded end index")
 }
+
+func TestMemTableFlushAlignsDifferentSampleRatesByTime(t *testing.T) {
+	mt := NewMemTable("mixed-rate", 1024*1024)
+	require.NoError(t, mt.WriteTypedContinuous(0, 0, domain.DataTypeADC_RAW_INT16, make([]int16, 500)))
+	require.NoError(t, mt.WriteTypedContinuous(1, 0, domain.DataTypeADC_RAW_INT16, make([]int16, 2000)))
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "slow", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 250},
+		{ChannelID: 1, Label: "fast", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
+	}
+	path := filepath.Join(t.TempDir(), "mixed-rate.edb")
+	_, err := mt.Flush(path, channels, 1000, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	require.NoError(t, err)
+
+	reader, err := sstable.NewReader(path)
+	require.NoError(t, err)
+	defer reader.Close()
+	assert.Equal(t, 2, reader.BlockCount())
+	slow, err := reader.ReadChannelChunks(0)
+	require.NoError(t, err)
+	fast, err := reader.ReadChannelChunks(1)
+	require.NoError(t, err)
+	require.Len(t, slow, 2)
+	require.Len(t, fast, 2)
+	assert.Equal(t, uint64(250), slow[1].StartIndex)
+	assert.Equal(t, uint64(1000), fast[1].StartIndex)
+}

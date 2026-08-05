@@ -72,3 +72,31 @@ func TestCommitCompactionRollsBackAllMetadataOnInvalidInput(t *testing.T) {
 	require.NoError(t, countErr)
 	assert.Zero(t, count)
 }
+
+func TestCommitCompactionFilesPublishesAllOutputsAtomically(t *testing.T) {
+	store, err := NewStore(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	study := &storage.StudyRecord{Study: &domain.Study{StudyID: "split-compact"}, SSTableFiles: []domain.SSTableRef{
+		{FilePath: "/data/in-a.edb"}, {FilePath: "/data/in-b.edb"},
+	}}
+	require.NoError(t, store.CreateRecord(context.Background(), study))
+	outputs := []domain.SSTableRef{
+		{FilePath: "/data/out-a.edb", Level: 1, IndexRange: domain.IndexRange{Start: 0, End: 100}},
+		{FilePath: "/data/out-b.edb", Level: 1, IndexRange: domain.IndexRange{Start: 100, End: 200}},
+	}
+	require.NoError(t, store.CommitCompactionFiles(context.Background(), study.StudyID, outputs, []string{"/data/in-a.edb", "/data/in-b.edb"}, time.Now()))
+
+	got, err := store.Get(context.Background(), study.StudyID)
+	require.NoError(t, err)
+	var activeOutputs, retiredInputs int
+	for _, ref := range got.SSTableFiles {
+		if ref.Tombstone {
+			retiredInputs++
+		} else if ref.Level == 1 {
+			activeOutputs++
+		}
+	}
+	assert.Equal(t, 2, activeOutputs)
+	assert.Equal(t, 2, retiredInputs)
+}

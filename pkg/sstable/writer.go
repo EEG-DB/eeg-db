@@ -8,9 +8,15 @@ import (
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
 )
 
 var writerLogger = logging.L("sstable.writer")
+
+// FileFlagTimeAlignedBlocks means BlockStartIndex stores a Study-relative
+// microsecond window start. Chunk offsets remain in each channel's sample-index
+// domain and are reconstructed using that channel's sample rate.
+const FileFlagTimeAlignedBlocks uint8 = 1 << 0
 
 // Writer writes SSTable files
 type Writer struct {
@@ -46,6 +52,22 @@ func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec eegco
 
 // NewWriterWithCodecLossyParams creates a writer with explicit lossy parameters (e.g. UVPrecision).
 func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
+	return newWriter(path, blockDurationMs, codec, lossy, params, false)
+}
+
+// NewTimeAlignedWriterWithCodec creates a writer whose blocks share a unified
+// time axis across channels with different sample rates.
+func NewTimeAlignedWriterWithCodec(path string, blockDurationMs uint32, codec eegcodec.BlockCodec) (*Writer, error) {
+	return newWriter(path, blockDurationMs, codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), true)
+}
+
+// NewTimeAlignedWriterWithCodecLossyParams is the time-aligned counterpart of
+// NewWriterWithCodecLossyParams.
+func NewTimeAlignedWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
+	return newWriter(path, blockDurationMs, codec, lossy, params, true)
+}
+
+func newWriter(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, timeAligned bool) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -75,6 +97,9 @@ func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec ee
 	}
 	copy(w.header.Magic[:], domain.SSTableMagic)
 	w.header.Version = domain.SSTableVersion
+	if timeAligned {
+		w.header.Flags |= FileFlagTimeAlignedBlocks
+	}
 
 	headerBuf := w.header.Serialize()
 	if _, err := file.Write(headerBuf); err != nil {
@@ -183,10 +208,15 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error
 	blockSize := len(blockData)
 	w.currentOffset += int64(blockSize)
 
-	// Compute max sample index in this block
+	// Compute the per-channel sample-index coverage of this block. For
+	// time-aligned files the physical block key is time, not a sample index.
+	minIndex := ^uint64(0)
 	var maxIndex uint64
 	for _, chunk := range chunks {
 		if n := domain.ColumnChunkCount(chunk); n > 0 {
+			if chunk.StartIndex < minIndex {
+				minIndex = chunk.StartIndex
+			}
 			chunkEnd := chunk.StartIndex + uint64(n)
 			if chunkEnd > maxIndex {
 				maxIndex = chunkEnd
@@ -196,7 +226,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error
 
 	// Record block index entry
 	w.blockEntries = append(w.blockEntries, BlockIndexEntry{
-		MinIndex: uint64(startIndex),
+		MinIndex: minIndex,
 		MaxIndex: maxIndex,
 		Offset:   uint64(blockOffset),
 		Size:     uint32(blockSize),
@@ -231,9 +261,8 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error
 	w.blockCount++
 
 	// Update file header min/max index
-	blockStartIdx := uint64(startIndex)
-	if blockStartIdx < w.header.MinIndex {
-		w.header.MinIndex = blockStartIdx
+	if minIndex < w.header.MinIndex {
+		w.header.MinIndex = minIndex
 	}
 	if maxIndex > w.header.MaxIndex {
 		w.header.MaxIndex = maxIndex
@@ -253,9 +282,9 @@ func (w *Writer) encodeChunk(chunk domain.ColumnChunk, blockStartIndex int64) ([
 
 	// Store the chunk's start offset relative to the block start so multi-rate
 	// or sparse-index files can reconstruct the per-chunk StartIndex on read.
-	var chunkStartOffset uint32
-	if chunk.StartIndex >= uint64(blockStartIndex) {
-		chunkStartOffset = uint32(chunk.StartIndex - uint64(blockStartIndex))
+	chunkStartOffset, err := w.chunkStartOffset(chunk, blockStartIndex)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	header := ChunkHeader{
@@ -274,6 +303,31 @@ func (w *Writer) encodeChunk(chunk domain.ColumnChunk, blockStartIndex int64) ([
 	header.ChunkCRC16 = uint16(crc32.ChecksumIEEE(data) & 0xFFFF)
 
 	return header.Serialize(), compressed, nil
+}
+
+func (w *Writer) chunkStartOffset(chunk domain.ColumnChunk, blockStart int64) (uint32, error) {
+	if blockStart < 0 {
+		return 0, fmt.Errorf("negative block start: %d", blockStart)
+	}
+	base := uint64(blockStart)
+	if w.header.Flags&FileFlagTimeAlignedBlocks == 0 {
+		// Preserve the legacy format's behavior: callers historically used either
+		// a sample index or an absolute timestamp as the physical block key. When
+		// the chunk index preceded that key, the encoded offset was simply zero.
+		if chunk.StartIndex < base {
+			return 0, nil
+		}
+		return uint32(chunk.StartIndex - base), nil
+	}
+	base = blockseg.FirstSampleAtOrAfterTime(uint64(blockStart), w.sampleRateForChannel(chunk.ChannelID))
+	if chunk.StartIndex < base {
+		return 0, fmt.Errorf("chunk %d starts before block base %d", chunk.ChannelID, base)
+	}
+	offset := chunk.StartIndex - base
+	if offset > uint64(^uint32(0)) {
+		return 0, fmt.Errorf("chunk %d start offset %d exceeds uint32", chunk.ChannelID, offset)
+	}
+	return uint32(offset), nil
 }
 
 func (w *Writer) sampleRateForChannel(channelID uint16) float64 {
@@ -377,6 +431,11 @@ func (w *Writer) Path() string {
 // BlockCount returns number of blocks written
 func (w *Writer) BlockCount() int {
 	return w.blockCount
+}
+
+// EstimatedSize returns bytes written so far, excluding final indexes/footer.
+func (w *Writer) EstimatedSize() int64 {
+	return w.currentOffset
 }
 
 func writeUint32(buf []byte, v uint32) {

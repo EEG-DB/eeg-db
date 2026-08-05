@@ -140,19 +140,20 @@ func Open(opts Options) (result *Database, err error) {
 		createStudy: db.createStudy,
 	}
 	db.maintenance = &Maintenance{
-		dataDir:            db.dataDir,
-		store:              store,
-		memtables:          db.memtables,
-		logger:             db.logger,
-		operationMu:        &db.opMu,
-		gcGracePeriod:      opts.GCGracePeriod,
-		retentionDays:      opts.RetentionDays,
-		compactBlockCodec:  opts.CompactBlockCodec,
-		flushMemTable:      db.FlushMemTable,
-		deleteStudy:        db.DeleteStudy,
-		maybeOffload:       db.maybeOffloadSSTable,
-		ensureSSTableLocal: db.ensureSSTableLocal,
-		audit:              db.runtime.Audit,
+		dataDir:                  db.dataDir,
+		store:                    store,
+		memtables:                db.memtables,
+		logger:                   db.logger,
+		operationMu:              &db.opMu,
+		gcGracePeriod:            opts.GCGracePeriod,
+		retentionDays:            opts.RetentionDays,
+		compactBlockCodec:        opts.CompactBlockCodec,
+		compactionTargetFileSize: opts.CompactionTargetFileSize,
+		flushMemTable:            db.FlushMemTable,
+		deleteStudy:              db.DeleteStudy,
+		maybeOffload:             db.maybeOffloadSSTable,
+		ensureSSTableLocal:       db.ensureSSTableLocal,
+		audit:                    db.runtime.Audit,
 	}
 
 	if err := db.initColdStorage(opts.ColdStorage); err != nil {

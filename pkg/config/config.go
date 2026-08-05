@@ -43,6 +43,7 @@ type StorageConfig struct {
 	ImportMaxBlockDurationMs uint32 `yaml:"import_max_block_duration_ms"` // max import block span (ms)
 	FlushInterval            string `yaml:"flush_interval"`
 	CompactionInterval       string `yaml:"compaction_interval"`
+	CompactionTargetFileSize int64  `yaml:"compaction_target_file_size"`
 	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
 	FlushBlockCodec    string  `yaml:"flush_block_codec"`
 	ImportBlockCodec   string  `yaml:"import_block_codec"`
@@ -165,6 +166,7 @@ func defaultStorageConfig() StorageConfig {
 		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
 		FlushInterval:            "5m",
 		CompactionInterval:       "1h",
+		CompactionTargetFileSize: domain.DefaultCompactionTargetFileSize,
 	}
 }
 
@@ -222,6 +224,12 @@ func (c *Config) validate() error {
 	}
 	if c.Storage.ImportMaxBlockDurationMs == 0 {
 		c.Storage.ImportMaxBlockDurationMs = domain.DefaultImportBlockDurationMs
+	}
+	if c.Storage.CompactionTargetFileSize == 0 {
+		c.Storage.CompactionTargetFileSize = domain.DefaultCompactionTargetFileSize
+	}
+	if c.Storage.CompactionTargetFileSize < 0 {
+		return fmt.Errorf("storage.compaction_target_file_size must be non-negative")
 	}
 	if c.Cluster.SnowflakeNodeID < 0 || c.Cluster.SnowflakeNodeID > 1023 {
 		return fmt.Errorf("cluster.snowflake_node_id must be 0–1023")

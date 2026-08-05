@@ -320,9 +320,9 @@ func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, blockStartIndex 
 	default:
 		return nil, nil, fmt.Errorf("bundle ref: unsupported data type %d", chunk.DataType)
 	}
-	var chunkStartOffset uint32
-	if chunk.StartIndex >= uint64(blockStartIndex) {
-		chunkStartOffset = uint32(chunk.StartIndex - uint64(blockStartIndex))
+	chunkStartOffset, err := w.chunkStartOffset(chunk, blockStartIndex)
+	if err != nil {
+		return nil, nil, err
 	}
 	desc := eegcodec.SerializeBundleChannelDesc(eegcodec.BundleChannelDesc{
 		ChannelIndex:     uint16(bundleChannelIndex),

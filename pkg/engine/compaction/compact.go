@@ -20,38 +20,65 @@ type openFile struct {
 }
 
 const (
-	maxCompactionInputs          = 8
-	compactionMergeWindowSamples = uint64(1 << 20)
+	maxCompactionInputs     = 8
+	compactionMergeWindowUS = uint64(60 * 1_000_000)
 )
+
+// Result describes an atomic replacement of compaction inputs by one or more
+// non-overlapping output files.
+type Result struct {
+	NewRefs []domain.SSTableRef
+	Removed []string
+}
 
 // CompactStudyL0 merges level-0 SSTables for a study into a single L1 file.
 // Returns empty outPath when compaction is not needed (<2 L0 files).
 func CompactStudyL0(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
-	return compactStudyLevel(study, outDir, blockCodec, 0, 1)
+	result, err := CompactStudyL0Files(study, outDir, blockCodec, 0)
+	return legacyResult(result, err)
 }
 
 // CompactStudyL1 merges level-1 SSTables for a study into a single L2 file.
 // Returns empty outPath when compaction is not needed (<2 L1 files).
 func CompactStudyL1(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
-	return compactStudyLevel(study, outDir, blockCodec, 1, 2)
+	result, err := CompactStudyL1Files(study, outDir, blockCodec, 0)
+	return legacyResult(result, err)
 }
 
-func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, srcLevel, dstLevel int) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
+// CompactStudyL0Files compacts L0 and splits outputs after targetFileSize bytes.
+// A non-positive target keeps the historical single-output behavior.
+func CompactStudyL0Files(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64) (Result, error) {
+	return compactStudyLevel(study, outDir, blockCodec, targetFileSize, 0, 1)
+}
+
+// CompactStudyL1Files compacts L1 and splits outputs after targetFileSize bytes.
+func CompactStudyL1Files(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64) (Result, error) {
+	return compactStudyLevel(study, outDir, blockCodec, targetFileSize, 1, 2)
+}
+
+func legacyResult(result Result, err error) (string, domain.SSTableRef, []string, error) {
+	if err != nil || len(result.NewRefs) == 0 {
+		return "", domain.SSTableRef{}, result.Removed, err
+	}
+	return result.NewRefs[0].FilePath, result.NewRefs[0], result.Removed, nil
+}
+
+func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64, srcLevel, dstLevel int) (Result, error) {
 	var src []domain.SSTableRef
 	for _, ref := range study.SSTableFiles {
 		if ref.Tombstone || ref.Level != srcLevel {
 			continue
 		}
 		if ref.FilePath == "" {
-			return "", domain.SSTableRef{}, nil, fmt.Errorf("compaction input has no local path")
+			return Result{}, fmt.Errorf("compaction input has no local path")
 		}
 		if _, statErr := os.Stat(ref.FilePath); statErr != nil {
-			return "", domain.SSTableRef{}, nil, fmt.Errorf("stat compaction input %s: %w", ref.FilePath, statErr)
+			return Result{}, fmt.Errorf("stat compaction input %s: %w", ref.FilePath, statErr)
 		}
 		src = append(src, ref)
 	}
 	if len(src) < 2 {
-		return "", domain.SSTableRef{}, nil, nil
+		return Result{}, nil
 	}
 
 	sort.Slice(src, func(i, j int) bool { return domain.SSTableRefLess(src[i], src[j]) })
@@ -77,7 +104,7 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 	for _, ref := range src {
 		r, openErr := sstable.NewReader(ref.FilePath)
 		if openErr != nil {
-			return "", domain.SSTableRef{}, nil, fmt.Errorf("open %s: %w", ref.FilePath, openErr)
+			return Result{}, fmt.Errorf("open %s: %w", ref.FilePath, openErr)
 		}
 		files = append(files, openFile{ref: ref, reader: r})
 	}
@@ -93,73 +120,66 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 	}
 
 	if err := os.MkdirAll(outDir, 0755); err != nil {
-		return "", domain.SSTableRef{}, nil, err
+		return Result{}, err
 	}
-	outPath = filepath.Join(outDir, fmt.Sprintf("%s_L%d_%d%s", study.StudyID, dstLevel, time.Now().UnixNano(), domain.SSTableFileExt))
+	// The manifest range is the compaction contract. In particular, an empty
+	// aggregate range must remain a no-op even if a stale/corrupt input happens
+	// to contain readable blocks.
+	minManifestIndex := ^uint64(0)
+	var maxManifestIndex uint64
+	for _, ref := range src {
+		if ref.IndexRange.Start < minManifestIndex {
+			minManifestIndex = ref.IndexRange.Start
+		}
+		if ref.IndexRange.End > maxManifestIndex {
+			maxManifestIndex = ref.IndexRange.End
+		}
+	}
+	if maxManifestIndex <= minManifestIndex {
+		return Result{}, nil
+	}
 
 	if !eegcodec.ValidBlockCodec(blockCodec) {
 		blockCodec = eegcodec.BlockCodecZstd
 	}
-	writer, err := sstable.NewWriterWithCodec(outPath, blockDurationMs, blockCodec)
-	if err != nil {
-		return "", domain.SSTableRef{}, nil, err
-	}
-	if err := writer.WriteChannelDirectory(channels); err != nil {
-		writer.Close()
-		os.Remove(outPath)
-		return "", domain.SSTableRef{}, nil, err
-	}
 
-	maxSamplesByChannel := make(map[uint16]uint64, len(channels))
-	for _, ch := range channels {
-		rate := ch.SampleRate
-		if rate <= 0 {
-			rate = 512
-		}
-		maxSamplesByChannel[ch.ChannelID] = blockseg.MaxSamples(blockDurationMs, rate)
+	minTimeUS, maxTimeUS, hasCoverage := compactionTimeRange(files, channels)
+	if !hasCoverage {
+		return Result{}, nil
 	}
-	defaultMaxSamples := blockseg.MaxSamples(blockDurationMs, 512)
+	outputs := newOutputSet(study.StudyID, outDir, dstLevel, channels, blockDurationMs, blockCodec, targetFileSize, maxWriteSequence)
+	defer func() {
+		if outputs.failed {
+			outputs.cleanup()
+		}
+	}()
 
-	minIndex := ^uint64(0)
-	maxIndex := uint64(0)
-	for _, ref := range src {
-		if ref.IndexRange.Start < minIndex {
-			minIndex = ref.IndexRange.Start
-		}
-		if ref.IndexRange.End > maxIndex {
-			maxIndex = ref.IndexRange.End
-		}
-	}
-	if maxIndex <= minIndex {
-		writer.Close()
-		os.Remove(outPath)
-		return "", domain.SSTableRef{}, nil, nil
-	}
-
-	for windowStart := minIndex; windowStart < maxIndex; {
-		windowEnd := windowStart + compactionMergeWindowSamples
-		if windowEnd < windowStart || windowEnd > maxIndex {
-			windowEnd = maxIndex
+	windowStart := minTimeUS / compactionMergeWindowUS * compactionMergeWindowUS
+	for windowStart < maxTimeUS {
+		windowEnd := windowStart + compactionMergeWindowUS
+		if windowEnd < windowStart || windowEnd > maxTimeUS {
+			windowEnd = maxTimeUS
 		}
 		chunkMap := make(map[uint64][]domain.ColumnChunk)
 		for _, ch := range channels {
-			maxSamples := maxSamplesByChannel[ch.ChannelID]
-			if maxSamples == 0 {
-				maxSamples = defaultMaxSamples
+			rate := ch.SampleRate
+			if rate <= 0 {
+				rate = 512
 			}
-			merged, mergeErr := mergeChannel(files, ch, windowStart, windowEnd)
+			startIndex := blockseg.FirstSampleAtOrAfterTime(windowStart, rate)
+			endIndex := blockseg.FirstSampleAtOrAfterTime(windowEnd, rate)
+			merged, mergeErr := mergeChannel(files, ch, startIndex, endIndex)
 			if mergeErr != nil {
-				writer.Close()
-				os.Remove(outPath)
-				return "", domain.SSTableRef{}, nil, mergeErr
+				outputs.failed = true
+				return Result{}, mergeErr
 			}
 			for _, run := range merged {
 				total := columnChunkCount(run)
-				for _, sp := range blockseg.SpansFromRange(run.StartIndex, total, maxSamples) {
-					off := int(sp.Start - run.StartIndex)
-					part := sliceColumnChunk(run, off, off+int(sp.Count))
-					part.StartIndex = sp.Start
-					chunkMap[sp.Start] = append(chunkMap[sp.Start], part)
+				for _, timed := range blockseg.TimeSpansFromRange(run.StartIndex, total, blockDurationMs, rate) {
+					off := int(timed.Start - run.StartIndex)
+					part := sliceColumnChunk(run, off, off+int(timed.Count))
+					part.StartIndex = timed.Start
+					chunkMap[timed.WindowStartUS] = append(chunkMap[timed.WindowStartUS], part)
 				}
 			}
 		}
@@ -169,43 +189,156 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 			blockStarts = append(blockStarts, blockStart)
 		}
 		sort.Slice(blockStarts, func(i, j int) bool { return blockStarts[i] < blockStarts[j] })
-		for _, blockStart := range blockStarts {
-			chunks := chunkMap[blockStart]
-			sort.Slice(chunks, func(i, j int) bool { return chunks[i].ChannelID < chunks[j].ChannelID })
-			if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
-				writer.Close()
-				os.Remove(outPath)
-				return "", domain.SSTableRef{}, nil, fmt.Errorf("write block: %w", err)
+		for _, blockStartUS := range blockStarts {
+			for _, chunks := range blockseg.GroupByUniqueChannel(chunkMap[blockStartUS]) {
+				if err := outputs.writeBlock(blockStartUS, chunks); err != nil {
+					outputs.failed = true
+					return Result{}, fmt.Errorf("write block: %w", err)
+				}
+			}
+			// Keep every physical block for one unified time window in the same
+			// output file. This permits a bounded overshoot but avoids overlapping
+			// time coverage between adjacent compacted parts.
+			if err := outputs.splitAfterWindow(); err != nil {
+				outputs.failed = true
+				return Result{}, fmt.Errorf("split output: %w", err)
 			}
 		}
 		windowStart = windowEnd
 	}
-
-	if err := writer.Close(); err != nil {
-		os.Remove(outPath)
-		return "", domain.SSTableRef{}, nil, err
+	if err := outputs.finish(); err != nil {
+		outputs.failed = true
+		return Result{}, err
 	}
 
+	var removed []string
 	for _, ref := range src {
 		removed = append(removed, ref.FilePath)
 	}
+	return Result{NewRefs: outputs.refs, Removed: removed}, nil
+}
 
-	newRef = domain.SSTableRef{
-		FilePath:         outPath,
-		Level:            dstLevel,
-		MaxWriteSequence: maxWriteSequence,
-		CreatedAt:        time.Now().UTC(),
+func compactionTimeRange(files []openFile, channels []domain.ChannelDef) (uint64, uint64, bool) {
+	minTime := ^uint64(0)
+	var maxTime uint64
+	found := false
+	for _, ch := range channels {
+		rate := ch.SampleRate
+		if rate <= 0 {
+			rate = 512
+		}
+		for _, file := range files {
+			indexRange, ok := file.reader.ChannelIndexRange(ch.ChannelID)
+			if !ok || indexRange.End <= indexRange.Start {
+				continue
+			}
+			startTime := blockseg.SampleTimeUS(indexRange.Start, rate)
+			endTime := blockseg.SampleTimeUS(indexRange.End, rate) + 1
+			if startTime < minTime {
+				minTime = startTime
+			}
+			if endTime > maxTime {
+				maxTime = endTime
+			}
+			found = true
+		}
 	}
-	if fi, statErr := os.Stat(outPath); statErr == nil {
-		newRef.DataSize = fi.Size()
+	return minTime, maxTime, found
+}
+
+type outputSet struct {
+	studyID, outDir string
+	dstLevel        int
+	channels        []domain.ChannelDef
+	blockDurationMs uint32
+	blockCodec      eegcodec.BlockCodec
+	targetFileSize  int64
+	maxSequence     uint64
+	stamp           int64
+	part            int
+	writer          *sstable.Writer
+	paths           []string
+	refs            []domain.SSTableRef
+	failed          bool
+}
+
+func newOutputSet(studyID, outDir string, dstLevel int, channels []domain.ChannelDef, blockDurationMs uint32, blockCodec eegcodec.BlockCodec, targetFileSize int64, maxSequence uint64) *outputSet {
+	return &outputSet{studyID: studyID, outDir: outDir, dstLevel: dstLevel, channels: channels, blockDurationMs: blockDurationMs, blockCodec: blockCodec, targetFileSize: targetFileSize, maxSequence: maxSequence, stamp: time.Now().UnixNano()}
+}
+
+func (o *outputSet) open() error {
+	path := filepath.Join(o.outDir, fmt.Sprintf("%s_L%d_%d_p%04d%s", o.studyID, o.dstLevel, o.stamp, o.part, domain.SSTableFileExt))
+	writer, err := sstable.NewTimeAlignedWriterWithCodec(path, o.blockDurationMs, o.blockCodec)
+	if err != nil {
+		return err
 	}
-	if reader, openErr := sstable.NewReader(outPath); openErr == nil {
-		hdr := reader.Header()
-		newRef.IndexRange = domain.IndexRange{Start: hdr.MinIndex, End: hdr.MaxIndex}
-		newRef.NumBlocks = reader.BlockCount()
-		reader.Close()
+	if err := writer.WriteChannelDirectory(o.channels); err != nil {
+		_ = writer.Close()
+		_ = os.Remove(path)
+		return err
 	}
-	return outPath, newRef, removed, nil
+	o.writer = writer
+	o.paths = append(o.paths, path)
+	o.part++
+	return nil
+}
+
+func (o *outputSet) writeBlock(blockStartUS uint64, chunks []domain.ColumnChunk) error {
+	if o.writer == nil {
+		if err := o.open(); err != nil {
+			return err
+		}
+	}
+	if err := o.writer.WriteBlock(int64(blockStartUS), chunks); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (o *outputSet) splitAfterWindow() error {
+	if o.writer != nil && o.targetFileSize > 0 && o.writer.EstimatedSize() >= o.targetFileSize {
+		return o.finalizeCurrent()
+	}
+	return nil
+}
+
+func (o *outputSet) finish() error {
+	return o.finalizeCurrent()
+}
+
+func (o *outputSet) finalizeCurrent() error {
+	if o.writer == nil {
+		return nil
+	}
+	path := o.writer.Path()
+	if err := o.writer.Close(); err != nil {
+		return err
+	}
+	o.writer = nil
+	ref := domain.SSTableRef{FilePath: path, Level: o.dstLevel, MaxWriteSequence: o.maxSequence, CreatedAt: time.Now().UTC()}
+	if info, err := os.Stat(path); err == nil {
+		ref.DataSize = info.Size()
+	}
+	reader, err := sstable.NewReader(path)
+	if err != nil {
+		return err
+	}
+	header := reader.Header()
+	ref.IndexRange = domain.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
+	ref.NumBlocks = reader.BlockCount()
+	_ = reader.Close()
+	o.refs = append(o.refs, ref)
+	return nil
+}
+
+func (o *outputSet) cleanup() {
+	if o.writer != nil {
+		_ = o.writer.Close()
+		o.writer = nil
+	}
+	for _, path := range o.paths {
+		_ = os.Remove(path)
+	}
 }
 
 func columnChunkCount(c domain.ColumnChunk) int {

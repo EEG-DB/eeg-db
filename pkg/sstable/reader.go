@@ -8,6 +8,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
 )
 
 const mmapThresholdBytes = 64 * 1024 * 1024 // 64MB
@@ -210,6 +211,17 @@ func (r *Reader) MaybeHasChannelData(channelID uint16, startIndex, endIndex uint
 	return false
 }
 
+// ChannelIndexRange returns the per-channel sample-index coverage recorded in
+// the file's channel index.
+func (r *Reader) ChannelIndexRange(channelID uint16) (domain.IndexRange, bool) {
+	for _, entry := range r.channelEntries {
+		if entry.ChannelID == channelID && entry.NumBlocks > 0 {
+			return domain.IndexRange{Start: entry.MinIndex, End: entry.MaxIndex}, true
+		}
+	}
+	return domain.IndexRange{}, false
+}
+
 // Channels returns channel definitions
 func (r *Reader) Channels() []domain.ChannelDef {
 	return r.channels
@@ -383,7 +395,15 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 				return nil, fmt.Errorf("chunk CRC mismatch")
 			}
 
-			chunkAbsStart := uint64(bh.BlockStartIndex) + uint64(ch.SampleStartOffset)
+			var chunkAbsStart uint64
+			if r.header.Flags&FileFlagTimeAlignedBlocks != 0 {
+				if bh.BlockStartIndex < 0 {
+					return nil, fmt.Errorf("negative time-aligned block start")
+				}
+				chunkAbsStart = blockseg.FirstSampleAtOrAfterTime(uint64(bh.BlockStartIndex), sampleRateForChannel(r.channels, channelID)) + uint64(ch.SampleStartOffset)
+			} else {
+				chunkAbsStart = uint64(bh.BlockStartIndex) + uint64(ch.SampleStartOffset)
+			}
 			chunkAbsEnd := chunkAbsStart + uint64(ch.NumSamples)
 			if queryEnd > 0 && chunkAbsStart >= queryEnd {
 				return nil, nil

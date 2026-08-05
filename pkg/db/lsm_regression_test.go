@@ -75,6 +75,39 @@ func TestIndexedBatchRetransmissionIsDeduplicatedDuringFlush(t *testing.T) {
 	assert.Equal(t, []int16{9, 2}, got)
 }
 
+func TestMaintenancePublishesSplitCompactionOutputs(t *testing.T) {
+	opts := DefaultOptions()
+	opts.DataDir = t.TempDir()
+	opts.FlushInterval = 0
+	opts.GCInterval = 0
+	opts.BlockDurationMs = 1000
+	opts.CompactionTargetFileSize = 1
+	db, err := Open(opts)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 4}}})
+	_, err = db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{1, 2, 3, 4}})
+	require.NoError(t, err)
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	_, err = db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 4, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{5, 6, 7, 8}})
+	require.NoError(t, err)
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+
+	require.NoError(t, db.Maintenance().CompactStudy(context.Background(), study.StudyID))
+	manifest, err := db.store.GetSignalManifest(context.Background(), study.StudyID)
+	require.NoError(t, err)
+	var activeL1 int
+	for _, ref := range manifest.SSTableFiles {
+		if !ref.Tombstone && ref.Level == 1 {
+			activeL1++
+		}
+	}
+	assert.Equal(t, 2, activeL1)
+	got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 8)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{1, 2, 3, 4, 5, 6, 7, 8}, got)
+}
+
 func writeLSMTestTable(t *testing.T, dir, name string, channels []domain.ChannelDef, start uint64, values []int16) string {
 	t.Helper()
 	path := filepath.Join(dir, name)

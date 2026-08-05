@@ -10,48 +10,50 @@ import (
 
 // Options configures the database.
 type Options struct {
-	DataDir               string
-	DatabaseID            string              // logical database identifier for audit and metrics
-	MemTableSize          int64               // max memtable size in bytes
-	MemTableCount         int                 // mutable plus immutable MemTables per study
-	BlockDurationMs       uint32              // max memtable/stream block span (ms); continuous data fills one block up to this
-	ImportBlockDurationMs uint32              // max EDF import block span (ms); continuous import uses one block up to this
-	FlushInterval         time.Duration       // automatic flush interval (0 = disabled)
-	SkipFlushOnClose      bool                // test hook: leave WAL data for recovery on next open
-	GCInterval            time.Duration       // background physical GC interval (0 = disabled)
-	GCGracePeriod         time.Duration       // delay after tombstone before os.Remove
-	RetentionDays         int                 // delete studies older than this (0 = disabled)
-	CompactionInterval    time.Duration       // background L0→L1 compaction (0 = disabled)
-	FlushBlockCodec       eegcodec.BlockCodec // memtable flush (default LZ4)
-	ImportBlockCodec      eegcodec.BlockCodec // EDF import (default best)
-	ImportLossyCodec      eegcodec.LossyCodec // EDF/TCP import lossy (none|dwt|dct|uv*)
-	ImportLossyParams     eegcodec.LossyParams
-	CompactBlockCodec     eegcodec.BlockCodec // L0→L1 compaction (default Zstd)
-	SegmentDurationSec    float64             // delta+bitpack window in seconds (default 1s)
-	RingBufferWindowMs    int                 // multi-channel align window (0 = disabled)
-	ColdOffloadLevel      int                 // offload SSTables at this level+ (0 = disabled)
-	ColdStorage           ColdStorageOptions
-	AuthEnabled           bool
-	AuditLogger           *audit.Logger
+	DataDir                  string
+	DatabaseID               string              // logical database identifier for audit and metrics
+	MemTableSize             int64               // max memtable size in bytes
+	MemTableCount            int                 // mutable plus immutable MemTables per study
+	BlockDurationMs          uint32              // max memtable/stream block span (ms); continuous data fills one block up to this
+	ImportBlockDurationMs    uint32              // max EDF import block span (ms); continuous import uses one block up to this
+	FlushInterval            time.Duration       // automatic flush interval (0 = disabled)
+	SkipFlushOnClose         bool                // test hook: leave WAL data for recovery on next open
+	GCInterval               time.Duration       // background physical GC interval (0 = disabled)
+	GCGracePeriod            time.Duration       // delay after tombstone before os.Remove
+	RetentionDays            int                 // delete studies older than this (0 = disabled)
+	CompactionInterval       time.Duration       // background L0→L1 compaction (0 = disabled)
+	FlushBlockCodec          eegcodec.BlockCodec // memtable flush (default LZ4)
+	ImportBlockCodec         eegcodec.BlockCodec // EDF import (default best)
+	ImportLossyCodec         eegcodec.LossyCodec // EDF/TCP import lossy (none|dwt|dct|uv*)
+	ImportLossyParams        eegcodec.LossyParams
+	CompactBlockCodec        eegcodec.BlockCodec // L0→L1 compaction (default Zstd)
+	CompactionTargetFileSize int64               // split compacted SSTables near this size
+	SegmentDurationSec       float64             // delta+bitpack window in seconds (default 1s)
+	RingBufferWindowMs       int                 // multi-channel align window (0 = disabled)
+	ColdOffloadLevel         int                 // offload SSTables at this level+ (0 = disabled)
+	ColdStorage              ColdStorageOptions
+	AuthEnabled              bool
+	AuditLogger              *audit.Logger
 }
 
 // DefaultOptions returns sensible defaults.
 func DefaultOptions() Options {
 	return Options{
-		DataDir:               "./data",
-		MemTableSize:          64 * 1024 * 1024,
-		MemTableCount:         2,
-		BlockDurationMs:       domain.DefaultBlockDurationMs,
-		ImportBlockDurationMs: domain.DefaultImportBlockDurationMs,
-		FlushInterval:         5 * time.Minute,
-		GCInterval:            time.Hour,
-		GCGracePeriod:         24 * time.Hour,
-		FlushBlockCodec:       eegcodec.BlockCodecLZ4,
-		ImportBlockCodec:      eegcodec.BlockCodecBest,
-		ImportLossyCodec:      eegcodec.LossyCodecNone,
-		ImportLossyParams:     eegcodec.DefaultLossyParams(),
-		CompactBlockCodec:     eegcodec.BlockCodecZstd,
-		SegmentDurationSec:    domain.DefaultSegmentDurationSec,
+		DataDir:                  "./data",
+		MemTableSize:             64 * 1024 * 1024,
+		MemTableCount:            2,
+		BlockDurationMs:          domain.DefaultBlockDurationMs,
+		ImportBlockDurationMs:    domain.DefaultImportBlockDurationMs,
+		FlushInterval:            5 * time.Minute,
+		GCInterval:               time.Hour,
+		GCGracePeriod:            24 * time.Hour,
+		FlushBlockCodec:          eegcodec.BlockCodecLZ4,
+		ImportBlockCodec:         eegcodec.BlockCodecBest,
+		ImportLossyCodec:         eegcodec.LossyCodecNone,
+		ImportLossyParams:        eegcodec.DefaultLossyParams(),
+		CompactBlockCodec:        eegcodec.BlockCodecZstd,
+		CompactionTargetFileSize: domain.DefaultCompactionTargetFileSize,
+		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
 	}
 }
 
@@ -74,6 +76,9 @@ func applyOptionsDefaults(opts *Options) {
 	}
 	if opts.ImportBlockDurationMs == 0 {
 		opts.ImportBlockDurationMs = def.ImportBlockDurationMs
+	}
+	if opts.CompactionTargetFileSize == 0 {
+		opts.CompactionTargetFileSize = def.CompactionTargetFileSize
 	}
 	if opts.SegmentDurationSec <= 0 {
 		opts.SegmentDurationSec = def.SegmentDurationSec

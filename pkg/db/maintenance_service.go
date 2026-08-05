@@ -17,19 +17,20 @@ import (
 // storage. Keeping it separate prevents routine data access from depending on
 // destructive or process-level capabilities.
 type Maintenance struct {
-	dataDir            string
-	store              *meta.Store
-	memtables          *engine.MemTableManager
-	logger             *slog.Logger
-	operationMu        *sync.RWMutex
-	gcGracePeriod      time.Duration
-	retentionDays      int
-	compactBlockCodec  eegcodec.BlockCodec
-	flushMemTable      func(context.Context, string) error
-	deleteStudy        func(context.Context, string) error
-	maybeOffload       func(context.Context, string, *domain.SSTableRef) error
-	ensureSSTableLocal func(domain.SSTableRef) (string, error)
-	audit              func(audit.Event)
+	dataDir                  string
+	store                    *meta.Store
+	memtables                *engine.MemTableManager
+	logger                   *slog.Logger
+	operationMu              *sync.RWMutex
+	gcGracePeriod            time.Duration
+	retentionDays            int
+	compactBlockCodec        eegcodec.BlockCodec
+	compactionTargetFileSize int64
+	flushMemTable            func(context.Context, string) error
+	deleteStudy              func(context.Context, string) error
+	maybeOffload             func(context.Context, string, *domain.SSTableRef) error
+	ensureSSTableLocal       func(domain.SSTableRef) (string, error)
+	audit                    func(audit.Event)
 }
 
 // Maintenance returns the administrative service associated with this Database.

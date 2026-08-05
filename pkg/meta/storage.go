@@ -51,9 +51,26 @@ func (s *Store) CommitCompaction(
 	removed []string,
 	deletedAt time.Time,
 ) error {
+	return s.CommitCompactionFiles(ctx, studyID, []domain.SSTableRef{newRef}, removed, deletedAt)
+}
+
+// CommitCompactionFiles atomically publishes every replacement SSTable,
+// retires all inputs, and queues those inputs for physical garbage collection.
+func (s *Store) CommitCompactionFiles(
+	ctx context.Context,
+	studyID string,
+	newRefs []domain.SSTableRef,
+	removed []string,
+	deletedAt time.Time,
+) error {
 	return s.mutateStorage(ctx, studyID, func(tx *sql.Tx) error {
-		if err := insertSSTableRefTx(ctx, tx, studyID, newRef); err != nil {
-			return err
+		if len(newRefs) == 0 {
+			return errdefs.InvalidArgument("compaction requires at least one output SSTable")
+		}
+		for _, newRef := range newRefs {
+			if err := insertSSTableRefTx(ctx, tx, studyID, newRef); err != nil {
+				return err
+			}
 		}
 		for _, path := range removed {
 			result, err := tx.ExecContext(ctx,

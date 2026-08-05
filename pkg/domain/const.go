@@ -42,10 +42,11 @@ const (
 
 // Block duration defaults
 const (
-	DefaultBlockDurationMs       = 1000  // realtime flush: 1 second per block
-	DefaultImportBlockDurationMs = 10000 // EDF import: max 10 seconds per block
-	DefaultSegmentDurationSec    = 1.0   // delta+bitpack window (seconds of signal per segment)
-	MaxChannels                  = 64
+	DefaultBlockDurationMs                = 1000  // realtime flush: 1 second per block
+	DefaultImportBlockDurationMs          = 10000 // EDF import: max 10 seconds per block
+	DefaultSegmentDurationSec             = 1.0   // delta+bitpack window (seconds of signal per segment)
+	DefaultCompactionTargetFileSize int64 = 256 * 1024 * 1024
+	MaxChannels                           = 64
 )
 
 // Time precision: microseconds

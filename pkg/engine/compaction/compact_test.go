@@ -81,6 +81,69 @@ func TestCompactStudyL1ProducesL2(t *testing.T) {
 	assert.Len(t, removed, 2)
 }
 
+func TestCompactStudySplitsOutputsAtTargetSize(t *testing.T) {
+	root := t.TempDir()
+	channels := []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 4}}
+	first := writeInt16Table(t, root, "split-a.edb", channels, 0, []int16{1, 2, 3, 4})
+	second := writeInt16Table(t, root, "split-b.edb", channels, 4, []int16{5, 6, 7, 8})
+	study := &storage.StudyRecord{Study: &domain.Study{StudyID: "split", Channels: channels}, SSTableFiles: []domain.SSTableRef{
+		tableRefWithSequence(first, 0, 0, 4, time.Unix(1, 0), 4),
+		tableRefWithSequence(second, 0, 4, 8, time.Unix(2, 0), 8),
+	}}
+
+	result, err := CompactStudyL0Files(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd, 1)
+	require.NoError(t, err)
+	require.Len(t, result.NewRefs, 2)
+	assert.ElementsMatch(t, []string{first, second}, result.Removed)
+	assert.Equal(t, domain.IndexRange{Start: 0, End: 4}, result.NewRefs[0].IndexRange)
+	assert.Equal(t, domain.IndexRange{Start: 4, End: 8}, result.NewRefs[1].IndexRange)
+	for _, ref := range result.NewRefs {
+		assert.Equal(t, uint64(8), ref.MaxWriteSequence)
+		require.FileExists(t, ref.FilePath)
+	}
+}
+
+func TestCompactStudyAlignsMixedRatesByTime(t *testing.T) {
+	root := t.TempDir()
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "fast", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 4},
+		{ChannelID: 1, Label: "slow", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 2},
+	}
+	write := func(name string, blockStartUS, fastStart, slowStart uint64, fast, slow []int16) string {
+		path := filepath.Join(root, name)
+		writer, err := sstable.NewTimeAlignedWriterWithCodec(path, 1000, eegcodec.BlockCodecZstd)
+		require.NoError(t, err)
+		require.NoError(t, writer.WriteChannelDirectory(channels))
+		require.NoError(t, writer.WriteBlock(int64(blockStartUS), []domain.ColumnChunk{
+			{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: fastStart, Samples: fast},
+			{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: slowStart, Samples: slow},
+		}))
+		require.NoError(t, writer.Close())
+		return path
+	}
+	first := write("mixed-a.edb", 0, 0, 0, []int16{1, 2, 3, 4}, []int16{10, 11})
+	second := write("mixed-b.edb", 1_000_000, 4, 2, []int16{5, 6, 7, 8}, []int16{12, 13})
+	study := &storage.StudyRecord{Study: &domain.Study{StudyID: "mixed", Channels: channels}, SSTableFiles: []domain.SSTableRef{
+		tableRef(first, 0, 0, 4, time.Unix(1, 0)),
+		tableRef(second, 0, 2, 8, time.Unix(2, 0)),
+	}}
+
+	result, err := CompactStudyL0Files(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd, 0)
+	require.NoError(t, err)
+	require.Len(t, result.NewRefs, 1)
+	reader, err := sstable.NewReader(result.NewRefs[0].FilePath)
+	require.NoError(t, err)
+	defer reader.Close()
+	assert.NotZero(t, reader.Header().Flags&sstable.FileFlagTimeAlignedBlocks)
+	assert.Equal(t, 2, reader.BlockCount())
+	fast, err := reader.ReadChannelByIndex(0, 0, 8)
+	require.NoError(t, err)
+	slow, err := reader.ReadChannelByIndex(1, 0, 4)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{1, 2, 3, 4, 5, 6, 7, 8}, fast)
+	assert.Equal(t, []int16{10, 11, 12, 13}, slow)
+}
+
 func TestCompactStudyPreservesGapsAndInt64(t *testing.T) {
 	root := t.TempDir()
 	channels := []domain.ChannelDef{{ChannelID: 0, Label: "counter", DataType: domain.DataTypeINT64, SampleRate: 10}}

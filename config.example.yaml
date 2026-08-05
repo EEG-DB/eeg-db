@@ -27,6 +27,7 @@ storage:
   ring_buffer_window_ms: 0
   # Background L0→L1 compaction (0 disables)
   compaction_interval: 1h
+  compaction_target_file_size: 268435456 # 256 MiB per compacted SSTable
   # Block-level compression selector (signal-level Delta+BitPack/Gorilla always on)
   flush_block_codec: lz4    # hot memtable flush
   import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd/predictive-rice/multichannel-rice/flac/wavpack

@@ -75,7 +75,7 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, domain.SSTableFileExt))
 	}
 
-	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, imp.maxBlockDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
+	writer, err := sstable.NewTimeAlignedWriterWithCodecLossyParams(outputPath, imp.maxBlockDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
@@ -174,8 +174,8 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 		if len(chunks) == 0 {
 			return nil
 		}
-		blockStartIndex := int64(blockRecordStart * hdr.Signals[0].SamplesPerRecord)
-		if err := writer.WriteBlock(blockStartIndex, chunks); err != nil {
+		blockStartUS := int64(math.Round(float64(blockRecordStart) * durRec * 1_000_000))
+		if err := writer.WriteBlock(blockStartUS, chunks); err != nil {
 			return err
 		}
 		lastWrittenRecord = upToRecord
@@ -269,8 +269,8 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 			})
 		}
 		if len(chunks) > 0 {
-			blockStartIndex := int64(blockRecordStart * hdr.Signals[0].SamplesPerRecord)
-			if err := writer.WriteBlock(blockStartIndex, chunks); err != nil {
+			blockStartUS := int64(math.Round(float64(blockRecordStart) * durRec * 1_000_000))
+			if err := writer.WriteBlock(blockStartUS, chunks); err != nil {
 				return failPartial(rec, fmt.Errorf("write block: %w", err))
 			}
 			lastWrittenRecord = rec + 1

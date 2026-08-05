@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -185,6 +186,35 @@ func TestReaderFindsNonContiguousChannelBlocks(t *testing.T) {
 	require.Len(t, chunks, 2)
 	assert.Equal(t, uint64(0), chunks[0].StartIndex)
 	assert.Equal(t, uint64(200), chunks[1].StartIndex)
+}
+
+func TestTimeAlignedBlockRestoresPerChannelSampleIndices(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "time-aligned.edb")
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, Label: "slow", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 250},
+		{ChannelID: 1, Label: "fast", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
+	}
+	writer, err := NewTimeAlignedWriterWithCodec(path, 1000, eegcodec.BlockCodecLZ4)
+	require.NoError(t, err)
+	require.NoError(t, writer.WriteChannelDirectory(channels))
+	require.NoError(t, writer.WriteBlock(1_000_000, []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 250, Samples: []int16{1, 2}},
+		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: 1000, Samples: []int16{3, 4}},
+	}))
+	require.NoError(t, writer.Close())
+
+	reader, err := NewReader(path)
+	require.NoError(t, err)
+	defer reader.Close()
+	assert.NotZero(t, reader.Header().Flags&FileFlagTimeAlignedBlocks)
+	slow, err := reader.ReadChannelChunks(0)
+	require.NoError(t, err)
+	fast, err := reader.ReadChannelChunks(1)
+	require.NoError(t, err)
+	require.Len(t, slow, 1)
+	require.Len(t, fast, 1)
+	assert.Equal(t, uint64(250), slow[0].StartIndex)
+	assert.Equal(t, uint64(1000), fast[0].StartIndex)
 }
 
 func TestReaderReadChannelNotFound(t *testing.T) {

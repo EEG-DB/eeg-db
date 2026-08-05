@@ -17,13 +17,35 @@ func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
 	m.operationMu.RLock()
 	defer m.operationMu.RUnlock()
 
-	if err := m.compactStudyAtLevel(ctx, studyID, 0, compaction.CompactStudyL0); err != nil {
+	initialManifest, err := m.store.GetSignalManifest(ctx, studyID)
+	if err != nil {
 		return err
 	}
-	return m.compactStudyAtLevel(ctx, studyID, 1, compaction.CompactStudyL1)
+	compactL1 := activeFilesAtLevel(initialManifest.SSTableFiles, 1) > 0
+	if err := m.compactStudyAtLevel(ctx, studyID, 0, compaction.CompactStudyL0Files); err != nil {
+		return err
+	}
+	// Do not immediately re-compact a set of L1 parts produced from an otherwise
+	// empty level. If L1 already contained data, let the normal eligibility check
+	// include the newly compacted output so the existing promotion behavior stays
+	// intact.
+	if !compactL1 {
+		return nil
+	}
+	return m.compactStudyAtLevel(ctx, studyID, 1, compaction.CompactStudyL1Files)
 }
 
-func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, sourceLevel int, compactFn func(*storage.StudyRecord, string, eegcodec.BlockCodec) (string, domain.SSTableRef, []string, error)) error {
+func activeFilesAtLevel(refs []domain.SSTableRef, level int) int {
+	count := 0
+	for _, ref := range refs {
+		if !ref.Tombstone && ref.Level == level {
+			count++
+		}
+	}
+	return count
+}
+
+func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, sourceLevel int, compactFn func(*storage.StudyRecord, string, eegcodec.BlockCodec, int64) (compaction.Result, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -46,24 +68,26 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, s
 		}
 		ref.FilePath = path
 	}
-	outPath, newRef, removed, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), m.compactBlockCodec)
+	result, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), m.compactBlockCodec, m.compactionTargetFileSize)
 	if err != nil {
 		return err
 	}
-	if outPath == "" {
+	if len(result.NewRefs) == 0 {
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := m.maybeOffload(ctx, studyID, &newRef); err != nil {
-		return err
+	for i := range result.NewRefs {
+		if err := m.maybeOffload(ctx, studyID, &result.NewRefs[i]); err != nil {
+			return err
+		}
 	}
 	deletedAt := time.Now().UTC()
-	if err := m.store.CommitCompaction(ctx, studyID, newRef, removed, deletedAt); err != nil {
+	if err := m.store.CommitCompactionFiles(ctx, studyID, result.NewRefs, result.Removed, deletedAt); err != nil {
 		return err
 	}
-	for _, p := range removed {
+	for _, p := range result.Removed {
 		if err := sstable.MarkTombstone(p); err != nil {
 			m.logger.Warn("defer compacted sstable tombstone to gc", "path", p, "err", err)
 		}

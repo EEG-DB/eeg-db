@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,6 +39,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, int64(67108864), cfg.Storage.MemTableSize)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
 	assert.Equal(t, "1h", cfg.Storage.CompactionInterval)
+	assert.Equal(t, domain.DefaultCompactionTargetFileSize, cfg.Storage.CompactionTargetFileSize)
 	assert.Equal(t, 1000000, cfg.Query.MaxSamples)
 	assert.Equal(t, 16, cfg.Query.MaxConcurrent)
 	assert.Equal(t, "30s", cfg.Query.Timeout)

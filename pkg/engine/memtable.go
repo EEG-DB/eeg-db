@@ -360,7 +360,7 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 	}
 
 	memtableLogger.Info("flushing memtable", "study_id", mt.studyID, "output_path", outputPath)
-	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, blockDurationMs, blockCodec, lossyCodec, lossyParams)
+	writer, err := sstable.NewTimeAlignedWriterWithCodecLossyParams(outputPath, blockDurationMs, blockCodec, lossyCodec, lossyParams)
 	if err != nil {
 		memtableLogger.Error("create sstable writer failed", "output_path", outputPath, "err", err)
 		return "", fmt.Errorf("create sstable writer: %w", err)
@@ -372,22 +372,17 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 		return "", fmt.Errorf("write channel directory: %w", err)
 	}
 
-	maxSamplesByChannel := make(map[uint16]uint64, len(channels))
+	sampleRates := make(map[uint16]float64, len(channels))
 	for _, ch := range channels {
 		rate := ch.SampleRate
 		if rate <= 0 {
 			rate = 512
 		}
-		maxSamplesByChannel[ch.ChannelID] = blockseg.MaxSamples(blockDurationMs, rate)
+		sampleRates[ch.ChannelID] = rate
 	}
-	defaultMaxSamples := blockseg.MaxSamples(blockDurationMs, 512)
 
 	chunkMap := make(map[uint64][]domain.ColumnChunk)
 	for chID, recs := range mt.records {
-		maxSamples := maxSamplesByChannel[chID]
-		if maxSamples == 0 {
-			maxSamples = defaultMaxSamples
-		}
 		indexed := make(map[uint64]int16, len(recs))
 		for _, rec := range recs {
 			indexed[rec.SampleIndex] = rec.Value
@@ -397,80 +392,23 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 			indices = append(indices, index)
 		}
 		sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
-		for _, sp := range blockseg.SpansFromIndices(indices, maxSamples) {
+		for _, sp := range blockseg.SpansFromIndices(indices, ^uint64(0)) {
 			samples := make([]int16, sp.Count)
 			for offset := uint64(0); offset < sp.Count; offset++ {
 				samples[offset] = indexed[sp.Start+offset]
 			}
-			chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
+			appendChunkByTime(chunkMap, domain.ColumnChunk{
 				ChannelID:  chID,
 				DataType:   domain.DataTypeADC_RAW_INT16,
 				Samples:    samples,
 				StartIndex: sp.Start,
-			})
+			}, sampleRates[chID], blockDurationMs)
 		}
 	}
 
 	for chID, batches := range mt.typed {
-		maxSamples := maxSamplesByChannel[chID]
-		if maxSamples == 0 {
-			maxSamples = defaultMaxSamples
-		}
 		for _, tb := range batches.materialize() {
-			switch tb.DataType {
-			case domain.DataTypeFLOAT32:
-				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Float32), maxSamples) {
-					off := int(sp.Start - tb.StartIndex)
-					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-						ChannelID:  chID,
-						DataType:   domain.DataTypeFLOAT32,
-						Float32:    append([]float32(nil), tb.Float32[off:off+int(sp.Count)]...),
-						StartIndex: sp.Start,
-					})
-				}
-			case domain.DataTypeADC_RAW_INT16:
-				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int16), maxSamples) {
-					off := int(sp.Start - tb.StartIndex)
-					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-						ChannelID:  chID,
-						DataType:   domain.DataTypeADC_RAW_INT16,
-						Samples:    append([]int16(nil), tb.Int16[off:off+int(sp.Count)]...),
-						StartIndex: sp.Start,
-					})
-				}
-			case domain.DataTypeADC_RAW_INT24:
-				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int24), maxSamples) {
-					off := int(sp.Start - tb.StartIndex)
-					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-						ChannelID:  chID,
-						DataType:   domain.DataTypeADC_RAW_INT24,
-						Samples24:  append([]int32(nil), tb.Int24[off:off+int(sp.Count)]...),
-						StartIndex: sp.Start,
-					})
-				}
-			case domain.DataTypeFLOAT64:
-				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Float64), maxSamples) {
-					off := int(sp.Start - tb.StartIndex)
-					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-						ChannelID:  chID,
-						DataType:   domain.DataTypeFLOAT64,
-						Float64:    append([]float64(nil), tb.Float64[off:off+int(sp.Count)]...),
-						StartIndex: sp.Start,
-					})
-				}
-			case domain.DataTypeINT64:
-				for _, sp := range blockseg.SpansFromRange(tb.StartIndex, len(tb.Int64), maxSamples) {
-					off := int(sp.Start - tb.StartIndex)
-					chunkMap[sp.Start] = append(chunkMap[sp.Start], domain.ColumnChunk{
-						ChannelID:  chID,
-						DataType:   domain.DataTypeINT64,
-						Int64:      append([]int64(nil), tb.Int64[off:off+int(sp.Count)]...),
-						StartIndex: sp.Start,
-					})
-				}
-			default:
-				chunkMap[tb.StartIndex] = append(chunkMap[tb.StartIndex], tb.toColumnChunk(chID))
-			}
+			appendChunkByTime(chunkMap, tb.toColumnChunk(chID), sampleRates[chID], blockDurationMs)
 		}
 	}
 
@@ -481,12 +419,12 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 	sort.Slice(blockStarts, func(i, j int) bool { return blockStarts[i] < blockStarts[j] })
 
 	for _, blockStart := range blockStarts {
-		chunks := chunkMap[blockStart]
-		sort.Slice(chunks, func(i, j int) bool { return chunks[i].ChannelID < chunks[j].ChannelID })
-		if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
-			writer.Close()
-			memtableLogger.Error("write block failed", "block_start", blockStart, "err", err)
-			return "", fmt.Errorf("write block: %w", err)
+		for _, chunks := range blockseg.GroupByUniqueChannel(chunkMap[blockStart]) {
+			if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
+				writer.Close()
+				memtableLogger.Error("write block failed", "block_start", blockStart, "err", err)
+				return "", fmt.Errorf("write block: %w", err)
+			}
 		}
 	}
 
@@ -497,6 +435,33 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 
 	memtableLogger.Info("memtable flushed", "study_id", mt.studyID, "blocks", writer.BlockCount(), "output_path", outputPath)
 	return outputPath, nil
+}
+
+func appendChunkByTime(chunkMap map[uint64][]domain.ColumnChunk, chunk domain.ColumnChunk, sampleRate float64, blockDurationMs uint32) {
+	total := domain.ColumnChunkCount(chunk)
+	for _, timed := range blockseg.TimeSpansFromRange(chunk.StartIndex, total, blockDurationMs, sampleRate) {
+		off := int(timed.Start - chunk.StartIndex)
+		part := sliceMemTableChunk(chunk, off, off+int(timed.Count))
+		part.StartIndex = timed.Start
+		chunkMap[timed.WindowStartUS] = append(chunkMap[timed.WindowStartUS], part)
+	}
+}
+
+func sliceMemTableChunk(chunk domain.ColumnChunk, from, to int) domain.ColumnChunk {
+	out := domain.ColumnChunk{ChannelID: chunk.ChannelID, DataType: chunk.DataType}
+	switch chunk.DataType {
+	case domain.DataTypeADC_RAW_INT16:
+		out.Samples = append([]int16(nil), chunk.Samples[from:to]...)
+	case domain.DataTypeADC_RAW_INT24:
+		out.Samples24 = append([]int32(nil), chunk.Samples24[from:to]...)
+	case domain.DataTypeFLOAT32:
+		out.Float32 = append([]float32(nil), chunk.Float32[from:to]...)
+	case domain.DataTypeFLOAT64:
+		out.Float64 = append([]float64(nil), chunk.Float64[from:to]...)
+	case domain.DataTypeINT64:
+		out.Int64 = append([]int64(nil), chunk.Int64[from:to]...)
+	}
+	return out
 }
 
 // Clear resets the memtable
