@@ -22,7 +22,7 @@ func openMetaDB(basePath string) (*sqliteinfra.Handle, error) {
 		return nil, err
 	}
 
-	if err := migrate(ctx, db); err != nil {
+	if err := initializeSchema(ctx, db); err != nil {
 		db.Close()
 		return nil, err
 	}

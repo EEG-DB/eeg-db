@@ -260,7 +260,7 @@ func TestMemTableManagerFlushEmpty(t *testing.T) {
 	assert.Empty(t, path)
 }
 
-func TestOutOfOrderContinuousRetryDoesNotRegressNextIndex(t *testing.T) {
+func TestExplicitZeroIndexDoesNotAppendAfterContinuousWrite(t *testing.T) {
 	mm := NewMemTableManager(nil, t.TempDir(), 1024*1024, 0, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	_, err := mm.WriteContinuousBatch("study", 0, 100, domain.DataTypeADC_RAW_INT16, []int16{1, 2})
 	require.NoError(t, err)
@@ -272,12 +272,12 @@ func TestOutOfOrderContinuousRetryDoesNotRegressNextIndex(t *testing.T) {
 	found := false
 	for _, chunk := range chunks {
 		for i, value := range chunk.Samples {
-			if chunk.StartIndex+uint64(i) == 102 && value == 9 {
+			if chunk.StartIndex+uint64(i) == 0 && value == 9 {
 				found = true
 			}
 		}
 	}
-	assert.True(t, found, "auto-indexed sample should follow the highest uploaded end index")
+	assert.True(t, found, "zero must remain an explicit sample index")
 }
 
 func TestMemTableFlushAlignsDifferentSampleRatesByTime(t *testing.T) {

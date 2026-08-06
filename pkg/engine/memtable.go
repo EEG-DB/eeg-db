@@ -55,20 +55,8 @@ func NewMemTable(studyID string, maxSize int64) *MemTable {
 	}
 }
 
-// Write adds a single sample to the memtable. A zero index retains the legacy
-// direct-MemTable append behavior; database writes use WriteAt for explicit
-// zero-based indices.
+// Write adds a single sample at an explicit zero-based index.
 func (mt *MemTable) Write(channelID uint16, sampleIndex uint64, value int16) {
-	mt.mu.Lock()
-	defer mt.mu.Unlock()
-	if sampleIndex == 0 {
-		sampleIndex = mt.nextIndex[channelID]
-	}
-	mt.writeAtLocked(channelID, sampleIndex, value)
-}
-
-// WriteAt writes at an explicit zero-based sample index.
-func (mt *MemTable) WriteAt(channelID uint16, sampleIndex uint64, value int16) {
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
 	mt.writeAtLocked(channelID, sampleIndex, value)
@@ -95,17 +83,6 @@ func (mt *MemTable) writeAtLocked(channelID uint16, sampleIndex uint64, value in
 		mt.maxIndex = sampleIndex
 	}
 	mt.hasData = true
-}
-
-// ResolveSampleIndex returns the index that Write will use for a sample. It is
-// used to put the same index into WAL before mutating the memtable.
-func (mt *MemTable) ResolveSampleIndex(channelID uint16, sampleIndex uint64) uint64 {
-	mt.mu.RLock()
-	defer mt.mu.RUnlock()
-	if sampleIndex == 0 {
-		return mt.nextIndex[channelID]
-	}
-	return sampleIndex
 }
 
 // WriteBatch adds multiple samples with explicit indices.
@@ -396,7 +373,7 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 	}
 
 	memtableLogger.Info("flushing memtable", "study_id", mt.studyID, "output_path", outputPath)
-	writer, err := sstable.NewTimeAlignedWriterWithCodecLossyParams(outputPath, blockDurationMs, blockCodec, lossyCodec, lossyParams)
+	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, blockDurationMs, blockCodec, lossyCodec, lossyParams)
 	if err != nil {
 		memtableLogger.Error("create sstable writer failed", "output_path", outputPath, "err", err)
 		return "", fmt.Errorf("create sstable writer: %w", err)

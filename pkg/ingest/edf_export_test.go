@@ -41,8 +41,7 @@ func createTestSSTable(t *testing.T, dir string, channels []domain.ChannelDef, s
 		}
 	}
 
-	blockStartUs := int64(1705312200 * 1e6) // 2024-01-15 10:30:00 UTC
-	err = writer.WriteBlock(blockStartUs, chunks)
+	err = writer.WriteBlock(0, chunks)
 	require.NoError(t, err)
 
 	err = writer.Close()

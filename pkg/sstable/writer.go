@@ -13,11 +13,6 @@ import (
 
 var writerLogger = logging.L("sstable.writer")
 
-// FileFlagTimeAlignedBlocks means BlockStartIndex stores a Study-relative
-// microsecond window start. Chunk offsets remain in each channel's sample-index
-// domain and are reconstructed using that channel's sample rate.
-const FileFlagTimeAlignedBlocks uint8 = 1 << 0
-
 // Writer writes SSTable files
 type Writer struct {
 	path             string
@@ -52,22 +47,10 @@ func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec eegco
 
 // NewWriterWithCodecLossyParams creates a writer with explicit lossy parameters (e.g. UVPrecision).
 func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
-	return newWriter(path, blockDurationMs, codec, lossy, params, false)
+	return newWriter(path, blockDurationMs, codec, lossy, params)
 }
 
-// NewTimeAlignedWriterWithCodec creates a writer whose blocks share a unified
-// time axis across channels with different sample rates.
-func NewTimeAlignedWriterWithCodec(path string, blockDurationMs uint32, codec eegcodec.BlockCodec) (*Writer, error) {
-	return newWriter(path, blockDurationMs, codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), true)
-}
-
-// NewTimeAlignedWriterWithCodecLossyParams is the time-aligned counterpart of
-// NewWriterWithCodecLossyParams.
-func NewTimeAlignedWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
-	return newWriter(path, blockDurationMs, codec, lossy, params, true)
-}
-
-func newWriter(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, timeAligned bool) (*Writer, error) {
+func newWriter(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -97,10 +80,6 @@ func newWriter(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, l
 	}
 	copy(w.header.Magic[:], domain.SSTableMagic)
 	w.header.Version = domain.SSTableVersion
-	if timeAligned {
-		w.header.Flags |= FileFlagTimeAlignedBlocks
-	}
-
 	headerBuf := w.header.Serialize()
 	if _, err := file.Write(headerBuf); err != nil {
 		file.Close()
@@ -309,17 +288,7 @@ func (w *Writer) chunkStartOffset(chunk domain.ColumnChunk, blockStart int64) (u
 	if blockStart < 0 {
 		return 0, fmt.Errorf("negative block start: %d", blockStart)
 	}
-	base := uint64(blockStart)
-	if w.header.Flags&FileFlagTimeAlignedBlocks == 0 {
-		// Preserve the legacy format's behavior: callers historically used either
-		// a sample index or an absolute timestamp as the physical block key. When
-		// the chunk index preceded that key, the encoded offset was simply zero.
-		if chunk.StartIndex < base {
-			return 0, nil
-		}
-		return uint32(chunk.StartIndex - base), nil
-	}
-	base = blockseg.FirstSampleAtOrAfterTime(uint64(blockStart), w.sampleRateForChannel(chunk.ChannelID))
+	base := blockseg.FirstSampleAtOrAfterTime(uint64(blockStart), w.sampleRateForChannel(chunk.ChannelID))
 	if chunk.StartIndex < base {
 		return 0, fmt.Errorf("chunk %d starts before block base %d", chunk.ChannelID, base)
 	}

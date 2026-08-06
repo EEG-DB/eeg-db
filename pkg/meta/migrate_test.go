@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMigrateCreatesSchema(t *testing.T) {
+func TestInitializeSchemaCreatesCurrentSchema(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "meta.db")
 
@@ -19,7 +19,7 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	require.NoError(t, migrate(context.Background(), db))
+	require.NoError(t, initializeSchema(context.Background(), db))
 
 	var version int
 	require.NoError(t, db.QueryRowContext(context.Background(), `PRAGMA user_version`).Scan(&version))
@@ -74,10 +74,10 @@ func TestMigrateCreatesSchema(t *testing.T) {
 	).Scan(&foreignKeyCount))
 	assert.Equal(t, 0, foreignKeyCount)
 
-	require.NoError(t, migrate(context.Background(), db))
+	require.NoError(t, initializeSchema(context.Background(), db))
 }
 
-func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
+func TestInitializeSchemaRejectsExistingSchemaVersion(t *testing.T) {
 	db, err := sqliteinfra.Open(context.Background(), filepath.Join(t.TempDir(), "meta.db"), sqliteinfra.Options{})
 	require.NoError(t, err)
 	defer db.Close()
@@ -85,51 +85,11 @@ func TestMigrateRejectsUnknownSchemaVersion(t *testing.T) {
 	_, err = db.ExecContext(context.Background(), `PRAGMA user_version = 99`)
 	require.NoError(t, err)
 
-	err = migrate(context.Background(), db)
+	err = initializeSchema(context.Background(), db)
 	require.ErrorContains(t, err, "unsupported metadata schema version 99")
 }
 
-func TestMigrateAddsDeletionStateToVersionTwo(t *testing.T) {
-	db, err := sqliteinfra.Open(context.Background(), filepath.Join(t.TempDir(), "meta.db"), sqliteinfra.Options{})
-	require.NoError(t, err)
-	defer db.Close()
-	_, err = db.ExecContext(context.Background(), `
-		CREATE TABLE studies (study_id TEXT PRIMARY KEY);
-		CREATE TABLE study_sstable_files (study_id TEXT, file_path TEXT);
-		PRAGMA user_version = 2`)
-	require.NoError(t, err)
-
-	require.NoError(t, migrate(context.Background(), db))
-
-	var columns int
-	require.NoError(t, db.QueryRowContext(context.Background(),
-		`SELECT COUNT(*) FROM pragma_table_info('studies') WHERE name = 'deletion_state'`,
-	).Scan(&columns))
-	assert.Equal(t, 1, columns)
-	require.NoError(t, db.QueryRowContext(context.Background(),
-		`SELECT COUNT(*) FROM pragma_table_info('study_sstable_files') WHERE name = 'max_write_sequence'`,
-	).Scan(&columns))
-	assert.Equal(t, 1, columns)
-}
-
-func TestMigrateAddsWriteSequenceToVersionThree(t *testing.T) {
-	db, err := sqliteinfra.Open(context.Background(), filepath.Join(t.TempDir(), "meta.db"), sqliteinfra.Options{})
-	require.NoError(t, err)
-	defer db.Close()
-	_, err = db.ExecContext(context.Background(), `
-		CREATE TABLE study_sstable_files (study_id TEXT, file_path TEXT);
-		PRAGMA user_version = 3`)
-	require.NoError(t, err)
-
-	require.NoError(t, migrate(context.Background(), db))
-	var columns int
-	require.NoError(t, db.QueryRowContext(context.Background(),
-		`SELECT COUNT(*) FROM pragma_table_info('study_sstable_files') WHERE name = 'max_write_sequence'`,
-	).Scan(&columns))
-	assert.Equal(t, 1, columns)
-}
-
-func TestNewStoreRunsMigrate(t *testing.T) {
+func TestNewStoreInitializesSchema(t *testing.T) {
 	dir := t.TempDir()
 	store := newStoreForTest(t, dir)
 

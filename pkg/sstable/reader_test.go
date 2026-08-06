@@ -194,7 +194,7 @@ func TestTimeAlignedBlockRestoresPerChannelSampleIndices(t *testing.T) {
 		{ChannelID: 0, Label: "slow", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 250},
 		{ChannelID: 1, Label: "fast", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
 	}
-	writer, err := NewTimeAlignedWriterWithCodec(path, 1000, eegcodec.BlockCodecLZ4)
+	writer, err := NewWriterWithCodec(path, 1000, eegcodec.BlockCodecLZ4)
 	require.NoError(t, err)
 	require.NoError(t, writer.WriteChannelDirectory(channels))
 	require.NoError(t, writer.WriteBlock(1_000_000, []domain.ColumnChunk{
@@ -206,7 +206,6 @@ func TestTimeAlignedBlockRestoresPerChannelSampleIndices(t *testing.T) {
 	reader, err := NewReader(path)
 	require.NoError(t, err)
 	defer reader.Close()
-	assert.NotZero(t, reader.Header().Flags&FileFlagTimeAlignedBlocks)
 	slow, err := reader.ReadChannelChunks(0)
 	require.NoError(t, err)
 	fast, err := reader.ReadChannelChunks(1)

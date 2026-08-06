@@ -196,9 +196,9 @@ func TestSSTableRefLessPrefersLogicalSequenceOverCreationTime(t *testing.T) {
 	staleCompactionOutput := SSTableRef{FilePath: "compact.edb", MaxWriteSequence: 20, CreatedAt: time.Unix(20, 0)}
 	assert.True(t, SSTableRefLess(staleCompactionOutput, newerLogicalWrite))
 	assert.False(t, SSTableRefLess(newerLogicalWrite, staleCompactionOutput))
-	legacy := SSTableRef{FilePath: "legacy.edb", CreatedAt: time.Unix(30, 0)}
-	assert.True(t, SSTableRefLess(legacy, staleCompactionOutput))
-	assert.False(t, SSTableRefLess(staleCompactionOutput, legacy))
+	baseGeneration := SSTableRef{FilePath: "import.edb", CreatedAt: time.Unix(30, 0)}
+	assert.True(t, SSTableRefLess(baseGeneration, staleCompactionOutput))
+	assert.False(t, SSTableRefLess(staleCompactionOutput, baseGeneration))
 }
 
 func TestStudyBasic(t *testing.T) {

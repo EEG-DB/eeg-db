@@ -413,7 +413,7 @@ github.com/eegdb/eegdb-codec
 pkg/db/                    storage lifecycle and database operations
 pkg/engine/                WAL, MemTable, ring buffer, compaction engine
 pkg/ingest/                EDF/BDF import/export and validation
-pkg/meta/                  SQLite metadata, indexes, event index, migrations
+pkg/meta/                  SQLite metadata, indexes, event index, schema initialization
 pkg/query/                 downsampling and query helpers
 pkg/sstable/               SSTable reader/writer, bloom, bundle decoding
 ../eegdb_client_py/        Python GUI/CLI client, HTTP demo, PyTorch example

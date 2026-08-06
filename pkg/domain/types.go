@@ -220,17 +220,9 @@ type SSTableRef struct {
 	Tombstone        bool      `json:"tombstone,omitempty"`
 }
 
-// SSTableRefLess orders immutable generations from oldest to newest. Files
-// produced by WAL-backed writes use their logical sequence; legacy/imported
-// files without one retain the wall-clock fallback for compatibility.
+// SSTableRefLess orders immutable generations from oldest to newest.
 func SSTableRefLess(a, b SSTableRef) bool {
 	if a.MaxWriteSequence != b.MaxWriteSequence {
-		if a.MaxWriteSequence == 0 {
-			return true
-		}
-		if b.MaxWriteSequence == 0 {
-			return false
-		}
 		return a.MaxWriteSequence < b.MaxWriteSequence
 	}
 	if !a.CreatedAt.Equal(b.CreatedAt) {

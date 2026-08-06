@@ -75,7 +75,7 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, domain.SSTableFileExt))
 	}
 
-	writer, err := sstable.NewTimeAlignedWriterWithCodecLossyParams(outputPath, imp.maxBlockDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
+	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, imp.maxBlockDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}

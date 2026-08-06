@@ -395,15 +395,10 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 				return nil, fmt.Errorf("chunk CRC mismatch")
 			}
 
-			var chunkAbsStart uint64
-			if r.header.Flags&FileFlagTimeAlignedBlocks != 0 {
-				if bh.BlockStartIndex < 0 {
-					return nil, fmt.Errorf("negative time-aligned block start")
-				}
-				chunkAbsStart = blockseg.FirstSampleAtOrAfterTime(uint64(bh.BlockStartIndex), sampleRateForChannel(r.channels, channelID)) + uint64(ch.SampleStartOffset)
-			} else {
-				chunkAbsStart = uint64(bh.BlockStartIndex) + uint64(ch.SampleStartOffset)
+			if bh.BlockStartIndex < 0 {
+				return nil, fmt.Errorf("negative time-aligned block start")
 			}
+			chunkAbsStart := blockseg.FirstSampleAtOrAfterTime(uint64(bh.BlockStartIndex), sampleRateForChannel(r.channels, channelID)) + uint64(ch.SampleStartOffset)
 			chunkAbsEnd := chunkAbsStart + uint64(ch.NumSamples)
 			if queryEnd > 0 && chunkAbsStart >= queryEnd {
 				return nil, nil

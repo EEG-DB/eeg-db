@@ -33,12 +33,15 @@ func TestCompactStudyL0MergesContiguousFiles(t *testing.T) {
 	},
 	}
 
-	outPath, newRef, removed, err := CompactStudyL0(
+	result, err := CompactStudyL0Files(
 		study,
 		filepath.Join(root, "compact"),
 		eegcodec.BlockCodec(255),
+		0,
 	)
 	require.NoError(t, err)
+	require.Len(t, result.NewRefs, 1)
+	outPath, newRef, removed := result.NewRefs[0].FilePath, result.NewRefs[0], result.Removed
 	require.FileExists(t, outPath)
 	assert.Equal(t, 1, newRef.Level)
 	assert.Equal(t, domain.IndexRange{Start: 0, End: 5}, newRef.IndexRange)
@@ -74,8 +77,10 @@ func TestCompactStudyL1ProducesL2(t *testing.T) {
 	},
 	}
 
-	outPath, newRef, removed, err := CompactStudyL1(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
+	result, err := CompactStudyL1Files(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd, 0)
 	require.NoError(t, err)
+	require.Len(t, result.NewRefs, 1)
+	outPath, newRef, removed := result.NewRefs[0].FilePath, result.NewRefs[0], result.Removed
 	require.FileExists(t, outPath)
 	assert.Equal(t, 2, newRef.Level)
 	assert.Len(t, removed, 2)
@@ -111,7 +116,7 @@ func TestCompactStudyAlignsMixedRatesByTime(t *testing.T) {
 	}
 	write := func(name string, blockStartUS, fastStart, slowStart uint64, fast, slow []int16) string {
 		path := filepath.Join(root, name)
-		writer, err := sstable.NewTimeAlignedWriterWithCodec(path, 1000, eegcodec.BlockCodecZstd)
+		writer, err := sstable.NewWriterWithCodec(path, 1000, eegcodec.BlockCodecZstd)
 		require.NoError(t, err)
 		require.NoError(t, writer.WriteChannelDirectory(channels))
 		require.NoError(t, writer.WriteBlock(int64(blockStartUS), []domain.ColumnChunk{
@@ -134,7 +139,6 @@ func TestCompactStudyAlignsMixedRatesByTime(t *testing.T) {
 	reader, err := sstable.NewReader(result.NewRefs[0].FilePath)
 	require.NoError(t, err)
 	defer reader.Close()
-	assert.NotZero(t, reader.Header().Flags&sstable.FileFlagTimeAlignedBlocks)
 	assert.Equal(t, 2, reader.BlockCount())
 	fast, err := reader.ReadChannelByIndex(0, 0, 8)
 	require.NoError(t, err)
@@ -162,8 +166,10 @@ func TestCompactStudyPreservesGapsAndInt64(t *testing.T) {
 		tableRef(first, 0, 0, 2, time.Unix(1, 0)),
 		tableRef(second, 0, 10, 12, time.Unix(2, 0)),
 	}}
-	out, _, _, err := CompactStudyL0(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
+	result, err := CompactStudyL0Files(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd, 0)
 	require.NoError(t, err)
+	require.Len(t, result.NewRefs, 1)
+	out := result.NewRefs[0].FilePath
 	reader, err := sstable.NewReader(out)
 	require.NoError(t, err)
 	defer reader.Close()
@@ -194,23 +200,23 @@ func TestCompactStudyLevelNoOpAndEmptyRange(t *testing.T) {
 		{FilePath: table, Level: 0, Tombstone: true},
 	},
 	}
-	outPath, _, removed, err := CompactStudyL0(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
+	result, err := CompactStudyL0Files(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd, 0)
 	require.ErrorContains(t, err, "stat compaction input")
 	study.SSTableFiles = []domain.SSTableRef{tableRef(table, 0, 0, 1, time.Now())}
-	outPath, _, removed, err = CompactStudyL0(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd)
+	result, err = CompactStudyL0Files(study, filepath.Join(root, "compact"), eegcodec.BlockCodecZstd, 0)
 	require.NoError(t, err)
-	assert.Empty(t, outPath)
-	assert.Empty(t, removed)
+	assert.Empty(t, result.NewRefs)
+	assert.Empty(t, result.Removed)
 
 	second := writeInt16Table(t, root, "empty-range.edb", channels, 1, []int16{2})
 	study.SSTableFiles = []domain.SSTableRef{
 		tableRef(table, 0, 0, 0, time.Unix(1, 0)),
 		tableRef(second, 0, 0, 0, time.Unix(2, 0)),
 	}
-	outPath, _, removed, err = CompactStudyL0(study, filepath.Join(root, "empty"), eegcodec.BlockCodecZstd)
+	result, err = CompactStudyL0Files(study, filepath.Join(root, "empty"), eegcodec.BlockCodecZstd, 0)
 	require.NoError(t, err)
-	assert.Empty(t, outPath)
-	assert.Empty(t, removed)
+	assert.Empty(t, result.NewRefs)
+	assert.Empty(t, result.Removed)
 	entries, err := os.ReadDir(filepath.Join(root, "empty"))
 	require.NoError(t, err)
 	assert.Empty(t, entries)

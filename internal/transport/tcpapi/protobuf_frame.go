@@ -143,9 +143,6 @@ func WriteProtobufEnvelope(w io.Writer, envelope *protocolv1.Envelope) error {
 	if envelope == nil || envelope.GetBody() == nil {
 		return fmt.Errorf("envelope body is required")
 	}
-	if envelope.ProtocolVersion == 0 {
-		envelope.ProtocolVersion = ProtobufProtocolVersion
-	}
 	if envelope.GetProtocolVersion() != ProtobufProtocolVersion {
 		return fmt.Errorf("unsupported protocol version %d", envelope.GetProtocolVersion())
 	}

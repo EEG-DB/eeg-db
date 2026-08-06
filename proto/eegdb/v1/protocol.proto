@@ -4,8 +4,7 @@ package eegdb.v1;
 
 option go_package = "github.com/eegdb/eegdb/internal/gen/eegdb/v1;protocolv1";
 
-// EEGDB TCP protocol v1 is intentionally incompatible with every earlier
-// hand-written TCP payload. The TCP frame is:
+// The EEGDB TCP frame is:
 //   "EDB" | envelope_length:uint32-le | Envelope | crc32c:uint32-le
 // CRC32C covers the magic, encoded length, and raw Envelope bytes.
 

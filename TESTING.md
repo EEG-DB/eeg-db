@@ -63,7 +63,7 @@ Phase 1 起，Study 元数据与属性索引持久化在 **`{dataDir}/meta/meta.
 - 启动时扫描目录、自动 JSON 导入
 - 基于 JSON 文件 + 内存倒排索引的测试夹具
 
-`pkg/meta` 测试统一用 **`t.TempDir()`** 建库，`migrate()` 在单个事务中创建当前完整元数据 Schema，并通过 SQLite `user_version` 标记基线版本。参见 `pkg/meta/migrate_test.go`、`store_test.go`。
+`pkg/meta` 测试统一用 **`t.TempDir()`** 建库，`initializeSchema()` 在单个事务中创建当前完整元数据 Schema，并通过 SQLite `user_version` 标记当前版本。参见 `pkg/meta/migrate_test.go`、`store_test.go`。
 
 #### 单测数据目录布局
 
@@ -97,7 +97,7 @@ testdata/                 # 可选
 
 | 包 | 测试文件 | 覆盖要点 |
 |----|----------|----------|
-| `pkg/meta` | `store_test.go`, `store_get_all_test.go`, `index_test.go`, `migrate_test.go` | CRUD、持久化、`FindStudies` AND 语义、schema 迁移 |
+| `pkg/meta` | `store_test.go`, `store_get_all_test.go`, `index_test.go`, `migrate_test.go` | CRUD、持久化、`FindStudies` AND 语义、Schema 初始化 |
 | `pkg/db` | `db_test.go`, `database_resilience_test.go`, `wal_recovery_integration_test.go` | 实时写入/flush/查询、EDF 导入、重开持久化、**WAL 恢复**、**WriteSampleBatch** |
 | `pkg/engine` | `wal_test.go`, `memtable_test.go`, `memtable_manager_lifecycle_test.go` | WAL 读写恢复、**Checkpoint 后序列号单调**、MemTable flush |
 | `pkg/sstable` | `sstable_test.go`, `reader_test.go` | 布局往返、多 Block、CRC、按 index 读取 |

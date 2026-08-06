@@ -177,7 +177,7 @@ CREATE INDEX IF NOT EXISTS idx_quality_summaries_study
     ON quality_summaries(study_id);
 `
 
-func migrate(ctx context.Context, db *sqliteinfra.Handle) error {
+func initializeSchema(ctx context.Context, db *sqliteinfra.Handle) error {
 	var userVersion int
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVersion); err != nil {
 		return fmt.Errorf("read user_version: %w", err)
@@ -185,37 +185,6 @@ func migrate(ctx context.Context, db *sqliteinfra.Handle) error {
 
 	if userVersion == schemaVersion {
 		return nil
-	}
-	if userVersion == 2 {
-		return db.Update(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx,
-				`ALTER TABLE studies ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'`,
-			); err != nil {
-				return fmt.Errorf("add study deletion state: %w", err)
-			}
-			if _, err := tx.ExecContext(ctx,
-				`ALTER TABLE study_sstable_files ADD COLUMN max_write_sequence INTEGER NOT NULL DEFAULT 0`,
-			); err != nil {
-				return fmt.Errorf("add SSTable write sequence: %w", err)
-			}
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
-				return fmt.Errorf("set metadata schema version: %w", err)
-			}
-			return nil
-		})
-	}
-	if userVersion == 3 {
-		return db.Update(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx,
-				`ALTER TABLE study_sstable_files ADD COLUMN max_write_sequence INTEGER NOT NULL DEFAULT 0`,
-			); err != nil {
-				return fmt.Errorf("add SSTable write sequence: %w", err)
-			}
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)); err != nil {
-				return fmt.Errorf("set metadata schema version: %w", err)
-			}
-			return nil
-		})
 	}
 	if userVersion != 0 {
 		return fmt.Errorf("unsupported metadata schema version %d; expected %d", userVersion, schemaVersion)

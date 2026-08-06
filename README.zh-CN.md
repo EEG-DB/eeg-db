@@ -358,7 +358,7 @@ github.com/eegdb/eegdb-codec
 pkg/db/                    public DB API、导入导出、compaction、GC
 pkg/engine/                WAL、MemTable、ring buffer、compaction engine
 pkg/ingest/                EDF/BDF 导入导出和校验
-pkg/meta/                  SQLite 元数据、索引、事件索引、migration
+pkg/meta/                  SQLite 元数据、索引、事件索引、Schema 初始化
 pkg/query/                 降采样和查询 helper
 pkg/sstable/               SSTable reader/writer、bloom、bundle decoding
 ../eegdb_client_py/        Python GUI/CLI client、HTTP demo、PyTorch 示例

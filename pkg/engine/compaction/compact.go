@@ -31,22 +31,8 @@ type Result struct {
 	Removed []string
 }
 
-// CompactStudyL0 merges level-0 SSTables for a study into a single L1 file.
-// Returns empty outPath when compaction is not needed (<2 L0 files).
-func CompactStudyL0(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
-	result, err := CompactStudyL0Files(study, outDir, blockCodec, 0)
-	return legacyResult(result, err)
-}
-
-// CompactStudyL1 merges level-1 SSTables for a study into a single L2 file.
-// Returns empty outPath when compaction is not needed (<2 L1 files).
-func CompactStudyL1(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec) (outPath string, newRef domain.SSTableRef, removed []string, err error) {
-	result, err := CompactStudyL1Files(study, outDir, blockCodec, 0)
-	return legacyResult(result, err)
-}
-
 // CompactStudyL0Files compacts L0 and splits outputs after targetFileSize bytes.
-// A non-positive target keeps the historical single-output behavior.
+// A non-positive target writes a single output file.
 func CompactStudyL0Files(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64) (Result, error) {
 	return compactStudyLevel(study, outDir, blockCodec, targetFileSize, 0, 1)
 }
@@ -54,13 +40,6 @@ func CompactStudyL0Files(study *storage.StudyRecord, outDir string, blockCodec e
 // CompactStudyL1Files compacts L1 and splits outputs after targetFileSize bytes.
 func CompactStudyL1Files(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64) (Result, error) {
 	return compactStudyLevel(study, outDir, blockCodec, targetFileSize, 1, 2)
-}
-
-func legacyResult(result Result, err error) (string, domain.SSTableRef, []string, error) {
-	if err != nil || len(result.NewRefs) == 0 {
-		return "", domain.SSTableRef{}, result.Removed, err
-	}
-	return result.NewRefs[0].FilePath, result.NewRefs[0], result.Removed, nil
 }
 
 func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64, srcLevel, dstLevel int) (Result, error) {
@@ -268,7 +247,7 @@ func newOutputSet(studyID, outDir string, dstLevel int, channels []domain.Channe
 
 func (o *outputSet) open() error {
 	path := filepath.Join(o.outDir, fmt.Sprintf("%s_L%d_%d_p%04d%s", o.studyID, o.dstLevel, o.stamp, o.part, domain.SSTableFileExt))
-	writer, err := sstable.NewTimeAlignedWriterWithCodec(path, o.blockDurationMs, o.blockCodec)
+	writer, err := sstable.NewWriterWithCodec(path, o.blockDurationMs, o.blockCodec)
 	if err != nil {
 		return err
 	}

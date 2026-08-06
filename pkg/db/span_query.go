@@ -8,7 +8,7 @@ import (
 
 // QueryChannelSpansByIndex reads int16 samples while preserving gaps as
 // separate contiguous spans. Use QueryChannelByIndex when only flattened
-// values are needed for backward compatibility.
+// values are needed.
 func (db *Database) QueryChannelSpansByIndex(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64) ([]domain.SampleSpan[int16], error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

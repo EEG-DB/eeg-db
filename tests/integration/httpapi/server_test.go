@@ -777,7 +777,7 @@ func TestAPIImportEDFPathRouteRemoved(t *testing.T) {
 	_, _ = fw.Write(data)
 	writer.Close()
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/legacy/import", &b)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/removed-route/import", &b)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rr := httptest.NewRecorder()
 	server.Server.Handler().ServeHTTP(rr, req)

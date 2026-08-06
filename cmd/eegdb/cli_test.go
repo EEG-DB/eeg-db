@@ -134,7 +134,7 @@ func TestParseCLITokenDatabaseScopeIsExplicit(t *testing.T) {
 	assert.Equal(t, "lab", database.databaseName)
 }
 
-func TestParseCLIRejectsInvalidAndLegacyArguments(t *testing.T) {
+func TestParseCLIRejectsInvalidArguments(t *testing.T) {
 	tests := [][]string{
 		{"-query", "-study", "study-1"},
 		{"query", "--study", "study-1"},
