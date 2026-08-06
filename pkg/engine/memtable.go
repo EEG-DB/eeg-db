@@ -21,21 +21,23 @@ type MemTableRecord struct {
 	ChannelID   uint16
 	SampleIndex uint64 // per-channel sample index (0-based)
 	Value       int16
+	writeOrder  uint64
 }
 
 // MemTable holds in-memory data before flushing to SSTable
 type MemTable struct {
-	studyID   string
-	records   map[uint16][]MemTableRecord // channelID -> sorted records
-	typed     map[uint16]*TypedBatchSkipList
-	mu        sync.RWMutex
-	size      int64 // approximate size in bytes
-	maxSize   int64
-	createdAt time.Time
-	minIndex  uint64
-	maxIndex  uint64
-	hasData   bool
-	nextIndex map[uint16]uint64 // channelID -> next expected sample index
+	studyID    string
+	records    map[uint16][]MemTableRecord // channelID -> sorted records
+	typed      map[uint16]*TypedBatchSkipList
+	mu         sync.RWMutex
+	size       int64 // approximate size in bytes
+	maxSize    int64
+	createdAt  time.Time
+	minIndex   uint64
+	maxIndex   uint64
+	hasData    bool
+	nextIndex  map[uint16]uint64 // channelID -> next expected sample index
+	writeOrder uint64
 }
 
 // NewMemTable creates a new MemTable for a study
@@ -53,21 +55,34 @@ func NewMemTable(studyID string, maxSize int64) *MemTable {
 	}
 }
 
-// Write adds a single sample to the memtable.
-// If sampleIndex is 0, it auto-assigns the next available index for this channel.
+// Write adds a single sample to the memtable. A zero index retains the legacy
+// direct-MemTable append behavior; database writes use WriteAt for explicit
+// zero-based indices.
 func (mt *MemTable) Write(channelID uint16, sampleIndex uint64, value int16) {
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
-
 	if sampleIndex == 0 {
 		sampleIndex = mt.nextIndex[channelID]
 	}
+	mt.writeAtLocked(channelID, sampleIndex, value)
+}
+
+// WriteAt writes at an explicit zero-based sample index.
+func (mt *MemTable) WriteAt(channelID uint16, sampleIndex uint64, value int16) {
+	mt.mu.Lock()
+	defer mt.mu.Unlock()
+	mt.writeAtLocked(channelID, sampleIndex, value)
+}
+
+func (mt *MemTable) writeAtLocked(channelID uint16, sampleIndex uint64, value int16) {
+	mt.writeOrder++
 	mt.nextIndex[channelID] = sampleIndex + 1
 
 	rec := MemTableRecord{
 		ChannelID:   channelID,
 		SampleIndex: sampleIndex,
 		Value:       value,
+		writeOrder:  mt.writeOrder,
 	}
 
 	mt.records[channelID] = append(mt.records[channelID], rec)
@@ -103,10 +118,12 @@ func (mt *MemTable) WriteBatch(channelID uint16, sampleIndices []uint64, values 
 	defer mt.mu.Unlock()
 
 	for i := range sampleIndices {
+		mt.writeOrder++
 		rec := MemTableRecord{
 			ChannelID:   channelID,
 			SampleIndex: sampleIndices[i],
 			Value:       values[i],
+			writeOrder:  mt.writeOrder,
 		}
 		mt.records[channelID] = append(mt.records[channelID], rec)
 		mt.size += 14
@@ -141,7 +158,8 @@ func (mt *MemTable) WriteTypedContinuous(channelID uint16, startIndex uint64, da
 		tb = NewTypedBatchSkipList()
 		mt.typed[channelID] = tb
 	}
-	oldBytes, newBytes, err := tb.Insert(startIndex, dataType, data)
+	mt.writeOrder++
+	oldBytes, newBytes, err := tb.insertAtOrder(startIndex, dataType, data, mt.writeOrder)
 	if err != nil {
 		return err
 	}
@@ -244,11 +262,29 @@ func (mt *MemTable) ReadChannelRange(channelID uint16, start, end uint64) []MemT
 func (mt *MemTable) SnapshotChannelChunks(channelID uint16) []domain.ColumnChunk {
 	mt.mu.RLock()
 	defer mt.mu.RUnlock()
+	return mt.snapshotChannelChunksLocked(channelID)
+}
+
+func (mt *MemTable) snapshotChannelChunksLocked(channelID uint16) []domain.ColumnChunk {
 	var chunks []domain.ColumnChunk
-	if records := mt.records[channelID]; len(records) > 0 {
-		indexed := make(map[uint64]int16, len(records))
+	if records := mt.records[channelID]; len(records) > 0 || mt.typed[channelID] != nil {
+		type orderedValue struct {
+			value int16
+			order uint64
+		}
+		indexed := make(map[uint64]orderedValue, len(records))
 		for _, record := range records {
-			indexed[record.SampleIndex] = record.Value
+			indexed[record.SampleIndex] = orderedValue{record.Value, record.writeOrder}
+		}
+		if batches := mt.typed[channelID]; batches != nil && batches.dataType == domain.DataTypeADC_RAW_INT16 {
+			for _, node := range batches.buffersByWriteOrder() {
+				for i, value := range node.buffer.Int16 {
+					index := node.start + uint64(i)
+					if current, ok := indexed[index]; !ok || node.order > current.order {
+						indexed[index] = orderedValue{value, node.order}
+					}
+				}
+			}
 		}
 		indices := make([]uint64, 0, len(indexed))
 		for index := range indexed {
@@ -262,13 +298,13 @@ func (mt *MemTable) SnapshotChannelChunks(channelID uint16) []domain.ColumnChunk
 			}
 			values := make([]int16, end-i)
 			for j := i; j < end; j++ {
-				values[j-i] = indexed[indices[j]]
+				values[j-i] = indexed[indices[j]].value
 			}
 			chunks = append(chunks, domain.ColumnChunk{ChannelID: channelID, DataType: domain.DataTypeADC_RAW_INT16, StartIndex: indices[i], Samples: values})
 			i = end
 		}
 	}
-	if batches := mt.typed[channelID]; batches != nil {
+	if batches := mt.typed[channelID]; batches != nil && batches.dataType != domain.DataTypeADC_RAW_INT16 {
 		for _, run := range batches.materialize() {
 			chunks = append(chunks, run.toColumnChunk(channelID))
 		}
@@ -382,33 +418,16 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 	}
 
 	chunkMap := make(map[uint64][]domain.ColumnChunk)
-	for chID, recs := range mt.records {
-		indexed := make(map[uint64]int16, len(recs))
-		for _, rec := range recs {
-			indexed[rec.SampleIndex] = rec.Value
-		}
-		indices := make([]uint64, 0, len(indexed))
-		for index := range indexed {
-			indices = append(indices, index)
-		}
-		sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
-		for _, sp := range blockseg.SpansFromIndices(indices, ^uint64(0)) {
-			samples := make([]int16, sp.Count)
-			for offset := uint64(0); offset < sp.Count; offset++ {
-				samples[offset] = indexed[sp.Start+offset]
-			}
-			appendChunkByTime(chunkMap, domain.ColumnChunk{
-				ChannelID:  chID,
-				DataType:   domain.DataTypeADC_RAW_INT16,
-				Samples:    samples,
-				StartIndex: sp.Start,
-			}, sampleRates[chID], blockDurationMs)
-		}
+	channelIDs := make(map[uint16]struct{}, len(mt.records)+len(mt.typed))
+	for chID := range mt.records {
+		channelIDs[chID] = struct{}{}
 	}
-
-	for chID, batches := range mt.typed {
-		for _, tb := range batches.materialize() {
-			appendChunkByTime(chunkMap, tb.toColumnChunk(chID), sampleRates[chID], blockDurationMs)
+	for chID := range mt.typed {
+		channelIDs[chID] = struct{}{}
+	}
+	for chID := range channelIDs {
+		for _, chunk := range mt.snapshotChannelChunksLocked(chID) {
+			appendChunkByTime(chunkMap, chunk, sampleRates[chID], blockDurationMs)
 		}
 	}
 

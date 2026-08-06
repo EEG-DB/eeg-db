@@ -50,6 +50,16 @@ func typedBatchLevel(key uint64) int {
 }
 
 func (s *TypedBatchSkipList) Insert(startIndex uint64, dataType uint8, data interface{}) (oldBytes, newBytes int64, err error) {
+	return s.insert(startIndex, dataType, data, 0)
+}
+
+// insertAtOrder inserts a batch using the MemTable-wide write order. This lets
+// scalar and typed writes participate in the same last-write-wins ordering.
+func (s *TypedBatchSkipList) insertAtOrder(startIndex uint64, dataType uint8, data interface{}, order uint64) (oldBytes, newBytes int64, err error) {
+	return s.insert(startIndex, dataType, data, order)
+}
+
+func (s *TypedBatchSkipList) insert(startIndex uint64, dataType uint8, data interface{}, order uint64) (oldBytes, newBytes int64, err error) {
 	if s.dataType != 0 && s.dataType != dataType {
 		return 0, 0, fmt.Errorf("data type mismatch: have %d got %d", s.dataType, dataType)
 	}
@@ -65,11 +75,16 @@ func (s *TypedBatchSkipList) Insert(startIndex uint64, dataType uint8, data inte
 		}
 		update[i] = current
 	}
-	s.order++
+	if order == 0 {
+		s.order++
+		order = s.order
+	} else if order > s.order {
+		s.order = order
+	}
 	if existing := current.forward[0]; existing != nil && existing.start == startIndex {
 		oldBytes = existing.buffer.approxBytes()
 		existing.buffer = buffer
-		existing.order = s.order
+		existing.order = order
 		s.dataType = dataType
 		return oldBytes, buffer.approxBytes(), nil
 	}
@@ -80,7 +95,7 @@ func (s *TypedBatchSkipList) Insert(startIndex uint64, dataType uint8, data inte
 		}
 		s.level = level
 	}
-	node := &typedBatchNode{start: startIndex, order: s.order, buffer: buffer, forward: make([]*typedBatchNode, level)}
+	node := &typedBatchNode{start: startIndex, order: order, buffer: buffer, forward: make([]*typedBatchNode, level)}
 	for i := 0; i < level; i++ {
 		node.forward[i] = update[i].forward[i]
 		update[i].forward[i] = node

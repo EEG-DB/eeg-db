@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,6 +12,63 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWriteSampleCanOverwriteExplicitIndexZero(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}})
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 1))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 1, 2))
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 0, 9))
+
+	got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 2)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{9, 2}, got)
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	got, err = db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 2)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{9, 2}, got)
+}
+
+func TestMixedScalarAndContinuousWritesUseLastWriteWins(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}})
+	_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{1, 2, 3}})
+	require.NoError(t, err)
+	require.NoError(t, db.WriteSample(context.Background(), study.StudyID, 0, 1, 9))
+
+	got, err := db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 3)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{1, 9, 3}, got)
+	require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	got, err = db.QueryChannelByIndex(context.Background(), study.StudyID, 0, 0, 3)
+	require.NoError(t, err)
+	assert.Equal(t, []int16{1, 9, 3}, got)
+}
+
+func TestConcurrentCompactionsForStudyAreSerialized(t *testing.T) {
+	db := openTestDB(t)
+	study := mustCreateStudy(t, db, &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512}}})
+	for i := uint64(0); i < 2; i++ {
+		_, err := db.WriteContinuousBatch(context.Background(), study.StudyID, 0, i, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{int16(i + 1)}})
+		require.NoError(t, err)
+		require.NoError(t, db.FlushMemTable(context.Background(), study.StudyID))
+	}
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	var ready sync.WaitGroup
+	ready.Add(2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			ready.Done()
+			<-start
+			errs <- db.Maintenance().CompactStudy(context.Background(), study.StudyID)
+		}()
+	}
+	ready.Wait()
+	close(start)
+	require.NoError(t, <-errs)
+	require.NoError(t, <-errs)
+}
 
 func TestLogicalSequencePreventsStaleCompactionOutputOverwritingRetry(t *testing.T) {
 	db := openTestDB(t)

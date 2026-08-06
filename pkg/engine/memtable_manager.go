@@ -289,6 +289,15 @@ func (mm *MemTableManager) flushGeneration(studyID string, generation *memTableG
 
 // Write appends one int16 sample to the active MemTable.
 func (mm *MemTableManager) Write(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+	return mm.write(studyID, channelID, sampleIndex, value, false)
+}
+
+// WriteAt writes one int16 sample at an explicit zero-based index.
+func (mm *MemTableManager) WriteAt(studyID string, channelID uint16, sampleIndex uint64, value int16) error {
+	return mm.write(studyID, channelID, sampleIndex, value, true)
+}
+
+func (mm *MemTableManager) write(studyID string, channelID uint16, sampleIndex uint64, value int16, explicit bool) error {
 	state := mm.state(studyID, true)
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -296,7 +305,7 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, sampleIndex u
 		return err
 	}
 	resolvedIndex := sampleIndex
-	if resolvedIndex == 0 {
+	if !explicit && resolvedIndex == 0 {
 		resolvedIndex = state.nextIndex[channelID]
 	}
 	var sequence uint64
@@ -307,7 +316,7 @@ func (mm *MemTableManager) Write(studyID string, channelID uint16, sampleIndex u
 			return fmt.Errorf("wal write: %w", err)
 		}
 	}
-	state.active.table.Write(channelID, resolvedIndex, value)
+	state.active.table.WriteAt(channelID, resolvedIndex, value)
 	state.active.maxWALSequence = sequence
 	state.nextIndex[channelID] = resolvedIndex + 1
 	mm.rotateIfFullLocked(studyID, state)
@@ -489,7 +498,7 @@ func (mm *MemTableManager) Recover(studyID string, channels []domain.ChannelDef)
 			return err
 		}
 		if rec.DataType == 0 {
-			state.active.table.Write(rec.ChannelID, rec.SampleIndex, rec.Value)
+			state.active.table.WriteAt(rec.ChannelID, rec.SampleIndex, rec.Value)
 		} else if err := writeRecoveredTypedRecord(state.active.table, rec); err != nil {
 			state.mu.Unlock()
 			return err

@@ -2,7 +2,10 @@ package db
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
@@ -14,6 +17,10 @@ import (
 
 // CompactStudy merges eligible SSTables for one study.
 func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
+	studyLock := m.compactionLock(studyID)
+	studyLock.Lock()
+	defer studyLock.Unlock()
+
 	m.operationMu.RLock()
 	defer m.operationMu.RUnlock()
 
@@ -33,6 +40,18 @@ func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
 		return nil
 	}
 	return m.compactStudyAtLevel(ctx, studyID, 1, compaction.CompactStudyL1Files)
+}
+
+func (m *Maintenance) compactionLock(studyID string) *sync.Mutex {
+	m.compactionMu.Lock()
+	defer m.compactionMu.Unlock()
+	if m.studyCompactionLocks == nil {
+		m.studyCompactionLocks = make(map[string]*sync.Mutex)
+	}
+	if m.studyCompactionLocks[studyID] == nil {
+		m.studyCompactionLocks[studyID] = &sync.Mutex{}
+	}
+	return m.studyCompactionLocks[studyID]
 }
 
 func activeFilesAtLevel(refs []domain.SSTableRef, level int) int {
@@ -75,6 +94,12 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, s
 	if len(result.NewRefs) == 0 {
 		return nil
 	}
+	committed := false
+	defer func() {
+		if !committed {
+			m.cleanupCompactionOutputs(result.NewRefs)
+		}
+	}()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -87,12 +112,28 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, s
 	if err := m.store.CommitCompactionFiles(ctx, studyID, result.NewRefs, result.Removed, deletedAt); err != nil {
 		return err
 	}
+	committed = true
 	for _, p := range result.Removed {
 		if err := sstable.MarkTombstone(p); err != nil {
 			m.logger.Warn("defer compacted sstable tombstone to gc", "path", p, "err", err)
 		}
 	}
 	return nil
+}
+
+func (m *Maintenance) cleanupCompactionOutputs(refs []domain.SSTableRef) {
+	for _, ref := range refs {
+		if ref.RemoteKey != "" && m.deleteOffloaded != nil {
+			if err := m.deleteOffloaded(context.Background(), ref.RemoteKey); err != nil {
+				m.logger.Warn("remove unpublished cold sstable failed", "key", ref.RemoteKey, "err", err)
+			}
+		}
+		if ref.FilePath != "" {
+			if err := os.Remove(ref.FilePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				m.logger.Warn("remove unpublished sstable failed", "path", ref.FilePath, "err", err)
+			}
+		}
+	}
 }
 
 // ImportEDFResume continues a paused EDF import job.

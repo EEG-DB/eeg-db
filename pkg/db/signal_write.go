@@ -42,7 +42,7 @@ func (db *Database) WriteSample(ctx context.Context, studyID string, channelID u
 		if err := db.ringbuf.WriteInt16(studyID, channelID, sampleIndex, []int16{value}); err != nil {
 			return err
 		}
-	} else if err := db.memtables.Write(studyID, channelID, sampleIndex, value); err != nil {
+	} else if err := db.memtables.WriteAt(studyID, channelID, sampleIndex, value); err != nil {
 		db.logger.Error("write sample failed", "study_id", studyID, "channel_id", channelID, "err", err)
 		return err
 	}

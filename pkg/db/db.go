@@ -152,8 +152,14 @@ func Open(opts Options) (result *Database, err error) {
 		flushMemTable:            db.FlushMemTable,
 		deleteStudy:              db.DeleteStudy,
 		maybeOffload:             db.maybeOffloadSSTable,
-		ensureSSTableLocal:       db.ensureSSTableLocal,
-		audit:                    db.runtime.Audit,
+		deleteOffloaded: func(ctx context.Context, key string) error {
+			if db.coldStore == nil || key == "" {
+				return nil
+			}
+			return db.coldStore.Delete(ctx, key)
+		},
+		ensureSSTableLocal: db.ensureSSTableLocal,
+		audit:              db.runtime.Audit,
 	}
 
 	if err := db.initColdStorage(opts.ColdStorage); err != nil {

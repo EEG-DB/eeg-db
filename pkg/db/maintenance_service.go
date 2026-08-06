@@ -22,6 +22,8 @@ type Maintenance struct {
 	memtables                *engine.MemTableManager
 	logger                   *slog.Logger
 	operationMu              *sync.RWMutex
+	compactionMu             sync.Mutex
+	studyCompactionLocks     map[string]*sync.Mutex
 	gcGracePeriod            time.Duration
 	retentionDays            int
 	compactBlockCodec        eegcodec.BlockCodec
@@ -29,6 +31,7 @@ type Maintenance struct {
 	flushMemTable            func(context.Context, string) error
 	deleteStudy              func(context.Context, string) error
 	maybeOffload             func(context.Context, string, *domain.SSTableRef) error
+	deleteOffloaded          func(context.Context, string) error
 	ensureSSTableLocal       func(domain.SSTableRef) (string, error)
 	audit                    func(audit.Event)
 }
