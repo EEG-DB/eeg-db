@@ -8,7 +8,7 @@ import (
 	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
 )
 
-const schemaVersion = 4
+const schemaVersion = 1
 
 const currentSchema = `
 CREATE TABLE IF NOT EXISTS studies (

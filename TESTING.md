@@ -354,7 +354,7 @@ func FuzzSSTableRoundTrip(f *testing.F) {
 }
 ```
 
-### 3.4 布局兼容性测试
+### 3.4 布局验证测试
 
 ```go
 func TestSSTableLayoutSpecCompliance(t *testing.T) {
@@ -1282,8 +1282,8 @@ jobs:
 | 环境 | Go 版本 | OS | 用途 |
 |------|---------|-----|------|
 | CI | 1.23 | Ubuntu 22.04 | 单元测试、覆盖率 |
-| CI | 1.23 | macOS 13 | 兼容性测试 |
-| CI | 1.23 | Windows 2022 | 兼容性测试 |
+| CI | 1.23 | macOS 13 | 平台测试 |
+| CI | 1.23 | Windows 2022 | 平台测试 |
 | Nightly | 1.23 | Ubuntu 22.04 | 模糊测试（1 小时） |
 | Nightly | 1.23 | Ubuntu 22.04 | 基准测试对比 |
 | Manual | - | 本地开发机 | 大文件性能测试 |

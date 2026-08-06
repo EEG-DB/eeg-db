@@ -3,11 +3,11 @@ package domain
 // Magic numbers
 const (
 	SSTableMagic   = "EEGS"
-	SSTableVersion = 0x02   // Index-based storage (SampleIndex replaces Timestamp)
+	SSTableVersion = 0x01
 	SSTableFileExt = ".edb" // on-disk SSTable filename extension
 )
 
-const EEGDBVersion = "1.0"
+const EEGDBVersion = "v1"
 
 // DataType encodings
 const (

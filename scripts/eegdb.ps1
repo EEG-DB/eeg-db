@@ -92,7 +92,7 @@ function Invoke-VerifyGenerated {
 
 function Invoke-ProtocolTest {
     Require-Go
-    Write-Host ">> TCP protocol compatibility tests"
+    Write-Host ">> TCP protocol tests"
     & go test ./internal/transport/httpapi ./internal/transport/tcpapi
     if ($LASTEXITCODE -ne 0) {
         throw "TCP protocol tests failed"

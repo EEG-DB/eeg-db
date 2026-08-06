@@ -123,7 +123,7 @@ else
 	CGO_ENABLED=1 go test -v ./tests/integration/...
 endif
 
-# Run the server-side TCP framing and payload compatibility tests.
+# Run the server-side TCP framing and payload tests.
 test-protocol:
 	go test ./internal/transport/httpapi ./internal/transport/tcpapi
 

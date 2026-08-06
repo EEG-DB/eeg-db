@@ -777,7 +777,7 @@ info:
     url: https://polyformproject.org/licenses/noncommercial/1.0.0/
   termsOfService: http://swagger.io/terms/
   title: EEGDB API
-  version: "1.0"
+  version: v1
 paths:
   /api/v1/databases/{databaseID}/admin/check:
     get:

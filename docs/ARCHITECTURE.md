@@ -36,9 +36,9 @@ Transport packages must not own log-file creation, database storage paths, or tr
 
 传输包不能负责创建日志文件、决定数据库存储路径或管理传输临时文件。它们从进程 bootstrap 接收配置好的 logger 和应用服务。唯一上传/导出文件、清理和断点续传文件保留策略由 `application.FileTransferService` 负责。
 
-HTTP routes are versioned by path. Add a separate `registerV2Routes` function when v2 is introduced; do not branch on the API version inside handlers.
+HTTP routes use the `/api/v1` path and a single current implementation.
 
-HTTP 路由通过 URL 路径进行版本控制。引入 v2 时应新增独立的 `registerV2Routes`，不要在 handler 内根据 API 版本分支。
+HTTP 路由统一使用 `/api/v1` 路径和单一当前实现。
 
 The current TCP wire format is defined only by `proto/eegdb/v1/protocol.proto` and the `EDB | length | Envelope | CRC32C` frame contract. Generated Go/Python code and golden fixtures must change together.
 

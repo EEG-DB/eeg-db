@@ -26,7 +26,7 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 	s.registerV1Routes(mux)
 }
 
-// registerV1Routes keeps all v1 endpoints together so a future v2 can coexist
+// registerV1Routes registers the current HTTP API.
 // without method or path checks inside handlers.
 func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	const prefix = "/api/v1/databases/{databaseID}"

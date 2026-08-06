@@ -19,7 +19,7 @@ import (
 )
 
 // @title           EEGDB API
-// @version         1.0
+// @version         v1
 // @description     EEG Database HTTP REST API - Specialized time-series database for EEG data
 // @termsOfService  http://swagger.io/terms/
 

@@ -203,7 +203,7 @@ Flush 可由以下条件触发：
 
 ## 5. SSTable 的物理存储特点
 
-L0、L1 和 L2 使用相同的 `.edb` v2 文件格式，Level 保存在 SQLite 的 `SSTableRef` 中，不写入另一套文件布局。
+L0、L1 和 L2 使用相同的 `.edb` v1 文件格式，Level 保存在 SQLite 的 `SSTableRef` 中，不写入另一套文件布局。
 
 ```text
 EEG-SSTable (.edb)

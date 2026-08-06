@@ -26,7 +26,6 @@
   - [5.5 Event Block](#55-event-block)
   - [5.6 索引区](#56-索引区)
   - [5.7 File Footer](#57-file-footer)
-  - [5.8 格式版本兼容策略](#58-格式版本兼容策略)
 - [6. 压缩策略](#6-压缩策略)
   - [6.4 跨通道 FLAC Bundle（方案）](#64-跨通道-flac-bundle方案)
 - [7. 索引系统](#7-索引系统)
@@ -522,14 +521,6 @@ sample_time[i] = BlockStartTime + (SampleStartOffset + i) × (1_000_000 / Sample
 | 16 | 8 | EventIndexOffset | Event Index 偏移（0 表示无） |
 | 24 | 8 | BloomFilterOffset | Bloom Filter 偏移（0 表示无） |
 
-### 5.8 格式版本兼容策略
-
-- `Version` 采用主版本语义：不兼容变更必须升级主版本号。
-- Reader 对未知 `Flags` 高位按“忽略但保留”处理；Writer 仅写当前已定义位。
-- Reader 对未知 `CompressAlgo` 必须返回明确错误（不可静默降级）。
-- 预留扩展区采用 TLV（Type-Length-Value）编码，旧版本可安全跳过未知类型。
-- Compaction 是格式升级入口：读旧版本，按新版本重写输出文件。
-
 ### 5.9 Study 删除与 SSTable 回收（类 InfluxDB retention delete）
 
 删除 study 时不立即 `unlink` 数据文件，而是：
@@ -638,12 +629,7 @@ Prefix: 记录前导零长度 + 有效位数
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-**Block Header 扩展（实现时二选一）**：
-
-- **方案 A（推荐）**：`Reserved2`（offset 28）低 1 bit 为 `HasBundle`；Bundle 紧挨最后一个 Column Chunk，长度由 Bundle 头自描述。
-- **方案 B**：Bump `SSTableVersion` 至 `0x03`，Block Header 增 4 字节 `BundleSize`。
-
-首期建议 **方案 A**，避免动 File Header 版本；`HasBundle=0` 时与现格式完全一致。
+Block Header 使用 `Reserved2`（offset 28）低 1 bit 表示 `HasBundle`；Bundle 紧挨最后一个 Column Chunk，长度由 Bundle 头自描述。
 
 #### 6.4.4 参与 Bundle 时 Column Chunk 语义
 

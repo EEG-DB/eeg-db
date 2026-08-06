@@ -41,7 +41,7 @@ jobs:
           CGO_ENABLED: '1'
         run: go run ./cmd/gentestfixtures
 
-      - name: Protocol compatibility tests
+      - name: Protocol tests
         working-directory: eegdb
         run: go test ./internal/transport/httpapi ./internal/transport/tcpapi
 

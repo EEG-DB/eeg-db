@@ -12,7 +12,7 @@ import (
 
 const (
 	BasicDetectorAlgorithm = "basic_int16_quality"
-	BasicDetectorVersion   = "0.1.0"
+	BasicDetectorVersion   = "v1"
 )
 
 // DetectorOptions controls the conservative rule-based quality detector.
