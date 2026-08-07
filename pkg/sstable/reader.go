@@ -200,10 +200,10 @@ func (r *Reader) MaybeHasChannelData(channelID uint16, startIndex, endIndex uint
 		if ce.NumBlocks == 0 {
 			return false
 		}
-		if endIndex > 0 && ce.MinIndex >= endIndex {
+		if endIndex > 0 && ce.MinSampleIndex >= endIndex {
 			return false
 		}
-		if ce.MaxIndex <= startIndex {
+		if ce.MaxSampleIndex <= startIndex {
 			return false
 		}
 		return r.channelBlooms.maybeHasRange(channelID, startIndex, endIndex)
@@ -216,7 +216,7 @@ func (r *Reader) MaybeHasChannelData(channelID uint16, startIndex, endIndex uint
 func (r *Reader) ChannelIndexRange(channelID uint16) (domain.IndexRange, bool) {
 	for _, entry := range r.channelEntries {
 		if entry.ChannelID == channelID && entry.NumBlocks > 0 {
-			return domain.IndexRange{Start: entry.MinIndex, End: entry.MaxIndex}, true
+			return domain.IndexRange{Start: entry.MinSampleIndex, End: entry.MaxSampleIndex}, true
 		}
 	}
 	return domain.IndexRange{}, false
@@ -308,10 +308,10 @@ func (r *Reader) ReadChannelByIndex(channelID uint16, startIndex, endIndex uint6
 
 	for i := startBlockIdx; i < len(r.blockEntries); i++ {
 		entry := r.blockEntries[i]
-		if entry.MinIndex >= endIndex {
+		if entry.MinSampleIndex >= endIndex {
 			break
 		}
-		if entry.MaxIndex <= startIndex {
+		if entry.MaxSampleIndex <= startIndex {
 			continue
 		}
 		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID, startIndex, endIndex)
@@ -331,7 +331,7 @@ func (r *Reader) findBlockIndexByIndex(targetIndex uint64) int {
 	left, right := 0, len(r.blockEntries)
 	for left < right {
 		mid := (left + right) / 2
-		if r.blockEntries[mid].MaxIndex <= targetIndex {
+		if r.blockEntries[mid].MaxSampleIndex <= targetIndex {
 			left = mid + 1
 		} else {
 			right = mid
@@ -395,10 +395,10 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 				return nil, fmt.Errorf("chunk CRC mismatch")
 			}
 
-			if bh.BlockStartIndex < 0 {
-				return nil, fmt.Errorf("negative time-aligned block start")
+			if bh.WindowStartOffsetUS < 0 {
+				return nil, fmt.Errorf("negative window start offset")
 			}
-			chunkAbsStart := blockseg.FirstSampleAtOrAfterTime(uint64(bh.BlockStartIndex), sampleRateForChannel(r.channels, channelID)) + uint64(ch.SampleStartOffset)
+			chunkAbsStart := blockseg.FirstSampleAtOrAfterTime(uint64(bh.WindowStartOffsetUS), sampleRateForChannel(r.channels, channelID)) + uint64(ch.SampleStartOffsetInWindow)
 			chunkAbsEnd := chunkAbsStart + uint64(ch.NumSamples)
 			if queryEnd > 0 && chunkAbsStart >= queryEnd {
 				return nil, nil

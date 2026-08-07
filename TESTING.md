@@ -270,7 +270,7 @@ func TestSSTableWriteReadRoundTrip(t *testing.T) {
     samples := []int16{100, 102, 101, 103, 105, 104, 106, 108}
     
     // 写入
-    writer, _ := NewSSTableWriter(path, SSTableOptions{BlockDurationMs: 1000})
+    writer, _ := NewSSTableWriter(path, SSTableOptions{WindowDurationMs: 1000})
     writer.WriteChannelDirectory(channels)
     writer.WriteBlock(0, []ColumnChunk{{
         ChannelID: 0,

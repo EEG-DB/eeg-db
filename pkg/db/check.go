@@ -168,15 +168,15 @@ func (m *Maintenance) checkSSTableRefMetadata(studyID string, ref domain.SSTable
 }
 
 func (m *Maintenance) checkSSTableHeader(studyID, path string, ref domain.SSTableRef, header sstable.FileHeader, res *maintenance.CheckResult) {
-	if header.NumBlocks > 0 && header.MaxIndex <= header.MinIndex {
+	if header.NumBlocks > 0 && header.MaxSampleIndex <= header.MinSampleIndex {
 		res.IndexRangeMismatches++
-		res.AddIssue("error", studyID, path, fmt.Sprintf("sstable header index range is invalid: [%d,%d)", header.MinIndex, header.MaxIndex))
+		res.AddIssue("error", studyID, path, fmt.Sprintf("sstable header index range is invalid: [%d,%d)", header.MinSampleIndex, header.MaxSampleIndex))
 	}
 	if ref.IndexRange.End > 0 {
-		if ref.IndexRange.Start != header.MinIndex || ref.IndexRange.End != header.MaxIndex {
+		if ref.IndexRange.Start != header.MinSampleIndex || ref.IndexRange.End != header.MaxSampleIndex {
 			res.IndexRangeMismatches++
 			res.AddIssue("warning", studyID, path,
-				fmt.Sprintf("metadata index_range=[%d,%d) but file header=[%d,%d)", ref.IndexRange.Start, ref.IndexRange.End, header.MinIndex, header.MaxIndex))
+				fmt.Sprintf("metadata index_range=[%d,%d) but file header=[%d,%d)", ref.IndexRange.Start, ref.IndexRange.End, header.MinSampleIndex, header.MaxSampleIndex))
 		}
 	}
 }
@@ -191,21 +191,21 @@ func (m *Maintenance) checkSSTableBlocks(studyID, path string, r *sstable.Reader
 		res.VerifiedChecksumBlocks += checked
 	}
 	for i, entry := range entries {
-		if entry.MaxIndex <= entry.MinIndex {
+		if entry.MaxSampleIndex <= entry.MinSampleIndex {
 			res.IndexRangeMismatches++
-			res.AddIssue("error", studyID, path, fmt.Sprintf("block %d has invalid index range [%d,%d)", i, entry.MinIndex, entry.MaxIndex))
+			res.AddIssue("error", studyID, path, fmt.Sprintf("block %d has invalid index range [%d,%d)", i, entry.MinSampleIndex, entry.MaxSampleIndex))
 			continue
 		}
 		if i == 0 {
 			continue
 		}
 		prev := entries[i-1]
-		if entry.MinIndex < prev.MaxIndex {
+		if entry.MinSampleIndex < prev.MaxSampleIndex {
 			res.BlockIndexOverlaps++
-			res.AddIssue("warning", studyID, path, fmt.Sprintf("block %d overlaps previous block: prev_end=%d start=%d", i, prev.MaxIndex, entry.MinIndex))
-		} else if entry.MinIndex > prev.MaxIndex {
+			res.AddIssue("warning", studyID, path, fmt.Sprintf("block %d overlaps previous block: prev_end=%d start=%d", i, prev.MaxSampleIndex, entry.MinSampleIndex))
+		} else if entry.MinSampleIndex > prev.MaxSampleIndex {
 			res.BlockIndexGaps++
-			res.AddIssue("warning", studyID, path, fmt.Sprintf("block %d has index gap from previous block: prev_end=%d start=%d", i, prev.MaxIndex, entry.MinIndex))
+			res.AddIssue("warning", studyID, path, fmt.Sprintf("block %d has index gap from previous block: prev_end=%d start=%d", i, prev.MaxSampleIndex, entry.MinSampleIndex))
 		}
 	}
 }

@@ -75,7 +75,7 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, domain.SSTableFileExt))
 	}
 
-	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, imp.maxBlockDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
+	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, imp.maxWindowDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
@@ -90,8 +90,8 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 	if durRec <= 0 {
 		durRec = 1.0
 	}
-	maxBlockSec := float64(imp.maxBlockDurationMs) / 1000.0
-	maxRecordsPerBlock := int(math.Ceil(maxBlockSec / durRec))
+	maxWindowSec := float64(imp.maxWindowDurationMs) / 1000.0
+	maxRecordsPerBlock := int(math.Ceil(maxWindowSec / durRec))
 	if maxRecordsPerBlock < 1 {
 		maxRecordsPerBlock = 1
 	}
@@ -174,8 +174,8 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 		if len(chunks) == 0 {
 			return nil
 		}
-		blockStartUS := int64(math.Round(float64(blockRecordStart) * durRec * 1_000_000))
-		if err := writer.WriteBlock(blockStartUS, chunks); err != nil {
+		windowStartOffsetUS := int64(math.Round(float64(blockRecordStart) * durRec * 1_000_000))
+		if err := writer.WriteBlock(windowStartOffsetUS, chunks); err != nil {
 			return err
 		}
 		lastWrittenRecord = upToRecord
@@ -269,8 +269,8 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 			})
 		}
 		if len(chunks) > 0 {
-			blockStartUS := int64(math.Round(float64(blockRecordStart) * durRec * 1_000_000))
-			if err := writer.WriteBlock(blockStartUS, chunks); err != nil {
+			windowStartOffsetUS := int64(math.Round(float64(blockRecordStart) * durRec * 1_000_000))
+			if err := writer.WriteBlock(windowStartOffsetUS, chunks); err != nil {
 				return failPartial(rec, fmt.Errorf("write block: %w", err))
 			}
 			lastWrittenRecord = rec + 1

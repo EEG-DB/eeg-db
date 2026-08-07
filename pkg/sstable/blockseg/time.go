@@ -31,14 +31,14 @@ func SampleTimeUS(sampleIndex uint64, sampleRate float64) uint64 {
 
 // TimeSpansFromRange splits [start,start+total) at unified time-window
 // boundaries while retaining per-channel sample indices.
-func TimeSpansFromRange(start uint64, total int, blockDurationMs uint32, sampleRate float64) []TimedSpan {
+func TimeSpansFromRange(start uint64, total int, windowDurationMs uint32, sampleRate float64) []TimedSpan {
 	if total <= 0 {
 		return nil
 	}
-	if blockDurationMs == 0 {
-		blockDurationMs = 1000
+	if windowDurationMs == 0 {
+		windowDurationMs = 1000
 	}
-	windowUS := uint64(blockDurationMs) * 1000
+	windowUS := uint64(windowDurationMs) * 1000
 	end := start + uint64(total)
 	current := start
 	var spans []TimedSpan

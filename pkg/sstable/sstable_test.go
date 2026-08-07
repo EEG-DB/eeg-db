@@ -49,7 +49,7 @@ func TestSSTableWriteReadRoundTrip(t *testing.T) {
 	assert.Equal(t, uint8(domain.SSTableVersion), header.Version)
 	assert.Equal(t, uint16(2), header.NumChannels)
 	assert.Equal(t, uint32(1), header.NumBlocks)
-	assert.Equal(t, uint64(0), header.MinIndex)
+	assert.Equal(t, uint64(0), header.MinSampleIndex)
 
 	// Read channel 0
 	read0, err := reader.ReadChannel(0)

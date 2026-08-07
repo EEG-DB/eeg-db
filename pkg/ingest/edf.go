@@ -15,20 +15,20 @@ var ingestLogger = logging.L("ingest")
 
 // EDFImporter imports EDF/BDF files into EEGDB via Teuniz EDFlib.
 type EDFImporter struct {
-	outputDir          string
-	maxBlockDurationMs uint32 // cap for a single block; continuous EDF fills one block up to this
-	blockCodec         eegcodec.BlockCodec
-	lossyCodec         eegcodec.LossyCodec
-	lossyParams        eegcodec.LossyParams
+	outputDir           string
+	maxWindowDurationMs uint32 // nominal cap for one import storage window
+	blockCodec          eegcodec.BlockCodec
+	lossyCodec          eegcodec.LossyCodec
+	lossyParams         eegcodec.LossyParams
 	// FailAfterRecord aborts import after N records (test hook; 0 = disabled).
 	FailAfterRecord int
 }
 
 // NewEDFImporter creates a new EDF importer.
-// maxBlockDurationMs is the maximum span of one block; continuous data uses a single block until this cap.
-func NewEDFImporter(outputDir string, maxBlockDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) *EDFImporter {
-	if maxBlockDurationMs == 0 {
-		maxBlockDurationMs = domain.DefaultImportBlockDurationMs
+// maxWindowDurationMs is the nominal maximum import storage-window span.
+func NewEDFImporter(outputDir string, maxWindowDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) *EDFImporter {
+	if maxWindowDurationMs == 0 {
+		maxWindowDurationMs = domain.DefaultImportWindowDurationMs
 	}
 	if !eegcodec.ValidBlockCodec(blockCodec) {
 		blockCodec = eegcodec.BlockCodecBest
@@ -37,11 +37,11 @@ func NewEDFImporter(outputDir string, maxBlockDurationMs uint32, blockCodec eegc
 		lossyParams = eegcodec.DefaultLossyParams()
 	}
 	return &EDFImporter{
-		outputDir:          outputDir,
-		maxBlockDurationMs: maxBlockDurationMs,
-		blockCodec:         blockCodec,
-		lossyCodec:         lossyCodec,
-		lossyParams:        lossyParams,
+		outputDir:           outputDir,
+		maxWindowDurationMs: maxWindowDurationMs,
+		blockCodec:          blockCodec,
+		lossyCodec:          lossyCodec,
+		lossyParams:         lossyParams,
 	}
 }
 

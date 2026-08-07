@@ -36,14 +36,15 @@ type ServerConfig struct {
 }
 
 type StorageConfig struct {
-	DataDir                  string `yaml:"data_dir"`
-	MemTableSize             int64  `yaml:"memtable_size"`
-	MemTableCount            int    `yaml:"memtable_count"`
-	MaxBlockDurationMs       uint32 `yaml:"max_block_duration_ms"`        // max flush block span (ms)
-	ImportMaxBlockDurationMs uint32 `yaml:"import_max_block_duration_ms"` // max import block span (ms)
-	FlushInterval            string `yaml:"flush_interval"`
-	CompactionInterval       string `yaml:"compaction_interval"`
-	CompactionTargetFileSize int64  `yaml:"compaction_target_file_size"`
+	DataDir       string `yaml:"data_dir"`
+	MemTableSize  int64  `yaml:"memtable_size"`
+	MemTableCount int    `yaml:"memtable_count"`
+	// YAML keys retain their legacy spelling for configuration compatibility.
+	MaxWindowDurationMs       uint32 `yaml:"max_block_duration_ms"`        // max realtime storage-window span (ms)
+	ImportMaxWindowDurationMs uint32 `yaml:"import_max_block_duration_ms"` // max import storage-window span (ms)
+	FlushInterval             string `yaml:"flush_interval"`
+	CompactionInterval        string `yaml:"compaction_interval"`
+	CompactionTargetFileSize  int64  `yaml:"compaction_target_file_size"`
 	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
 	FlushBlockCodec    string  `yaml:"flush_block_codec"`
 	ImportBlockCodec   string  `yaml:"import_block_codec"`
@@ -158,15 +159,15 @@ func Default() Config {
 
 func defaultStorageConfig() StorageConfig {
 	return StorageConfig{
-		DataDir:                  "./data",
-		MemTableSize:             64 * 1024 * 1024,
-		MemTableCount:            2,
-		MaxBlockDurationMs:       domain.DefaultBlockDurationMs,
-		ImportMaxBlockDurationMs: domain.DefaultImportBlockDurationMs,
-		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
-		FlushInterval:            "5m",
-		CompactionInterval:       "1h",
-		CompactionTargetFileSize: domain.DefaultCompactionTargetFileSize,
+		DataDir:                   "./data",
+		MemTableSize:              64 * 1024 * 1024,
+		MemTableCount:             2,
+		MaxWindowDurationMs:       domain.DefaultWindowDurationMs,
+		ImportMaxWindowDurationMs: domain.DefaultImportWindowDurationMs,
+		SegmentDurationSec:        domain.DefaultSegmentDurationSec,
+		FlushInterval:             "5m",
+		CompactionInterval:        "1h",
+		CompactionTargetFileSize:  domain.DefaultCompactionTargetFileSize,
 	}
 }
 
@@ -219,11 +220,11 @@ func (c *Config) validate() error {
 	if c.Query.MaxConcurrent < 0 {
 		return fmt.Errorf("query.max_concurrent must be non-negative")
 	}
-	if c.Storage.MaxBlockDurationMs == 0 {
-		c.Storage.MaxBlockDurationMs = domain.DefaultBlockDurationMs
+	if c.Storage.MaxWindowDurationMs == 0 {
+		c.Storage.MaxWindowDurationMs = domain.DefaultWindowDurationMs
 	}
-	if c.Storage.ImportMaxBlockDurationMs == 0 {
-		c.Storage.ImportMaxBlockDurationMs = domain.DefaultImportBlockDurationMs
+	if c.Storage.ImportMaxWindowDurationMs == 0 {
+		c.Storage.ImportMaxWindowDurationMs = domain.DefaultImportWindowDurationMs
 	}
 	if c.Storage.CompactionTargetFileSize == 0 {
 		c.Storage.CompactionTargetFileSize = domain.DefaultCompactionTargetFileSize

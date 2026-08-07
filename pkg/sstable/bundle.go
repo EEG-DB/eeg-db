@@ -22,10 +22,10 @@ type encodedChunkResult struct {
 	totalBytes int
 }
 
-func (w *Writer) encodeChunksSeparate(startIndex int64, chunks []domain.ColumnChunk) ([]encodedChunkResult, error) {
+func (w *Writer) encodeChunksSeparate(windowStartOffsetUS int64, chunks []domain.ColumnChunk) ([]encodedChunkResult, error) {
 	out := make([]encodedChunkResult, len(chunks))
 	for i, chunk := range chunks {
-		hdr, data, err := w.encodeChunk(chunk, startIndex)
+		hdr, data, err := w.encodeChunk(chunk, windowStartOffsetUS)
 		if err != nil {
 			return nil, err
 		}
@@ -192,8 +192,8 @@ type bundleCandidate struct {
 	algo    uint8
 }
 
-func (w *Writer) assembleBlockData(startIndex int64, chunks []domain.ColumnChunk) ([]byte, bool, error) {
-	separate, err := w.encodeChunksSeparate(startIndex, chunks)
+func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.ColumnChunk) ([]byte, bool, error) {
+	separate, err := w.encodeChunksSeparate(windowStartOffsetUS, chunks)
 	if err != nil {
 		return nil, false, err
 	}
@@ -282,7 +282,7 @@ func (w *Writer) assembleBlockData(startIndex int64, chunks []domain.ColumnChunk
 			continue
 		}
 		if bIdx, ok := bundleMember[i]; ok {
-			hdr, desc, err := w.encodeBundleRefChunk(ec.chunk, startIndex, bIdx, bundleOffset, selectedBundleAlgo)
+			hdr, desc, err := w.encodeBundleRefChunk(ec.chunk, windowStartOffsetUS, bIdx, bundleOffset, selectedBundleAlgo)
 			if err != nil {
 				return nil, false, err
 			}
@@ -309,7 +309,7 @@ func indexOfBundleMember(indices []int, chunkIdx int) (int, bool) {
 	return 0, false
 }
 
-func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, blockStartIndex int64, bundleChannelIndex int, bundleOffset uint32, algo uint8) ([]byte, []byte, error) {
+func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64, bundleChannelIndex int, bundleOffset uint32, algo uint8) ([]byte, []byte, error) {
 	numSamples := uint32(domain.ColumnChunkCount(chunk))
 	var uncompressed uint32
 	switch chunk.DataType {
@@ -320,7 +320,7 @@ func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, blockStartIndex 
 	default:
 		return nil, nil, fmt.Errorf("bundle ref: unsupported data type %d", chunk.DataType)
 	}
-	chunkStartOffset, err := w.chunkStartOffset(chunk, blockStartIndex)
+	sampleStartOffsetInWindow, err := w.sampleStartOffsetInWindow(chunk, windowStartOffsetUS)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -329,14 +329,14 @@ func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, blockStartIndex 
 		BundleDataOffset: bundleOffset,
 	})
 	header := ChunkHeader{
-		ChannelID:         chunk.ChannelID,
-		DataType:          chunk.DataType,
-		CompressAlgo:      algo,
-		NumSamples:        numSamples,
-		CompressedSize:    uint32(len(desc)),
-		UncompressedSize:  uncompressed,
-		SampleStartOffset: chunkStartOffset,
-		TimestampEncoding: 0,
+		ChannelID:                 chunk.ChannelID,
+		DataType:                  chunk.DataType,
+		CompressAlgo:              algo,
+		NumSamples:                numSamples,
+		CompressedSize:            uint32(len(desc)),
+		UncompressedSize:          uncompressed,
+		SampleStartOffsetInWindow: sampleStartOffsetInWindow,
+		TimestampEncoding:         0,
 	}
 	data := append(header.Serialize(), desc...)
 	header.ChunkCRC16 = uint16(crc32.ChecksumIEEE(data) & 0xFFFF)

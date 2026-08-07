@@ -70,10 +70,10 @@ func (r *Reader) ReadChannelChunksByIndex(channelID uint16, startIndex, endIndex
 	var chunks []domain.ColumnChunk
 	for i := startBlockIdx; i < len(r.blockEntries); i++ {
 		entry := r.blockEntries[i]
-		if entry.MinIndex >= endIndex {
+		if entry.MinSampleIndex >= endIndex {
 			break
 		}
-		if entry.MaxIndex <= startIndex {
+		if entry.MaxSampleIndex <= startIndex {
 			continue
 		}
 		chunk, err := r.readBlockChannelChunk(entry.Offset, entry.Size, channelID, startIndex, endIndex)

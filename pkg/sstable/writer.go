@@ -31,26 +31,26 @@ type Writer struct {
 }
 
 // NewWriter creates a new SSTable writer with best-effort block compression (import default).
-func NewWriter(path string, blockDurationMs uint32) (*Writer, error) {
-	return NewWriterWithCodec(path, blockDurationMs, eegcodec.BlockCodecBest)
+func NewWriter(path string, windowDurationMs uint32) (*Writer, error) {
+	return NewWriterWithCodec(path, windowDurationMs, eegcodec.BlockCodecBest)
 }
 
 // NewWriterWithCodec creates a writer using the given secondary block codec (LZ4/Zstd/Best).
-func NewWriterWithCodec(path string, blockDurationMs uint32, codec eegcodec.BlockCodec) (*Writer, error) {
-	return NewWriterWithCodecAndLossy(path, blockDurationMs, codec, eegcodec.LossyCodecNone)
+func NewWriterWithCodec(path string, windowDurationMs uint32, codec eegcodec.BlockCodec) (*Writer, error) {
+	return NewWriterWithCodecAndLossy(path, windowDurationMs, codec, eegcodec.LossyCodecNone)
 }
 
 // NewWriterWithCodecAndLossy creates a writer with optional transform-based lossy encoding (DWT/DCT/UV).
-func NewWriterWithCodecAndLossy(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec) (*Writer, error) {
-	return NewWriterWithCodecLossyParams(path, blockDurationMs, codec, lossy, eegcodec.DefaultLossyParams())
+func NewWriterWithCodecAndLossy(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec) (*Writer, error) {
+	return NewWriterWithCodecLossyParams(path, windowDurationMs, codec, lossy, eegcodec.DefaultLossyParams())
 }
 
 // NewWriterWithCodecLossyParams creates a writer with explicit lossy parameters (e.g. UVPrecision).
-func NewWriterWithCodecLossyParams(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
-	return newWriter(path, blockDurationMs, codec, lossy, params)
+func NewWriterWithCodecLossyParams(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
+	return newWriter(path, windowDurationMs, codec, lossy, params)
 }
 
-func newWriter(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
+func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -71,12 +71,12 @@ func newWriter(path string, blockDurationMs uint32, codec eegcodec.BlockCodec, l
 		lossyCodec:     lossy,
 		lossyParams:    params,
 	}
-	w.header.MinIndex = ^uint64(0) // sentinel: first block may start at sample index 0
+	w.header.MinSampleIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 
 	// Reserve space for header (will be rewritten at close)
-	w.header.BlockDurationMs = blockDurationMs
-	if w.header.BlockDurationMs == 0 {
-		w.header.BlockDurationMs = domain.DefaultBlockDurationMs
+	w.header.WindowDurationMs = windowDurationMs
+	if w.header.WindowDurationMs == 0 {
+		w.header.WindowDurationMs = domain.DefaultWindowDurationMs
 	}
 	copy(w.header.Magic[:], domain.SSTableMagic)
 	w.header.Version = domain.SSTableVersion
@@ -127,9 +127,9 @@ func (w *Writer) WriteChannelDirectory(channels []domain.ChannelDef) error {
 	return nil
 }
 
-// WriteBlock writes a data block with column chunks.
-// startIndex is the starting sample index of the block.
-func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error {
+// WriteBlock writes one physical block for a storage window.
+// windowStartOffsetUS is the window start relative to Study T0, in microseconds.
+func (w *Writer) WriteBlock(windowStartOffsetUS int64, chunks []domain.ColumnChunk) error {
 	if w.channels == nil {
 		return fmt.Errorf("channel directory must be written before blocks")
 	}
@@ -150,18 +150,18 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error
 	// Prepare block data (header + chunks [+ optional bundle] + footer)
 	blockData := make([]byte, 0, 4096)
 
-	blockBody, hasBundle, err := w.assembleBlockData(startIndex, chunks)
+	blockBody, hasBundle, err := w.assembleBlockData(windowStartOffsetUS, chunks)
 	if err != nil {
-		writerLogger.Error("assemble block failed", "start_index", startIndex, "err", err)
+		writerLogger.Error("assemble block failed", "window_start_offset_us", windowStartOffsetUS, "err", err)
 		return fmt.Errorf("assemble block: %w", err)
 	}
 
 	blockHeader := BlockHeader{
-		BlockStartIndex:  startIndex,
-		BlockDurationMs:  w.header.BlockDurationMs,
-		NumChunks:        numChunks,
-		ChunkBitmapBytes: uint16(len(chunkBitmap)),
-		BlockDataSize:    uint32(len(blockBody)),
+		WindowStartOffsetUS: windowStartOffsetUS,
+		WindowDurationMs:    w.header.WindowDurationMs,
+		NumChunks:           numChunks,
+		ChunkBitmapBytes:    uint16(len(chunkBitmap)),
+		BlockDataSize:       uint32(len(blockBody)),
 	}
 	if hasBundle {
 		blockHeader.Reserved2 = blockFlagHasBundle
@@ -180,7 +180,7 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error
 
 	// Write block
 	if _, err := w.file.Write(blockData); err != nil {
-		writerLogger.Error("write block failed", "start_index", startIndex, "err", err)
+		writerLogger.Error("write block failed", "window_start_offset_us", windowStartOffsetUS, "err", err)
 		return fmt.Errorf("write block: %w", err)
 	}
 
@@ -205,10 +205,10 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error
 
 	// Record block index entry
 	w.blockEntries = append(w.blockEntries, BlockIndexEntry{
-		MinIndex: minIndex,
-		MaxIndex: maxIndex,
-		Offset:   uint64(blockOffset),
-		Size:     uint32(blockSize),
+		MinSampleIndex: minIndex,
+		MaxSampleIndex: maxIndex,
+		Offset:         uint64(blockOffset),
+		Size:           uint32(blockSize),
 	})
 
 	blockChIDs := make([]uint16, 0, len(chunks))
@@ -223,13 +223,13 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error
 			if w.channelEntries[i].ChannelID == chunk.ChannelID {
 				if w.channelEntries[i].NumBlocks == 0 {
 					w.channelEntries[i].FirstBlockIdx = uint32(w.blockCount)
-					w.channelEntries[i].MinIndex = chunk.StartIndex
+					w.channelEntries[i].MinSampleIndex = chunk.StartIndex
 				}
 				w.channelEntries[i].NumBlocks++
 				w.channelEntries[i].TotalSamples += uint64(domain.ColumnChunkCount(chunk))
 				chunkEnd := chunk.StartIndex + uint64(domain.ColumnChunkCount(chunk))
-				if chunkEnd > w.channelEntries[i].MaxIndex {
-					w.channelEntries[i].MaxIndex = chunkEnd
+				if chunkEnd > w.channelEntries[i].MaxSampleIndex {
+					w.channelEntries[i].MaxSampleIndex = chunkEnd
 				}
 				// DataSize will be updated later with actual compressed size
 				break
@@ -240,18 +240,18 @@ func (w *Writer) WriteBlock(startIndex int64, chunks []domain.ColumnChunk) error
 	w.blockCount++
 
 	// Update file header min/max index
-	if minIndex < w.header.MinIndex {
-		w.header.MinIndex = minIndex
+	if minIndex < w.header.MinSampleIndex {
+		w.header.MinSampleIndex = minIndex
 	}
-	if maxIndex > w.header.MaxIndex {
-		w.header.MaxIndex = maxIndex
+	if maxIndex > w.header.MaxSampleIndex {
+		w.header.MaxSampleIndex = maxIndex
 	}
 
-	writerLogger.Debug("block written", "start_index", startIndex, "chunks", numChunks, "size", blockSize)
+	writerLogger.Debug("block written", "window_start_offset_us", windowStartOffsetUS, "chunks", numChunks, "size", blockSize)
 	return nil
 }
 
-func (w *Writer) encodeChunk(chunk domain.ColumnChunk, blockStartIndex int64) ([]byte, []byte, error) {
+func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, error) {
 	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(
 		chunk, w.blockCodec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams,
 	)
@@ -259,22 +259,22 @@ func (w *Writer) encodeChunk(chunk domain.ColumnChunk, blockStartIndex int64) ([
 		return nil, nil, err
 	}
 
-	// Store the chunk's start offset relative to the block start so multi-rate
-	// or sparse-index files can reconstruct the per-chunk StartIndex on read.
-	chunkStartOffset, err := w.chunkStartOffset(chunk, blockStartIndex)
+	// Store the chunk's sample offset relative to this channel's first sample in
+	// the storage window so mixed-rate or sparse data can recover StartIndex.
+	sampleStartOffsetInWindow, err := w.sampleStartOffsetInWindow(chunk, windowStartOffsetUS)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	header := ChunkHeader{
-		ChannelID:         chunk.ChannelID,
-		DataType:          chunk.DataType,
-		CompressAlgo:      algo,
-		NumSamples:        numSamples,
-		CompressedSize:    uint32(len(compressed)),
-		UncompressedSize:  uncompressedSize,
-		SampleStartOffset: chunkStartOffset,
-		TimestampEncoding: 0, // implicit timestamps
+		ChannelID:                 chunk.ChannelID,
+		DataType:                  chunk.DataType,
+		CompressAlgo:              algo,
+		NumSamples:                numSamples,
+		CompressedSize:            uint32(len(compressed)),
+		UncompressedSize:          uncompressedSize,
+		SampleStartOffsetInWindow: sampleStartOffsetInWindow,
+		TimestampEncoding:         0, // implicit timestamps
 	}
 
 	// Compute CRC16 of header + data
@@ -284,11 +284,11 @@ func (w *Writer) encodeChunk(chunk domain.ColumnChunk, blockStartIndex int64) ([
 	return header.Serialize(), compressed, nil
 }
 
-func (w *Writer) chunkStartOffset(chunk domain.ColumnChunk, blockStart int64) (uint32, error) {
-	if blockStart < 0 {
-		return 0, fmt.Errorf("negative block start: %d", blockStart)
+func (w *Writer) sampleStartOffsetInWindow(chunk domain.ColumnChunk, windowStartOffsetUS int64) (uint32, error) {
+	if windowStartOffsetUS < 0 {
+		return 0, fmt.Errorf("negative window start offset: %d", windowStartOffsetUS)
 	}
-	base := blockseg.FirstSampleAtOrAfterTime(uint64(blockStart), w.sampleRateForChannel(chunk.ChannelID))
+	base := blockseg.FirstSampleAtOrAfterTime(uint64(windowStartOffsetUS), w.sampleRateForChannel(chunk.ChannelID))
 	if chunk.StartIndex < base {
 		return 0, fmt.Errorf("chunk %d starts before block base %d", chunk.ChannelID, base)
 	}

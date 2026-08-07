@@ -138,7 +138,7 @@ func TestMaintenancePublishesSplitCompactionOutputs(t *testing.T) {
 	opts.DataDir = t.TempDir()
 	opts.FlushInterval = 0
 	opts.GCInterval = 0
-	opts.BlockDurationMs = 1000
+	opts.WindowDurationMs = 1000
 	opts.CompactionTargetFileSize = 1
 	db, err := Open(opts)
 	require.NoError(t, err)
@@ -169,7 +169,7 @@ func TestMaintenancePublishesSplitCompactionOutputs(t *testing.T) {
 func writeLSMTestTable(t *testing.T, dir, name string, channels []domain.ChannelDef, start uint64, values []int16) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
-	writer, err := sstable.NewWriter(path, domain.DefaultBlockDurationMs)
+	writer, err := sstable.NewWriter(path, domain.DefaultWindowDurationMs)
 	require.NoError(t, err)
 	require.NoError(t, writer.WriteChannelDirectory(channels))
 	require.NoError(t, writer.WriteBlock(int64(start), []domain.ColumnChunk{{

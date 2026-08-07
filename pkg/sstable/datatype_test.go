@@ -34,7 +34,7 @@ func TestDataTypeRoundtrip(t *testing.T) {
 		{Onset: 2000, Duration: 0, ChannelID: 1, Code: "B", Description: "beta"},
 	}
 
-	w, err := NewWriter(path, domain.DefaultBlockDurationMs)
+	w, err := NewWriter(path, domain.DefaultWindowDurationMs)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory(channels))
 	require.NoError(t, w.WriteBlock(0, []domain.ColumnChunk{
@@ -87,7 +87,7 @@ func TestDataTypeInt24CompressionRoundtrip(t *testing.T) {
 		samples[i] = int32(i * 100)
 	}
 
-	w, err := NewWriter(path, domain.DefaultBlockDurationMs)
+	w, err := NewWriter(path, domain.DefaultWindowDurationMs)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory([]domain.ChannelDef{
 		{ChannelID: 0, Label: "I24", DataType: domain.DataTypeADC_RAW_INT24, SampleRate: 512},
@@ -145,7 +145,7 @@ func TestDataTypeInt24FrameBitPackCandidate(t *testing.T) {
 
 func TestDataTypeUnsupportedWrite(t *testing.T) {
 	t.Parallel()
-	w, err := NewWriter(filepath.Join(t.TempDir(), "bad.edb"), domain.DefaultBlockDurationMs)
+	w, err := NewWriter(filepath.Join(t.TempDir(), "bad.edb"), domain.DefaultWindowDurationMs)
 	require.NoError(t, err)
 	defer w.file.Close()
 	require.NoError(t, w.WriteChannelDirectory([]domain.ChannelDef{

@@ -21,7 +21,7 @@ func createTestSSTable(t *testing.T, dir string, channels []domain.ChannelDef, s
 	t.Helper()
 	path := filepath.Join(dir, "test.edb")
 
-	writer, err := sstable.NewWriter(path, domain.DefaultBlockDurationMs)
+	writer, err := sstable.NewWriter(path, domain.DefaultWindowDurationMs)
 	require.NoError(t, err)
 
 	err = writer.WriteChannelDirectory(channels)

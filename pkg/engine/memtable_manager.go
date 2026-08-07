@@ -54,29 +54,29 @@ func newMemTableGeneration(studyID string, maxSize int64) *memTableGeneration {
 
 // MemTableManager maintains one mutable table and bounded immutable tables per study.
 type MemTableManager struct {
-	mu              sync.RWMutex
-	tables          map[string]*studyMemTables
-	studyChannels   map[string][]domain.ChannelDef
-	wal             *WAL
-	flushDir        string
-	maxSize         int64
-	maxTables       int
-	blockDurationMs uint32
-	blockCodec      eegcodec.BlockCodec
-	lossyCodec      eegcodec.LossyCodec
-	lossyParams     eegcodec.LossyParams
-	flushInterval   time.Duration
-	onFlush         MemTableFlushFunc
-	stopCh          chan struct{}
-	stopOnce        sync.Once
-	wg              sync.WaitGroup
+	mu               sync.RWMutex
+	tables           map[string]*studyMemTables
+	studyChannels    map[string][]domain.ChannelDef
+	wal              *WAL
+	flushDir         string
+	maxSize          int64
+	maxTables        int
+	windowDurationMs uint32
+	blockCodec       eegcodec.BlockCodec
+	lossyCodec       eegcodec.LossyCodec
+	lossyParams      eegcodec.LossyParams
+	flushInterval    time.Duration
+	onFlush          MemTableFlushFunc
+	stopCh           chan struct{}
+	stopOnce         sync.Once
+	wg               sync.WaitGroup
 }
 
 // NewMemTableManager creates a manager. maxTables defaults to two: one mutable
 // MemTable and one immutable MemTable being flushed.
-func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, tableCount ...int) *MemTableManager {
-	if blockDurationMs == 0 {
-		blockDurationMs = domain.DefaultImportBlockDurationMs
+func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, windowDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, tableCount ...int) *MemTableManager {
+	if windowDurationMs == 0 {
+		windowDurationMs = domain.DefaultImportWindowDurationMs
 	}
 	if !eegcodec.ValidBlockCodec(blockCodec) {
 		blockCodec = eegcodec.BlockCodecBest
@@ -89,17 +89,17 @@ func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, blockDurationM
 		maxTables = tableCount[0]
 	}
 	return &MemTableManager{
-		tables:          make(map[string]*studyMemTables),
-		studyChannels:   make(map[string][]domain.ChannelDef),
-		wal:             wal,
-		flushDir:        flushDir,
-		maxSize:         maxSize,
-		maxTables:       maxTables,
-		blockDurationMs: blockDurationMs,
-		blockCodec:      blockCodec,
-		lossyCodec:      lossyCodec,
-		lossyParams:     lossyParams,
-		stopCh:          make(chan struct{}),
+		tables:           make(map[string]*studyMemTables),
+		studyChannels:    make(map[string][]domain.ChannelDef),
+		wal:              wal,
+		flushDir:         flushDir,
+		maxSize:          maxSize,
+		maxTables:        maxTables,
+		windowDurationMs: windowDurationMs,
+		blockCodec:       blockCodec,
+		lossyCodec:       lossyCodec,
+		lossyParams:      lossyParams,
+		stopCh:           make(chan struct{}),
 	}
 }
 
@@ -270,7 +270,7 @@ func (mm *MemTableManager) flushGeneration(studyID string, generation *memTableG
 		return "", fmt.Errorf("create flush dir: %w", err)
 	}
 	outputPath := filepath.Join(mm.flushDir, fmt.Sprintf("%s_%d%s", studyID, time.Now().UnixNano(), domain.SSTableFileExt))
-	if _, err := generation.table.Flush(outputPath, channels, mm.blockDurationMs, mm.blockCodec, mm.lossyCodec, mm.lossyParams); err != nil {
+	if _, err := generation.table.Flush(outputPath, channels, mm.windowDurationMs, mm.blockCodec, mm.lossyCodec, mm.lossyParams); err != nil {
 		return "", err
 	}
 	if onFlush != nil {

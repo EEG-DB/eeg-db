@@ -11,7 +11,7 @@ EEGDB 的信号存储不是任意 `key -> value` 的键值 LSM，而是针对 EE
 - **SampleIndex 是排序坐标**：信号按通道内从 0 开始的 `SampleIndex` 排序，而不是为每个样本重复保存时间戳。时间可由 Study 起始时间、采样率和样本序号推导。
 - **连续批次是主要形态**：`ColumnChunk` 表示一个通道从 `StartIndex` 开始的连续数组，支持 `int16`、24 位有效值的 `int32`、`float32`、`float64` 和 `int64`。
 - **时间块内按通道列式存放**：一个 SSTable Block 覆盖一个样本区间，内部包含多个通道 Chunk；这既支持只读某个通道，也允许对时间对齐的多通道联合压缩。
-- **不同采样率可共存**：每个 Chunk 保存相对 Block 起点的 `SampleStartOffset` 和自己的样本数，Block 大小上限按各通道采样率换算。
+- **不同采样率可共存**：每个 Chunk 保存相对 Block 起点的 `SampleStartOffsetInWindow` 和自己的样本数，Block 大小上限按各通道采样率换算。
 - **元数据与信号分离**：Study、Channel、Event、SSTable 引用、tombstone 等保存在 SQLite；密集信号保存在 `.edb` SSTable。当前事件写入走 SQLite，不经过信号 LSM。
 
 因此，EEGDB 中可以把信号的逻辑键理解为：
@@ -70,7 +70,7 @@ Study (study_id)
 
 ### 1.5 ColumnChunk、Block 与多采样率组织
 
-`ColumnChunk` 是写入 SSTable 前的单通道连续数组，保存 `ChannelID`、`DataType`、`StartIndex`，以及与类型匹配的一个样本切片。Block 是文件中的时间范围容器：相同起点附近的多个通道 Chunk 按 `channel_id` 排列在同一 Block。Chunk 的 `SampleStartOffset` 和样本数独立保存，因此不同采样率通道不必拥有相同的数组长度。索引缺口会切出新的连续 Span，而不会用虚构样本填充。
+`ColumnChunk` 是写入 SSTable 前的单通道连续数组，保存 `ChannelID`、`DataType`、`StartIndex`，以及与类型匹配的一个样本切片。Block 是文件中的时间范围容器：相同起点附近的多个通道 Chunk 按 `channel_id` 排列在同一 Block。Chunk 的 `SampleStartOffsetInWindow` 和样本数独立保存，因此不同采样率通道不必拥有相同的数组长度。索引缺口会切出新的连续 Span，而不会用虚构样本填充。
 
 ### 1.6 SSTableRef：逻辑 Study 到物理文件的桥梁
 
@@ -209,12 +209,12 @@ L0、L1 和 L2 使用相同的 `.edb` v1 文件格式，Level 保存在 SQLite �
 EEG-SSTable (.edb)
 ├── File Header，64 B
 │   ├── magic/version/flags/header CRC32
-│   ├── 全文件 MinIndex/MaxIndex
-│   ├── Channel 数、Block 数、BlockDurationMs
+│   ├── 全文件 MinSampleIndex/MaxSampleIndex
+│   ├── Channel 数、Block 数、WindowDurationMs
 │   └── Channel Directory/Data Blocks 偏移
 ├── Channel Directory，256 B × channel count
 │   └── 标签、类型、单位、采样率、数字/物理范围、scale/offset 等
-├── Data Blocks，按 BlockStartIndex 升序
+├── Data Blocks，按 WindowStartOffsetUS 升序
 │   ├── Block Header，32 B
 │   ├── 动态 Channel Bitmap
 │   ├── Chunk Header，24 B × chunk count
@@ -223,7 +223,7 @@ EEG-SSTable (.edb)
 │   ├── 可选多通道 Bundle Payload
 │   └── Block CRC32 + padding，8 B
 ├── Block Index，32 B × block count
-│   └── [MinIndex, MaxIndex)、文件偏移和大小
+│   └── [MinSampleIndex, MaxSampleIndex)、文件偏移和大小
 ├── Channel Index，48 B × channel count
 │   └── 首 Block、Block 数、样本数、索引范围等
 ├── 每通道 Bloom Filter（可选）
@@ -231,7 +231,7 @@ EEG-SSTable (.edb)
     └── Block/Channel/Event/Bloom 索引偏移
 ```
 
-Chunk Header 保存 `DataType`、最终 `CompressAlgo`、样本数、压缩前后大小、相对 Block 起点的样本偏移和 CRC16。Block 另有 CRC32，File Header 也有 CRC32，形成 Chunk、Block、File Header 三层完整性检查。
+Chunk Header 保存 `DataType`、最终 `CompressAlgo`、样本数、压缩前后大小、`SampleStartOffsetInWindow` 和 CRC16。`WindowStartOffsetUS` 是相对于 Study 起始时刻 `T₀` 的微秒偏移；Chunk 的偏移则以该通道的样本数为单位。Block 另有 CRC32，File Header 也有 CRC32，形成 Chunk、Block、File Header 三层完整性检查。
 
 读取时先用 SQLite 的 `SSTableRef.IndexRange` 排除无关文件，再用文件内 Channel/Block Index 和 Bloom Filter 缩小到相关块。小于 64 MiB 的文件整体读入内存，大文件使用只读 mmap；支持范围解码的 codec 只解目标样本段。
 
@@ -270,7 +270,7 @@ typed samples
 
 ```text
 SSTable File
-└── Block：按 SampleIndex/最大时间跨度组织的一组多通道数据
+└── Block：归属于一个存储时间窗口的一组多通道数据
     └── ColumnChunk：Block 内某一个 Channel 的连续 typed samples
         └── Codec Segment：约固定时长的编码窗口
             └── Algorithm Partition/Frame：某些 codec 自己的独立解码单元
@@ -278,7 +278,7 @@ SSTable File
 
 | 名称 | 决定参数 | 典型默认值 | 主要目的 |
 | --- | --- | --- | --- |
-| SSTable Block | `max_block_duration_ms` 或当前实际接线的 `import_max_block_duration_ms` | 实时设计值 1 秒，导入 10 秒 | 文件索引、按时间范围定位、多通道对齐 |
+| SSTable Block | `max_block_duration_ms` 或 `import_max_block_duration_ms`（兼容保留的 YAML 键名） | 代码默认实时 1 秒、导入 10 秒 | 文件索引、按存储时间窗口定位、多通道对齐 |
 | ColumnChunk | Block、通道采样率、索引连续性 | 一个 Block 内每通道一个或多个 Chunk | 保存通道类型、起点、样本数和最终 codec |
 | Codec Segment | `segment_duration_sec × sample_rate` | 1 秒对应的样本数 | 限制局部统计范围，避免一个异常跳变影响整个 Chunk，并支持范围解码 |
 | Rice Partition | codec 内固定值 | 256 样本 | 独立选择 predictor 和 Rice 参数，独立解码 |
@@ -514,7 +514,7 @@ storage:
   compact_block_codec: zstd
 ```
 
-`db.Open` 构造 MemTableManager 时传入 `BlockDurationMs` 和 `FlushBlockCodec`；EDF/BDF 导入独立使用 `ImportBlockDurationMs`、`ImportBlockCodec` 和导入有损配置。实时 TCP Flush 默认保持无损，不会继承文件导入的有损设置。
+`db.Open` 构造 MemTableManager 时传入 `WindowDurationMs` 和 `FlushBlockCodec`；EDF/BDF 导入独立使用 `ImportWindowDurationMs`、`ImportBlockCodec` 和导入有损配置。实时 TCP Flush 默认保持无损，不会继承文件导入的有损设置。
 
 `memtable_count` 统计 active 和 immutable 的总数，默认值 2 与常见 LSM 的双 write-buffer 配置一致。增加数量可以吸收更长的 flush 尾延迟，但每个 Study 的内存上限也会近似按 `memtable_size * memtable_count` 增长。
 

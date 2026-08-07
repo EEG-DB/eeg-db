@@ -18,9 +18,9 @@ func openTestDBExtra(t *testing.T) (*Database, string) {
 	t.Helper()
 	dir := t.TempDir()
 	opts := Options{
-		DataDir:         dir,
-		MemTableSize:    64 * 1024 * 1024,
-		BlockDurationMs: domain.DefaultBlockDurationMs,
+		DataDir:          dir,
+		MemTableSize:     64 * 1024 * 1024,
+		WindowDurationMs: domain.DefaultWindowDurationMs,
 	}
 	db, err := Open(opts)
 	require.NoError(t, err)
@@ -264,7 +264,7 @@ func TestDBFindStudiesEmpty(t *testing.T) {
 func writeCheckSSTable(t *testing.T, dataDir, name string) string {
 	t.Helper()
 	path := filepath.Join(dataDir, "sstables", name)
-	writer, err := sstable.NewWriter(path, domain.DefaultBlockDurationMs)
+	writer, err := sstable.NewWriter(path, domain.DefaultWindowDurationMs)
 	require.NoError(t, err)
 	channels := []domain.ChannelDef{
 		{ChannelID: 0, Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256},

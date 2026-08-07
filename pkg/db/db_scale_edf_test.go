@@ -86,7 +86,7 @@ func openScaleImportTestDB(t *testing.T, durationSec int) *Database {
 	opts.FlushInterval = 0
 	opts.GCInterval = 0
 	// Compression acceptance: one block per recording (isolates codec from block-index overhead).
-	opts.ImportBlockDurationMs = uint32(durationSec) * 1000
+	opts.ImportWindowDurationMs = uint32(durationSec) * 1000
 	db, err := Open(opts)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })

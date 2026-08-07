@@ -32,8 +32,8 @@ func main() {
 
 	h := r.Header()
 	fmt.Printf("file_size=%d (%.2f MB)\n", fi.Size(), float64(fi.Size())/1e6)
-	fmt.Printf("num_blocks=%d num_channels=%d block_duration_ms=%d\n", h.NumBlocks, h.NumChannels, h.BlockDurationMs)
-	fmt.Printf("min_index=%d max_index=%d samples_per_ch=%d\n", h.MinIndex, h.MaxIndex, h.MaxIndex-h.MinIndex)
+	fmt.Printf("num_blocks=%d num_channels=%d window_duration_ms=%d\n", h.NumBlocks, h.NumChannels, h.WindowDurationMs)
+	fmt.Printf("min_sample_index=%d max_sample_index=%d sample_span=%d\n", h.MinSampleIndex, h.MaxSampleIndex, h.MaxSampleIndex-h.MinSampleIndex)
 
 	chs := r.Channels()
 	for i, ch := range chs {
@@ -57,14 +57,14 @@ func main() {
 		ch := chs[0]
 		switch ch.DataType {
 		case domain.DataTypeADC_RAW_INT24:
-			samples, err := r.ReadChannelInt24ByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
+			samples, err := r.ReadChannelInt24ByIndex(ch.ChannelID, h.MinSampleIndex, h.MaxSampleIndex)
 			if err != nil {
 				fmt.Printf("read ch0 err: %v\n", err)
 			} else {
 				fmt.Printf("ch0 decoded_samples=%d\n", len(samples))
 			}
 		default:
-			samples, err := r.ReadChannelByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
+			samples, err := r.ReadChannelByIndex(ch.ChannelID, h.MinSampleIndex, h.MaxSampleIndex)
 			if err != nil {
 				fmt.Printf("read ch0 err: %v\n", err)
 			} else {

@@ -19,8 +19,8 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.Equal(t, "./data", cfg.Storage.DataDir)
 	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
-	assert.Equal(t, uint32(1000), cfg.Storage.MaxBlockDurationMs)
-	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxBlockDurationMs)
+	assert.Equal(t, uint32(1000), cfg.Storage.MaxWindowDurationMs)
+	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxWindowDurationMs)
 	assert.Equal(t, 1.0, cfg.Storage.SegmentDurationSec)
 	assert.Equal(t, "5m", cfg.Storage.FlushInterval)
 }

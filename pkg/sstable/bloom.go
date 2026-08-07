@@ -206,7 +206,7 @@ func buildChannelBloomTable(blockEntries []BlockIndexEntry, channelEntries []Cha
 			if !hasChannel {
 				continue
 			}
-			for idx := entry.MinIndex / bloomBucketSamples * bloomBucketSamples; idx < entry.MaxIndex; idx += bloomBucketSamples {
+			for idx := entry.MinSampleIndex / bloomBucketSamples * bloomBucketSamples; idx < entry.MaxSampleIndex; idx += bloomBucketSamples {
 				bf.Add(bloomChannelKey(ce.ChannelID, idx))
 			}
 		}

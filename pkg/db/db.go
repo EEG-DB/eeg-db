@@ -101,13 +101,13 @@ func Open(opts Options) (result *Database, err error) {
 			wal,
 			sstableDir,
 			opts.MemTableSize,
-			opts.BlockDurationMs,
+			opts.WindowDurationMs,
 			opts.FlushBlockCodec,
 			eegcodec.LossyCodecNone,
 			eegcodec.DefaultLossyParams(),
 			opts.MemTableCount,
 		),
-		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportBlockDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
+		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportWindowDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
 		logger:      dbLog,
 		background:  newBackgroundWorkers(),
 	}
@@ -203,7 +203,7 @@ func Open(opts Options) (result *Database, err error) {
 	db.logger.Debug("database config",
 		"memtable_size", opts.MemTableSize,
 		"memtable_count", opts.MemTableCount,
-		"block_duration_ms", opts.BlockDurationMs,
+		"window_duration_ms", opts.WindowDurationMs,
 		"flush_interval", opts.FlushInterval)
 	return db, nil
 }

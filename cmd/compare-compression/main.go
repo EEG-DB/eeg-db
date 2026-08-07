@@ -165,9 +165,9 @@ func decodeFirstChannel(path string) time.Duration {
 	start := time.Now()
 	switch ch.DataType {
 	case domain.DataTypeADC_RAW_INT24:
-		_, _ = r.ReadChannelInt24ByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
+		_, _ = r.ReadChannelInt24ByIndex(ch.ChannelID, h.MinSampleIndex, h.MaxSampleIndex)
 	default:
-		_, _ = r.ReadChannelByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
+		_, _ = r.ReadChannelByIndex(ch.ChannelID, h.MinSampleIndex, h.MaxSampleIndex)
 	}
 	return time.Since(start)
 }

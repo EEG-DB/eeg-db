@@ -361,8 +361,8 @@ func (mt *MemTable) NextIndex(channelID uint16) uint64 {
 }
 
 // Flush writes memtable data to an SSTable file and returns the output path.
-// Data is grouped by fixed-size index blocks (e.g., every N samples per block).
-func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, blockDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) (string, error) {
+// Data is grouped by fixed-duration storage windows on the Study time axis.
+func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, windowDurationMs uint32, blockCodec eegcodec.BlockCodec, lossyCodec eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) (string, error) {
 	defer logging.StartTimer(memtableLogger, "flush", "study_id", mt.studyID, "output_path", outputPath)()
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
@@ -373,7 +373,7 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 	}
 
 	memtableLogger.Info("flushing memtable", "study_id", mt.studyID, "output_path", outputPath)
-	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, blockDurationMs, blockCodec, lossyCodec, lossyParams)
+	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, windowDurationMs, blockCodec, lossyCodec, lossyParams)
 	if err != nil {
 		memtableLogger.Error("create sstable writer failed", "output_path", outputPath, "err", err)
 		return "", fmt.Errorf("create sstable writer: %w", err)
@@ -404,21 +404,21 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 	}
 	for chID := range channelIDs {
 		for _, chunk := range mt.snapshotChannelChunksLocked(chID) {
-			appendChunkByTime(chunkMap, chunk, sampleRates[chID], blockDurationMs)
+			appendChunkByTime(chunkMap, chunk, sampleRates[chID], windowDurationMs)
 		}
 	}
 
-	var blockStarts []uint64
+	var windowStarts []uint64
 	for bs := range chunkMap {
-		blockStarts = append(blockStarts, bs)
+		windowStarts = append(windowStarts, bs)
 	}
-	sort.Slice(blockStarts, func(i, j int) bool { return blockStarts[i] < blockStarts[j] })
+	sort.Slice(windowStarts, func(i, j int) bool { return windowStarts[i] < windowStarts[j] })
 
-	for _, blockStart := range blockStarts {
-		for _, chunks := range blockseg.GroupByUniqueChannel(chunkMap[blockStart]) {
-			if err := writer.WriteBlock(int64(blockStart), chunks); err != nil {
+	for _, windowStartUS := range windowStarts {
+		for _, chunks := range blockseg.GroupByUniqueChannel(chunkMap[windowStartUS]) {
+			if err := writer.WriteBlock(int64(windowStartUS), chunks); err != nil {
 				writer.Close()
-				memtableLogger.Error("write block failed", "block_start", blockStart, "err", err)
+				memtableLogger.Error("write block failed", "window_start_offset_us", windowStartUS, "err", err)
 				return "", fmt.Errorf("write block: %w", err)
 			}
 		}
@@ -433,9 +433,9 @@ func (mt *MemTable) Flush(outputPath string, channels []domain.ChannelDef, block
 	return outputPath, nil
 }
 
-func appendChunkByTime(chunkMap map[uint64][]domain.ColumnChunk, chunk domain.ColumnChunk, sampleRate float64, blockDurationMs uint32) {
+func appendChunkByTime(chunkMap map[uint64][]domain.ColumnChunk, chunk domain.ColumnChunk, sampleRate float64, windowDurationMs uint32) {
 	total := domain.ColumnChunkCount(chunk)
-	for _, timed := range blockseg.TimeSpansFromRange(chunk.StartIndex, total, blockDurationMs, sampleRate) {
+	for _, timed := range blockseg.TimeSpansFromRange(chunk.StartIndex, total, windowDurationMs, sampleRate) {
 		off := int(timed.Start - chunk.StartIndex)
 		part := sliceMemTableChunk(chunk, off, off+int(timed.Count))
 		part.StartIndex = timed.Start

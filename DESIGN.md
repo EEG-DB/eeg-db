@@ -312,13 +312,13 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 4 | 1 | Version | 当前版本 = `0x01` |
 | 5 | 1 | Flags | 标志位（见下） |
 | 6 | 2 | Reserved | 保留，填 0 |
-| 8 | 8 | MinTime | 本文件数据起始时间（μs 精度 UTC） |
-| 16 | 8 | MaxTime | 本文件数据结束时间（μs 精度 UTC） |
+| 8 | 8 | MinSampleIndex | 本文件各通道采样索引的最小值 |
+| 16 | 8 | MaxSampleIndex | 本文件各通道采样索引的最大排他边界 |
 | 24 | 2 | NumChannels | 通道总数 |
 | 26 | 2 | Reserved2 | 保留，填 0 |
 | 28 | 4 | NumBlocks | 数据 Block 数量 |
 | 32 | 4 | NumEventBlocks | 事件 Block 数量 |
-| 36 | 4 | BlockDurationMs | 每个 Block 的时间窗口（ms），默认 1000 |
+| 36 | 4 | WindowDurationMs | 每个 Block 的时间窗口（ms），默认 1000 |
 | 40 | 8 | ChannelDirOffset | ChannelDirectory 在文件中的偏移 |
 | 48 | 8 | DataBlocksOffset | 第一个 Data Block 的偏移 |
 | 56 | 4 | HeaderCRC32 | 前 56 字节的 CRC32（IEEE） |
@@ -382,8 +382,8 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 
 | Offset | Size | Field | Description |
 |--------|------|-------|-------------|
-| 0 | 8 | BlockStartTime | Block 起始时间（μs UTC） |
-| 8 | 4 | BlockDurationMs | Block 时长（ms） |
+| 0 | 8 | WindowStartOffsetUS | 存储窗口相对于 Study 起始时刻 T₀ 的起点偏移（μs） |
+| 8 | 4 | WindowDurationMs | 标称存储窗口时长（ms） |
 | 12 | 4 | NumChunks | 本 Block 包含的 Column Chunk 数 |
 | 16 | 2 | ChunkBitmapBytes | 通道存在位图字节长度（按通道数动态变化） |
 | 18 | 2 | Reserved | 保留 |
@@ -404,7 +404,7 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 | 4 | 4 | NumSamples | 采样点数 |
 | 8 | 4 | CompressedSize | 压缩后总大小 |
 | 12 | 4 | UncompressedSize | 解压后大小 |
-| 16 | 4 | SampleStartOffset | 相对 Block 起始样本偏移（用于 gaps/多采样率） |
+| 16 | 4 | SampleStartOffsetInWindow | 相对该通道窗口基准样本索引的偏移（sample） |
 | 20 | 2 | TimestampEncoding | 时间戳编码：0=隐式，1=Delta-Us |
 | 22 | 2 | ChunkCRC16 | Chunk Header + Data 的 CRC16 |
 
@@ -433,10 +433,12 @@ Arrow RecordBatch / NumPy ndarray / 原始字节
 固定采样率场景下**默认不存储时间戳**，通过公式推导：
 
 ```
-sample_time[i] = BlockStartTime + (SampleStartOffset + i) × (1_000_000 / SampleRate) μs
+window_base_index = ceil(WindowStartOffsetUS × SampleRate / 1_000_000)
+sample_index[i] = window_base_index + SampleStartOffsetInWindow + i
+sample_time[i] = Study.T₀ + sample_index[i] × (1_000_000 / SampleRate) μs
 ```
 
-仅在以下情况显式存储（存为相对于 BlockStartTime 的偏移数组）：
+仅在以下情况显式存储（存为相对于 `WindowStartOffsetUS` 的偏移数组）：
 - 数据存在丢包/缺失（gaps）
 - 事件通道（非固定采样率）
 - 降采样后的数据
@@ -604,7 +606,7 @@ Prefix: 记录前导零长度 + 有效位数
 同一 Data Block 内，下列通道的 Column Chunk **同时满足** 时方可参与 Bundle：
 
 1. **同一 `DataType`**：`ADC_RAW_INT16` 或 `ADC_RAW_INT24`（不混用）
-2. **相同 `NumSamples`** 与 **`SampleStartOffset`**（无 gap、无多采样率）
+2. **相同 `NumSamples`** 与 **`SampleStartOffsetInWindow`**（无 gap、无多采样率）
 3. **相同采样率**（Channel Directory 中 `SampleRate` 一致）
 4. **通道数** ≥ 2，且 ≤ FLAC 上限 8（首期）；更多通道可拆为多个 Bundle 或回退单通道
 5. **非 Event / Float** 通道不参与
@@ -721,7 +723,7 @@ ReadBlock(blockIdx):
 ```text
 1. 定位 Block，读 Chunk：若 algo != 0x14，走现有 Range 解码
 2. 若 algo == 0x14：
-   a. 根据 [start,end) 与 SampleStartOffset 算样本区间
+   a. 根据 [start,end) 与 SampleStartOffsetInWindow 算样本区间
    b. 按 FLAC 帧边界对齐（用 StreamInfo.BlockSizeMax 或 SeekTable）
    c. 只解码覆盖该区间的帧；每帧取对应 BundleChannelIndex 子帧样本
    d. 拼接并 trim 到 [start,end)

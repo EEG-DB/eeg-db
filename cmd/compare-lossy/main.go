@@ -146,7 +146,7 @@ func snrChannel0(edfPath, edbPath string) float64 {
 		return math.NaN()
 	}
 	ch := chs[0]
-	n := int(h.MaxIndex - h.MinIndex)
+	n := int(h.MaxSampleIndex - h.MinSampleIndex)
 
 	raw, err := r.ReadDigitalAt(0, 0, n)
 	if err != nil {
@@ -160,7 +160,7 @@ func snrChannel0(edfPath, edbPath string) float64 {
 	var recon []float64
 	switch ch.DataType {
 	case domain.DataTypeADC_RAW_INT24:
-		got, err := reader.ReadChannelInt24ByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
+		got, err := reader.ReadChannelInt24ByIndex(ch.ChannelID, h.MinSampleIndex, h.MaxSampleIndex)
 		if err != nil {
 			return math.NaN()
 		}
@@ -169,7 +169,7 @@ func snrChannel0(edfPath, edbPath string) float64 {
 			recon[i] = float64(v)
 		}
 	default:
-		got, err := reader.ReadChannelByIndex(ch.ChannelID, h.MinIndex, h.MaxIndex)
+		got, err := reader.ReadChannelByIndex(ch.ChannelID, h.MinSampleIndex, h.MaxSampleIndex)
 		if err != nil {
 			return math.NaN()
 		}

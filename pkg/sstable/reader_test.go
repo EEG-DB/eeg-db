@@ -72,8 +72,8 @@ func TestReaderIndexRange(t *testing.T) {
 
 	// Files store sample indices, not timestamps.
 	h := reader.Header()
-	assert.Equal(t, uint64(1000), h.MinIndex)
-	assert.Equal(t, uint64(2003), h.MaxIndex)
+	assert.Equal(t, uint64(1000), h.MinSampleIndex)
+	assert.Equal(t, uint64(2003), h.MaxSampleIndex)
 }
 
 func TestReaderReadChannelRange(t *testing.T) {
@@ -310,20 +310,20 @@ func TestFindBlockIndex(t *testing.T) {
 	require.NoError(t, err)
 	defer reader.Close()
 
-	// findBlockIndexByIndex uses binary search: finds first block where MaxIndex > targetIndex
-	// targetIndex=500: all blocks have MaxIndex > 500, returns 0
+	// findBlockIndexByIndex uses binary search: finds first block where MaxSampleIndex > targetIndex
+	// targetIndex=500: all blocks have MaxSampleIndex > 500, returns 0
 	idx := reader.findBlockIndexByIndex(500)
 	assert.Equal(t, 0, idx)
 
-	// targetIndex=1500: block 0 MaxIndex=1003 <= 1500, block 1 MaxIndex=2003 > 1500, returns 1
+	// targetIndex=1500: block 0 MaxSampleIndex=1003 <= 1500, block 1 MaxSampleIndex=2003 > 1500, returns 1
 	idx = reader.findBlockIndexByIndex(1500)
 	assert.Equal(t, 1, idx)
 
-	// targetIndex=2500: block 0,1 MaxIndex <= 2500, block 2 MaxIndex=3003 > 2500, returns 2
+	// targetIndex=2500: block 0,1 MaxSampleIndex <= 2500, block 2 MaxSampleIndex=3003 > 2500, returns 2
 	idx = reader.findBlockIndexByIndex(2500)
 	assert.Equal(t, 2, idx)
 
-	// targetIndex=3500: all blocks have MaxIndex <= 3500, returns 3
+	// targetIndex=3500: all blocks have MaxSampleIndex <= 3500, returns 3
 	idx = reader.findBlockIndexByIndex(3500)
 	assert.Equal(t, 3, idx)
 }
@@ -417,8 +417,8 @@ func TestReaderIndexRangeSingleBlock(t *testing.T) {
 
 	// Files store sample indices.
 	h := reader.Header()
-	assert.Equal(t, uint64(5000), h.MinIndex)
-	assert.Equal(t, uint64(5003), h.MaxIndex)
+	assert.Equal(t, uint64(5000), h.MinSampleIndex)
+	assert.Equal(t, uint64(5003), h.MaxSampleIndex)
 }
 
 func TestReaderIndexRangeMultipleBlocks(t *testing.T) {
@@ -446,8 +446,8 @@ func TestReaderIndexRangeMultipleBlocks(t *testing.T) {
 
 	// Files store sample indices.
 	h := reader.Header()
-	assert.Equal(t, uint64(1000), h.MinIndex)
-	assert.Equal(t, uint64(9003), h.MaxIndex)
+	assert.Equal(t, uint64(1000), h.MinSampleIndex)
+	assert.Equal(t, uint64(9003), h.MaxSampleIndex)
 }
 
 func TestReaderPartialDecodeWithinBlock(t *testing.T) {

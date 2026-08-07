@@ -14,8 +14,8 @@ type Options struct {
 	DatabaseID               string              // logical database identifier for audit and metrics
 	MemTableSize             int64               // max memtable size in bytes
 	MemTableCount            int                 // mutable plus immutable MemTables per study
-	BlockDurationMs          uint32              // max memtable/stream block span (ms); continuous data fills one block up to this
-	ImportBlockDurationMs    uint32              // max EDF import block span (ms); continuous import uses one block up to this
+	WindowDurationMs         uint32              // realtime storage-window duration/cap in milliseconds
+	ImportWindowDurationMs   uint32              // EDF import storage-window duration/cap in milliseconds
 	FlushInterval            time.Duration       // automatic flush interval (0 = disabled)
 	SkipFlushOnClose         bool                // test hook: leave WAL data for recovery on next open
 	GCInterval               time.Duration       // background physical GC interval (0 = disabled)
@@ -42,8 +42,8 @@ func DefaultOptions() Options {
 		DataDir:                  "./data",
 		MemTableSize:             64 * 1024 * 1024,
 		MemTableCount:            2,
-		BlockDurationMs:          domain.DefaultBlockDurationMs,
-		ImportBlockDurationMs:    domain.DefaultImportBlockDurationMs,
+		WindowDurationMs:         domain.DefaultWindowDurationMs,
+		ImportWindowDurationMs:   domain.DefaultImportWindowDurationMs,
 		FlushInterval:            5 * time.Minute,
 		GCInterval:               time.Hour,
 		GCGracePeriod:            24 * time.Hour,
@@ -71,11 +71,11 @@ func applyOptionsDefaults(opts *Options) {
 	if opts.MemTableCount == 0 {
 		opts.MemTableCount = def.MemTableCount
 	}
-	if opts.BlockDurationMs == 0 {
-		opts.BlockDurationMs = def.BlockDurationMs
+	if opts.WindowDurationMs == 0 {
+		opts.WindowDurationMs = def.WindowDurationMs
 	}
-	if opts.ImportBlockDurationMs == 0 {
-		opts.ImportBlockDurationMs = def.ImportBlockDurationMs
+	if opts.ImportWindowDurationMs == 0 {
+		opts.ImportWindowDurationMs = def.ImportWindowDurationMs
 	}
 	if opts.CompactionTargetFileSize == 0 {
 		opts.CompactionTargetFileSize = def.CompactionTargetFileSize

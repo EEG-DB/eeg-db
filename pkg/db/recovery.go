@@ -46,7 +46,7 @@ func (db *Database) onMemTableFlushed(studyID string, path string, maxWriteSeque
 	ref := domain.SSTableRef{FilePath: path, Level: 0, MaxWriteSequence: maxWriteSequence, CreatedAt: time.Now().UTC()}
 	if reader, err := sstable.NewReader(path); err == nil {
 		header := reader.Header()
-		ref.IndexRange = domain.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
+		ref.IndexRange = domain.IndexRange{Start: header.MinSampleIndex, End: header.MaxSampleIndex}
 		ref.NumBlocks = reader.BlockCount()
 		reader.Close()
 	}

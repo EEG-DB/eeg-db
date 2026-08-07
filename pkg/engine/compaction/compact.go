@@ -88,9 +88,9 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 		files = append(files, openFile{ref: ref, reader: r})
 	}
 
-	blockDurationMs := files[0].reader.Header().BlockDurationMs
-	if blockDurationMs == 0 {
-		blockDurationMs = domain.DefaultBlockDurationMs
+	windowDurationMs := files[0].reader.Header().WindowDurationMs
+	if windowDurationMs == 0 {
+		windowDurationMs = domain.DefaultWindowDurationMs
 	}
 
 	channels := study.Channels
@@ -126,7 +126,7 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 	if !hasCoverage {
 		return Result{}, nil
 	}
-	outputs := newOutputSet(study.StudyID, outDir, dstLevel, channels, blockDurationMs, blockCodec, targetFileSize, maxWriteSequence)
+	outputs := newOutputSet(study.StudyID, outDir, dstLevel, channels, windowDurationMs, blockCodec, targetFileSize, maxWriteSequence)
 	defer func() {
 		if outputs.failed {
 			outputs.cleanup()
@@ -154,7 +154,7 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 			}
 			for _, run := range merged {
 				total := columnChunkCount(run)
-				for _, timed := range blockseg.TimeSpansFromRange(run.StartIndex, total, blockDurationMs, rate) {
+				for _, timed := range blockseg.TimeSpansFromRange(run.StartIndex, total, windowDurationMs, rate) {
 					off := int(timed.Start - run.StartIndex)
 					part := sliceColumnChunk(run, off, off+int(timed.Count))
 					part.StartIndex = timed.Start
@@ -163,14 +163,14 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 			}
 		}
 
-		blockStarts := make([]uint64, 0, len(chunkMap))
-		for blockStart := range chunkMap {
-			blockStarts = append(blockStarts, blockStart)
+		windowStarts := make([]uint64, 0, len(chunkMap))
+		for windowStartUS := range chunkMap {
+			windowStarts = append(windowStarts, windowStartUS)
 		}
-		sort.Slice(blockStarts, func(i, j int) bool { return blockStarts[i] < blockStarts[j] })
-		for _, blockStartUS := range blockStarts {
-			for _, chunks := range blockseg.GroupByUniqueChannel(chunkMap[blockStartUS]) {
-				if err := outputs.writeBlock(blockStartUS, chunks); err != nil {
+		sort.Slice(windowStarts, func(i, j int) bool { return windowStarts[i] < windowStarts[j] })
+		for _, windowStartUS := range windowStarts {
+			for _, chunks := range blockseg.GroupByUniqueChannel(chunkMap[windowStartUS]) {
+				if err := outputs.writeBlock(windowStartUS, chunks); err != nil {
 					outputs.failed = true
 					return Result{}, fmt.Errorf("write block: %w", err)
 				}
@@ -226,28 +226,28 @@ func compactionTimeRange(files []openFile, channels []domain.ChannelDef) (uint64
 }
 
 type outputSet struct {
-	studyID, outDir string
-	dstLevel        int
-	channels        []domain.ChannelDef
-	blockDurationMs uint32
-	blockCodec      eegcodec.BlockCodec
-	targetFileSize  int64
-	maxSequence     uint64
-	stamp           int64
-	part            int
-	writer          *sstable.Writer
-	paths           []string
-	refs            []domain.SSTableRef
-	failed          bool
+	studyID, outDir  string
+	dstLevel         int
+	channels         []domain.ChannelDef
+	windowDurationMs uint32
+	blockCodec       eegcodec.BlockCodec
+	targetFileSize   int64
+	maxSequence      uint64
+	stamp            int64
+	part             int
+	writer           *sstable.Writer
+	paths            []string
+	refs             []domain.SSTableRef
+	failed           bool
 }
 
-func newOutputSet(studyID, outDir string, dstLevel int, channels []domain.ChannelDef, blockDurationMs uint32, blockCodec eegcodec.BlockCodec, targetFileSize int64, maxSequence uint64) *outputSet {
-	return &outputSet{studyID: studyID, outDir: outDir, dstLevel: dstLevel, channels: channels, blockDurationMs: blockDurationMs, blockCodec: blockCodec, targetFileSize: targetFileSize, maxSequence: maxSequence, stamp: time.Now().UnixNano()}
+func newOutputSet(studyID, outDir string, dstLevel int, channels []domain.ChannelDef, windowDurationMs uint32, blockCodec eegcodec.BlockCodec, targetFileSize int64, maxSequence uint64) *outputSet {
+	return &outputSet{studyID: studyID, outDir: outDir, dstLevel: dstLevel, channels: channels, windowDurationMs: windowDurationMs, blockCodec: blockCodec, targetFileSize: targetFileSize, maxSequence: maxSequence, stamp: time.Now().UnixNano()}
 }
 
 func (o *outputSet) open() error {
 	path := filepath.Join(o.outDir, fmt.Sprintf("%s_L%d_%d_p%04d%s", o.studyID, o.dstLevel, o.stamp, o.part, domain.SSTableFileExt))
-	writer, err := sstable.NewWriterWithCodec(path, o.blockDurationMs, o.blockCodec)
+	writer, err := sstable.NewWriterWithCodec(path, o.windowDurationMs, o.blockCodec)
 	if err != nil {
 		return err
 	}
@@ -262,13 +262,13 @@ func (o *outputSet) open() error {
 	return nil
 }
 
-func (o *outputSet) writeBlock(blockStartUS uint64, chunks []domain.ColumnChunk) error {
+func (o *outputSet) writeBlock(windowStartOffsetUS uint64, chunks []domain.ColumnChunk) error {
 	if o.writer == nil {
 		if err := o.open(); err != nil {
 			return err
 		}
 	}
-	if err := o.writer.WriteBlock(int64(blockStartUS), chunks); err != nil {
+	if err := o.writer.WriteBlock(int64(windowStartOffsetUS), chunks); err != nil {
 		return err
 	}
 	return nil
@@ -303,7 +303,7 @@ func (o *outputSet) finalizeCurrent() error {
 		return err
 	}
 	header := reader.Header()
-	ref.IndexRange = domain.IndexRange{Start: header.MinIndex, End: header.MaxIndex}
+	ref.IndexRange = domain.IndexRange{Start: header.MinSampleIndex, End: header.MaxSampleIndex}
 	ref.NumBlocks = reader.BlockCount()
 	_ = reader.Close()
 	o.refs = append(o.refs, ref)
