@@ -12,9 +12,29 @@ import (
 
 // Logger encodes audit records as JSONL to an injected output.
 type Logger struct {
-	output io.Writer
-	logID  string
-	mu     sync.Mutex
+	output       io.Writer
+	logID        string
+	errorHandler func(error)
+	mu           sync.Mutex
+}
+
+// SetErrorHandler installs a callback for encoding or write failures.
+func (l *Logger) SetErrorHandler(handler func(error)) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.errorHandler = handler
+	l.mu.Unlock()
+}
+
+func (l *Logger) reportError(err error) {
+	l.mu.Lock()
+	handler := l.errorHandler
+	l.mu.Unlock()
+	if handler != nil {
+		handler(err)
+	}
 }
 
 // Action is a stable, protocol-independent operation name.
@@ -56,6 +76,9 @@ const (
 	ActionGrantPermission    Action = "account_permission_grant"
 	ActionRevokePermission   Action = "account_permission_revoke"
 	ActionRotateSigningKey   Action = "account_signing_key_rotate"
+	ActionChangeRole         Action = "account_role_change"
+	ActionRevokeSession      Action = "account_session_revoke"
+	ActionProcessAdminAccess Action = "process_admin_access"
 )
 
 // Event is the operation data supplied by application and transport callers.
@@ -98,11 +121,15 @@ func (l *Logger) Log(event Event) {
 	}
 	data, err := json.Marshal(rec)
 	if err != nil {
+		l.reportError(fmt.Errorf("encode audit record: %w", err))
 		return
 	}
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, _ = l.output.Write(append(data, '\n'))
+	_, err = l.output.Write(append(data, '\n'))
+	l.mu.Unlock()
+	if err != nil {
+		l.reportError(fmt.Errorf("write audit record: %w", err))
+	}
 }
 
 func newLogID() string {

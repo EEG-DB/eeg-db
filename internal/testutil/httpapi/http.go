@@ -3,6 +3,7 @@ package httpapitest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -24,9 +25,10 @@ import (
 
 // HTTPHarness owns an isolated database and an in-memory HTTP server.
 type HTTPHarness struct {
-	Server   *HarnessServer
-	Database *db.Database
-	DataDir  string
+	Server     *HarnessServer
+	Database   *db.Database
+	DataDir    string
+	AdminToken string
 }
 
 // HarnessServer exposes the production server through the default database
@@ -51,6 +53,16 @@ func NewHTTPHarness(t testing.TB, cfg httpapi.HTTPServerConfig) *HTTPHarness {
 
 // NewHTTPHarnessWithAccessLogger creates a harness with an injected access logger.
 func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, accessLogger *slog.Logger) *HTTPHarness {
+	return newHTTPHarness(t, cfg, accessLogger, false)
+}
+
+// NewAuthenticatedHTTPHarness creates a harness with account authentication
+// enabled and a pre-created global administrator.
+func NewAuthenticatedHTTPHarness(t testing.TB, cfg httpapi.HTTPServerConfig) *HTTPHarness {
+	return newHTTPHarness(t, cfg, nil, true)
+}
+
+func newHTTPHarness(t testing.TB, cfg httpapi.HTTPServerConfig, accessLogger *slog.Logger, authEnabled bool) *HTTPHarness {
 	t.Helper()
 	dataDir := t.TempDir()
 	logFiles, err := logging.NewManager(logging.Config{
@@ -65,8 +77,19 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 		DataDir:      dataDir,
 		MemTableSize: 64 * 1024 * 1024,
 		AuditLogger:  logFiles.AuditLogger(),
+		AuthEnabled:  authEnabled,
+		AuthTokenTTL: time.Minute,
 	})
 	require.NoError(t, err)
+	adminToken := ""
+	if authEnabled {
+		accounts, accountErr := databaseServer.AccountAuth()
+		require.NoError(t, accountErr)
+		_, accountErr = accounts.CreateUser(context.Background(), "test-admin", "test-admin-password", true)
+		require.NoError(t, accountErr)
+		adminToken, _, accountErr = accounts.Login(context.Background(), "test-admin", "test-admin-password")
+		require.NoError(t, accountErr)
+	}
 	lease, err := databaseServer.AcquireDatabase("default")
 	require.NoError(t, err)
 	database := lease.Database
@@ -78,9 +101,10 @@ func NewHTTPHarnessWithAccessLogger(t testing.TB, cfg httpapi.HTTPServerConfig, 
 		require.NoError(t, logFiles.Close())
 	})
 	return &HTTPHarness{
-		Server:   &HarnessServer{HTTPServer: httpServer},
-		Database: database,
-		DataDir:  dataDir,
+		Server:     &HarnessServer{HTTPServer: httpServer},
+		Database:   database,
+		DataDir:    dataDir,
+		AdminToken: adminToken,
 	}
 }
 
@@ -95,6 +119,9 @@ func (h *HTTPHarness) Request(t testing.TB, method, path string, body interface{
 		bodyReader = bytes.NewReader(data)
 	}
 	req := httptest.NewRequest(method, path, bodyReader)
+	if h.AdminToken != "" {
+		req.Header.Set("Authorization", "Bearer "+h.AdminToken)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

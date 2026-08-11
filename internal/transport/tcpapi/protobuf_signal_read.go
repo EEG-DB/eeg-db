@@ -103,7 +103,7 @@ func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn n
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
-	s.services.Audit(audit.Event{Action: audit.ActionQueryChannel, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
+	s.audit(audit.Event{Action: audit.ActionQueryChannel, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
 		"sample_count": count, "data_type": result.DataType, "physical": request.GetPhysical(), "references": references,
 	}})
@@ -297,7 +297,7 @@ func physicalSamples(study *domain.StudyMetadata, channelID uint16, samples []in
 }
 
 func (s *protobufSession) auditProtobufRead(conn net.Conn, studyID string, channelID uint16, startIndex, endIndex uint64, count uint32, dataType protocolv1.DataType, mode string) {
-	s.services.Audit(audit.Event{Action: audit.ActionQueryChannel, StudyID: studyID, Detail: map[string]interface{}{
+	s.audit(audit.Event{Action: audit.ActionQueryChannel, StudyID: studyID, Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
 		"idx_start": startIndex, "idx_end": endIndex, "sample_count": count, "data_type": dataType.String(), "mode": mode,
 	}})

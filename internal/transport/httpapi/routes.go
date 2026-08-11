@@ -19,6 +19,7 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 	mux.HandleFunc("PUT /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
 	mux.HandleFunc("PATCH /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
 	mux.HandleFunc("POST /api/v1/auth/login", s.accountLogin)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.processAuthenticatedHandler(s.accountLogout))
 	mux.HandleFunc("PUT /api/v1/account/password", s.processAuthenticatedHandler(s.accountChangeOwnPassword))
 	mux.HandleFunc("POST /api/v1/admin/auth/rotate-signing-key", s.accountAdminHandler(s.accountRotateSigningKey))
 	mux.HandleFunc("GET /api/v1/admin/users", s.accountAdminHandler(s.accountListUsers))
@@ -26,6 +27,9 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 	mux.HandleFunc("DELETE /api/v1/admin/users/{userID}", s.accountAdminHandler(s.accountDisableUser))
 	mux.HandleFunc("POST /api/v1/admin/users/{userID}/enable", s.accountAdminHandler(s.accountEnableUser))
 	mux.HandleFunc("PUT /api/v1/admin/users/{userID}/password", s.accountAdminHandler(s.accountResetPassword))
+	mux.HandleFunc("PUT /api/v1/admin/users/{userID}/role", s.accountAdminHandler(s.accountSetRole))
+	mux.HandleFunc("GET /api/v1/admin/users/{userID}/sessions", s.accountAdminHandler(s.accountListSessions))
+	mux.HandleFunc("DELETE /api/v1/admin/sessions/{sessionID}", s.accountAdminHandler(s.accountRevokeSession))
 	mux.HandleFunc("PUT /api/v1/admin/users/{userID}/permissions/{databaseID}", s.accountAdminHandler(s.accountSetDatabasePermission))
 	mux.HandleFunc("DELETE /api/v1/admin/users/{userID}/permissions/{databaseID}", s.accountAdminHandler(s.accountRevokeDatabasePermission))
 	if cfg.PprofEnabled {

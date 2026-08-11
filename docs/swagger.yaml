@@ -797,6 +797,14 @@ paths:
       summary: Rotate the access-token signing key
       tags:
       - auth
+  /api/v1/admin/sessions/{sessionID}:
+    delete:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Revoke one login session
+      tags:
+      - auth
   /api/v1/admin/users:
     get:
       produces:
@@ -867,6 +875,24 @@ paths:
       summary: Grant or replace a user's database permission
       tags:
       - auth
+  /api/v1/admin/users/{userID}/role:
+    put:
+      consumes:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Promote or demote a global account
+      tags:
+      - auth
+  /api/v1/admin/users/{userID}/sessions:
+    get:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: List a user's login sessions
+      tags:
+      - auth
   /api/v1/auth/login:
     post:
       consumes:
@@ -875,6 +901,14 @@ paths:
       - application/json
       responses: {}
       summary: Log in with a global account
+      tags:
+      - auth
+  /api/v1/auth/logout:
+    post:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Revoke the current login session
       tags:
       - auth
   /api/v1/databases/{databaseID}/admin/check:

@@ -35,11 +35,22 @@ CREATE TABLE IF NOT EXISTS database_permissions (
 );
 CREATE INDEX IF NOT EXISTS idx_database_permissions_database ON database_permissions(database_id, user_id);
 CREATE TABLE IF NOT EXISTS auth_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS account_sessions (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_account_sessions_user ON account_sessions(user_id, expires_at);
 `
 
-const accountSchemaVersion = 2
+const accountSchemaVersion = 3
 
 type userRepository struct{ db *sqliteinfra.Handle }
+
+const maxSessionsPerUser = 100
 
 func initializeAccountSchema(ctx context.Context, db *sqliteinfra.Handle) error {
 	return db.Update(ctx, func(tx *sql.Tx) error {
@@ -223,6 +234,10 @@ func (r *userRepository) DisableUser(ctx context.Context, id int64, disabledAt t
 			return err
 		}
 		n, err = result.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE account_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`, disabledAt.Format(time.RFC3339), id)
 		return err
 	})
 	return n > 0, lastAdmin, err
@@ -249,9 +264,57 @@ func (r *userRepository) UpdatePassword(ctx context.Context, id int64, hash stri
 			return err
 		}
 		affected, err = result.RowsAffected()
+		if err != nil || affected == 0 {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE account_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`, time.Now().UTC().Format(time.RFC3339), id)
 		return err
 	})
 	return affected > 0, err
+}
+
+func (r *userRepository) SetAdmin(ctx context.Context, id int64, isAdmin bool) (bool, bool, error) {
+	var affected int64
+	var lastAdmin bool
+	err := r.db.Update(ctx, func(tx *sql.Tx) error {
+		var current bool
+		var disabled sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT is_admin, disabled_at FROM users WHERE id = ?`, id).Scan(&current, &disabled); errors.Is(err, sql.ErrNoRows) {
+			return auth.ErrUserNotFound
+		} else if err != nil {
+			return err
+		}
+		if current == isAdmin {
+			return nil
+		}
+		if current && !isAdmin && !disabled.Valid {
+			var admins int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE is_admin = 1 AND disabled_at IS NULL`).Scan(&admins); err != nil {
+				return err
+			}
+			if admins <= 1 {
+				lastAdmin = true
+				return nil
+			}
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE users SET is_admin = ?, token_version = token_version + 1 WHERE id = ? AND is_admin != ?`, isAdmin, id, isAdmin)
+		if err != nil {
+			return err
+		}
+		affected, err = result.RowsAffected()
+		if err != nil || affected == 0 {
+			return err
+		}
+		now := time.Now().UTC().Format(time.RFC3339)
+		if _, err = tx.ExecContext(ctx, `UPDATE account_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`, now, id); err != nil {
+			return err
+		}
+		if isAdmin {
+			_, err = tx.ExecContext(ctx, `DELETE FROM database_permissions WHERE user_id = ?`, id)
+		}
+		return err
+	})
+	return affected > 0, lastAdmin, err
 }
 
 func (r *userRepository) SetDatabasePermission(ctx context.Context, userID int64, databaseID string, permission auth.Role, updatedAt time.Time) error {
@@ -263,7 +326,7 @@ func (r *userRepository) SetDatabasePermission(ctx context.Context, userID int64
 			return err
 		}
 		if isAdmin {
-			return fmt.Errorf("administrator does not need database permissions")
+			return fmt.Errorf("%w: administrator does not need database permissions", auth.ErrInvalidInput)
 		}
 		timestamp := updatedAt.Format(time.RFC3339)
 		_, err := tx.ExecContext(ctx, `
@@ -357,7 +420,79 @@ func (r *userRepository) RotateSessionSigningKey(ctx context.Context) error {
 	}
 	encoded := hex.EncodeToString(key)
 	return r.db.Update(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO auth_settings(key, value) VALUES ('session_signing_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, encoded)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO auth_settings(key, value) VALUES ('session_signing_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, encoded); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE account_sessions SET revoked_at = ? WHERE revoked_at IS NULL`, time.Now().UTC().Format(time.RFC3339))
 		return err
 	})
+}
+
+func (r *userRepository) CreateSession(ctx context.Context, session auth.SessionRecord) error {
+	return r.db.Update(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM account_sessions WHERE expires_at <= ?`, session.CreatedAt.Format(time.RFC3339)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM account_sessions
+WHERE user_id = ? AND id NOT IN (
+    SELECT id FROM account_sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
+)`, session.UserID, session.UserID, maxSessionsPerUser-1); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO account_sessions(id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+			session.ID, session.UserID, session.CreatedAt.Format(time.RFC3339), session.ExpiresAt.Format(time.RFC3339))
+		return err
+	})
+}
+
+func (r *userRepository) SessionActive(ctx context.Context, sessionID string, userID int64, now time.Time) (bool, error) {
+	var count int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?`,
+		sessionID, userID, now.Format(time.RFC3339)).Scan(&count)
+	return count == 1, err
+}
+
+func (r *userRepository) ListSessions(ctx context.Context, userID int64) ([]auth.SessionRecord, error) {
+	var exists int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id = ?`, userID).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if exists == 0 {
+		return nil, auth.ErrUserNotFound
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT id, user_id, created_at, expires_at, revoked_at FROM account_sessions WHERE user_id = ? ORDER BY created_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sessions []auth.SessionRecord
+	for rows.Next() {
+		var rec auth.SessionRecord
+		var created, expires string
+		var revoked sql.NullString
+		if err := rows.Scan(&rec.ID, &rec.UserID, &created, &expires, &revoked); err != nil {
+			return nil, err
+		}
+		rec.CreatedAt, _ = time.Parse(time.RFC3339, created)
+		rec.ExpiresAt, _ = time.Parse(time.RFC3339, expires)
+		if revoked.Valid {
+			t, _ := time.Parse(time.RFC3339, revoked.String)
+			rec.RevokedAt = &t
+		}
+		sessions = append(sessions, rec)
+	}
+	return sessions, rows.Err()
+}
+
+func (r *userRepository) RevokeSession(ctx context.Context, sessionID string, revokedAt time.Time) (bool, error) {
+	var affected int64
+	err := r.db.Update(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `UPDATE account_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, revokedAt.Format(time.RFC3339), sessionID)
+		if err != nil {
+			return err
+		}
+		affected, err = result.RowsAffected()
+		return err
+	})
+	return affected > 0, err
 }

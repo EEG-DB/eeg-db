@@ -57,7 +57,7 @@ func (s *protobufSession) handleProtobufListStudies(ctx context.Context, conn ne
 		}
 		studies = append(studies, studyToProto(study))
 	}
-	s.services.Audit(audit.Event{Action: audit.ActionListStudies, Detail: map[string]interface{}{
+	s.audit(audit.Event{Action: audit.ActionListStudies, Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "count": len(studies),
 	}})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ListStudiesResponse{
@@ -73,7 +73,7 @@ func (s *protobufSession) handleProtobufGetStudy(ctx context.Context, conn net.C
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
-	s.services.Audit(audit.Event{Action: audit.ActionGetStudy, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
+	s.audit(audit.Event{Action: audit.ActionGetStudy, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(),
 	}})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_GetStudyResponse{
@@ -90,7 +90,7 @@ func (s *protobufSession) handleProtobufSearchStudies(ctx context.Context, conn 
 	for _, study := range studies {
 		out = append(out, studyToProto(study))
 	}
-	s.services.Audit(audit.Event{Action: audit.ActionSearchStudies, Detail: map[string]interface{}{
+	s.audit(audit.Event{Action: audit.ActionSearchStudies, Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "attrs": request.GetAttributes(), "count": len(out),
 	}})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_SearchStudiesResponse{
@@ -243,7 +243,7 @@ func (s *protobufSession) handleProtobufReadEvents(ctx context.Context, conn net
 	for _, event := range events {
 		out = append(out, eventToProto(event))
 	}
-	s.services.Audit(audit.Event{Action: audit.ActionQueryEvents, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
+	s.audit(audit.Event{Action: audit.ActionQueryEvents, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "count": len(out),
 	}})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadEventsResponse{
@@ -329,5 +329,15 @@ func (s *protobufSession) auditMutation(conn net.Conn, action audit.Action, stud
 	if conn != nil && conn.RemoteAddr() != nil {
 		detail["remote_addr"] = conn.RemoteAddr().String()
 	}
-	s.services.Audit(audit.Event{Action: action, StudyID: studyID, Detail: detail})
+	s.audit(audit.Event{Action: action, StudyID: studyID, Detail: detail})
+}
+
+func (s *protobufSession) audit(event audit.Event) {
+	if event.Detail == nil {
+		event.Detail = make(map[string]interface{})
+	}
+	event.Detail["user_id"] = s.userID
+	event.Detail["username"] = s.username
+	event.Detail["role"] = s.role
+	s.services.Audit(event)
 }

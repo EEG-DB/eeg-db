@@ -53,6 +53,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	}
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
+	principal := auth.UserRecord{Username: "anonymous", Role: auth.RoleAdmin}
 	accessToken := ""
 	var authEnvelope *protocolv1.Envelope
 	var readErr error
@@ -86,6 +87,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		}
 		accessToken = authRequest.GetAccessToken()
 		role = record.Role
+		principal = record
 	}
 	services, release, err := s.servicesForDatabase(databaseID)
 	if err != nil {
@@ -99,7 +101,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		return
 	}
 	defer release()
-	session := &protobufSession{TCPServer: s, services: services, databaseID: databaseID}
+	session := &protobufSession{TCPServer: s, services: services, databaseID: databaseID, userID: principal.ID, username: principal.Username, role: role}
 	if authRequired {
 		if err := s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 			Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{
@@ -174,6 +176,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 				return
 			}
 			role = record.Role
+			session.role = record.Role
 		}
 		if !allowsProtobufMessage(role, envelope) {
 			_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_FORBIDDEN, "forbidden", false)

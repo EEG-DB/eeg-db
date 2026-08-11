@@ -51,7 +51,7 @@ func TestGlobalAccountLoginAndDisable(t *testing.T) {
 
 	token, claims, err := service.Login(ctx, "lab-user", "correct-password")
 	require.NoError(t, err)
-	require.Equal(t, 3, claims.Version)
+	require.Equal(t, 4, claims.Version)
 	record, err := service.ValidateAccessTokenForDatabase(ctx, token, "lab-a")
 	require.NoError(t, err)
 	require.Equal(t, auth.RoleWrite, record.Role)
@@ -122,6 +122,49 @@ func TestPasswordAndSigningKeyChangesInvalidateTokens(t *testing.T) {
 	require.NoError(t, service.RotateSessionSigningKey(ctx))
 	_, err = service.ValidateAccessToken(ctx, token)
 	require.ErrorContains(t, err, "invalid or expired")
+}
+
+func TestSessionsCanBeListedAndRevokedIndependently(t *testing.T) {
+	ctx := context.Background()
+	service := newAccountService(t, time.Minute)
+	user, err := service.CreateUser(ctx, "session-user", "correct-password", false)
+	require.NoError(t, err)
+	firstToken, firstClaims, err := service.Login(ctx, user.Username, "correct-password")
+	require.NoError(t, err)
+	secondToken, _, err := service.Login(ctx, user.Username, "correct-password")
+	require.NoError(t, err)
+	sessions, err := service.ListSessions(ctx, user.ID)
+	require.NoError(t, err)
+	require.Len(t, sessions, 2)
+	require.NoError(t, service.RevokeSession(ctx, firstClaims.SessionID))
+	_, err = service.ValidateAccessToken(ctx, firstToken)
+	require.ErrorContains(t, err, "invalid or expired")
+	_, err = service.ValidateAccessToken(ctx, secondToken)
+	require.NoError(t, err)
+}
+
+func TestAdministratorRoleChangesInvalidateTokensAndPreserveLastAdmin(t *testing.T) {
+	ctx := context.Background()
+	service := newAccountService(t, time.Minute)
+	first, err := service.CreateUser(ctx, "first-admin", "correct-password", true)
+	require.NoError(t, err)
+	user, err := service.CreateUser(ctx, "role-user", "correct-password", false)
+	require.NoError(t, err)
+	token, _, err := service.Login(ctx, user.Username, "correct-password")
+	require.NoError(t, err)
+	require.NoError(t, service.SetAdmin(ctx, user.ID, true))
+	_, err = service.ValidateAccessToken(ctx, token)
+	require.ErrorContains(t, err, "invalid or expired")
+	require.NoError(t, service.SetAdmin(ctx, first.ID, false))
+	require.ErrorIs(t, service.SetAdmin(ctx, user.ID, false), auth.ErrLastAdministrator)
+}
+
+func TestPasswordRejectsBlankAndRepeatedCharacters(t *testing.T) {
+	service := newAccountService(t, time.Minute)
+	_, err := service.CreateUser(context.Background(), "weak-user", "            ", false)
+	require.ErrorIs(t, err, auth.ErrInvalidInput)
+	_, err = service.CreateUser(context.Background(), "weak-user", "aaaaaaaaaaaa", false)
+	require.ErrorIs(t, err, auth.ErrInvalidInput)
 }
 
 func TestDisabledAccountCanBeResetAndEnabled(t *testing.T) {

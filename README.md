@@ -297,9 +297,9 @@ auth:
   enabled: false
 ```
 
-Disabling authentication opens database and process diagnostics for development,
-but account login and account-management APIs remain unavailable so anonymous
-callers cannot plant or modify accounts.
+Disabling authentication opens database data APIs for development. Account login,
+account management, metrics, runtime logging, and pprof return `503`; process
+administration is never granted to anonymous callers.
 
 Set `server.tls_cert_file` and `server.tls_key_file`. On the first interactive
 start, `serve` prompts for the initial global administrator username, password,
@@ -324,6 +324,8 @@ then send `Authorization: Bearer <access_token>`. TCP clients obtain that token
 over HTTPS and submit it in the TLS handshake `AuthRequest`. Tokens expire after
 `auth.access_token_ttl` (default `15m`, maximum `24h`) and stop working immediately
 when the account is disabled, its password changes, or the signing key is rotated.
+Each login creates an independently revocable server-side session; clients can
+log out and administrators can list or revoke individual sessions.
 Database grant changes are checked on every request and therefore affect existing
 tokens immediately. Login is bounded by request size, concurrency, and failure
 rate. The account directory is restricted to the service owner. See
@@ -350,8 +352,8 @@ curl -X POST "https://localhost:8080/api/v1/databases/default/admin/jobs" \
 ```
 
 Database catalog, memtable, and SSTable metrics include a `database_id` label
-and cover every persisted Database. Accounts and session-signing keys are
-isolated per Database, and audit details always include the selected `database_id`.
+and cover every persisted Database. Accounts, sessions, and the signing key are
+global, while database grants and audit details identify the selected database.
 
 Manual compaction:
 

@@ -31,7 +31,11 @@ type HTTPAuthService interface {
 	EnableUser(ctx context.Context, id int64) error
 	ResetPassword(ctx context.Context, id int64, password string) error
 	ChangePassword(ctx context.Context, username, currentPassword, newPassword string) error
+	SetAdmin(ctx context.Context, id int64, isAdmin bool) error
 	RotateSessionSigningKey(ctx context.Context) error
+	ListSessions(ctx context.Context, userID int64) ([]auth.SessionRecord, error)
+	RevokeSession(ctx context.Context, sessionID string) error
+	AuditSecurityEvent(ctx context.Context, action audit.Action, detail map[string]interface{})
 	SetDatabasePermission(ctx context.Context, userID int64, databaseID string, permission auth.Role) error
 	RevokeDatabasePermission(ctx context.Context, userID int64, databaseID string) error
 }

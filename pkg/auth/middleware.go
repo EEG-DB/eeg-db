@@ -10,12 +10,28 @@ import (
 type contextKey int
 
 const principalKey contextKey = 1
+const auditMetadataKey contextKey = 2
+
+type AuditMetadata struct {
+	RemoteAddr string
+	RequestID  string
+}
+
+func WithAuditMetadata(ctx context.Context, metadata AuditMetadata) context.Context {
+	return context.WithValue(ctx, auditMetadataKey, metadata)
+}
+
+func auditMetadataFromContext(ctx context.Context) (AuditMetadata, bool) {
+	metadata, ok := ctx.Value(auditMetadataKey).(AuditMetadata)
+	return metadata, ok
+}
 
 // Principal is the authenticated caller attached to the request context.
 type Principal struct {
-	UserID   int64
-	Username string
-	Role     Role
+	UserID    int64
+	Username  string
+	Role      Role
+	SessionID string
 }
 
 // PrincipalFromContext returns the authenticated principal, if any.
@@ -64,7 +80,7 @@ func httpMiddleware(svc HTTPAuthenticator, permission Permission, enforcePermiss
 			writeUnauthorized(w)
 			return
 		}
-		p := Principal{UserID: rec.ID, Username: rec.Username, Role: rec.Role}
+		p := Principal{UserID: rec.ID, Username: rec.Username, Role: rec.Role, SessionID: rec.SessionID}
 		if enforcePermission && !Allows(p.Role, permission) {
 			writeForbidden(w)
 			return

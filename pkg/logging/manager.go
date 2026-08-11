@@ -69,6 +69,9 @@ func NewManager(cfg Config) (*Manager, error) {
 		}
 		manager.outputs = append(manager.outputs, output)
 		manager.audit = audit.NewLoggerWithLogID(output, ProcessLogID())
+		manager.audit.SetErrorHandler(func(err error) {
+			slog.Default().Error("audit log write failed", "err", err)
+		})
 	}
 	return manager, nil
 }

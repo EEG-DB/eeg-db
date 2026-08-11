@@ -5,8 +5,17 @@ import (
 	"strconv"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/eegdb/eegdb/pkg/requestctx"
 )
+
+func withAccountAuditMetadata(r *http.Request) *http.Request {
+	return r.WithContext(auth.WithAuditMetadata(r.Context(), auth.AuditMetadata{
+		RemoteAddr: r.RemoteAddr,
+		RequestID:  requestctx.RequestID(r.Context()),
+	}))
+}
 
 func (s *HTTPServer) processAdminHandler(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -16,10 +25,22 @@ func (s *HTTPServer) processAdminHandler(next http.HandlerFunc) http.HandlerFunc
 			return
 		}
 		defer lease.Release()
+		r = withAccountAuditMetadata(r)
+		if lease.Services.AuthService == nil || !lease.Services.AuthService.Enabled() {
+			writeError(w, http.StatusServiceUnavailable, "process administration requires authentication to be enabled")
+			return
+		}
+		auditedNext := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			lease.Services.AuthService.AuditSecurityEvent(r.Context(), audit.ActionProcessAdminAccess, map[string]interface{}{
+				"method": r.Method,
+				"path":   r.URL.Path,
+			})
+			next(w, r)
+		})
 		auth.HTTPMiddlewareForPermission(
 			lease.Services.AuthService,
 			auth.PermissionAdmin,
-			next,
+			auditedNext,
 		).ServeHTTP(w, r)
 	}
 }
@@ -32,6 +53,7 @@ func (s *HTTPServer) accountAdminHandler(next http.HandlerFunc) http.HandlerFunc
 			return
 		}
 		defer lease.Release()
+		r = withAccountAuditMetadata(r)
 		if lease.Services.AuthService == nil || !lease.Services.AuthService.Enabled() {
 			writeError(w, http.StatusServiceUnavailable, "account management requires authentication to be enabled")
 			return
@@ -48,6 +70,7 @@ func (s *HTTPServer) processAuthenticatedHandler(next http.HandlerFunc) http.Han
 			return
 		}
 		defer lease.Release()
+		r = withAccountAuditMetadata(r)
 		if lease.Services.AuthService == nil || !lease.Services.AuthService.Enabled() {
 			writeError(w, http.StatusServiceUnavailable, "account management requires authentication to be enabled")
 			return
@@ -73,6 +96,7 @@ func (s *HTTPServer) withAccountAuth(w http.ResponseWriter, action func(authServ
 // @Produce json
 // @Router /api/v1/auth/login [post]
 func (s *HTTPServer) accountLogin(w http.ResponseWriter, r *http.Request) {
+	r = withAccountAuditMetadata(r)
 	s.withAccountAuth(w, func(service application.HTTPAuthService) {
 		if service == nil || !service.Enabled() {
 			writeError(w, http.StatusServiceUnavailable, "authentication is disabled")
@@ -80,6 +104,15 @@ func (s *HTTPServer) accountLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		s.loginWithAccountService(w, r, service)
 	})
+}
+
+// accountLogout godoc
+// @Summary Revoke the current login session
+// @Tags auth
+// @Security BearerAuth
+// @Router /api/v1/auth/logout [post]
+func (s *HTTPServer) accountLogout(w http.ResponseWriter, r *http.Request) {
+	s.withAccountAuth(w, func(service application.HTTPAuthService) { logoutWithAccountService(w, r, service) })
 }
 
 // accountListUsers godoc
@@ -130,6 +163,34 @@ func (s *HTTPServer) accountEnableUser(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/admin/users/{userID}/password [put]
 func (s *HTTPServer) accountResetPassword(w http.ResponseWriter, r *http.Request) {
 	s.withAccountAuth(w, func(service application.HTTPAuthService) { resetPasswordWithAccountService(w, r, service) })
+}
+
+// accountSetRole godoc
+// @Summary Promote or demote a global account
+// @Tags auth
+// @Accept json
+// @Security BearerAuth
+// @Router /api/v1/admin/users/{userID}/role [put]
+func (s *HTTPServer) accountSetRole(w http.ResponseWriter, r *http.Request) {
+	s.withAccountAuth(w, func(service application.HTTPAuthService) { setRoleWithAccountService(w, r, service) })
+}
+
+// accountListSessions godoc
+// @Summary List a user's login sessions
+// @Tags auth
+// @Security BearerAuth
+// @Router /api/v1/admin/users/{userID}/sessions [get]
+func (s *HTTPServer) accountListSessions(w http.ResponseWriter, r *http.Request) {
+	s.withAccountAuth(w, func(service application.HTTPAuthService) { listSessionsWithAccountService(w, r, service) })
+}
+
+// accountRevokeSession godoc
+// @Summary Revoke one login session
+// @Tags auth
+// @Security BearerAuth
+// @Router /api/v1/admin/sessions/{sessionID} [delete]
+func (s *HTTPServer) accountRevokeSession(w http.ResponseWriter, r *http.Request) {
+	s.withAccountAuth(w, func(service application.HTTPAuthService) { revokeSessionWithAccountService(w, r, service) })
 }
 
 // accountChangeOwnPassword godoc

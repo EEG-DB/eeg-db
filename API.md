@@ -38,7 +38,7 @@ auth:
   access_token_ttl: 15m
 ```
 
-`access_token_ttl` 最大为 `24h`。认证关闭时数据库接口可用于开发，但登录与账户管理接口返回 `503`，不会授予匿名账户管理权限。
+`access_token_ttl` 最大为 `24h`。认证关闭时数据库数据接口可用于开发，但登录、账户管理、metrics、运行时日志和 pprof 返回 `503`，不会授予匿名进程管理权限。
 
 ```bash
 printf '%s\n' 'change-this-admin-password' | eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
@@ -71,12 +71,16 @@ curl --cacert ./tls.crt https://localhost:8080/api/v1/databases/default/studies 
 
 ```text
 POST   /api/v1/auth/login
+POST   /api/v1/auth/logout
 PUT    /api/v1/account/password
 GET    /api/v1/admin/users
 POST   /api/v1/admin/users
 DELETE /api/v1/admin/users/{userID}
 POST   /api/v1/admin/users/{userID}/enable
 PUT    /api/v1/admin/users/{userID}/password
+PUT    /api/v1/admin/users/{userID}/role
+GET    /api/v1/admin/users/{userID}/sessions
+DELETE /api/v1/admin/sessions/{sessionID}
 PUT    /api/v1/admin/users/{userID}/permissions/{databaseID}
 DELETE /api/v1/admin/users/{userID}/permissions/{databaseID}
 POST   /api/v1/admin/auth/rotate-signing-key
@@ -123,7 +127,9 @@ curl --fail --cacert ./tls.crt -X POST \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
-登录和账户 JSON 请求体上限为 8 KiB。登录最多并发执行 4 次 Argon2id 校验；同一来源 IP 或用户名一分钟内连续失败 5 次后返回 `429`。
+登录和账户 JSON 请求体上限为 8 KiB。登录最多并发执行 4 次 Argon2id 校验；同一来源 IP 或同一“来源 IP + 用户名”组合一分钟内连续失败 5 次后返回 `429`，不会由其他来源锁定目标用户名。
+
+每次登录创建独立服务端会话。`POST /api/v1/auth/logout` 只撤销当前会话；管理员可通过用户会话列表取得 session ID，并用 `DELETE /api/v1/admin/sessions/{sessionID}` 精确撤销。`PUT /api/v1/admin/users/{userID}/role` 必须使用 `{"is_admin":true|false}` 升降级账户，变更后该账户旧 token 立即失效，系统拒绝降级最后一个有效管理员。提升为管理员时会清除原逐库授权；以后再次降级需显式重新授权。
 
 **TCP**
 

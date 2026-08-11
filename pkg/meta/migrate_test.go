@@ -186,4 +186,7 @@ CREATE TABLE auth_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
 	var version int
 	require.NoError(t, store.db.QueryRowContext(context.Background(), `PRAGMA user_version`).Scan(&version))
 	require.Equal(t, accountSchemaVersion, version)
+	var sessionsTable int
+	require.NoError(t, store.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='account_sessions'`).Scan(&sessionsTable))
+	require.Equal(t, 1, sessionsTable)
 }

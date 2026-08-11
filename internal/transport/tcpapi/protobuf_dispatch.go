@@ -24,6 +24,9 @@ type protobufSession struct {
 	*TCPServer
 	services   application.TCPServices
 	databaseID string
+	userID     int64
+	username   string
+	role       auth.Role
 }
 
 func (e *protobufRequestError) Error() string { return e.message }

@@ -55,6 +55,20 @@ const docTemplate = `{
                 "responses": {}
             }
         },
+        "/api/v1/admin/sessions/{sessionID}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Revoke one login session",
+                "responses": {}
+            }
+        },
         "/api/v1/admin/users": {
             "get": {
                 "security": [
@@ -173,6 +187,37 @@ const docTemplate = `{
                 "responses": {}
             }
         },
+        "/api/v1/admin/users/{userID}/role": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Promote or demote a global account",
+                "responses": {}
+            }
+        },
+        "/api/v1/admin/users/{userID}/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "List a user's login sessions",
+                "responses": {}
+            }
+        },
         "/api/v1/auth/login": {
             "post": {
                 "consumes": [
@@ -185,6 +230,20 @@ const docTemplate = `{
                     "auth"
                 ],
                 "summary": "Log in with a global account",
+                "responses": {}
+            }
+        },
+        "/api/v1/auth/logout": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Revoke the current login session",
                 "responses": {}
             }
         },

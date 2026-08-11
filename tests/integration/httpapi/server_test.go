@@ -20,6 +20,7 @@ import (
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
+	httpapitest "github.com/eegdb/eegdb/internal/testutil/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -101,10 +102,10 @@ func TestAPIListStudies(t *testing.T) {
 }
 
 func TestMetricsEndpoint(t *testing.T) {
-	server, _ := setupTestServer(t)
-	postStudy(t, server, map[string]interface{}{"name": "metrics"})
+	harness := httpapitest.NewAuthenticatedHTTPHarness(t, httpapi.HTTPServerConfig{})
+	harness.PostStudy(t, map[string]interface{}{"name": "metrics"})
 
-	rr := makeRequest(t, server, http.MethodGet, "/metrics", nil)
+	rr := harness.Request(t, http.MethodGet, "/metrics", nil)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 	assert.Contains(t, rr.Header().Get("Content-Type"), "text/plain")
 	assert.Contains(t, rr.Body.String(), `eegdb_studies_total{database_id="default"} 1`)

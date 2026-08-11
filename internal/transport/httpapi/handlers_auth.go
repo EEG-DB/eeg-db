@@ -3,10 +3,10 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -37,13 +37,28 @@ func decodeAccountJSON(w http.ResponseWriter, r *http.Request, target interface{
 func writeAccountError(w http.ResponseWriter, err error) {
 	message := err.Error()
 	switch {
-	case strings.Contains(message, "not found"):
+	case errors.Is(err, auth.ErrUserNotFound), errors.Is(err, auth.ErrSessionNotFound), errors.Is(err, auth.ErrDatabasePermissionNotFound):
 		writeError(w, http.StatusNotFound, message)
-	case strings.Contains(message, "already"), strings.Contains(message, "last administrator"):
+	case errors.Is(err, auth.ErrAlreadyExists), errors.Is(err, auth.ErrLastAdministrator):
 		writeError(w, http.StatusConflict, message)
-	default:
+	case errors.Is(err, auth.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, message)
+	default:
+		writeError(w, http.StatusInternalServerError, "account operation failed")
 	}
+}
+
+func logoutWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok || principal.SessionID == "" {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if err := service.RevokeSession(r.Context(), principal.SessionID); err != nil {
+		writeAccountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
 }
 
 func (s *HTTPServer) loginWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
@@ -82,7 +97,7 @@ func (s *HTTPServer) loginWithAccountService(w http.ResponseWriter, r *http.Requ
 func listUsersWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
 	users, err := service.ListUsers(r.Context())
 	if err != nil {
-		writeError(w, 500, err.Error())
+		writeError(w, http.StatusInternalServerError, "account operation failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"users": users})
@@ -158,6 +173,59 @@ func resetPasswordWithAccountService(w http.ResponseWriter, r *http.Request, ser
 	writeJSON(w, http.StatusOK, map[string]string{"status": "password_reset"})
 }
 
+func setRoleWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
+	id, err := accountUserID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var req struct {
+		IsAdmin *bool `json:"is_admin"`
+	}
+	if !decodeAccountJSON(w, r, &req) {
+		return
+	}
+	if req.IsAdmin == nil {
+		writeError(w, http.StatusBadRequest, "is_admin is required")
+		return
+	}
+	if err := service.SetAdmin(r.Context(), id, *req.IsAdmin); err != nil {
+		writeAccountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "role_updated", "is_admin": *req.IsAdmin})
+}
+
+func listSessionsWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
+	id, err := accountUserID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	sessions, err := service.ListSessions(r.Context(), id)
+	if err != nil {
+		writeAccountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
+}
+
+func revokeSessionWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
+	if err := service.RevokeSession(r.Context(), r.PathValue("sessionID")); err != nil {
+		writeAccountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "session_revoked"})
+}
+
+func accountUserID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("userID"), 10, 64)
+	if err != nil || id < 1 {
+		return 0, fmt.Errorf("invalid user id")
+	}
+	return id, nil
+}
+
 func changeOwnPasswordWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
 	if r.TLS == nil {
 		writeError(w, http.StatusUpgradeRequired, "TLS is required for account management")
@@ -184,7 +252,7 @@ func changeOwnPasswordWithAccountService(w http.ResponseWriter, r *http.Request,
 
 func rotateSigningKeyWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
 	if err := service.RotateSessionSigningKey(r.Context()); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, "account operation failed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "signing_key_rotated"})

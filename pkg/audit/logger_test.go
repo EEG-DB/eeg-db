@@ -2,6 +2,7 @@ package audit
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,18 @@ func TestLoggerWritesJSONLToInjectedOutput(t *testing.T) {
 	require.Contains(t, output.String(), `"log_id":"`)
 	require.Contains(t, output.String(), `"request_id":"request-1"`)
 	require.Equal(t, byte('\n'), output.Bytes()[output.Len()-1])
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestLoggerReportsWriteFailure(t *testing.T) {
+	logger := NewLogger(failingWriter{})
+	var reported error
+	logger.SetErrorHandler(func(err error) { reported = err })
+	logger.Log(Event{Action: "read"})
+	require.ErrorContains(t, reported, "disk full")
 }
 
 func TestNilLoggerIsNoOp(t *testing.T) {

@@ -59,7 +59,7 @@ func TestPprofRoutesAreOptIn(t *testing.T) {
 	rr := performRequest(disabled, http.MethodGet, "/api/v1/process/admin/debug/pprof/goroutine?debug=1")
 	require.Equal(t, http.StatusNotFound, rr.Code)
 
-	enabled := newObservabilityTestServer(t, httpapi.HTTPServerConfig{PprofEnabled: true}, nil)
+	enabled := httpapitest.NewAuthenticatedHTTPHarness(t, httpapi.HTTPServerConfig{PprofEnabled: true})
 	rr = performRequest(enabled, http.MethodGet, "/api/v1/process/admin/debug/pprof/goroutine?debug=1")
 	require.Equal(t, http.StatusOK, rr.Code)
 	require.Contains(t, rr.Body.String(), "goroutine profile")
@@ -73,6 +73,9 @@ func TestMetricsEndpointCanBeDisabled(t *testing.T) {
 
 func performRequest(server *httpapitest.HTTPHarness, method, path string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
+	if server.AdminToken != "" {
+		req.Header.Set("Authorization", "Bearer "+server.AdminToken)
+	}
 	recorder := httptest.NewRecorder()
 	server.Server.Handler().ServeHTTP(recorder, req)
 	return recorder
