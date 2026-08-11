@@ -127,8 +127,6 @@ CREATE TABLE IF NOT EXISTS study_source_files (
     software_version TEXT NOT NULL DEFAULT ''
 );
 
-` + userSchema + `
-
 CREATE TABLE IF NOT EXISTS quality_annotations (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     study_id           TEXT NOT NULL,
@@ -184,11 +182,7 @@ func initializeSchema(ctx context.Context, db *sqliteinfra.Handle) error {
 	}
 
 	if userVersion == schemaVersion {
-		// userSchema was introduced after the original v1 schema. CREATE IF NOT
-		// EXISTS makes this safe for existing installations without invalidating
-		// their study metadata.
-		_, err := db.ExecContext(ctx, userSchema)
-		return err
+		return nil
 	}
 	if userVersion != 0 {
 		return fmt.Errorf("unsupported metadata schema version %d; expected %d", userVersion, schemaVersion)

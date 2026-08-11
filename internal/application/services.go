@@ -16,8 +16,7 @@ type HTTPServices struct {
 	RuntimeService
 	AnalysisService
 	ChannelExportService
-	AuthService     HTTPAuthService
-	GlobalAdminAuth AccessTokenValidator
+	AuthService AccessTokenValidator
 }
 
 // CommandServices groups the application use cases used by one-shot CLI
@@ -36,8 +35,7 @@ type TCPServices struct {
 	TCPSignalWriteService
 	TCPEventService
 	RuntimeService
-	AuthService     TCPAuthService
-	GlobalAdminAuth AccessTokenValidator
+	AuthService TCPAuthService
 }
 
 // HTTPServiceLease pins one database while its HTTP services are in use.
@@ -53,11 +51,9 @@ type TCPServiceLease struct {
 	Release  func()
 }
 
-// ProcessServices contains process accounts plus the validator that accepts a
-// verified administrator issued by any account scope.
+// ProcessServices contains global account capabilities used by process APIs.
 type ProcessServices struct {
-	AuthService     HTTPAuthService
-	GlobalAdminAuth AccessTokenValidator
+	AuthService HTTPAuthService
 }
 
 type ProcessServiceLease struct {

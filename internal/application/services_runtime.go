@@ -25,9 +25,11 @@ type AccessTokenValidator interface {
 type HTTPAuthService interface {
 	AccessTokenValidator
 	Login(ctx context.Context, username, password string) (string, auth.AccessClaims, error)
-	CreateUser(ctx context.Context, username, password string, role auth.Role) (auth.UserRecord, error)
+	CreateUser(ctx context.Context, username, password string, isAdmin bool) (auth.UserRecord, error)
 	ListUsers(ctx context.Context) ([]auth.UserRecord, error)
 	DisableUser(ctx context.Context, id int64) error
+	SetDatabasePermission(ctx context.Context, userID int64, databaseID string, permission auth.Role) error
+	RevokeDatabasePermission(ctx context.Context, userID int64, databaseID string) error
 }
 
 // RuntimeService exposes protocol-independent operational data.

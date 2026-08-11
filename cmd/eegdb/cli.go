@@ -28,6 +28,8 @@ const (
 	userCreate  userAction = "create"
 	userList    userAction = "list"
 	userDisable userAction = "disable"
+	userGrant   userAction = "grant"
+	userRevoke  userAction = "revoke"
 )
 
 type databaseAction string
@@ -70,6 +72,7 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	if err != nil {
 		return cliCommand{}, err
 	}
+	databaseArgumentSpecified := databaseSpecified
 	if databaseName == "" {
 		databaseName = strings.TrimSpace(getenv("EEGDB_DATABASE"))
 		databaseSpecified = databaseName != ""
@@ -122,6 +125,18 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	case "user":
 		cmd.kind = commandUser
 		cmd.userAction, cmd.username, cmd.userRole, cmd.password, cmd.passwordStdin, err = parseUserArgs(args[1:])
+		if err == nil {
+			switch cmd.userAction {
+			case userGrant, userRevoke:
+				if !databaseSpecified {
+					return cliCommand{}, fmt.Errorf("user %s: --database is required", cmd.userAction)
+				}
+			default:
+				if databaseArgumentSpecified {
+					return cliCommand{}, fmt.Errorf("--database is only valid with user grant or user revoke")
+				}
+			}
+		}
 	case "database":
 		if databaseSpecified {
 			return cliCommand{}, fmt.Errorf("--database is not valid with database management commands")
@@ -139,7 +154,7 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 
 func parseUserArgs(args []string) (userAction, string, string, string, bool, error) {
 	if len(args) < 1 {
-		return "", "", "", "", false, fmt.Errorf("user: expected create, list, or disable")
+		return "", "", "", "", false, fmt.Errorf("user: expected create, list, disable, grant, or revoke")
 	}
 	if args[0] == "list" {
 		return userList, "", "", "", false, requireNoArgs("user list", args[1:])
@@ -149,6 +164,21 @@ func parseUserArgs(args []string) (userAction, string, string, string, bool, err
 			return "", "", "", "", false, fmt.Errorf("user disable: user ID is required")
 		}
 		return userDisable, args[1], "", "", false, nil
+	}
+	if args[0] == "revoke" {
+		if len(args) != 2 {
+			return "", "", "", "", false, fmt.Errorf("user revoke: user ID is required")
+		}
+		return userRevoke, args[1], "", "", false, nil
+	}
+	if args[0] == "grant" {
+		if len(args) != 4 || args[2] != "--role" {
+			return "", "", "", "", false, fmt.Errorf("user grant: expected USER_ID --role read|write")
+		}
+		if args[3] != "read" && args[3] != "write" {
+			return "", "", "", "", false, fmt.Errorf("user grant: role must be read or write")
+		}
+		return userGrant, args[1], args[3], "", false, nil
 	}
 	if args[0] != "create" || len(args) < 2 {
 		return "", "", "", "", false, fmt.Errorf("user create: username is required")
@@ -171,8 +201,8 @@ func parseUserArgs(args []string) (userAction, string, string, string, bool, err
 	if role == "" {
 		return "", "", "", "", false, fmt.Errorf("user create: --role is required")
 	}
-	if role != "read" && role != "write" && role != "admin" {
-		return "", "", "", "", false, fmt.Errorf("user create: role must be read, write, or admin")
+	if role != "user" && role != "admin" {
+		return "", "", "", "", false, fmt.Errorf("user create: role must be user or admin")
 	}
 	if password == "" {
 		return "", "", "", "", false, fmt.Errorf("user create: --password-stdin is required")
@@ -353,14 +383,16 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] check")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] backup DEST")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] restore SOURCE")
-	fmt.Fprintln(w, "  eegdb [--config FILE] user create NAME --role ROLE --password-stdin  # process account")
-	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] user list")
-	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] user disable ID")
+	fmt.Fprintln(w, "  eegdb [--config FILE] user create NAME --role ROLE --password-stdin")
+	fmt.Fprintln(w, "  eegdb [--config FILE] user list")
+	fmt.Fprintln(w, "  eegdb [--config FILE] user disable ID")
+	fmt.Fprintln(w, "  eegdb [--config FILE] --database NAME user grant ID --role read|write")
+	fmt.Fprintln(w, "  eegdb [--config FILE] --database NAME user revoke ID")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database create NAME")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database list")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database delete NAME")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Config path: --config/-config, then EEGDB_CONFIG, then ./eegdb.yaml")
 	fmt.Fprintln(w, "Database: --database, then EEGDB_DATABASE, then default")
-	fmt.Fprintln(w, "Account scope: process by default; use --database NAME for a database account")
+	fmt.Fprintln(w, "Accounts are global; read/write permissions are granted per database")
 }

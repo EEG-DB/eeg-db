@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -58,8 +59,8 @@ type Server struct {
 	template    db.Options
 	defaultName string
 	catalog     *catalog
-	processAuth *auth.AccountService
-	processMeta *meta.AccountStore
+	accountAuth *auth.AccountService
+	accountMeta *meta.AccountStore
 
 	mu        sync.Mutex
 	cond      *sync.Cond
@@ -84,17 +85,21 @@ func Open(opts db.Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	processMeta, err := meta.NewAccountStore(filepath.Join(rootDir, "process"))
+	accountDir, err := globalAccountDir(rootDir)
 	if err != nil {
-		return nil, fmt.Errorf("open process metadata: %w", err)
+		return nil, err
+	}
+	accountMeta, err := meta.NewAccountStore(accountDir)
+	if err != nil {
+		return nil, fmt.Errorf("open global account metadata: %w", err)
 	}
 	s := &Server{
 		rootDir:            rootDir,
 		template:           opts,
 		defaultName:        defaultDatabaseName,
 		catalog:            catalog,
-		processAuth:        auth.NewAccountService(processMeta.UserRepository(), opts.AuthEnabled, "process", opts.AuthTokenTTL),
-		processMeta:        processMeta,
+		accountAuth:        auth.NewAccountService(accountMeta.UserRepository(), opts.AuthEnabled, opts.AuthTokenTTL),
+		accountMeta:        accountMeta,
 		registry:           make(map[string]*registryEntry),
 		closeDone:          make(chan struct{}),
 		lifecycleListeners: make(map[uint64]func(DatabaseLifecycleEvent)),
@@ -102,7 +107,7 @@ func Open(opts db.Options) (*Server, error) {
 	s.cond = sync.NewCond(&s.mu)
 	exists, err := catalog.Exists(defaultDatabaseName)
 	if err != nil {
-		_ = processMeta.Close()
+		_ = accountMeta.Close()
 		return nil, err
 	}
 	if exists {
@@ -115,6 +120,25 @@ func Open(opts db.Options) (*Server, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+func globalAccountDir(rootDir string) (string, error) {
+	accountDir := filepath.Join(rootDir, "accounts")
+	if _, err := os.Stat(accountDir); err == nil {
+		return accountDir, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("inspect global account store: %w", err)
+	}
+	legacyDir := filepath.Join(rootDir, "process")
+	if _, err := os.Stat(legacyDir); errors.Is(err, os.ErrNotExist) {
+		return accountDir, nil
+	} else if err != nil {
+		return "", fmt.Errorf("inspect legacy account store: %w", err)
+	}
+	if err := os.Rename(legacyDir, accountDir); err != nil {
+		return "", fmt.Errorf("migrate global account store: %w", err)
+	}
+	return accountDir, nil
 }
 
 func (s *Server) CreateDatabase(name string) error {
@@ -149,8 +173,8 @@ func (s *Server) AcquireDatabase(name string) (*Lease, error) {
 	return &Lease{Database: database, server: s, name: strings.TrimSpace(name)}, nil
 }
 
-// ProcessAuth returns the process account authentication service.
-func (s *Server) ProcessAuth() (*auth.AccountService, error) {
+// AccountAuth returns the global account authentication service.
+func (s *Server) AccountAuth() (*auth.AccountService, error) {
 	if s == nil {
 		return nil, ErrServerClosed
 	}
@@ -159,7 +183,7 @@ func (s *Server) ProcessAuth() (*auth.AccountService, error) {
 	if s.closed {
 		return nil, ErrServerClosed
 	}
-	return s.processAuth, nil
+	return s.accountAuth, nil
 }
 
 func (s *Server) ListDatabases() ([]string, error) {
@@ -208,6 +232,9 @@ func (s *Server) DeleteDatabase(name string) error {
 		}
 		if err == nil && entry.database != nil {
 			err = entry.database.Close()
+		}
+		if err == nil {
+			err = s.accountAuth.DeleteDatabasePermissions(context.Background(), name)
 		}
 		if err == nil {
 			err = s.catalog.Delete(name)
@@ -273,8 +300,8 @@ func (s *Server) finishClose() {
 			errs = append(errs, fmt.Errorf("close database %s: %w", names[i], err))
 		}
 	}
-	if err := s.processMeta.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("close process metadata: %w", err))
+	if err := s.accountMeta.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("close global account metadata: %w", err))
 	}
 	s.closeErr = errors.Join(errs...)
 	close(s.closeDone)

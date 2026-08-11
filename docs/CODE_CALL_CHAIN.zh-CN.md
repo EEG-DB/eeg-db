@@ -12,7 +12,7 @@ cmd/eegdb/main.go
       -> bootstrap.DBOptions
       -> server.Open
           -> openCatalog: 扫描 databases/<name>
-          -> meta.NewAccountStore: 打开独立的 process 管理员账户库
+          -> meta.NewAccountStore: 打开全局账户与逐库权限库
           -> 创建或打开 default Database
               -> db.Open
               -> meta.NewStore: 打开 SQLite 元数据和查询索引
@@ -37,14 +37,15 @@ cmd/eegdb/main.go
 httpapi.NewHTTPServer
   -> registerRoutes
       -> /health、/metrics、/swagger
-      -> /api/v1/process/...（进程管理员作用域）
+      -> /api/v1/auth/login、/api/v1/admin/users（全局账户）
+      -> /api/v1/process/...（管理员进程接口）
       -> /api/v1/databases/{databaseID}/...（数据库作用域）
   -> requestIDMiddleware
   -> loggingMiddleware
   -> ipAllowMiddleware
   -> databaseHandler
       -> DatabaseServiceResolver.AcquireHTTP(databaseID)
-      -> 使用目标 Database 的账户短期 token 鉴权
+      -> 使用全局短期 token，并解析目标 Database 的当前授权
       -> 注入 HTTPServices / AdminJobService
       -> handler
       -> Release database lease

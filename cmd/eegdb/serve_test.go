@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
@@ -20,11 +19,10 @@ func TestEnsureServerAuthReadyAcceptsAnyAdministratorAccount(t *testing.T) {
 	err = ensureServerAuthReady(context.Background(), databaseServer)
 	require.ErrorContains(t, err, "no administrator account")
 	require.NoError(t, databaseServer.CreateDatabase("lab"))
-	lease, err := databaseServer.AcquireDatabase("default")
+	accountAuth, err := databaseServer.AccountAuth()
 	require.NoError(t, err)
-	defer lease.Release()
-	_, err = lease.Database.Runtime().Auth().CreateUser(
-		context.Background(), "default-admin", "default-admin-password", auth.RoleAdmin,
+	_, err = accountAuth.CreateUser(
+		context.Background(), "default-admin", "default-admin-password", true,
 	)
 	require.NoError(t, err)
 

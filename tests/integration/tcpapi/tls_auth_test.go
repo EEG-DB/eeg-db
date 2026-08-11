@@ -25,7 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestTLSTCPRoleScopeAuthorization(t *testing.T) {
+func TestTLSTCPGlobalAccountAuthorization(t *testing.T) {
 	certFile, keyFile, roots := writeTestCertificate(t)
 	databaseServer, err := dbserver.Open(db.Options{
 		DataDir: t.TempDir(), AuthEnabled: true, AuthTokenTTL: time.Minute,
@@ -33,23 +33,22 @@ func TestTLSTCPRoleScopeAuthorization(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	require.NoError(t, databaseServer.CreateDatabase("lab"))
-	processAuth, err := databaseServer.ProcessAuth()
+	accountAuth, err := databaseServer.AccountAuth()
 	require.NoError(t, err)
-	_, err = processAuth.CreateUser(context.Background(), "process-admin", "process-admin-password", auth.RoleAdmin)
+	_, err = accountAuth.CreateUser(context.Background(), "global-admin", "global-admin-password", true)
 	require.NoError(t, err)
-	processAdminToken, _, err := processAuth.Login(context.Background(), "process-admin", "process-admin-password")
+	adminToken, _, err := accountAuth.Login(context.Background(), "global-admin", "global-admin-password")
 	require.NoError(t, err)
-	lease, err := databaseServer.AcquireDatabase("default")
+	writer, err := accountAuth.CreateUser(context.Background(), "global-writer", "global-writer-password", false)
 	require.NoError(t, err)
-	_, err = lease.Database.Runtime().Auth().CreateUser(context.Background(), "tcp-writer", "tcp-writer-password", auth.RoleWrite)
+	require.NoError(t, accountAuth.SetDatabasePermission(context.Background(), writer.ID, "default", auth.RoleWrite))
+	require.NoError(t, accountAuth.SetDatabasePermission(context.Background(), writer.ID, "lab", auth.RoleRead))
+	writerToken, _, err := accountAuth.Login(context.Background(), "global-writer", "global-writer-password")
 	require.NoError(t, err)
-	token, _, err := lease.Database.Runtime().Auth().Login(context.Background(), "tcp-writer", "tcp-writer-password")
+	_, err = accountAuth.CreateUser(context.Background(), "no-access-user", "no-access-password", false)
 	require.NoError(t, err)
-	_, err = lease.Database.Runtime().Auth().CreateUser(context.Background(), "tcp-admin", "tcp-admin-password", auth.RoleAdmin)
+	noAccessToken, _, err := accountAuth.Login(context.Background(), "no-access-user", "no-access-password")
 	require.NoError(t, err)
-	adminToken, _, err := lease.Database.Runtime().Auth().Login(context.Background(), "tcp-admin", "tcp-admin-password")
-	require.NoError(t, err)
-	lease.Release()
 
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -84,11 +83,13 @@ func TestTLSTCPRoleScopeAuthorization(t *testing.T) {
 		databaseID    string
 		accessToken   string
 		authenticated bool
+		role          string
 	}{
-		{databaseID: "default", accessToken: token, authenticated: true},
-		{databaseID: "lab", accessToken: token, authenticated: false},
-		{databaseID: "lab", accessToken: adminToken, authenticated: true},
-		{databaseID: "lab", accessToken: processAdminToken, authenticated: true},
+		{databaseID: "default", accessToken: writerToken, authenticated: true, role: "write"},
+		{databaseID: "lab", accessToken: writerToken, authenticated: true, role: "read"},
+		{databaseID: "lab", accessToken: adminToken, authenticated: true, role: "admin"},
+		{databaseID: "lab", accessToken: noAccessToken, authenticated: false},
+		{databaseID: "lab", accessToken: "invalid", authenticated: false},
 	} {
 		conn := dial()
 		reader := tcpapi.NewProtobufFrameReader(conn)
@@ -104,8 +105,31 @@ func TestTLSTCPRoleScopeAuthorization(t *testing.T) {
 		response, err = reader.ReadEnvelope()
 		require.NoError(t, err)
 		require.Equal(t, scenario.authenticated, response.GetAuthResponse().GetAuthenticated())
+		require.Equal(t, scenario.role, response.GetAuthResponse().GetRole())
 		require.NoError(t, conn.Close())
 	}
+
+	conn := dial()
+	reader := tcpapi.NewProtobufFrameReader(conn)
+	handshake := envelope(10, &protocolv1.Envelope{Body: &protocolv1.Envelope_HandshakeRequest{HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: "permission-revoke-test"}}})
+	handshake.DatabaseId = "lab"
+	require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, handshake))
+	_, err = reader.ReadEnvelope()
+	require.NoError(t, err)
+	authRequest := envelope(11, &protocolv1.Envelope{Body: &protocolv1.Envelope_AuthRequest{AuthRequest: &protocolv1.AuthRequest{AccessToken: writerToken}}})
+	authRequest.DatabaseId = "lab"
+	require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, authRequest))
+	authResponse, err := reader.ReadEnvelope()
+	require.NoError(t, err)
+	require.True(t, authResponse.GetAuthResponse().GetAuthenticated())
+	require.NoError(t, accountAuth.RevokeDatabasePermission(context.Background(), writer.ID, "lab"))
+	listRequest := envelope(12, &protocolv1.Envelope{Body: &protocolv1.Envelope_ListStudiesRequest{ListStudiesRequest: &protocolv1.ListStudiesRequest{}}})
+	listRequest.DatabaseId = "lab"
+	require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, listRequest))
+	response, err := reader.ReadEnvelope()
+	require.NoError(t, err)
+	require.Equal(t, protocolv1.ErrorCode_ERROR_CODE_FORBIDDEN, response.GetErrorResponse().GetCode())
+	require.NoError(t, conn.Close())
 }
 
 func writeTestCertificate(t *testing.T) (string, string, *x509.CertPool) {

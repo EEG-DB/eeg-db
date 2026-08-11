@@ -85,6 +85,11 @@ func TestParseCLICommands(t *testing.T) {
 			args: []string{"user", "create", "bootstrap", "--role", "admin", "--password-stdin"},
 			want: cliCommand{kind: commandUser, userAction: userCreate, username: "bootstrap", userRole: "admin", password: "-", passwordStdin: true},
 		},
+		{
+			name: "ordinary user create",
+			args: []string{"user", "create", "reader", "--role", "user", "--password-stdin"},
+			want: cliCommand{kind: commandUser, userAction: userCreate, username: "reader", userRole: "user", password: "-", passwordStdin: true},
+		},
 		{name: "user list", args: []string{"user", "list"}, want: cliCommand{kind: commandUser, userAction: userList}},
 		{name: "user disable", args: []string{"user", "disable", "42"}, want: cliCommand{kind: commandUser, userAction: userDisable, username: "42"}},
 		{
@@ -115,15 +120,24 @@ func TestParseCLICommands(t *testing.T) {
 	}
 }
 
-func TestParseCLIAccountDatabaseScopeIsExplicit(t *testing.T) {
-	process, err := parseCLI([]string{"user", "list"}, func(string) string { return "" })
+func TestParseCLIUserDatabasePermissions(t *testing.T) {
+	global, err := parseCLI([]string{"user", "list"}, func(string) string { return "" })
 	require.NoError(t, err)
-	assert.False(t, process.databaseSet)
+	assert.False(t, global.databaseSet)
 
-	database, err := parseCLI([]string{"--database", "lab", "user", "list"}, func(string) string { return "" })
+	_, err = parseCLI([]string{"--database", "lab", "user", "list"}, func(string) string { return "" })
+	require.ErrorContains(t, err, "only valid")
+
+	grant, err := parseCLI([]string{"--database", "lab", "user", "grant", "42", "--role", "write"}, func(string) string { return "" })
 	require.NoError(t, err)
-	assert.True(t, database.databaseSet)
-	assert.Equal(t, "lab", database.databaseName)
+	assert.Equal(t, userGrant, grant.userAction)
+	assert.Equal(t, "42", grant.username)
+	assert.Equal(t, "write", grant.userRole)
+	assert.Equal(t, "lab", grant.databaseName)
+
+	revoke, err := parseCLI([]string{"--database", "lab", "user", "revoke", "42"}, func(string) string { return "" })
+	require.NoError(t, err)
+	assert.Equal(t, userRevoke, revoke.userAction)
 }
 
 func TestParseCLIRejectsInvalidArguments(t *testing.T) {
@@ -138,7 +152,11 @@ func TestParseCLIRejectsInvalidArguments(t *testing.T) {
 		{"user", "create", "name", "--role", "admin", "--password", "secret"},
 		{"user", "create", "name", "--role", "admin"},
 		{"user", "create", "name", "--role", "owner", "--password-stdin"},
+		{"user", "create", "name", "--role", "read", "--password-stdin"},
 		{"user", "disable"},
+		{"user", "grant", "1", "--role", "read"},
+		{"--database", "lab", "user", "grant", "1", "--role", "admin"},
+		{"user", "revoke", "1"},
 		{"database"},
 		{"database", "create"},
 		{"database", "list", "extra"},

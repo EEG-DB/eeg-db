@@ -2,6 +2,10 @@ package auth_test
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -11,36 +15,59 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newAccountService(t *testing.T, databaseID string, ttl time.Duration) *auth.AccountService {
+func newAccountService(t *testing.T, ttl time.Duration) *auth.AccountService {
 	t.Helper()
-	store, err := meta.NewStore(t.TempDir())
+	store, err := meta.NewAccountStore(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
-	return auth.NewAccountService(store.UserRepository(), true, databaseID, ttl)
+	return auth.NewAccountService(store.UserRepository(), true, ttl)
 }
 
-func TestAccountLoginExpiryDisableAndDatabaseBinding(t *testing.T) {
+func TestGlobalAccountLoginAndDisable(t *testing.T) {
 	ctx := context.Background()
-	store, err := meta.NewStore(t.TempDir())
+	store, err := meta.NewAccountStore(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
-	service := auth.NewAccountService(store.UserRepository(), true, "lab-a", time.Minute)
-	user, err := service.CreateUser(ctx, "lab-user", "correct-password", auth.RoleWrite)
+	service := auth.NewAccountService(store.UserRepository(), true, time.Minute)
+	user, err := service.CreateUser(ctx, "lab-user", "correct-password", false)
 	require.NoError(t, err)
+	require.NoError(t, service.SetDatabasePermission(ctx, user.ID, "lab-a", auth.RoleWrite))
 
 	token, claims, err := service.Login(ctx, "lab-user", "correct-password")
 	require.NoError(t, err)
-	require.Equal(t, "lab-a", claims.DatabaseID)
-	scope, err := auth.AccessTokenScope(token)
+	require.Equal(t, 2, claims.Version)
+	record, err := service.ValidateAccessTokenForDatabase(ctx, token, "lab-a")
 	require.NoError(t, err)
-	require.Equal(t, "lab-a", scope)
-	_, err = auth.AccessTokenScope("malformed")
-	require.Error(t, err)
+	require.Equal(t, auth.RoleWrite, record.Role)
+	record, err = service.ValidateAccessTokenForDatabase(ctx, token, "lab-b")
+	require.NoError(t, err)
+	require.Empty(t, record.Role)
+	require.NoError(t, service.SetDatabasePermission(ctx, user.ID, "lab-b", auth.RoleRead))
+	record, err = service.ValidateAccessTokenForDatabase(ctx, token, "lab-b")
+	require.NoError(t, err)
+	require.Equal(t, auth.RoleRead, record.Role)
+	require.NoError(t, service.RevokeDatabasePermission(ctx, user.ID, "lab-b"))
+	record, err = service.ValidateAccessTokenForDatabase(ctx, token, "lab-b")
+	require.NoError(t, err)
+	require.Empty(t, record.Role)
+	users, err := service.ListUsers(ctx)
+	require.NoError(t, err)
+	require.Len(t, users, 1)
+	require.Equal(t, []auth.DatabasePermission{{DatabaseID: "lab-a", Permission: auth.RoleWrite}}, users[0].Permissions)
 	_, _, err = service.Login(ctx, "lab-user", "wrong-password")
 	require.Error(t, err)
 
-	other := auth.NewAccountService(store.UserRepository(), true, "lab-b", time.Minute)
-	_, err = other.ValidateAccessToken(ctx, token)
+	legacyPayload, err := json.Marshal(map[string]any{
+		"sub": "lab-user", "role": "write", "db": "lab-a", "exp": time.Now().Add(time.Minute).Unix(),
+	})
+	require.NoError(t, err)
+	encoded := base64.RawURLEncoding.EncodeToString(legacyPayload)
+	key, err := store.UserRepository().SessionSigningKey(ctx)
+	require.NoError(t, err)
+	mac := hmac.New(sha256.New, key)
+	_, _ = mac.Write([]byte(encoded))
+	legacyToken := encoded + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	_, err = service.ValidateAccessToken(ctx, legacyToken)
 	require.ErrorContains(t, err, "invalid or expired")
 
 	require.NoError(t, service.DisableUser(ctx, user.ID))
@@ -52,8 +79,8 @@ func TestAccountLoginExpiryDisableAndDatabaseBinding(t *testing.T) {
 
 func TestExpiredAccessTokenIsRejected(t *testing.T) {
 	ctx := context.Background()
-	service := newAccountService(t, "lab", time.Second)
-	_, err := service.CreateUser(ctx, "short-lived", "correct-password", auth.RoleRead)
+	service := newAccountService(t, time.Second)
+	_, err := service.CreateUser(ctx, "short-lived", "correct-password", false)
 	require.NoError(t, err)
 	token, _, err := service.Login(ctx, "short-lived", "correct-password")
 	require.NoError(t, err)
@@ -64,21 +91,21 @@ func TestExpiredAccessTokenIsRejected(t *testing.T) {
 
 func TestCannotDisableLastAdministrator(t *testing.T) {
 	ctx := context.Background()
-	service := newAccountService(t, "lab", time.Minute)
-	first, err := service.CreateUser(ctx, "first-admin", "correct-password", auth.RoleAdmin)
+	service := newAccountService(t, time.Minute)
+	first, err := service.CreateUser(ctx, "first-admin", "correct-password", true)
 	require.NoError(t, err)
 	require.ErrorContains(t, service.DisableUser(ctx, first.ID), "last administrator")
-	_, err = service.CreateUser(ctx, "second-admin", "correct-password", auth.RoleAdmin)
+	_, err = service.CreateUser(ctx, "second-admin", "correct-password", true)
 	require.NoError(t, err)
 	require.NoError(t, service.DisableUser(ctx, first.ID))
 }
 
 func TestConcurrentDisablePreservesAnAdministrator(t *testing.T) {
 	ctx := context.Background()
-	service := newAccountService(t, "lab", time.Minute)
-	first, err := service.CreateUser(ctx, "first-admin", "correct-password", auth.RoleAdmin)
+	service := newAccountService(t, time.Minute)
+	first, err := service.CreateUser(ctx, "first-admin", "correct-password", true)
 	require.NoError(t, err)
-	second, err := service.CreateUser(ctx, "second-admin", "correct-password", auth.RoleAdmin)
+	second, err := service.CreateUser(ctx, "second-admin", "correct-password", true)
 	require.NoError(t, err)
 
 	var wait sync.WaitGroup

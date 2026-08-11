@@ -57,6 +57,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	authService := services.AuthService
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
+	accessToken := ""
 	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_HandshakeResponse{HandshakeResponse: &protocolv1.HandshakeResponse{
 			ServerVersion: domain.EEGDBVersion,
@@ -78,16 +79,14 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			return
 		}
 		record, authErr := authService.ValidateAccessToken(ctx, authRequest.GetAccessToken())
-		if authErr != nil && services.GlobalAdminAuth != nil && services.GlobalAdminAuth.Enabled() {
-			record, authErr = services.GlobalAdminAuth.ValidateAccessToken(ctx, authRequest.GetAccessToken())
-		}
-		if authErr != nil {
+		if authErr != nil || record.Role == "" {
 			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "err", authErr)
 			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 				Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{Authenticated: false}},
 			}))
 			return
 		}
+		accessToken = authRequest.GetAccessToken()
 		role = record.Role
 		if err := s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 			Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{
@@ -154,6 +153,14 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "database_id must match the handshake database", false)
 			s.logProtobufRequest(connectionID, envelope.GetRequestId(), databaseID, remoteAddr, handshake.GetClientName(), messageName, proto.Size(envelope), "invalid_database", requestStarted)
 			continue
+		}
+		if authRequired {
+			record, authErr := authService.ValidateAccessToken(ctx, accessToken)
+			if authErr != nil {
+				_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "access token expired or account disabled", false)
+				return
+			}
+			role = record.Role
 		}
 		if !allowsProtobufMessage(role, envelope) {
 			_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_FORBIDDEN, "forbidden", false)

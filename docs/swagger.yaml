@@ -779,6 +779,68 @@ info:
   title: EEGDB API
   version: v1
 paths:
+  /api/v1/admin/users:
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: List global accounts
+      tags:
+      - auth
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Create a global account
+      tags:
+      - auth
+  /api/v1/admin/users/{userID}:
+    delete:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Disable a global account
+      tags:
+      - auth
+  /api/v1/admin/users/{userID}/permissions/{databaseID}:
+    delete:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Revoke a user's database permission
+      tags:
+      - auth
+    put:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Grant or replace a user's database permission
+      tags:
+      - auth
+  /api/v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      summary: Log in with a global account
+      tags:
+      - auth
   /api/v1/databases/{databaseID}/admin/check:
     get:
       description: Run a synchronous check or submit an asynchronous integrity job
@@ -988,17 +1050,6 @@ paths:
       summary: Get an admin job
       tags:
       - admin
-  /api/v1/databases/{databaseID}/admin/users:
-    get:
-      responses: {}
-    post:
-      responses: {}
-  /api/v1/databases/{databaseID}/admin/users/{userID}:
-    delete:
-      responses: {}
-  /api/v1/databases/{databaseID}/auth/login:
-    post:
-      responses: {}
   /api/v1/databases/{databaseID}/import/edf:
     post:
       consumes:
@@ -2328,47 +2379,6 @@ paths:
       summary: Update runtime logging settings
       tags:
       - admin
-  /api/v1/process/admin/users:
-    get:
-      produces:
-      - application/json
-      responses: {}
-      security:
-      - BearerAuth: []
-      summary: List process accounts
-      tags:
-      - process-auth
-    post:
-      consumes:
-      - application/json
-      produces:
-      - application/json
-      responses: {}
-      security:
-      - BearerAuth: []
-      summary: Create a process account
-      tags:
-      - process-auth
-  /api/v1/process/admin/users/{userID}:
-    delete:
-      produces:
-      - application/json
-      responses: {}
-      security:
-      - BearerAuth: []
-      summary: Disable a process account
-      tags:
-      - process-auth
-  /api/v1/process/auth/login:
-    post:
-      consumes:
-      - application/json
-      produces:
-      - application/json
-      responses: {}
-      summary: Log in to the process administrator scope
-      tags:
-      - process-auth
   /health:
     get:
       description: Report whether the HTTP process is running

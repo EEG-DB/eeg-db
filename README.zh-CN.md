@@ -21,7 +21,7 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 - 使用 SSTable、WAL、MemTable flush、后台 compaction、tombstone、retention 和延迟 GC。
 - 包含多种压缩路径：Delta+BitPack、predictive Rice、多通道 Rice、Gorilla、FLAC、WavPack、LZ4、Zstd、DCT/DWT 有损压缩和事件字典编码。
 - 支持索引范围读取、降采样、物理值转换、多通道查询、事件查询、Arrow 导出、NumPy helper 和 PyTorch Dataset 示例。
-- 支持默认开启的账户密码认证、HTTPS 登录、全局管理员、数据库隔离的 read/write 短期 token，以及 HTTP/TCP TLS。
+- 支持默认开启的账户密码认证、HTTPS 登录、全局用户、逐数据库 read/write 授权、短期 token，以及 HTTP/TCP TLS。
 - 提供 metrics、运行时日志配置、完整性检查、compaction、账户管理、备份恢复和冷分层 offload 等运维能力。
 
 ## 当前状态
@@ -47,7 +47,7 @@ WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源�
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
@@ -58,8 +58,8 @@ printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-a
 - Swagger UI：`https://localhost:8080/swagger/index.html`
 
 进程数据目录是 Server 根目录；每个 Database 位于
-`databases/<name>`，拥有独立的 SQLite 元数据、WAL、SSTable、账户
-和删除/GC 状态。HTTP/TCP 请求必须显式选择 Database。
+`databases/<name>`，拥有独立的 SQLite 元数据、WAL、SSTable 和删除/GC 状态。
+全局账户与逐库权限统一存放在 `accounts/`。HTTP/TCP 请求必须显式选择 Database。
 
 也可以使用封装脚本：
 
@@ -250,20 +250,27 @@ auth:
   enabled: false
 ```
 
-配置 `server.tls_cert_file` 和 `server.tls_key_file` 后，首次启动前至少创建一个管理员账户；建议使用进程账户引导。密码只从 stdin 读取：
+配置 `server.tls_cert_file` 和 `server.tls_key_file` 后，首次启动前至少创建一个全局管理员账户。密码只从 stdin 读取：
 
 ```bash
-printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 ```
 
-`admin` 是全局角色：无论创建在进程作用域还是任一数据库，都能访问所有数据库以及进程/账户管理接口。`read`、`write` 仍只属于创建它们的数据库。之后应按最小权限原则创建账户，例如上传客户端使用 `--role write`。`user` 默认管理进程账户，显式添加 `--database NAME` 才管理数据库账户。
-
-客户端通过对应作用域的 HTTPS `/auth/login` 提交账户密码并取得短期 token，HTTP 使用 `Authorization: Bearer <access_token>`；TCP 客户端先经 HTTPS 登录，再在 TLS 连接的 `AuthRequest` 中提交 token。token 默认 15 分钟过期；read/write token 不能跨库，admin token 全局有效；账户禁用后立即失效。迁移步骤见 [认证迁移说明](docs/AUTH_MIGRATION.md)。
+用户身份全局唯一。`admin` 可访问所有数据库以及进程/账户管理接口；普通用户通过授权表分别获得每个数据库的 `read` 或 `write` 权限，没有授权即不能访问。
 
 ```bash
-PROCESS_ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/process/auth/login \
+printf '%s\n' 'reader-password' | ./bin/eegdb user create analyst --role user --password-stdin --config eegdb.yaml
+./bin/eegdb --database default user grant 2 --role read --config eegdb.yaml
+./bin/eegdb --database research user grant 2 --role write --config eegdb.yaml
+./bin/eegdb --database research user revoke 2 --config eegdb.yaml
+```
+
+客户端通过全局 HTTPS `/api/v1/auth/login` 提交账户密码并取得短期 token，HTTP 使用 `Authorization: Bearer <access_token>`；TCP 客户端先经 HTTPS 登录，再在 TLS 连接的 `AuthRequest` 中提交 token。token 默认 15 分钟过期；账户禁用、数据库授权变更或撤销会立即影响已有 token。迁移步骤见 [认证迁移说明](docs/AUTH_MIGRATION.md)。
+
+```bash
+ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"process-admin","password":"change-this-process-password"}' | jq -r .access_token)
+  -d '{"username":"admin","password":"change-this-admin-password"}' | jq -r .access_token)
 ```
 
 ## 运维
@@ -272,7 +279,7 @@ PROCESS_ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api
 
 ```bash
 curl https://localhost:8080/health
-curl --cacert ./tls.crt https://localhost:8080/metrics -H "Authorization: Bearer $PROCESS_ACCESS_TOKEN"
+curl --cacert ./tls.crt https://localhost:8080/metrics -H "Authorization: Bearer $ACCESS_TOKEN"
 ./bin/eegdb check --config eegdb.yaml
 curl "https://localhost:8080/api/v1/admin/check?async=1&quick=1"
 curl -X POST "https://localhost:8080/api/v1/admin/jobs" \

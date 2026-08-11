@@ -321,8 +321,11 @@ func startAuthenticatedProtobufServer(t *testing.T) (*db.Database, net.Conn, *tc
 	require.NoError(t, err)
 	t.Cleanup(lease.Release)
 	database := lease.Database
-	_, err = database.Runtime().Auth().CreateUser(context.Background(), "integration-writer", "integration-writer-password", auth.RoleWrite)
+	accountAuth, err := databaseServer.AccountAuth()
 	require.NoError(t, err)
+	writer, err := accountAuth.CreateUser(context.Background(), "integration-writer", "integration-writer-password", false)
+	require.NoError(t, err)
+	require.NoError(t, accountAuth.SetDatabasePermission(context.Background(), writer.ID, "default", auth.RoleWrite))
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -339,7 +342,7 @@ func startAuthenticatedProtobufServer(t *testing.T) (*db.Database, net.Conn, *tc
 		Body: &protocolv1.Envelope_HandshakeRequest{HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: "auth-integration"}},
 	}))
 	require.True(t, handshake.GetHandshakeResponse().GetAuthRequired())
-	accessToken, _, err := database.Runtime().Auth().Login(context.Background(), "integration-writer", "integration-writer-password")
+	accessToken, _, err := accountAuth.Login(context.Background(), "integration-writer", "integration-writer-password")
 	require.NoError(t, err)
 	authResponse := exchange(t, conn, reader, envelope(2, &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_AuthRequest{AuthRequest: &protocolv1.AuthRequest{

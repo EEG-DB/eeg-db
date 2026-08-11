@@ -18,23 +18,34 @@
      access_token_ttl: 15m
    ```
 
-3. 使用新二进制离线创建至少一个管理员账户；建议使用进程账户引导：
+3. 使用新二进制离线创建至少一个全局管理员账户：
 
    ```bash
-   printf '%s\n' 'PROCESS_PASSWORD' | eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+   printf '%s\n' 'ADMIN_PASSWORD' | eegdb user create admin --role admin --password-stdin --config eegdb.yaml
    ```
 
-4. 为应用分别创建 `read` 或 `write` 数据库账户，更新客户端为 HTTPS 登录 +
-   Bearer token；TCP 客户端必须使用 TLS，并把 HTTPS 登录返回的 token 放入
-   `AuthRequest.access_token`。
-5. 启动服务。认证开启时，服务会拒绝在所有作用域都没有有效管理员账户的情况下启动。
+4. 为应用创建全局普通账户，并按数据库授予 `read` 或 `write`：
+
+   ```bash
+   printf '%s\n' 'APP_PASSWORD' | eegdb user create app --role user --password-stdin --config eegdb.yaml
+   eegdb --database default user grant USER_ID --role read --config eegdb.yaml
+   eegdb --database research user grant USER_ID --role write --config eegdb.yaml
+   ```
+
+   更新客户端为 HTTPS `/api/v1/auth/login` 登录 + Bearer token；TCP 客户端必须使用
+   TLS，并把 HTTPS 登录返回的 token 放入 `AuthRequest.access_token`。
+5. 启动服务。认证开启时，服务会拒绝在没有有效全局管理员账户的情况下启动。
 
 ## 数据处理
 
-升级会为已有 SQLite 元数据库补建 `users` 和 `auth_settings`。旧安装中已经存在的
-`api_tokens` 表不会再被读取、写入或新建；它仅作为不可用的历史数据留在旧数据库
-文件中。确认所有客户端迁移并完成备份后，可在维护窗口自行删除该表。
+原 `<storage.data_dir>/process` 账户目录会自动迁移为 `<storage.data_dir>/accounts`，
+其中的管理员账户作为全局管理员继续使用；原 read/write 账户会迁移为没有数据库授权
+的普通用户。旧数据库元数据中的
+`users`、`auth_settings` 和 `api_tokens` 不再读取、写入或新建；其中的数据库账户不会
+自动合并，以避免不同数据库同名账户发生冲突。需要保留的数据库账户应使用全局
+`eegdb user create` 重新创建，再用 `user grant` 恢复逐库权限。确认迁移并完成备份后，
+可在维护窗口删除这些历史表。
 
-每个数据库和进程作用域拥有独立账户表与签名密钥。read/write token 不能跨数据库；
-admin token 通过签发作用域验证后可访问所有数据库与进程管理接口。禁用账户会立即使
-它签发的现有 token 失效；系统也拒绝禁用该作用域最后一个有效管理员账户。
+升级会拒绝旧作用域 token；所有客户端必须通过全局登录端点重新取得 token。普通用户
+权限按数据库动态查询，grant/revoke 会立即影响已有 token。禁用账户会立即使它签发的
+现有 token 失效；系统拒绝禁用最后一个有效管理员账户。

@@ -102,7 +102,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		fmt.Println("  GET    {base}/studies/{id}/channels/{ch}/data")
 		fmt.Println("  POST   {base}/studies/{id}/channels/{ch}/data")
 		fmt.Println("  POST   {base}/studies/{id}/flush")
-		fmt.Println("  POST   /api/v1/process/auth/login")
+		fmt.Println("  POST   /api/v1/auth/login")
 		fmt.Println("  GET/PUT /api/v1/process/admin/logging  (runtime debug/perf settings)")
 		fmt.Println("  GET    {base}/admin/check     (read-only integrity check)")
 		fmt.Println()
@@ -183,32 +183,16 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 }
 
 func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) error {
-	processAuth, err := databaseServer.ProcessAuth()
+	accountAuth, err := databaseServer.AccountAuth()
 	if err != nil {
 		return err
 	}
-	if !processAuth.Enabled() {
+	if !accountAuth.Enabled() {
 		return nil
 	}
-	adminCount, err := processAuth.ActiveAdminCount(ctx)
+	adminCount, err := accountAuth.ActiveAdminCount(ctx)
 	if err != nil {
 		return err
-	}
-	names, err := databaseServer.ListDatabases()
-	if err != nil {
-		return err
-	}
-	for _, name := range names {
-		lease, err := databaseServer.AcquireDatabase(name)
-		if err != nil {
-			return err
-		}
-		count, countErr := lease.Database.Runtime().Auth().ActiveAdminCount(ctx)
-		lease.Release()
-		if countErr != nil {
-			return fmt.Errorf("database %s: count administrator accounts: %w", name, countErr)
-		}
-		adminCount += count
 	}
 	if adminCount == 0 {
 		return fmt.Errorf("auth enabled but no administrator account; create one with user create")

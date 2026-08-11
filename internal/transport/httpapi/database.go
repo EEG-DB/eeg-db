@@ -50,6 +50,6 @@ func (s *HTTPServer) databaseHandler(permission auth.Permission, handler databas
 		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			handler(scoped, w, r)
 		})
-		auth.HTTPMiddlewareForPermissionWithGlobalAdmin(services.AuthService, services.GlobalAdminAuth, permission, next).ServeHTTP(w, r)
+		auth.HTTPMiddlewareForPermission(services.AuthService, permission, next).ServeHTTP(w, r)
 	}
 }

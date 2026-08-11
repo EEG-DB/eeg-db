@@ -38,8 +38,8 @@ source license.
 - Provides indexed range reads, downsampling, physical value conversion,
   multi-channel queries, event queries, Arrow export, NumPy helpers, and a
   PyTorch dataset example.
-- Supports Argon2id account passwords, HTTPS login, short-lived access tokens,
-  global administrators, database-scoped read/write accounts, and TLS-protected HTTP/TCP transport.
+- Supports Argon2id account passwords, HTTPS login, global identities,
+  per-database read/write grants, short-lived tokens, and TLS-protected HTTP/TCP transport.
 - Provides admin endpoints for metrics, runtime logging, integrity checks,
   compaction, account management, backup, restore, and cold-tier offload.
 
@@ -68,7 +68,7 @@ the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
@@ -296,30 +296,36 @@ auth:
 ```
 
 Set `server.tls_cert_file` and `server.tls_key_file`, then create at least one
-administrator account before the first server start. A process account is
-recommended for bootstrap. Password input is accepted only from stdin:
+global administrator account before the first server start. Password input is
+accepted only from stdin:
 
 ```bash
-printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 ```
 
-The `admin` role is global: an administrator created in the process scope or
-any database can access every database and all process/account-management
-interfaces. `read` and `write` remain bound to their database. `user` manages
-process accounts by default; add `--database NAME` for database accounts.
+User identities are global. `admin` can access every database plus all process
+and account-management interfaces. Ordinary users receive `read` or `write`
+permission separately for each database; no grant means no access.
 
-Clients post the account password to the scope's HTTPS `/auth/login` endpoint,
+```bash
+printf '%s\n' 'reader-password' | ./bin/eegdb user create analyst --role user --password-stdin --config eegdb.yaml
+./bin/eegdb --database default user grant 2 --role read --config eegdb.yaml
+./bin/eegdb --database research user grant 2 --role write --config eegdb.yaml
+./bin/eegdb --database research user revoke 2 --config eegdb.yaml
+```
+
+Clients post the account password to the global HTTPS `/api/v1/auth/login` endpoint,
 then send `Authorization: Bearer <access_token>`. TCP clients obtain that token
 over HTTPS and submit it in the TLS handshake `AuthRequest`. Tokens expire after
 `auth.access_token_ttl` (default `15m`) and stop working immediately when the
-account is disabled. Read/write tokens stay in their database scope; admin
-tokens are accepted globally. See
+account is disabled. Database grant changes are checked on every request and
+therefore affect existing tokens immediately. See
 [API.md](API.md) and [the migration guide](docs/AUTH_MIGRATION.md).
 
 ```bash
-PROCESS_ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/process/auth/login \
+ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"process-admin","password":"change-this-process-password"}' | jq -r .access_token)
+  -d '{"username":"admin","password":"change-this-admin-password"}' | jq -r .access_token)
 ```
 
 ## Operations
@@ -328,7 +334,7 @@ Health, metrics, and inspection:
 
 ```bash
 curl https://localhost:8080/health
-curl --cacert ./tls.crt https://localhost:8080/metrics -H "Authorization: Bearer $PROCESS_ACCESS_TOKEN"
+curl --cacert ./tls.crt https://localhost:8080/metrics -H "Authorization: Bearer $ACCESS_TOKEN"
 ./bin/eegdb check --config eegdb.yaml
 curl "https://localhost:8080/api/v1/databases/default/admin/check?async=1&quick=1"
 curl -X POST "https://localhost:8080/api/v1/databases/default/admin/jobs" \

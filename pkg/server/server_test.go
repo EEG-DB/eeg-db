@@ -11,6 +11,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -106,44 +107,78 @@ func TestDatabaseLifecycleNotifications(t *testing.T) {
 	assert.Equal(t, DatabaseLifecycleEvent{Type: DatabaseDeleted, Name: "lifecycle"}, <-events)
 }
 
-func TestProcessAuthIsIndependentAndPersistent(t *testing.T) {
+func TestGlobalAccountsArePersistentAcrossDatabases(t *testing.T) {
 	root := t.TempDir()
 	srv, err := Open(db.Options{DataDir: root, AuthEnabled: true})
 	require.NoError(t, err)
 
-	processAuth, err := srv.ProcessAuth()
+	accountAuth, err := srv.AccountAuth()
 	require.NoError(t, err)
-	processUser, err := processAuth.CreateUser(context.Background(), "process-admin", "process-admin-password", auth.RoleAdmin)
+	accountUser, err := accountAuth.CreateUser(context.Background(), "global-admin", "global-admin-password", true)
 	require.NoError(t, err)
 
-	lease, err := srv.AcquireDatabase("default")
-	require.NoError(t, err)
-	databaseUser, err := lease.Database.Runtime().Auth().CreateUser(
-		context.Background(), "database-admin", "database-admin-password", auth.RoleAdmin,
-	)
-	require.NoError(t, err)
-	lease.Release()
-	require.NotEqual(t, processUser.ID, int64(0))
-	require.NotEqual(t, databaseUser.ID, int64(0))
+	require.NoError(t, srv.CreateDatabase("lab"))
+	require.NotEqual(t, accountUser.ID, int64(0))
 	require.NoError(t, srv.Close())
 
 	reopened, err := Open(db.Options{DataDir: root, AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, reopened.Close()) })
-	processAuth, err = reopened.ProcessAuth()
+	accountAuth, err = reopened.AccountAuth()
 	require.NoError(t, err)
-	processUsers, err := processAuth.ListUsers(context.Background())
+	users, err := accountAuth.ListUsers(context.Background())
 	require.NoError(t, err)
-	require.Len(t, processUsers, 1)
-	require.Equal(t, "process-admin", processUsers[0].Username)
+	require.Len(t, users, 1)
+	require.Equal(t, "global-admin", users[0].Username)
 
-	lease, err = reopened.AcquireDatabase("default")
+	lease, err := reopened.AcquireDatabase("lab")
 	require.NoError(t, err)
-	defer lease.Release()
-	databaseUsers, err := lease.Database.Runtime().Auth().ListUsers(context.Background())
+	lease.Release()
+}
+
+func TestOpenMigratesLegacyProcessAccountsToGlobalStore(t *testing.T) {
+	root := t.TempDir()
+	legacyStore, err := meta.NewAccountStore(filepath.Join(root, "process"))
 	require.NoError(t, err)
-	require.Len(t, databaseUsers, 1)
-	require.Equal(t, "database-admin", databaseUsers[0].Username)
+	legacyAuth := auth.NewAccountService(legacyStore.UserRepository(), true, time.Minute)
+	_, err = legacyAuth.CreateUser(context.Background(), "legacy-admin", "legacy-admin-password", true)
+	require.NoError(t, err)
+	require.NoError(t, legacyStore.Close())
+
+	srv, err := Open(db.Options{DataDir: root, AuthEnabled: true})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, srv.Close()) })
+	accountAuth, err := srv.AccountAuth()
+	require.NoError(t, err)
+	users, err := accountAuth.ListUsers(context.Background())
+	require.NoError(t, err)
+	require.Len(t, users, 1)
+	require.Equal(t, "legacy-admin", users[0].Username)
+	require.NoDirExists(t, filepath.Join(root, "process"))
+	require.DirExists(t, filepath.Join(root, "accounts"))
+}
+
+func TestDeleteDatabaseRemovesUserPermissions(t *testing.T) {
+	srv, err := Open(db.Options{DataDir: t.TempDir(), AuthEnabled: true})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, srv.Close()) })
+	require.NoError(t, srv.CreateDatabase("lab"))
+	accounts, err := srv.AccountAuth()
+	require.NoError(t, err)
+	user, err := accounts.CreateUser(context.Background(), "lab-reader", "lab-reader-password", false)
+	require.NoError(t, err)
+	require.NoError(t, accounts.SetDatabasePermission(context.Background(), user.ID, "lab", auth.RoleRead))
+	token, _, err := accounts.Login(context.Background(), "lab-reader", "lab-reader-password")
+	require.NoError(t, err)
+	record, err := accounts.ValidateAccessTokenForDatabase(context.Background(), token, "lab")
+	require.NoError(t, err)
+	require.Equal(t, auth.RoleRead, record.Role)
+
+	require.NoError(t, srv.DeleteDatabase("lab"))
+	require.NoError(t, srv.CreateDatabase("lab"))
+	record, err = accounts.ValidateAccessTokenForDatabase(context.Background(), token, "lab")
+	require.NoError(t, err)
+	require.Empty(t, record.Role)
 }
 
 func TestDatabaseNameValidation(t *testing.T) {

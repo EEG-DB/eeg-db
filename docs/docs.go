@@ -24,6 +24,108 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/admin/users": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "List global accounts",
+                "responses": {}
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Create a global account",
+                "responses": {}
+            }
+        },
+        "/api/v1/admin/users/{userID}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Disable a global account",
+                "responses": {}
+            }
+        },
+        "/api/v1/admin/users/{userID}/permissions/{databaseID}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Grant or replace a user's database permission",
+                "responses": {}
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Revoke a user's database permission",
+                "responses": {}
+            }
+        },
+        "/api/v1/auth/login": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Log in with a global account",
+                "responses": {}
+            }
+        },
         "/api/v1/databases/{databaseID}/admin/check": {
             "get": {
                 "description": "Run a synchronous check or submit an asynchronous integrity job",
@@ -335,24 +437,6 @@ const docTemplate = `{
                         }
                     }
                 }
-            }
-        },
-        "/api/v1/databases/{databaseID}/admin/users": {
-            "get": {
-                "responses": {}
-            },
-            "post": {
-                "responses": {}
-            }
-        },
-        "/api/v1/databases/{databaseID}/admin/users/{userID}": {
-            "delete": {
-                "responses": {}
-            }
-        },
-        "/api/v1/databases/{databaseID}/auth/login": {
-            "post": {
-                "responses": {}
             }
         },
         "/api/v1/databases/{databaseID}/import/edf": {
@@ -2333,73 +2417,6 @@ const docTemplate = `{
                         }
                     }
                 }
-            }
-        },
-        "/api/v1/process/admin/users": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "process-auth"
-                ],
-                "summary": "List process accounts",
-                "responses": {}
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "process-auth"
-                ],
-                "summary": "Create a process account",
-                "responses": {}
-            }
-        },
-        "/api/v1/process/admin/users/{userID}": {
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "process-auth"
-                ],
-                "summary": "Disable a process account",
-                "responses": {}
-            }
-        },
-        "/api/v1/process/auth/login": {
-            "post": {
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "process-auth"
-                ],
-                "summary": "Log in to the process administrator scope",
-                "responses": {}
             }
         },
         "/health": {

@@ -9,7 +9,7 @@ EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF
 启动服务器（配置见 `eegdb.yaml` 中 `server` 段）：
 ```bash
 cp config.example.yaml eegdb.yaml
-printf '%s\n' 'change-this-process-password' | eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 eegdb serve --config eegdb.yaml
 ```
 
@@ -38,42 +38,59 @@ auth:
 ```
 
 ```bash
-printf '%s\n' 'change-this-process-password' | eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 ```
 
 密码使用 Argon2id 保存，只允许通过 HTTPS 登录接口提交。登录返回的访问 token 是短期 Bearer 凭据；账户禁用后已有 token 立即失效。
 
 权限语义：
 
-- `read`：只读，token 绑定签发数据库。
-- `write`：包含读写权限，token 绑定签发数据库。
+- `read`：普通用户在指定数据库上的只读授权。
+- `write`：普通用户在指定数据库上的读写授权。
 - `admin`：全局管理员，可访问所有数据库和全部进程/账户管理接口。
+
+普通用户没有数据库授权时不能访问该数据库。同一用户可以在不同数据库分别拥有
+`read`、`write` 或无权限。授权每次请求动态查询，因此修改和撤销立即影响已有 token。
 
 **HTTP**
 
-数据库登录：
+全局账户登录：
 
 ```bash
-ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/process/auth/login \
+ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"process-admin","password":"change-this-process-password"}' | jq -r .access_token)
+  -d '{"username":"admin","password":"change-this-admin-password"}' | jq -r .access_token)
 curl --cacert ./tls.crt https://localhost:8080/api/v1/databases/default/studies \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
-进程级日志、pprof 和进程账户接口使用独立登录地址：
+账户管理和进程级接口使用同一个全局 token：
 
 ```text
-POST   /api/v1/process/auth/login
+POST   /api/v1/auth/login
+GET    /api/v1/admin/users
+POST   /api/v1/admin/users
+DELETE /api/v1/admin/users/{userID}
+PUT    /api/v1/admin/users/{userID}/permissions/{databaseID}
+DELETE /api/v1/admin/users/{userID}/permissions/{databaseID}
 GET    /api/v1/process/admin/logging
 GET    /api/v1/process/admin/debug/pprof/
 GET    /metrics
-GET    /api/v1/process/admin/users
-POST   /api/v1/process/admin/users
-DELETE /api/v1/process/admin/users/{userID}
 ```
 
-`read`、`write` token 不能跨数据库；任意作用域签发的 `admin` token 均可访问所有数据库、metrics、日志、pprof 和进程账户接口。
+用户身份和 token 是全局的，普通用户权限按数据库配置；只有 `admin` 可访问 metrics、日志、pprof 和账户管理接口。
+
+创建普通用户并配置逐库权限：
+
+```bash
+USER_ID=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/admin/users \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"username":"analyst","password":"change-this-user-password","is_admin":false}' | jq -r .id)
+curl --fail --cacert ./tls.crt -X PUT \
+  "https://localhost:8080/api/v1/admin/users/$USER_ID/permissions/default" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"permission":"read"}'
+```
 
 **TCP**
 
@@ -257,7 +274,7 @@ PATCH /api/v1/process/admin/logging
 }
 ```
 
-**运行时 API 覆盖：** 启动后可通过 `PUT /api/v1/process/admin/logging` 调整整个进程的日志与性能设置（重启后恢复为 YAML 中的值）。启用鉴权时，使用任意作用域签发的管理员凭据。
+**运行时 API 覆盖：** 启动后可通过 `PUT /api/v1/process/admin/logging` 调整整个进程的日志与性能设置（重启后恢复为 YAML 中的值）。启用鉴权时，使用全局管理员凭据。
 
 **典型线上排查：**
 ```bash

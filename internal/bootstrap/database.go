@@ -116,7 +116,6 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 		MaintenanceService: database.Maintenance(), RuntimeService: runtime,
 		AnalysisService:      application.NewAnalysisService(database, eventService, multiSignalQueries, qualityService),
 		ChannelExportService: application.NewChannelExportService(database, signalQueries),
-		AuthService:          runtime.Auth(),
 	}
 }
 
@@ -142,7 +141,6 @@ func TCPServices(database *db.Database) application.TCPServices {
 		SignalQueryService:    application.NewSignalQueryService(database, database),
 		TCPSignalWriteService: database,
 		TCPEventService:       eventService, RuntimeService: runtime,
-		AuthService: runtime.Auth(),
 	}
 }
 

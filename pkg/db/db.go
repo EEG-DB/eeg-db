@@ -10,7 +10,6 @@ import (
 	"sync"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/engine/ringbuf"
@@ -122,7 +121,6 @@ func Open(opts Options) (result *Database, err error) {
 		store:      store,
 		memtables:  db.memtables,
 		auditLog:   opts.AuditLogger,
-		auth:       auth.NewAccountService(store.UserRepository(), opts.AuthEnabled, opts.DatabaseID, opts.AuthTokenTTL),
 	}
 	db.events = &Events{store: store}
 	db.quality = &Quality{

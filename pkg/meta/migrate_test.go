@@ -29,10 +29,15 @@ func TestInitializeSchemaCreatesCurrentSchema(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
 			'studies','study_attrs','study_channels','study_sstable_files','study_source_files',
-			'meta_kv','pending_gc','study_events','users','quality_annotations','quality_summaries'
+			'meta_kv','pending_gc','study_events','quality_annotations','quality_summaries'
 		)`,
 	).Scan(&tableCount))
-	assert.Equal(t, 11, tableCount)
+	assert.Equal(t, 10, tableCount)
+	var accountTableCount int
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('users','auth_settings')`,
+	).Scan(&accountTableCount))
+	assert.Equal(t, 0, accountTableCount)
 
 	var studyColumnCount int
 	require.NoError(t, db.QueryRowContext(context.Background(),
@@ -98,4 +103,40 @@ func TestNewStoreInitializesSchema(t *testing.T) {
 	count, err := store.Count(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 0, count)
+}
+
+func TestAccountStoreMigratesLegacyRoleColumn(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sqliteinfra.Open(context.Background(), filepath.Join(dir, metaDBFile), sqliteinfra.Options{})
+	require.NoError(t, err)
+	_, err = db.ExecContext(context.Background(), `
+CREATE TABLE users (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ username TEXT NOT NULL UNIQUE,
+ password_hash TEXT NOT NULL,
+ role TEXT NOT NULL,
+ created_at TEXT NOT NULL,
+ disabled_at TEXT
+);
+CREATE INDEX idx_users_active ON users(disabled_at);
+CREATE TABLE auth_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO users(username,password_hash,role,created_at) VALUES
+ ('old-admin','hash','admin','2026-01-01T00:00:00Z'),
+ ('old-reader','hash','read','2026-01-01T00:00:00Z');`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	store, err := NewAccountStore(dir)
+	require.NoError(t, err)
+	defer store.Close()
+	var admin, reader bool
+	require.NoError(t, store.db.QueryRowContext(context.Background(), `SELECT is_admin FROM users WHERE username='old-admin'`).Scan(&admin))
+	require.NoError(t, store.db.QueryRowContext(context.Background(), `SELECT is_admin FROM users WHERE username='old-reader'`).Scan(&reader))
+	require.True(t, admin)
+	require.False(t, reader)
+	var oldRoleColumn, permissionsTable int
+	require.NoError(t, store.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM pragma_table_info('users') WHERE name='role'`).Scan(&oldRoleColumn))
+	require.NoError(t, store.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='database_permissions'`).Scan(&permissionsTable))
+	require.Zero(t, oldRoleColumn)
+	require.Equal(t, 1, permissionsTable)
 }

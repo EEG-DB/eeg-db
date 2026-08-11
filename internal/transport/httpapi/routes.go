@@ -18,10 +18,12 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 	mux.HandleFunc("GET /api/v1/process/admin/logging", s.processAdminHandler(s.getAdminLogging))
 	mux.HandleFunc("PUT /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
 	mux.HandleFunc("PATCH /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
-	mux.HandleFunc("POST /api/v1/process/auth/login", s.processLogin)
-	mux.HandleFunc("GET /api/v1/process/admin/users", s.processAdminHandler(s.processListUsers))
-	mux.HandleFunc("POST /api/v1/process/admin/users", s.processAdminHandler(s.processCreateUser))
-	mux.HandleFunc("DELETE /api/v1/process/admin/users/{userID}", s.processAdminHandler(s.processDisableUser))
+	mux.HandleFunc("POST /api/v1/auth/login", s.accountLogin)
+	mux.HandleFunc("GET /api/v1/admin/users", s.processAdminHandler(s.accountListUsers))
+	mux.HandleFunc("POST /api/v1/admin/users", s.processAdminHandler(s.accountCreateUser))
+	mux.HandleFunc("DELETE /api/v1/admin/users/{userID}", s.processAdminHandler(s.accountDisableUser))
+	mux.HandleFunc("PUT /api/v1/admin/users/{userID}/permissions/{databaseID}", s.processAdminHandler(s.accountSetDatabasePermission))
+	mux.HandleFunc("DELETE /api/v1/admin/users/{userID}/permissions/{databaseID}", s.processAdminHandler(s.accountRevokeDatabasePermission))
 	if cfg.PprofEnabled {
 		s.registerPprofRoutes(mux)
 	}
@@ -73,10 +75,6 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	handle("GET "+prefix+"/admin/jobs/{jobID}", auth.PermissionAdmin, (*databaseScope).getAdminJob)
 	handle("DELETE "+prefix+"/admin/jobs/{jobID}", auth.PermissionAdmin, (*databaseScope).cancelAdminJob)
 	handle("POST "+prefix+"/admin/compact", auth.PermissionAdmin, (*databaseScope).handleAdminCompact)
-	handle("POST "+prefix+"/auth/login", 0, (*databaseScope).login)
-	handle("GET "+prefix+"/admin/users", auth.PermissionAdmin, (*databaseScope).listUsers)
-	handle("POST "+prefix+"/admin/users", auth.PermissionAdmin, (*databaseScope).createUser)
-	handle("DELETE "+prefix+"/admin/users/{userID}", auth.PermissionAdmin, (*databaseScope).disableUser)
 }
 
 // handleHealth godoc

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/meta"
@@ -18,17 +17,11 @@ type Runtime struct {
 	store      *meta.Store
 	memtables  *engine.MemTableManager
 	auditLog   *audit.Logger
-	auth       *auth.AccountService
 }
 
 // Runtime returns the operational view associated with this database.
 func (db *Database) Runtime() *Runtime {
 	return db.runtime
-}
-
-// Auth returns the account authentication service.
-func (r *Runtime) Auth() *auth.AccountService {
-	return r.auth
 }
 
 // Audit records a caller-facing operation. Protocol and command adapters own

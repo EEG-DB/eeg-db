@@ -17,40 +17,34 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestHTTPSAccountLoginPermissionsAndProcessScope(t *testing.T) {
+func TestHTTPSGlobalAccountLoginAndPermissions(t *testing.T) {
 	databaseServer, err := dbserver.Open(db.Options{
 		DataDir: t.TempDir(), AuthEnabled: true, AuthTokenTTL: time.Minute,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	require.NoError(t, databaseServer.CreateDatabase("lab"))
-	processAuth, err := databaseServer.ProcessAuth()
+	accountAuth, err := databaseServer.AccountAuth()
 	require.NoError(t, err)
-	_, err = processAuth.CreateUser(context.Background(), "process-admin", "process-admin-password", auth.RoleAdmin)
+	_, err = accountAuth.CreateUser(context.Background(), "global-admin", "global-admin-password", true)
 	require.NoError(t, err)
-	_, err = processAuth.CreateUser(context.Background(), "process-reader", "process-reader-password", auth.RoleRead)
+	reader, err := accountAuth.CreateUser(context.Background(), "global-reader", "global-reader-password", false)
 	require.NoError(t, err)
-
-	lease, err := databaseServer.AcquireDatabase("default")
-	require.NoError(t, err)
-	defer lease.Release()
-	_, err = lease.Database.Runtime().Auth().CreateUser(context.Background(), "database-admin", "database-admin-password", auth.RoleAdmin)
-	require.NoError(t, err)
-	disabledAdminRecord, err := lease.Database.Runtime().Auth().CreateUser(context.Background(), "disabled-admin", "disabled-admin-password", auth.RoleAdmin)
+	require.NoError(t, accountAuth.SetDatabasePermission(context.Background(), reader.ID, "default", auth.RoleRead))
+	disabledAdminRecord, err := accountAuth.CreateUser(context.Background(), "disabled-admin", "disabled-admin-password", true)
 	require.NoError(t, err)
 
 	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{PprofEnabled: true}, nil)
 	plain := httptest.NewRecorder()
-	plainRequest := httptest.NewRequest(http.MethodPost, "/api/v1/process/auth/login", bytes.NewBufferString(`{"username":"process-admin","password":"process-admin-password"}`))
+	plainRequest := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"username":"global-admin","password":"global-admin-password"}`))
 	server.Handler().ServeHTTP(plain, plainRequest)
 	require.Equal(t, http.StatusUpgradeRequired, plain.Code)
 
 	tlsServer := httptest.NewTLSServer(server.Handler())
 	t.Cleanup(tlsServer.Close)
-	processAdmin := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/process/auth/login", "process-admin", "process-admin-password")
-	processReader := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/process/auth/login", "process-reader", "process-reader-password")
-	databaseAdmin := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/databases/default/auth/login", "database-admin", "database-admin-password")
-	disabledAdmin := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/databases/default/auth/login", "disabled-admin", "disabled-admin-password")
+	adminToken := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/auth/login", "global-admin", "global-admin-password")
+	readerToken := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/auth/login", "global-reader", "global-reader-password")
+	disabledAdmin := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/auth/login", "disabled-admin", "disabled-admin-password")
 
 	request := func(method, path, token string, body io.Reader) *http.Response {
 		t.Helper()
@@ -67,57 +61,67 @@ func TestHTTPSAccountLoginPermissionsAndProcessScope(t *testing.T) {
 		return response
 	}
 
-	for token, status := range map[string]int{"": http.StatusUnauthorized, processReader: http.StatusForbidden, databaseAdmin: http.StatusOK, processAdmin: http.StatusOK} {
+	for token, status := range map[string]int{"": http.StatusUnauthorized, readerToken: http.StatusForbidden, adminToken: http.StatusOK} {
 		response := request(http.MethodGet, "/api/v1/process/admin/logging", token, nil)
 		_ = response.Body.Close()
 		require.Equal(t, status, response.StatusCode)
 	}
-	response := request(http.MethodGet, "/api/v1/process/admin/debug/pprof/goroutine?debug=1", processAdmin, nil)
+	response := request(http.MethodGet, "/api/v1/process/admin/debug/pprof/goroutine?debug=1", adminToken, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	response = request(http.MethodGet, "/metrics", databaseAdmin, nil)
+	response = request(http.MethodGet, "/metrics", adminToken, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	response = request(http.MethodGet, "/metrics", processAdmin, nil)
+	response = request(http.MethodGet, "/api/v1/databases/default/studies", readerToken, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	response = request(http.MethodGet, "/api/v1/databases/default/studies", processAdmin, nil)
+	response = request(http.MethodPut, "/api/v1/admin/users/"+jsonNumber(reader.ID)+"/permissions/missing", adminToken, bytes.NewBufferString(`{"permission":"read"}`))
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusNotFound, response.StatusCode)
+	response = request(http.MethodGet, "/api/v1/databases/lab/studies", readerToken, nil)
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusForbidden, response.StatusCode)
+	response = request(http.MethodPut, "/api/v1/admin/users/"+jsonNumber(reader.ID)+"/permissions/lab", adminToken, bytes.NewBufferString(`{"permission":"write"}`))
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	response = request(http.MethodGet, "/api/v1/databases/lab/studies", databaseAdmin, nil)
+	response = request(http.MethodGet, "/api/v1/databases/lab/studies", readerToken, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	response = request(http.MethodDelete, "/api/v1/databases/default/admin/users/"+jsonNumber(disabledAdminRecord.ID), processAdmin, nil)
+	response = request(http.MethodPost, "/api/v1/databases/lab/studies", readerToken, bytes.NewBufferString(`{`))
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusBadRequest, response.StatusCode)
+	response = request(http.MethodPut, "/api/v1/admin/users/"+jsonNumber(reader.ID)+"/permissions/lab", adminToken, bytes.NewBufferString(`{"permission":"read"}`))
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	response = request(http.MethodPost, "/api/v1/databases/lab/studies", readerToken, bytes.NewBufferString(`{`))
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusForbidden, response.StatusCode)
+	response = request(http.MethodDelete, "/api/v1/admin/users/"+jsonNumber(reader.ID)+"/permissions/lab", adminToken, nil)
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	response = request(http.MethodGet, "/api/v1/databases/lab/studies", readerToken, nil)
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusForbidden, response.StatusCode)
+	response = request(http.MethodDelete, "/api/v1/admin/users/"+jsonNumber(disabledAdminRecord.ID), adminToken, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
 	response = request(http.MethodGet, "/api/v1/databases/lab/studies", disabledAdmin, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusUnauthorized, response.StatusCode)
 
-	// An administrator issued by a database can manage process accounts.
-	response = request(http.MethodPost, "/api/v1/process/admin/users", databaseAdmin, bytes.NewBufferString(`{"username":"new-reader","password":"new-reader-password","role":"read"}`))
+	response = request(http.MethodPost, "/api/v1/admin/users", adminToken, bytes.NewBufferString(`{"username":"new-reader","password":"new-reader-password","is_admin":false}`))
 	defer response.Body.Close()
 	require.Equal(t, http.StatusCreated, response.StatusCode)
 	var created auth.UserRecord
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&created))
 	require.Equal(t, "new-reader", created.Username)
-	response = request(http.MethodDelete, "/api/v1/process/admin/users/"+jsonNumber(created.ID), databaseAdmin, nil)
+	response = request(http.MethodDelete, "/api/v1/admin/users/"+jsonNumber(created.ID), adminToken, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
 
-	// A process administrator can manage accounts in every database.
-	response = request(http.MethodPost, "/api/v1/databases/default/admin/users", processAdmin, bytes.NewBufferString(`{"username":"database-reader","password":"database-reader-password","role":"read"}`))
-	require.Equal(t, http.StatusCreated, response.StatusCode)
-	var databaseReader auth.UserRecord
-	require.NoError(t, json.NewDecoder(response.Body).Decode(&databaseReader))
+	response = request(http.MethodPost, "/api/v1/databases/default/auth/login", "", bytes.NewBufferString(`{"username":"global-admin","password":"global-admin-password"}`))
 	_ = response.Body.Close()
-	databaseReaderToken := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/databases/default/auth/login", "database-reader", "database-reader-password")
-	response = request(http.MethodDelete, "/api/v1/databases/default/admin/users/"+jsonNumber(databaseReader.ID), processAdmin, nil)
-	_ = response.Body.Close()
-	require.Equal(t, http.StatusOK, response.StatusCode)
-	response = request(http.MethodGet, "/api/v1/databases/default/studies", databaseReaderToken, nil)
-	_ = response.Body.Close()
-	require.Equal(t, http.StatusUnauthorized, response.StatusCode)
+	require.Equal(t, http.StatusNotFound, response.StatusCode)
 }
 
 func loginTestAccount(t *testing.T, client *http.Client, url, username, password string) string {
