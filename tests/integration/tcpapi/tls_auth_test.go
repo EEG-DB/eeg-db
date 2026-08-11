@@ -25,7 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestTLSTCPLoginAndCrossDatabaseTokenRejection(t *testing.T) {
+func TestTLSTCPRoleScopeAuthorization(t *testing.T) {
 	certFile, keyFile, roots := writeTestCertificate(t)
 	databaseServer, err := dbserver.Open(db.Options{
 		DataDir: t.TempDir(), AuthEnabled: true, AuthTokenTTL: time.Minute,
@@ -33,11 +33,21 @@ func TestTLSTCPLoginAndCrossDatabaseTokenRejection(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	require.NoError(t, databaseServer.CreateDatabase("lab"))
+	processAuth, err := databaseServer.ProcessAuth()
+	require.NoError(t, err)
+	_, err = processAuth.CreateUser(context.Background(), "process-admin", "process-admin-password", auth.RoleAdmin)
+	require.NoError(t, err)
+	processAdminToken, _, err := processAuth.Login(context.Background(), "process-admin", "process-admin-password")
+	require.NoError(t, err)
 	lease, err := databaseServer.AcquireDatabase("default")
 	require.NoError(t, err)
 	_, err = lease.Database.Runtime().Auth().CreateUser(context.Background(), "tcp-writer", "tcp-writer-password", auth.RoleWrite)
 	require.NoError(t, err)
 	token, _, err := lease.Database.Runtime().Auth().Login(context.Background(), "tcp-writer", "tcp-writer-password")
+	require.NoError(t, err)
+	_, err = lease.Database.Runtime().Auth().CreateUser(context.Background(), "tcp-admin", "tcp-admin-password", auth.RoleAdmin)
+	require.NoError(t, err)
+	adminToken, _, err := lease.Database.Runtime().Auth().Login(context.Background(), "tcp-admin", "tcp-admin-password")
 	require.NoError(t, err)
 	lease.Release()
 
@@ -70,21 +80,30 @@ func TestTLSTCPLoginAndCrossDatabaseTokenRejection(t *testing.T) {
 		return nil
 	}
 
-	for databaseID, authenticated := range map[string]bool{"default": true, "lab": false} {
+	for _, scenario := range []struct {
+		databaseID    string
+		accessToken   string
+		authenticated bool
+	}{
+		{databaseID: "default", accessToken: token, authenticated: true},
+		{databaseID: "lab", accessToken: token, authenticated: false},
+		{databaseID: "lab", accessToken: adminToken, authenticated: true},
+		{databaseID: "lab", accessToken: processAdminToken, authenticated: true},
+	} {
 		conn := dial()
 		reader := tcpapi.NewProtobufFrameReader(conn)
 		handshake := envelope(1, &protocolv1.Envelope{Body: &protocolv1.Envelope_HandshakeRequest{HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: "tls-test"}}})
-		handshake.DatabaseId = databaseID
+		handshake.DatabaseId = scenario.databaseID
 		require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, handshake))
 		response, err := reader.ReadEnvelope()
 		require.NoError(t, err)
 		require.True(t, response.GetHandshakeResponse().GetAuthRequired())
-		authRequest := envelope(2, &protocolv1.Envelope{Body: &protocolv1.Envelope_AuthRequest{AuthRequest: &protocolv1.AuthRequest{AccessToken: token}}})
-		authRequest.DatabaseId = databaseID
+		authRequest := envelope(2, &protocolv1.Envelope{Body: &protocolv1.Envelope_AuthRequest{AuthRequest: &protocolv1.AuthRequest{AccessToken: scenario.accessToken}}})
+		authRequest.DatabaseId = scenario.databaseID
 		require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, authRequest))
 		response, err = reader.ReadEnvelope()
 		require.NoError(t, err)
-		require.Equal(t, authenticated, response.GetAuthResponse().GetAuthenticated())
+		require.Equal(t, scenario.authenticated, response.GetAuthResponse().GetAuthenticated())
 		require.NoError(t, conn.Close())
 	}
 }

@@ -66,9 +66,9 @@ The current TCP wire format is defined only by `proto/eegdb/v1/protocol.proto` a
 
 `pkg/server` 将持久化数据库目录与运行时句柄注册表分离。每个 Database 位于 `databases/<name>` 下，并拥有独立的 SQLite catalog、WAL 和 SSTable 树。HTTP 请求、TCP 会话和后台管理任务都要获取运行时租约；存在有效租约时拒绝删除数据库，Server 关闭时会等待租约全部释放。文件系统操作和 Database 打开/关闭 I/O 在注册表互斥锁之外执行。
 
-Process-administrator accounts and their session-signing key are stored separately under `<data_dir>/process`. HTTPS login issues short-lived process-scoped tokens that protect runtime logging, pprof, and process account endpoints; database tokens are rejected there.
+Process accounts and their session-signing key are stored separately under `<data_dir>/process`. Read/write tokens remain database-scoped, while an administrator token issued by the process scope or any database is accepted globally for all database and process-management interfaces.
 
-进程管理员账户及会话签名密钥单独存放在 `<data_dir>/process`。HTTPS 登录签发短期进程 token，用于保护运行时日志、pprof 和进程账户接口；数据库 token 会被拒绝。
+进程账户及会话签名密钥单独存放在 `<data_dir>/process`。read/write token 保持数据库隔离；由进程作用域或任一数据库签发的管理员 token 全局有效，可访问所有数据库与进程管理接口。
 
 ## Storage and domain services / 存储与领域服务
 

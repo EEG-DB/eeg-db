@@ -149,7 +149,7 @@ func (s *Server) AcquireDatabase(name string) (*Lease, error) {
 	return &Lease{Database: database, server: s, name: strings.TrimSpace(name)}, nil
 }
 
-// ProcessAuth returns the process-scoped administrator authentication service.
+// ProcessAuth returns the process account authentication service.
 func (s *Server) ProcessAuth() (*auth.AccountService, error) {
 	if s == nil {
 		return nil, ErrServerClosed

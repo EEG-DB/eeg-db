@@ -34,6 +34,12 @@ type HTTPAuthenticator interface {
 // HTTPMiddlewareForPermission authenticates a request and enforces the
 // permission selected by its HTTP transport route.
 func HTTPMiddlewareForPermission(svc HTTPAuthenticator, permission Permission, next http.Handler) http.Handler {
+	return HTTPMiddlewareForPermissionWithGlobalAdmin(svc, nil, permission, next)
+}
+
+// HTTPMiddlewareForPermissionWithGlobalAdmin also accepts an administrator
+// token issued by any database or by the process account scope.
+func HTTPMiddlewareForPermissionWithGlobalAdmin(svc, globalAdmin HTTPAuthenticator, permission Permission, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil || !svc.Enabled() {
 			next.ServeHTTP(w, r)
@@ -51,6 +57,9 @@ func HTTPMiddlewareForPermission(svc HTTPAuthenticator, permission Permission, n
 			return
 		}
 		rec, err := svc.ValidateAccessToken(r.Context(), token)
+		if err != nil && globalAdmin != nil && globalAdmin.Enabled() {
+			rec, err = globalAdmin.ValidateAccessToken(r.Context(), token)
+		}
 		if err != nil {
 			writeUnauthorized(w)
 			return

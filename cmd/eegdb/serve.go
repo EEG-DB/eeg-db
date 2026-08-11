@@ -8,7 +8,6 @@ import (
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/server"
 )
@@ -183,34 +182,17 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 	}
 }
 
-func ensureAuthReady(ctx context.Context, d *db.Database) error {
-	svc := d.Runtime().Auth()
-	if svc == nil || !svc.Enabled() {
-		return nil
-	}
-	n, err := svc.ActiveAdminCount(ctx)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return fmt.Errorf("auth enabled but no administrator account")
-	}
-	return nil
-}
-
 func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) error {
 	processAuth, err := databaseServer.ProcessAuth()
 	if err != nil {
 		return err
 	}
-	if processAuth.Enabled() {
-		admins, countErr := processAuth.ActiveAdminCount(ctx)
-		if countErr != nil {
-			return countErr
-		}
-		if admins == 0 {
-			return fmt.Errorf("process: auth enabled but no administrator account; create one with user create")
-		}
+	if !processAuth.Enabled() {
+		return nil
+	}
+	adminCount, err := processAuth.ActiveAdminCount(ctx)
+	if err != nil {
+		return err
 	}
 	names, err := databaseServer.ListDatabases()
 	if err != nil {
@@ -221,11 +203,15 @@ func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) e
 		if err != nil {
 			return err
 		}
-		authErr := ensureAuthReady(ctx, lease.Database)
+		count, countErr := lease.Database.Runtime().Auth().ActiveAdminCount(ctx)
 		lease.Release()
-		if authErr != nil {
-			return fmt.Errorf("database %s: %w; create one with --database %s user create", name, authErr, name)
+		if countErr != nil {
+			return fmt.Errorf("database %s: count administrator accounts: %w", name, countErr)
 		}
+		adminCount += count
+	}
+	if adminCount == 0 {
+		return fmt.Errorf("auth enabled but no administrator account; create one with user create")
 	}
 	return nil
 }

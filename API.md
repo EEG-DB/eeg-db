@@ -10,7 +10,6 @@ EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF
 ```bash
 cp config.example.yaml eegdb.yaml
 printf '%s\n' 'change-this-process-password' | eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
-printf '%s\n' 'change-this-database-password' | eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 eegdb serve --config eegdb.yaml
 ```
 
@@ -27,7 +26,7 @@ eegdb serve --config eegdb.yaml
 
 ### 认证（默认开启）
 
-认证默认开启。先配置 HTTPS/TCP 共用的证书和短期 token 有效期，再创建进程管理员账户和每个数据库的管理员账户：
+认证默认开启。先配置 HTTPS/TCP 共用的证书和短期 token 有效期，再创建至少一个管理员账户：
 
 ```yaml
 server:
@@ -40,19 +39,24 @@ auth:
 
 ```bash
 printf '%s\n' 'change-this-process-password' | eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
-printf '%s\n' 'change-this-database-password' | eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 ```
 
-密码使用 Argon2id 保存，只允许通过 HTTPS 登录接口提交。登录返回的访问 token 是短期 Bearer 凭据，签发后绑定到一个数据库或 `process` 作用域；账户禁用后已有 token 立即失效。
+密码使用 Argon2id 保存，只允许通过 HTTPS 登录接口提交。登录返回的访问 token 是短期 Bearer 凭据；账户禁用后已有 token 立即失效。
+
+权限语义：
+
+- `read`：只读，token 绑定签发数据库。
+- `write`：包含读写权限，token 绑定签发数据库。
+- `admin`：全局管理员，可访问所有数据库和全部进程/账户管理接口。
 
 **HTTP**
 
 数据库登录：
 
 ```bash
-ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/databases/default/auth/login \
+ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/process/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"default-admin","password":"change-this-database-password"}' | jq -r .access_token)
+  -d '{"username":"process-admin","password":"change-this-process-password"}' | jq -r .access_token)
 curl --cacert ./tls.crt https://localhost:8080/api/v1/databases/default/studies \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
@@ -69,7 +73,7 @@ POST   /api/v1/process/admin/users
 DELETE /api/v1/process/admin/users/{userID}
 ```
 
-进程 token 不能访问数据库，数据库 token 也不能访问进程接口或其他数据库。`read`、`write`、`admin` 权限按路由检查。
+`read`、`write` token 不能跨数据库；任意作用域签发的 `admin` token 均可访问所有数据库、metrics、日志、pprof 和进程账户接口。
 
 **TCP**
 
@@ -253,7 +257,7 @@ PATCH /api/v1/process/admin/logging
 }
 ```
 
-**运行时 API 覆盖：** 启动后可通过 `PUT /api/v1/process/admin/logging` 调整整个进程的日志与性能设置（重启后恢复为 YAML 中的值）。启用鉴权时，使用默认数据库签发的管理员凭据。
+**运行时 API 覆盖：** 启动后可通过 `PUT /api/v1/process/admin/logging` 调整整个进程的日志与性能设置（重启后恢复为 YAML 中的值）。启用鉴权时，使用任意作用域签发的管理员凭据。
 
 **典型线上排查：**
 ```bash

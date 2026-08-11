@@ -46,7 +46,8 @@ audit:
 - `GET /api/v1/process/admin/logging`：查看进程级运行时日志设置。
 - `PUT` 或 `PATCH /api/v1/process/admin/logging`：动态调整整个进程的日志等级、性能日志和慢操作阈值。
 
-进程管理员账户独立存放在 `<storage.data_dir>/process`，通过
-`POST /api/v1/process/auth/login` 获取短期 Bearer token；任意数据库 token 都不能访问这些端点。
+进程账户独立存放在 `<storage.data_dir>/process`，通过
+`POST /api/v1/process/auth/login` 获取短期 Bearer token。任意作用域的 `admin` token
+均可访问这些端点；数据库 `read`、`write` token 会被拒绝。
 
-生产环境建议保持 pprof 关闭，只在受限网络中临时启用。抓取 `/metrics` 时应使用进程管理员 Bearer token，并继续通过网络策略限制来源。
+生产环境建议保持 pprof 关闭，只在受限网络中临时启用。抓取 `/metrics` 时应使用管理员 Bearer token，并继续通过网络策略限制来源。

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestEnsureServerAuthReadyChecksProcessAndEveryDatabase(t *testing.T) {
+func TestEnsureServerAuthReadyAcceptsAnyAdministratorAccount(t *testing.T) {
 	databaseServer, err := server.Open(db.Options{
 		DataDir:     t.TempDir(),
 		AuthEnabled: true,
@@ -18,11 +18,7 @@ func TestEnsureServerAuthReadyChecksProcessAndEveryDatabase(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	err = ensureServerAuthReady(context.Background(), databaseServer)
-	require.ErrorContains(t, err, "process")
-	processAuth, err := databaseServer.ProcessAuth()
-	require.NoError(t, err)
-	_, err = processAuth.CreateUser(context.Background(), "process-admin", "process-admin-password", auth.RoleAdmin)
-	require.NoError(t, err)
+	require.ErrorContains(t, err, "no administrator account")
 	require.NoError(t, databaseServer.CreateDatabase("lab"))
 	lease, err := databaseServer.AcquireDatabase("default")
 	require.NoError(t, err)
@@ -32,6 +28,5 @@ func TestEnsureServerAuthReadyChecksProcessAndEveryDatabase(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	err = ensureServerAuthReady(context.Background(), databaseServer)
-	require.ErrorContains(t, err, "database lab")
+	require.NoError(t, ensureServerAuthReady(context.Background(), databaseServer))
 }

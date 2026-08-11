@@ -3,15 +3,50 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/quality"
 	"github.com/eegdb/eegdb/pkg/server"
 )
+
+type globalAdminAuthenticator struct{ databases *server.Server }
+
+func (a globalAdminAuthenticator) Enabled() bool {
+	service, err := a.databases.ProcessAuth()
+	return err == nil && service.Enabled()
+}
+
+func (a globalAdminAuthenticator) ValidateAccessToken(ctx context.Context, token string) (auth.UserRecord, error) {
+	scope, err := auth.AccessTokenScope(token)
+	if err != nil {
+		return auth.UserRecord{}, fmt.Errorf("invalid administrator access token")
+	}
+	var record auth.UserRecord
+	if scope == "process" {
+		service, serviceErr := a.databases.ProcessAuth()
+		if serviceErr != nil {
+			return auth.UserRecord{}, fmt.Errorf("invalid administrator access token")
+		}
+		record, err = service.ValidateAccessToken(ctx, token)
+	} else {
+		lease, acquireErr := a.databases.AcquireDatabase(scope)
+		if acquireErr != nil {
+			return auth.UserRecord{}, fmt.Errorf("invalid administrator access token")
+		}
+		defer lease.Release()
+		record, err = lease.Database.Runtime().Auth().ValidateAccessToken(ctx, token)
+	}
+	if err != nil || record.Role != auth.RoleAdmin {
+		return auth.UserRecord{}, fmt.Errorf("invalid administrator access token")
+	}
+	return record, nil
+}
 
 // DatabaseServiceResolver composes and owns per-database application services.
 type DatabaseServiceResolver struct {
@@ -42,8 +77,10 @@ func (r *DatabaseServiceResolver) AcquireHTTP(databaseID string) (application.HT
 		lease.Release()
 		return application.HTTPServiceLease{}, err
 	}
+	services := HTTPServices(lease.Database)
+	services.GlobalAdminAuth = globalAdminAuthenticator{databases: r.databases}
 	return application.HTTPServiceLease{
-		Services:  HTTPServices(lease.Database),
+		Services:  services,
 		AdminJobs: jobs,
 		Release:   lease.Release,
 	}, nil
@@ -54,8 +91,10 @@ func (r *DatabaseServiceResolver) AcquireTCP(databaseID string) (application.TCP
 	if err != nil {
 		return application.TCPServiceLease{}, err
 	}
+	services := TCPServices(lease.Database)
+	services.GlobalAdminAuth = globalAdminAuthenticator{databases: r.databases}
 	return application.TCPServiceLease{
-		Services: TCPServices(lease.Database),
+		Services: services,
 		Release:  lease.Release,
 	}, nil
 }
@@ -66,8 +105,10 @@ func (r *DatabaseServiceResolver) AcquireProcess() (application.ProcessServiceLe
 		return application.ProcessServiceLease{}, err
 	}
 	return application.ProcessServiceLease{
-		Services: application.ProcessServices{AuthService: processAuth},
-		Release:  func() {},
+		Services: application.ProcessServices{
+			AuthService: processAuth, GlobalAdminAuth: globalAdminAuthenticator{databases: r.databases},
+		},
+		Release: func() {},
 	}, nil
 }
 

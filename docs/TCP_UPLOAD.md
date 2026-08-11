@@ -13,7 +13,7 @@
 5. 客户端按上传、查询或下载流程交换 Envelope。
 6. 客户端发送 `CloseRequest` 或直接关闭 socket；服务端释放数据库租约。
 
-握手读取超时固定为 5 秒。握手后使用 `server.read_timeout` 和 `server.write_timeout`。切换 `database_id` 会返回 `ERROR_CODE_INVALID_REQUEST`，但不会切换会话所持有的数据库。token 只能用于签发它的数据库；过期或账户已禁用时认证失败。
+握手读取超时固定为 5 秒。握手后使用 `server.read_timeout` 和 `server.write_timeout`。切换 `database_id` 会返回 `ERROR_CODE_INVALID_REQUEST`，但不会切换会话所持有的数据库。read/write token 只能用于签发它的数据库，admin token 可用于任意数据库；过期或账户已禁用时认证失败。
 
 ## 帧格式
 

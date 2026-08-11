@@ -38,8 +38,8 @@ source license.
 - Provides indexed range reads, downsampling, physical value conversion,
   multi-channel queries, event queries, Arrow export, NumPy helpers, and a
   PyTorch dataset example.
-- Supports Argon2id account passwords, HTTPS login, database-scoped short-lived
-  access tokens, and TLS-protected HTTP/TCP transport (enabled by default).
+- Supports Argon2id account passwords, HTTPS login, short-lived access tokens,
+  global administrators, database-scoped read/write accounts, and TLS-protected HTTP/TCP transport.
 - Provides admin endpoints for metrics, runtime logging, integrity checks,
   compaction, account management, backup, restore, and cold-tier offload.
 
@@ -69,7 +69,6 @@ the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C 
 make build
 cp config.example.yaml eegdb.yaml
 printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
-printf '%s\n' 'change-this-database-password' | ./bin/eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
@@ -296,23 +295,25 @@ auth:
   enabled: false
 ```
 
-Set `server.tls_cert_file` and `server.tls_key_file`, then create a process
-administrator account and an administrator account for every database before
-the first server start. Password input is accepted only from stdin:
+Set `server.tls_cert_file` and `server.tls_key_file`, then create at least one
+administrator account before the first server start. A process account is
+recommended for bootstrap. Password input is accepted only from stdin:
 
 ```bash
 printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
-printf '%s\n' 'change-this-database-password' | ./bin/eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 ```
 
-Create additional accounts with the least-privileged role required. `user`
-manages process accounts by default; add `--database NAME` for database accounts.
+The `admin` role is global: an administrator created in the process scope or
+any database can access every database and all process/account-management
+interfaces. `read` and `write` remain bound to their database. `user` manages
+process accounts by default; add `--database NAME` for database accounts.
 
 Clients post the account password to the scope's HTTPS `/auth/login` endpoint,
 then send `Authorization: Bearer <access_token>`. TCP clients obtain that token
 over HTTPS and submit it in the TLS handshake `AuthRequest`. Tokens expire after
-`auth.access_token_ttl` (default `15m`), are bound to one database or the process
-scope, and stop working immediately when the account is disabled. See
+`auth.access_token_ttl` (default `15m`) and stop working immediately when the
+account is disabled. Read/write tokens stay in their database scope; admin
+tokens are accepted globally. See
 [API.md](API.md) and [the migration guide](docs/AUTH_MIGRATION.md).
 
 ```bash

@@ -18,18 +18,16 @@
      access_token_ttl: 15m
    ```
 
-3. 使用新二进制离线创建进程管理员账户，以及每个数据库的管理员账户：
+3. 使用新二进制离线创建至少一个管理员账户；建议使用进程账户引导：
 
    ```bash
    printf '%s\n' 'PROCESS_PASSWORD' | eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
-   printf '%s\n' 'DATABASE_PASSWORD' | eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
    ```
 
 4. 为应用分别创建 `read` 或 `write` 数据库账户，更新客户端为 HTTPS 登录 +
    Bearer token；TCP 客户端必须使用 TLS，并把 HTTPS 登录返回的 token 放入
    `AuthRequest.access_token`。
-5. 启动服务。认证开启时，服务会拒绝在进程作用域或任一数据库缺少有效管理员
-   账户的情况下启动。
+5. 启动服务。认证开启时，服务会拒绝在所有作用域都没有有效管理员账户的情况下启动。
 
 ## 数据处理
 
@@ -37,6 +35,6 @@
 `api_tokens` 表不会再被读取、写入或新建；它仅作为不可用的历史数据留在旧数据库
 文件中。确认所有客户端迁移并完成备份后，可在维护窗口自行删除该表。
 
-每个数据库和进程作用域拥有独立账户表与签名密钥，因此访问 token 不能跨数据库
-或跨进程作用域使用。禁用账户会立即使它签发的现有 token 失效；系统也拒绝禁用
-最后一个有效管理员账户。
+每个数据库和进程作用域拥有独立账户表与签名密钥。read/write token 不能跨数据库；
+admin token 通过签发作用域验证后可访问所有数据库与进程管理接口。禁用账户会立即使
+它签发的现有 token 失效；系统也拒绝禁用该作用域最后一个有效管理员账户。

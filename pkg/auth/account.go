@@ -36,8 +36,9 @@ type UserRepository interface {
 	SessionSigningKey(ctx context.Context) ([]byte, error)
 }
 
-// AccessClaims are signed into an access token. DatabaseID binds a token to
-// exactly one database (or the process scope).
+// AccessClaims are signed into an access token. DatabaseID identifies the
+// account/signing-key scope; read/write authorization remains in that scope,
+// while a verified administrator is authorized globally.
 type AccessClaims struct {
 	Subject    string `json:"sub"`
 	Role       Role   `json:"role"`
@@ -54,6 +55,8 @@ type AccountService struct {
 	databaseID string
 	ttl        time.Duration
 }
+
+const maxAccessTokenSize = 4096
 
 func NewAccountService(users UserRepository, enabled bool, databaseID string, ttl time.Duration) *AccountService {
 	if ttl <= 0 {
@@ -173,6 +176,9 @@ func (s *AccountService) sign(ctx context.Context, claims AccessClaims) (string,
 }
 
 func (s *AccountService) verify(ctx context.Context, token string) (AccessClaims, error) {
+	if len(token) == 0 || len(token) > maxAccessTokenSize {
+		return AccessClaims{}, errors.New("malformed access token")
+	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 		return AccessClaims{}, errors.New("malformed access token")
@@ -196,6 +202,28 @@ func (s *AccountService) verify(ctx context.Context, token string) (AccessClaims
 		return AccessClaims{}, errors.New("invalid access token claims")
 	}
 	return claims, nil
+}
+
+// AccessTokenScope returns the unverified scope carried by a token. Callers
+// must use it only to select the account service that subsequently verifies
+// the signature, expiry, account status, and role.
+func AccessTokenScope(token string) (string, error) {
+	if len(token) == 0 || len(token) > maxAccessTokenSize {
+		return "", errors.New("malformed access token")
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", errors.New("malformed access token")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return "", errors.New("invalid access token claims")
+	}
+	var claims AccessClaims
+	if json.Unmarshal(payload, &claims) != nil || strings.TrimSpace(claims.DatabaseID) == "" {
+		return "", errors.New("invalid access token claims")
+	}
+	return claims.DatabaseID, nil
 }
 
 func validateUsername(username string) error {

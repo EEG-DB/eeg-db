@@ -15,8 +15,9 @@ func (s *HTTPServer) processAdminHandler(next http.HandlerFunc) http.HandlerFunc
 			return
 		}
 		defer lease.Release()
-		auth.HTTPMiddlewareForPermission(
+		auth.HTTPMiddlewareForPermissionWithGlobalAdmin(
 			lease.Services.AuthService,
+			lease.Services.GlobalAdminAuth,
 			auth.PermissionAdmin,
 			next,
 		).ServeHTTP(w, r)

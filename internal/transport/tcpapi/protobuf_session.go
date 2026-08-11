@@ -78,6 +78,9 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			return
 		}
 		record, authErr := authService.ValidateAccessToken(ctx, authRequest.GetAccessToken())
+		if authErr != nil && services.GlobalAdminAuth != nil && services.GlobalAdminAuth.Enabled() {
+			record, authErr = services.GlobalAdminAuth.ValidateAccessToken(ctx, authRequest.GetAccessToken())
+		}
 		if authErr != nil {
 			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "err", authErr)
 			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{

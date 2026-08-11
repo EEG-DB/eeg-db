@@ -88,7 +88,7 @@ logging:
 
 diagnostics:
   metrics_enabled: true
-  pprof_enabled: false  # process-admin only /api/v1/process/admin/debug/pprof/
+  pprof_enabled: false  # global admin only /api/v1/process/admin/debug/pprof/
 
 audit:
   enabled: true

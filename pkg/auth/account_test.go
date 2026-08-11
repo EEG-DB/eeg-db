@@ -31,6 +31,11 @@ func TestAccountLoginExpiryDisableAndDatabaseBinding(t *testing.T) {
 	token, claims, err := service.Login(ctx, "lab-user", "correct-password")
 	require.NoError(t, err)
 	require.Equal(t, "lab-a", claims.DatabaseID)
+	scope, err := auth.AccessTokenScope(token)
+	require.NoError(t, err)
+	require.Equal(t, "lab-a", scope)
+	_, err = auth.AccessTokenScope("malformed")
+	require.Error(t, err)
 	_, _, err = service.Login(ctx, "lab-user", "wrong-password")
 	require.Error(t, err)
 

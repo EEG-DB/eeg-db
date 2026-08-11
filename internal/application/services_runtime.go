@@ -15,11 +15,16 @@ type MaintenanceService interface {
 	CompactStudy(ctx context.Context, studyID string) error
 }
 
-// HTTPAuthService groups account login and access-token validation for HTTP.
-type HTTPAuthService interface {
+// AccessTokenValidator validates a signed account access token.
+type AccessTokenValidator interface {
 	Enabled() bool
-	Login(ctx context.Context, username, password string) (string, auth.AccessClaims, error)
 	ValidateAccessToken(ctx context.Context, token string) (auth.UserRecord, error)
+}
+
+// HTTPAuthService groups account login, management, and access-token validation.
+type HTTPAuthService interface {
+	AccessTokenValidator
+	Login(ctx context.Context, username, password string) (string, auth.AccessClaims, error)
 	CreateUser(ctx context.Context, username, password string, role auth.Role) (auth.UserRecord, error)
 	ListUsers(ctx context.Context) ([]auth.UserRecord, error)
 	DisableUser(ctx context.Context, id int64) error
@@ -35,6 +40,5 @@ type RuntimeService interface {
 
 // TCPAuthService validates an access token during a TCP handshake.
 type TCPAuthService interface {
-	Enabled() bool
-	ValidateAccessToken(ctx context.Context, token string) (auth.UserRecord, error)
+	AccessTokenValidator
 }
