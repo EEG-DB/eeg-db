@@ -18,7 +18,7 @@ type Runtime struct {
 	store      *meta.Store
 	memtables  *engine.MemTableManager
 	auditLog   *audit.Logger
-	auth       *auth.Service
+	auth       *auth.AccountService
 }
 
 // Runtime returns the operational view associated with this database.
@@ -26,8 +26,8 @@ func (db *Database) Runtime() *Runtime {
 	return db.runtime
 }
 
-// Auth returns the API token authentication service.
-func (r *Runtime) Auth() *auth.Service {
+// Auth returns the account authentication service.
+func (r *Runtime) Auth() *auth.AccountService {
 	return r.auth
 }
 

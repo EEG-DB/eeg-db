@@ -15,14 +15,14 @@ type MaintenanceService interface {
 	CompactStudy(ctx context.Context, studyID string) error
 }
 
-// HTTPAuthService groups authentication and token administration for HTTP.
+// HTTPAuthService groups account login and access-token validation for HTTP.
 type HTTPAuthService interface {
 	Enabled() bool
-	IssueNonce() ([]byte, error)
-	ValidateProof(ctx context.Context, name string, nonce, proof []byte) (auth.TokenRecord, error)
-	CreateToken(ctx context.Context, name string, role auth.Role) (string, auth.TokenRecord, error)
-	ListTokens(ctx context.Context) ([]auth.TokenRecord, error)
-	RevokeByID(ctx context.Context, id int64) error
+	Login(ctx context.Context, username, password string) (string, auth.AccessClaims, error)
+	ValidateAccessToken(ctx context.Context, token string) (auth.UserRecord, error)
+	CreateUser(ctx context.Context, username, password string, role auth.Role) (auth.UserRecord, error)
+	ListUsers(ctx context.Context) ([]auth.UserRecord, error)
+	DisableUser(ctx context.Context, id int64) error
 }
 
 // RuntimeService exposes protocol-independent operational data.
@@ -33,8 +33,8 @@ type RuntimeService interface {
 	MemTableStats() domain.MemTableStats
 }
 
-// TCPAuthService is the proof-authentication capability used during a TCP handshake.
+// TCPAuthService validates an access token during a TCP handshake.
 type TCPAuthService interface {
 	Enabled() bool
-	ValidateTCPProof(ctx context.Context, name string, nonce, proof []byte) (auth.TokenRecord, error)
+	ValidateAccessToken(ctx context.Context, token string) (auth.UserRecord, error)
 }

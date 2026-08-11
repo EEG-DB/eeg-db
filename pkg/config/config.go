@@ -33,6 +33,8 @@ type ServerConfig struct {
 	ReadTimeout  string   `yaml:"read_timeout"`
 	WriteTimeout string   `yaml:"write_timeout"`
 	AllowedIPs   []string `yaml:"allowed_ips"`
+	TLSCertFile  string   `yaml:"tls_cert_file"`
+	TLSKeyFile   string   `yaml:"tls_key_file"`
 }
 
 type StorageConfig struct {
@@ -207,6 +209,9 @@ func (c *Config) validate() error {
 	}
 	if c.Server.TCPPort <= 0 || c.Server.TCPPort > 65535 {
 		return fmt.Errorf("server.tcp_port must be 1-65535")
+	}
+	if c.Auth.Enabled && (strings.TrimSpace(c.Server.TLSCertFile) == "" || strings.TrimSpace(c.Server.TLSKeyFile) == "") {
+		return fmt.Errorf("server.tls_cert_file and server.tls_key_file are required when auth is enabled")
 	}
 	if c.Storage.DataDir == "" {
 		return fmt.Errorf("storage.data_dir is required")

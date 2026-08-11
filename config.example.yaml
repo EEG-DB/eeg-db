@@ -6,6 +6,9 @@ server:
   tcp_port: 8081
   read_timeout: 30s
   write_timeout: 30s
+  # Generate a development certificate with: openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 365 -subj /CN=localhost
+  tls_cert_file: ./tls.crt
+  tls_key_file: ./tls.key
   # Client IP allowlist (empty = allow all). Applies to HTTP and TCP.
   # allowed_ips:
   #   - 127.0.0.1

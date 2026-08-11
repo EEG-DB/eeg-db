@@ -7,6 +7,8 @@ type TCPServerSettings struct {
 	Port         int
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
+	TLSCertFile  string
+	TLSKeyFile   string
 }
 
 // TCPServerSettings builds TCP settings from the shared YAML server section.
@@ -20,6 +22,6 @@ func (c *Config) TCPServerSettings() (TCPServerSettings, error) {
 		return TCPServerSettings{}, err
 	}
 	return TCPServerSettings{
-		Port: c.Server.TCPPort, ReadTimeout: read, WriteTimeout: write,
+		Port: c.Server.TCPPort, ReadTimeout: read, WriteTimeout: write, TLSCertFile: c.Server.TLSCertFile, TLSKeyFile: c.Server.TLSKeyFile,
 	}, nil
 }

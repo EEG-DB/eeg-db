@@ -25,6 +25,8 @@ type HTTPServerConfig struct {
 	AccessLogIncludeQuery bool
 	MetricsDisabled       bool
 	PprofEnabled          bool
+	TLSCertFile           string
+	TLSKeyFile            string
 }
 
 // HTTPServer is the HTTP API server for EEGDB.
@@ -37,6 +39,8 @@ type HTTPServer struct {
 	querySem        chan struct{}
 	observability   observabilityConfig
 	httpMetrics     httpMetrics
+	tlsCertFile     string
+	tlsKeyFile      string
 }
 
 // NewHTTPServer creates a new HTTP API server.
@@ -64,6 +68,8 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 			accessLogEnabled:      cfg.AccessLogEnabled,
 			accessLogIncludeQuery: cfg.AccessLogIncludeQuery,
 		},
+		tlsCertFile: cfg.TLSCertFile,
+		tlsKeyFile:  cfg.TLSKeyFile,
 	}
 	if cfg.MaxQueryConcurrent > 0 {
 		s.querySem = make(chan struct{}, cfg.MaxQueryConcurrent)
@@ -92,6 +98,9 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 // Start starts the HTTP server (blocking).
 func (s *HTTPServer) Start() error {
 	s.logger.Info("API server starting", "addr", s.httpServer.Addr)
+	if s.tlsCertFile != "" {
+		return s.httpServer.ListenAndServeTLS(s.tlsCertFile, s.tlsKeyFile)
+	}
 	return s.httpServer.ListenAndServe()
 }
 

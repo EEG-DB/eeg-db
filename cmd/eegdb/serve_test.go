@@ -18,15 +18,11 @@ func TestEnsureServerAuthReadyChecksProcessAndEveryDatabase(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	require.NoError(t, databaseServer.CreateDatabase("lab"))
-	processAuth, err := databaseServer.ProcessAuth()
-	require.NoError(t, err)
-	_, _, err = processAuth.CreateToken(context.Background(), "process-admin", auth.RoleAdmin)
-	require.NoError(t, err)
 	lease, err := databaseServer.AcquireDatabase("default")
 	require.NoError(t, err)
 	defer lease.Release()
-	_, _, err = lease.Database.Runtime().Auth().CreateToken(
-		context.Background(), "default-admin", auth.RoleAdmin,
+	_, err = lease.Database.Runtime().Auth().CreateUser(
+		context.Background(), "default-admin", "default-admin-password", auth.RoleAdmin,
 	)
 	require.NoError(t, err)
 

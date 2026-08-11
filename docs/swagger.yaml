@@ -988,113 +988,17 @@ paths:
       summary: Get an admin job
       tags:
       - admin
-  /api/v1/databases/{databaseID}/admin/tokens:
+  /api/v1/databases/{databaseID}/admin/users:
     get:
-      description: List token metadata without returning token secrets
-      parameters:
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      summary: List API tokens
-      tags:
-      - auth
+      responses: {}
     post:
-      consumes:
-      - application/json
-      description: Create a token and return its secret once
-      parameters:
-      - description: Token name and role
-        in: body
-        name: request
-        required: true
-        schema:
-          additionalProperties:
-            type: string
-          type: object
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Create an API token
-      tags:
-      - auth
-  /api/v1/databases/{databaseID}/admin/tokens/{tokenID}:
+      responses: {}
+  /api/v1/databases/{databaseID}/admin/users/{userID}:
     delete:
-      description: Revoke an API token by numeric ID
-      parameters:
-      - description: Token ID
-        in: path
-        name: tokenID
-        required: true
-        type: integer
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Revoke an API token
-      tags:
-      - auth
-  /api/v1/databases/{databaseID}/auth/nonce:
-    get:
-      description: Return a short-lived nonce for challenge-response authentication
-      parameters:
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      summary: Issue an authentication nonce
-      tags:
-      - auth
+      responses: {}
+  /api/v1/databases/{databaseID}/auth/login:
+    post:
+      responses: {}
   /api/v1/databases/{databaseID}/import/edf:
     post:
       consumes:
@@ -2418,21 +2322,6 @@ paths:
       summary: Update runtime logging settings
       tags:
       - admin
-  /api/v1/process/auth/nonce:
-    get:
-      description: Return a nonce from the independent process-administrator credential
-        store
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      summary: Issue a process-admin authentication nonce
-      tags:
-      - process-admin
   /health:
     get:
       description: Report whether the HTTP process is running

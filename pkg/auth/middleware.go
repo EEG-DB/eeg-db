@@ -29,7 +29,6 @@ func PrincipalFromContext(ctx context.Context) (Principal, bool) {
 // middleware.
 type HTTPAuthenticator interface {
 	Enabled() bool
-	ValidateProof(ctx context.Context, name string, nonce, proof []byte) (TokenRecord, error)
 }
 
 // HTTPMiddlewareForPermission authenticates a request and enforces the
@@ -41,46 +40,54 @@ func HTTPMiddlewareForPermission(svc HTTPAuthenticator, permission Permission, n
 			return
 		}
 
-		if isPlaintextAuth(r) {
-			writeUnauthorizedMsg(w, "plaintext token not allowed; use the database auth nonce endpoint and EEGDB-Proof")
-			return
+		var p Principal
+		var err error
+		if account, ok := svc.(interface {
+			ValidateAccessToken(context.Context, string) (UserRecord, error)
+		}); ok {
+			token := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+			if token == "" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+				writeUnauthorizedMsg(w, "missing Bearer access token")
+				return
+			}
+			rec, e := account.ValidateAccessToken(r.Context(), token)
+			err = e
+			p = Principal{TokenID: rec.ID, Name: rec.Username, Role: rec.Role}
+		} else {
+			legacy, ok := svc.(interface {
+				ValidateProof(context.Context, string, []byte, []byte) (TokenRecord, error)
+			})
+			if !ok {
+				writeUnauthorized(w)
+				return
+			}
+			name, proof, e := extractProofAuth(r)
+			if e != nil {
+				writeUnauthorizedMsg(w, e.Error())
+				return
+			}
+			nonce, e := hex.DecodeString(strings.TrimSpace(r.Header.Get("X-EEGDB-Nonce")))
+			if e != nil || len(nonce) != NonceSize {
+				writeUnauthorizedMsg(w, "missing or invalid X-EEGDB-Nonce")
+				return
+			}
+			rec, e := legacy.ValidateProof(r.Context(), name, nonce, proof)
+			err = e
+			p = Principal{TokenID: rec.ID, Name: rec.Name, Role: rec.Role}
 		}
-
-		name, proof, err := extractProofAuth(r)
-		if err != nil {
-			writeUnauthorizedMsg(w, err.Error())
-			return
-		}
-		nonceHex := strings.TrimSpace(r.Header.Get("X-EEGDB-Nonce"))
-		nonce, err := hex.DecodeString(nonceHex)
-		if err != nil || len(nonce) != NonceSize {
-			writeUnauthorizedMsg(w, "missing or invalid X-EEGDB-Nonce")
-			return
-		}
-
-		rec, err := svc.ValidateProof(r.Context(), name, nonce, proof)
 		if err != nil {
 			writeUnauthorized(w)
 			return
 		}
-		if !Allows(rec.Role, permission) {
+		if !Allows(p.Role, permission) {
 			writeForbidden(w)
 			return
 		}
-		p := Principal{TokenID: rec.ID, Name: rec.Name, Role: rec.Role}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey, p)))
 	})
 }
 
-func isPlaintextAuth(r *http.Request) bool {
-	if k := strings.TrimSpace(r.Header.Get("X-API-Key")); k != "" {
-		return true
-	}
-	h := r.Header.Get("Authorization")
-	return strings.HasPrefix(h, "Bearer ")
-}
-
-func extractProofAuth(r *http.Request) (name string, proof []byte, err error) {
+func extractProofAuth(r *http.Request) (string, []byte, error) {
 	h := r.Header.Get("Authorization")
 	const prefix = "EEGDB-Proof "
 	if !strings.HasPrefix(h, prefix) {
@@ -91,13 +98,11 @@ func extractProofAuth(r *http.Request) (name string, proof []byte, err error) {
 	if colon <= 0 {
 		return "", nil, errMissingProof
 	}
-	name = rest[:colon]
-	proofHex := rest[colon+1:]
-	proof, err = hex.DecodeString(proofHex)
+	proof, err := hex.DecodeString(rest[colon+1:])
 	if err != nil || len(proof) != ProofSize {
 		return "", nil, errInvalidProof
 	}
-	return name, proof, nil
+	return rest[:colon], proof, nil
 }
 
 var (

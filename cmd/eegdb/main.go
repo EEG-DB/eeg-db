@@ -10,6 +10,7 @@ import (
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -176,22 +177,15 @@ func main() {
 		fmt.Printf("  Destination: %s\n", cmd.path)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandToken:
-		var err error
-		if cmd.databaseSet {
-			err = withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
-				return runAuthCLI(ctx, database.Runtime().Auth(), cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID)
-			})
-		} else {
-			err = withCommandServer(cfg, logFiles, func(databaseServer *server.Server) error {
-				processAuth, authErr := databaseServer.ProcessAuth()
-				if authErr != nil {
-					return authErr
-				}
-				return runAuthCLI(ctx, processAuth, cmd.tokenName, cmd.tokenRole, cmd.tokenAction == tokenList, cmd.tokenID)
-			})
-		}
+		log.Error("token command has been removed; use account management")
+		exit(2)
+	case commandUser:
+		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
+			_, err := database.Runtime().Auth().CreateUser(ctx, cmd.tokenName, cmd.password, auth.Role(cmd.tokenRole))
+			return err
+		})
 		if err != nil {
-			log.Error("auth command failed", "err", err)
+			log.Error("user command failed", "err", err)
 			exit(1)
 		}
 	case commandDatabase:

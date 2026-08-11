@@ -57,19 +57,10 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	authService := services.AuthService
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
-	var nonce []byte
-	if authRequired {
-		nonce, err = auth.NewSessionNonce()
-		if err != nil {
-			s.logger.Warn("nonce generation failed", "remote", remoteAddr, "err", err)
-			return
-		}
-	}
 	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_HandshakeResponse{HandshakeResponse: &protocolv1.HandshakeResponse{
 			ServerVersion: domain.EEGDBVersion,
 			AuthRequired:  authRequired,
-			Nonce:         nonce,
 		}},
 	})); err != nil {
 		return
@@ -86,9 +77,9 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			_ = s.writeProtobufError(conn, authEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "expected auth request for the selected database", false)
 			return
 		}
-		record, authErr := authService.ValidateTCPProof(ctx, authRequest.GetTokenName(), nonce, authRequest.GetProof())
+		record, authErr := authService.ValidateAccessToken(ctx, authRequest.GetAccessToken())
 		if authErr != nil {
-			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "token_name", authRequest.GetTokenName(), "err", authErr)
+			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "err", authErr)
 			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 				Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{Authenticated: false}},
 			}))

@@ -15,7 +15,6 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 	if !cfg.MetricsDisabled {
 		mux.HandleFunc("GET /metrics", s.handleMetrics)
 	}
-	mux.HandleFunc("GET /api/v1/process/auth/nonce", s.handleProcessAuthNonce)
 	mux.HandleFunc("GET /api/v1/process/admin/logging", s.processAdminHandler(s.getAdminLogging))
 	mux.HandleFunc("PUT /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
 	mux.HandleFunc("PATCH /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
@@ -70,10 +69,10 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	handle("GET "+prefix+"/admin/jobs/{jobID}", auth.PermissionAdmin, (*databaseScope).getAdminJob)
 	handle("DELETE "+prefix+"/admin/jobs/{jobID}", auth.PermissionAdmin, (*databaseScope).cancelAdminJob)
 	handle("POST "+prefix+"/admin/compact", auth.PermissionAdmin, (*databaseScope).handleAdminCompact)
-	handle("GET "+prefix+"/admin/tokens", auth.PermissionAdmin, (*databaseScope).listAPITokens)
-	handle("POST "+prefix+"/admin/tokens", auth.PermissionAdmin, (*databaseScope).createAPIToken)
-	handle("DELETE "+prefix+"/admin/tokens/{tokenID}", auth.PermissionAdmin, (*databaseScope).handleAdminTokenRevoke)
-	handle("GET "+prefix+"/auth/nonce", 0, (*databaseScope).handleAuthNonce)
+	handle("POST "+prefix+"/auth/login", 0, (*databaseScope).login)
+	handle("GET "+prefix+"/admin/users", auth.PermissionAdmin, (*databaseScope).listUsers)
+	handle("POST "+prefix+"/admin/users", auth.PermissionAdmin, (*databaseScope).createUser)
+	handle("DELETE "+prefix+"/admin/users/{userID}", auth.PermissionAdmin, (*databaseScope).disableUser)
 }
 
 // handleHealth godoc

@@ -18,6 +18,7 @@ const (
 	commandBackup   commandKind = "backup"
 	commandRestore  commandKind = "restore"
 	commandToken    commandKind = "token"
+	commandUser     commandKind = "user"
 	commandDatabase commandKind = "database"
 )
 
@@ -51,6 +52,7 @@ type cliCommand struct {
 	tokenName      string
 	tokenRole      string
 	tokenID        int64
+	password       string
 	databaseAction databaseAction
 	databaseTarget string
 }
@@ -122,6 +124,9 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	case "token":
 		cmd.kind = commandToken
 		cmd.tokenAction, cmd.tokenName, cmd.tokenRole, cmd.tokenID, err = parseTokenArgs(args[1:])
+	case "user":
+		cmd.kind = commandUser
+		cmd.tokenAction, cmd.tokenName, cmd.tokenRole, cmd.password, err = parseUserArgs(args[1:])
 	case "database":
 		if databaseSpecified {
 			return cliCommand{}, fmt.Errorf("--database is not valid with database management commands")
@@ -135,6 +140,41 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 		return cliCommand{}, err
 	}
 	return cmd, nil
+}
+
+func parseUserArgs(args []string) (tokenAction, string, string, string, error) {
+	if len(args) < 1 || args[0] != "create" {
+		return "", "", "", "", fmt.Errorf("user: expected create")
+	}
+	if len(args) < 2 {
+		return "", "", "", "", fmt.Errorf("user create: username is required")
+	}
+	name, role, password := args[1], "", ""
+	for i := 2; i < len(args); i++ {
+		switch args[i] {
+		case "--role":
+			if i+1 >= len(args) {
+				return "", "", "", "", fmt.Errorf("user create: --role requires a value")
+			}
+			i++
+			role = args[i]
+		case "--password":
+			if i+1 >= len(args) {
+				return "", "", "", "", fmt.Errorf("user create: --password requires a value")
+			}
+			i++
+			password = args[i]
+		default:
+			return "", "", "", "", fmt.Errorf("user create: unknown option %q", args[i])
+		}
+	}
+	if role == "" {
+		return "", "", "", "", fmt.Errorf("user create: --role is required")
+	}
+	if password == "" {
+		return "", "", "", "", fmt.Errorf("user create: --password is required")
+	}
+	return tokenCreate, name, role, password, nil
 }
 
 func extractConfigPath(args []string) (string, []string, error) {

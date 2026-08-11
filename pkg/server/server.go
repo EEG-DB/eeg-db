@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -58,7 +59,7 @@ type Server struct {
 	template    db.Options
 	defaultName string
 	catalog     *catalog
-	processAuth *auth.Service
+	processAuth *auth.AccountService
 	processMeta *meta.TokenStore
 
 	mu        sync.Mutex
@@ -93,7 +94,7 @@ func Open(opts db.Options) (*Server, error) {
 		template:           opts,
 		defaultName:        defaultDatabaseName,
 		catalog:            catalog,
-		processAuth:        auth.NewService(processMeta.TokenRepository(), opts.AuthEnabled),
+		processAuth:        auth.NewAccountService(processMeta.UserRepository(), opts.AuthEnabled, "process", 8*time.Hour),
 		processMeta:        processMeta,
 		registry:           make(map[string]*registryEntry),
 		closeDone:          make(chan struct{}),
@@ -150,7 +151,7 @@ func (s *Server) AcquireDatabase(name string) (*Lease, error) {
 }
 
 // ProcessAuth returns the process-scoped administrator authentication service.
-func (s *Server) ProcessAuth() (*auth.Service, error) {
+func (s *Server) ProcessAuth() (*auth.AccountService, error) {
 	if s == nil {
 		return nil, ErrServerClosed
 	}

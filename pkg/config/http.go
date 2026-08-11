@@ -15,6 +15,8 @@ type HTTPServerSettings struct {
 	AccessLogIncludeQuery bool
 	MetricsEnabled        bool
 	PprofEnabled          bool
+	TLSCertFile           string
+	TLSKeyFile            string
 }
 
 // HTTPServerSettings builds HTTP server settings from the YAML configuration.
@@ -42,5 +44,7 @@ func (c *Config) HTTPServerSettings() (HTTPServerSettings, error) {
 		AccessLogIncludeQuery: c.Logging.AccessLog.IncludeQuery,
 		MetricsEnabled:        c.Diagnostics.MetricsEnabled,
 		PprofEnabled:          c.Diagnostics.PprofEnabled,
+		TLSCertFile:           c.Server.TLSCertFile,
+		TLSKeyFile:            c.Server.TLSKeyFile,
 	}, nil
 }

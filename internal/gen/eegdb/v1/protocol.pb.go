@@ -939,7 +939,6 @@ type HandshakeResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ServerVersion string                 `protobuf:"bytes,1,opt,name=server_version,json=serverVersion,proto3" json:"server_version,omitempty"`
 	AuthRequired  bool                   `protobuf:"varint,2,opt,name=auth_required,json=authRequired,proto3" json:"auth_required,omitempty"`
-	Nonce         []byte                 `protobuf:"bytes,3,opt,name=nonce,proto3" json:"nonce,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -988,17 +987,9 @@ func (x *HandshakeResponse) GetAuthRequired() bool {
 	return false
 }
 
-func (x *HandshakeResponse) GetNonce() []byte {
-	if x != nil {
-		return x.Nonce
-	}
-	return nil
-}
-
 type AuthRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TokenName     string                 `protobuf:"bytes,1,opt,name=token_name,json=tokenName,proto3" json:"token_name,omitempty"`
-	Proof         []byte                 `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`
+	AccessToken   string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1033,18 +1024,11 @@ func (*AuthRequest) Descriptor() ([]byte, []int) {
 	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *AuthRequest) GetTokenName() string {
+func (x *AuthRequest) GetAccessToken() string {
 	if x != nil {
-		return x.TokenName
+		return x.AccessToken
 	}
 	return ""
-}
-
-func (x *AuthRequest) GetProof() []byte {
-	if x != nil {
-		return x.Proof
-	}
-	return nil
 }
 
 type AuthResponse struct {
@@ -3860,15 +3844,12 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x04body\"3\n" +
 	"\x10HandshakeRequest\x12\x1f\n" +
 	"\vclient_name\x18\x01 \x01(\tR\n" +
-	"clientName\"u\n" +
+	"clientName\"_\n" +
 	"\x11HandshakeResponse\x12%\n" +
 	"\x0eserver_version\x18\x01 \x01(\tR\rserverVersion\x12#\n" +
-	"\rauth_required\x18\x02 \x01(\bR\fauthRequired\x12\x14\n" +
-	"\x05nonce\x18\x03 \x01(\fR\x05nonce\"B\n" +
-	"\vAuthRequest\x12\x1d\n" +
-	"\n" +
-	"token_name\x18\x01 \x01(\tR\ttokenName\x12\x14\n" +
-	"\x05proof\x18\x02 \x01(\fR\x05proof\"H\n" +
+	"\rauth_required\x18\x02 \x01(\bR\fauthRequired\"0\n" +
+	"\vAuthRequest\x12!\n" +
+	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\"H\n" +
 	"\fAuthResponse\x12$\n" +
 	"\rauthenticated\x18\x01 \x01(\bR\rauthenticated\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\"\x12\n" +

@@ -337,164 +337,22 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/databases/{databaseID}/admin/tokens": {
+        "/api/v1/databases/{databaseID}/admin/users": {
             "get": {
-                "description": "List token metadata without returning token secrets",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "auth"
-                ],
-                "summary": "List API tokens",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
+                "responses": {}
             },
             "post": {
-                "description": "Create a token and return its secret once",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "auth"
-                ],
-                "summary": "Create an API token",
-                "parameters": [
-                    {
-                        "description": "Token name and role",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
+                "responses": {}
             }
         },
-        "/api/v1/databases/{databaseID}/admin/tokens/{tokenID}": {
+        "/api/v1/databases/{databaseID}/admin/users/{userID}": {
             "delete": {
-                "description": "Revoke an API token by numeric ID",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "auth"
-                ],
-                "summary": "Revoke an API token",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "Token ID",
-                        "name": "tokenID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
+                "responses": {}
             }
         },
-        "/api/v1/databases/{databaseID}/auth/nonce": {
-            "get": {
-                "description": "Return a short-lived nonce for challenge-response authentication",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "auth"
-                ],
-                "summary": "Issue an authentication nonce",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
+        "/api/v1/databases/{databaseID}/auth/login": {
+            "post": {
+                "responses": {}
             }
         },
         "/api/v1/databases/{databaseID}/import/edf": {
@@ -2457,27 +2315,6 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/process/auth/nonce": {
-            "get": {
-                "description": "Return a nonce from the independent process-administrator credential store",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "process-admin"
-                ],
-                "summary": "Issue a process-admin authentication nonce",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
                         }
                     }
                 }

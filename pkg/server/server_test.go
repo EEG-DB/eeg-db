@@ -113,18 +113,18 @@ func TestProcessAuthIsIndependentAndPersistent(t *testing.T) {
 
 	processAuth, err := srv.ProcessAuth()
 	require.NoError(t, err)
-	_, processToken, err := processAuth.CreateToken(context.Background(), "process-admin", auth.RoleAdmin)
+	processUser, err := processAuth.CreateUser(context.Background(), "process-admin", "process-admin-password", auth.RoleAdmin)
 	require.NoError(t, err)
 
 	lease, err := srv.AcquireDatabase("default")
 	require.NoError(t, err)
-	_, databaseToken, err := lease.Database.Runtime().Auth().CreateToken(
-		context.Background(), "database-admin", auth.RoleAdmin,
+	databaseUser, err := lease.Database.Runtime().Auth().CreateUser(
+		context.Background(), "database-admin", "database-admin-password", auth.RoleAdmin,
 	)
 	require.NoError(t, err)
 	lease.Release()
-	require.NotEqual(t, processToken.ID, int64(0))
-	require.NotEqual(t, databaseToken.ID, int64(0))
+	require.NotEqual(t, processUser.ID, int64(0))
+	require.NotEqual(t, databaseUser.ID, int64(0))
 	require.NoError(t, srv.Close())
 
 	reopened, err := Open(db.Options{DataDir: root, AuthEnabled: true})
@@ -132,18 +132,18 @@ func TestProcessAuthIsIndependentAndPersistent(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, reopened.Close()) })
 	processAuth, err = reopened.ProcessAuth()
 	require.NoError(t, err)
-	processTokens, err := processAuth.ListTokens(context.Background())
+	processUsers, err := processAuth.ListUsers(context.Background())
 	require.NoError(t, err)
-	require.Len(t, processTokens, 1)
-	require.Equal(t, "process-admin", processTokens[0].Name)
+	require.Len(t, processUsers, 1)
+	require.Equal(t, "process-admin", processUsers[0].Username)
 
 	lease, err = reopened.AcquireDatabase("default")
 	require.NoError(t, err)
 	defer lease.Release()
-	databaseTokens, err := lease.Database.Runtime().Auth().ListTokens(context.Background())
+	databaseUsers, err := lease.Database.Runtime().Auth().ListUsers(context.Background())
 	require.NoError(t, err)
-	require.Len(t, databaseTokens, 1)
-	require.Equal(t, "database-admin", databaseTokens[0].Name)
+	require.Len(t, databaseUsers, 1)
+	require.Equal(t, "database-admin", databaseUsers[0].Username)
 }
 
 func TestDatabaseNameValidation(t *testing.T) {

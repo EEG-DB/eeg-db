@@ -99,12 +99,10 @@ message HandshakeRequest {
 message HandshakeResponse {
   string server_version = 1;
   bool auth_required = 2;
-  bytes nonce = 3;
 }
 
 message AuthRequest {
-  string token_name = 1;
-  bytes proof = 2;
+  string access_token = 1;
 }
 
 message AuthResponse {
