@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -123,7 +122,7 @@ func Open(opts Options) (result *Database, err error) {
 		store:      store,
 		memtables:  db.memtables,
 		auditLog:   opts.AuditLogger,
-		auth:       auth.NewAccountService(store.UserRepository(), opts.AuthEnabled, opts.DatabaseID, 8*time.Hour),
+		auth:       auth.NewAccountService(store.UserRepository(), opts.AuthEnabled, opts.DatabaseID, opts.AuthTokenTTL),
 	}
 	db.events = &Events{store: store}
 	db.quality = &Quality{

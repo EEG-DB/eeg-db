@@ -14,7 +14,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -714,22 +713,6 @@ func TestAPIMutationsHaveRequestAuditCoverage(t *testing.T) {
 	rr = makeRequest(t, server, http.MethodPost, "/api/v1/admin/compact?study_id="+study.StudyID, nil)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 
-	rr = makeRequest(t, server, http.MethodPost, "/api/v1/admin/tokens", map[string]interface{}{
-		"name": "audit-token", "role": "read",
-	})
-	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
-	var tokenResponse struct {
-		ID    int64  `json:"id"`
-		Token string `json:"token"`
-	}
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &tokenResponse))
-	require.Positive(t, tokenResponse.ID)
-	require.NotEmpty(t, tokenResponse.Token)
-	rr = makeRequest(t, server, http.MethodGet, "/api/v1/admin/tokens", nil)
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	rr = makeRequest(t, server, http.MethodDelete, "/api/v1/admin/tokens/"+strconv.FormatInt(tokenResponse.ID, 10), nil)
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-
 	auditData, err := os.ReadFile(filepath.Join(dataDir, "audit.log"))
 	require.NoError(t, err)
 	auditLog := string(auditData)
@@ -738,13 +721,9 @@ func TestAPIMutationsHaveRequestAuditCoverage(t *testing.T) {
 		audit.ActionWriteSamples,
 		audit.ActionFlushStudy,
 		audit.ActionCompactStudy,
-		audit.ActionCreateToken,
-		audit.ActionListTokens,
-		audit.ActionRevokeToken,
 	} {
 		assert.Contains(t, auditLog, `"action":"`+string(action)+`"`)
 	}
-	assert.NotContains(t, auditLog, tokenResponse.Token)
 }
 
 func TestAPIImportEDFRejectsClientStudyID(t *testing.T) {

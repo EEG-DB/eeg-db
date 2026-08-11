@@ -6,14 +6,14 @@
 
 ## 连接流程
 
-1. 客户端连接 TCP 端口，并发送带 `database_id` 的 `HandshakeRequest`。
+1. 客户端通过 TLS 连接 TCP 端口，并发送带 `database_id` 的 `HandshakeRequest`。
 2. 服务端获取该数据库租约，返回 `HandshakeResponse`。
-3. 若 `auth_required=true`，客户端使用 nonce 发送 `AuthRequest`；token 明文不上传。
+3. 若 `auth_required=true`，客户端先通过该数据库的 HTTPS 登录取得短期 token，再发送 `AuthRequest.access_token`。
 4. 认证完成后，同一连接的每个请求必须重复相同的 `database_id`。
 5. 客户端按上传、查询或下载流程交换 Envelope。
 6. 客户端发送 `CloseRequest` 或直接关闭 socket；服务端释放数据库租约。
 
-握手读取超时固定为 5 秒。握手后使用 `server.read_timeout` 和 `server.write_timeout`。切换 `database_id` 会返回 `ERROR_CODE_INVALID_REQUEST`，但不会切换会话所持有的数据库。
+握手读取超时固定为 5 秒。握手后使用 `server.read_timeout` 和 `server.write_timeout`。切换 `database_id` 会返回 `ERROR_CODE_INVALID_REQUEST`，但不会切换会话所持有的数据库。token 只能用于签发它的数据库；过期或账户已禁用时认证失败。
 
 ## 帧格式
 

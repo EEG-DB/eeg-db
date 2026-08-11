@@ -18,6 +18,7 @@ import (
 // @Description  Export database, HTTP, query, storage, and Go runtime metrics
 // @Tags         system
 // @Produce      text/plain
+// @Security     BearerAuth
 // @Success      200  {string}  string
 // @Router       /metrics [get]
 func (s *HTTPServer) handleMetrics(w http.ResponseWriter, r *http.Request) {

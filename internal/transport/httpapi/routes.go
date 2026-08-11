@@ -13,11 +13,15 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 	mux.HandleFunc("GET /swagger/", httpSwagger.WrapHandler)
 	mux.HandleFunc("GET /health", handleHealth)
 	if !cfg.MetricsDisabled {
-		mux.HandleFunc("GET /metrics", s.handleMetrics)
+		mux.HandleFunc("GET /metrics", s.processAdminHandler(s.handleMetrics))
 	}
 	mux.HandleFunc("GET /api/v1/process/admin/logging", s.processAdminHandler(s.getAdminLogging))
 	mux.HandleFunc("PUT /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
 	mux.HandleFunc("PATCH /api/v1/process/admin/logging", s.processAdminHandler(s.updateAdminLogging))
+	mux.HandleFunc("POST /api/v1/process/auth/login", s.processLogin)
+	mux.HandleFunc("GET /api/v1/process/admin/users", s.processAdminHandler(s.processListUsers))
+	mux.HandleFunc("POST /api/v1/process/admin/users", s.processAdminHandler(s.processCreateUser))
+	mux.HandleFunc("DELETE /api/v1/process/admin/users/{userID}", s.processAdminHandler(s.processDisableUser))
 	if cfg.PprofEnabled {
 		s.registerPprofRoutes(mux)
 	}

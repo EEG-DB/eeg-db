@@ -28,8 +28,8 @@ CREATE TABLE IF NOT EXISTS auth_settings (key TEXT PRIMARY KEY, value TEXT NOT N
 
 type userRepository struct{ db *sqliteinfra.Handle }
 
-func (s *Store) UserRepository() auth.UserRepository      { return &userRepository{db: s.db} }
-func (s *TokenStore) UserRepository() auth.UserRepository { return &userRepository{db: s.db} }
+func (s *Store) UserRepository() auth.UserRepository        { return &userRepository{db: s.db} }
+func (s *AccountStore) UserRepository() auth.UserRepository { return &userRepository{db: s.db} }
 
 func (r *userRepository) LookupUser(ctx context.Context, username string) (auth.UserRecord, string, error) {
 	var rec auth.UserRecord
@@ -87,9 +87,29 @@ func (r *userRepository) ListUsers(ctx context.Context) ([]auth.UserRecord, erro
 	return users, rows.Err()
 }
 
-func (r *userRepository) DisableUser(ctx context.Context, id int64, disabledAt time.Time) (bool, error) {
+func (r *userRepository) DisableUser(ctx context.Context, id int64, disabledAt time.Time) (bool, bool, error) {
 	var n int64
+	var lastAdmin bool
 	err := r.db.Update(ctx, func(tx *sql.Tx) error {
+		var role string
+		var disabled sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT role, disabled_at FROM users WHERE id = ?`, id).Scan(&role, &disabled)
+		if errors.Is(err, sql.ErrNoRows) || disabled.Valid {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if role == string(auth.RoleAdmin) {
+			var admins int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE role = ? AND disabled_at IS NULL`, string(auth.RoleAdmin)).Scan(&admins); err != nil {
+				return err
+			}
+			if admins <= 1 {
+				lastAdmin = true
+				return nil
+			}
+		}
 		result, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ? WHERE id = ? AND disabled_at IS NULL`, disabledAt.Format(time.RFC3339), id)
 		if err != nil {
 			return err
@@ -97,7 +117,7 @@ func (r *userRepository) DisableUser(ctx context.Context, id int64, disabledAt t
 		n, err = result.RowsAffected()
 		return err
 	})
-	return n > 0, err
+	return n > 0, lastAdmin, err
 }
 
 func (r *userRepository) SessionSigningKey(ctx context.Context) ([]byte, error) {
@@ -110,14 +130,16 @@ func (r *userRepository) SessionSigningKey(ctx context.Context) ([]byte, error) 
 		}
 		encoded = hex.EncodeToString(key)
 		err = r.db.Update(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `INSERT INTO auth_settings(key, value) VALUES ('session_signing_key', ?)`, encoded)
+			_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO auth_settings(key, value) VALUES ('session_signing_key', ?)`, encoded)
 			return err
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create session signing key: %w", err)
 		}
-	}
-	if err != nil {
+		if err = r.db.QueryRowContext(ctx, `SELECT value FROM auth_settings WHERE key = 'session_signing_key'`).Scan(&encoded); err != nil {
+			return nil, fmt.Errorf("read session signing key: %w", err)
+		}
+	} else if err != nil {
 		return nil, err
 	}
 	key, err := hex.DecodeString(encoded)

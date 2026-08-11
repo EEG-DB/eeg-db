@@ -39,6 +39,7 @@ func settingsToResponse(s logging.LogSettings) loggingSettingsResponse {
 // @Description  Return the active log level and performance-log settings
 // @Tags         admin
 // @Produce      json
+// @Security     BearerAuth
 // @Success      200  {object}  loggingSettingsResponse
 // @Router       /api/v1/process/admin/logging [get]
 func (s *HTTPServer) getAdminLogging(w http.ResponseWriter, _ *http.Request) {
@@ -51,6 +52,7 @@ func (s *HTTPServer) getAdminLogging(w http.ResponseWriter, _ *http.Request) {
 // @Tags         admin
 // @Accept       json
 // @Produce      json
+// @Security     BearerAuth
 // @Param        settings  body  loggingSettingsRequest  true  "Logging settings"
 // @Success      200  {object}  loggingSettingsResponse
 // @Failure      400  {object}  map[string]string

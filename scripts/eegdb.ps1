@@ -236,7 +236,7 @@ Usage:
   scripts/eegdb.ps1 run check
   scripts/eegdb.ps1 run backup DEST
   scripts/eegdb.ps1 run restore SOURCE
-  scripts/eegdb.ps1 run token create NAME --role ROLE
+  scripts/eegdb.ps1 run user create NAME --role ROLE --password-stdin
   scripts/eegdb.ps1 test [go test args...]
   scripts/eegdb.ps1 test-protocol
   scripts/eegdb.ps1 clean

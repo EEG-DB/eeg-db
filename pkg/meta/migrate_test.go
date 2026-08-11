@@ -29,10 +29,15 @@ func TestInitializeSchemaCreatesCurrentSchema(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (
 			'studies','study_attrs','study_channels','study_sstable_files','study_source_files',
-			'meta_kv','pending_gc','study_events','api_tokens','quality_annotations','quality_summaries'
+			'meta_kv','pending_gc','study_events','users','quality_annotations','quality_summaries'
 		)`,
 	).Scan(&tableCount))
 	assert.Equal(t, 11, tableCount)
+	var legacyTokenTables int
+	require.NoError(t, db.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='api_tokens'`,
+	).Scan(&legacyTokenTables))
+	assert.Zero(t, legacyTokenTables)
 
 	var studyColumnCount int
 	require.NoError(t, db.QueryRowContext(context.Background(),

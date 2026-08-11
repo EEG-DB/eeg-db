@@ -47,9 +47,6 @@ const (
 	ActionAddQuality         Action = "quality_annotation_add"
 	ActionScanQuality        Action = "quality_scan"
 	ActionRetentionDelete    Action = "retention_delete"
-	ActionListTokens         Action = "list_tokens"
-	ActionCreateToken        Action = "create_token"
-	ActionRevokeToken        Action = "revoke_token"
 )
 
 // Event is the operation data supplied by application and transport callers.

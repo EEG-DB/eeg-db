@@ -229,7 +229,7 @@ Usage:
   $0 run check
   $0 run backup DEST
   $0 run restore SOURCE
-  $0 run token create NAME --role ROLE
+  $0 run user create NAME --role ROLE --password-stdin
   $0 test [go test args...]
   $0 clean              Remove bin/ and dist/
 

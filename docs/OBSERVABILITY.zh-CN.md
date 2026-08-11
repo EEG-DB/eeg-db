@@ -41,12 +41,12 @@ audit:
 
 ## 指标和诊断
 
-- `GET /metrics`：Prometheus 文本格式，包含 HTTP 请求数、状态码、耗时总量、响应字节数、并发请求、TCP/内部操作耗时、存储指标及 Go runtime 指标。
+- `GET /metrics`：Prometheus 文本格式，包含 HTTP 请求数、状态码、耗时总量、响应字节数、并发请求、TCP/内部操作耗时、存储指标及 Go runtime 指标；启用鉴权时要求进程管理员 token。
 - `GET /api/v1/process/admin/debug/pprof/`：Go pprof 入口，仅在 `diagnostics.pprof_enabled: true` 时注册。启用鉴权后，该路径要求进程管理员权限。
 - `GET /api/v1/process/admin/logging`：查看进程级运行时日志设置。
 - `PUT` 或 `PATCH /api/v1/process/admin/logging`：动态调整整个进程的日志等级、性能日志和慢操作阈值。
 
-进程管理员凭据独立存放在 `<storage.data_dir>/process`，不属于默认数据库；任意数据库
-的管理员令牌都不能替代进程管理员令牌访问这些端点。
+进程管理员账户独立存放在 `<storage.data_dir>/process`，通过
+`POST /api/v1/process/auth/login` 获取短期 Bearer token；任意数据库 token 都不能访问这些端点。
 
-生产环境建议保持 pprof 关闭，只在受限网络中临时启用。`/metrics` 也应通过反向代理或网络策略限制访问。
+生产环境建议保持 pprof 关闭，只在受限网络中临时启用。抓取 `/metrics` 时应使用进程管理员 Bearer token，并继续通过网络策略限制来源。

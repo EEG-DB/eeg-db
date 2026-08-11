@@ -12,7 +12,7 @@ cmd/eegdb/main.go
       -> bootstrap.DBOptions
       -> server.Open
           -> openCatalog: 扫描 databases/<name>
-          -> meta.NewTokenStore: 打开独立的 process 管理员令牌库
+          -> meta.NewAccountStore: 打开独立的 process 管理员账户库
           -> 创建或打开 default Database
               -> db.Open
               -> meta.NewStore: 打开 SQLite 元数据和查询索引
@@ -44,7 +44,7 @@ httpapi.NewHTTPServer
   -> ipAllowMiddleware
   -> databaseHandler
       -> DatabaseServiceResolver.AcquireHTTP(databaseID)
-      -> 使用目标 Database 的 token catalog 鉴权
+      -> 使用目标 Database 的账户短期 token 鉴权
       -> 注入 HTTPServices / AdminJobService
       -> handler
       -> Release database lease
@@ -76,7 +76,7 @@ python_client / 自定义 TCP 客户端
   -> handleProtobufConnection
       -> ProtobufFrameReader 读取并校验 EDB frame
       -> Envelope.handshake_request（选择 database_id 并持有租约）
-      -> 可选 Envelope.auth_request（nonce challenge-response）
+      -> 可选 Envelope.auth_request（HTTPS 登录签发的短期 token）
       -> ProtobufFrameReader 循环读取 EDB frame
           -> create_study_request -> db.CreateStudy
           -> write_batch_request  -> db.WriteContinuousBatch

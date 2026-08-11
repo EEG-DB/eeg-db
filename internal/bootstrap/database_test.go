@@ -20,4 +20,5 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	assert.Equal(t, 5*time.Minute, options.FlushInterval)
 	assert.Equal(t, time.Hour, options.GCInterval)
 	assert.Equal(t, 24*time.Hour, options.GCGracePeriod)
+	assert.Equal(t, 15*time.Minute, options.AuthTokenTTL)
 }

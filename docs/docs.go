@@ -2220,6 +2220,11 @@ const docTemplate = `{
         },
         "/api/v1/process/admin/logging": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Return the active log level and performance-log settings",
                 "produces": [
                     "application/json"
@@ -2238,6 +2243,11 @@ const docTemplate = `{
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Replace or partially update log level and performance-log settings",
                 "consumes": [
                     "application/json"
@@ -2279,6 +2289,11 @@ const docTemplate = `{
                 }
             },
             "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Replace or partially update log level and performance-log settings",
                 "consumes": [
                     "application/json"
@@ -2320,6 +2335,73 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/process/admin/users": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-auth"
+                ],
+                "summary": "List process accounts",
+                "responses": {}
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-auth"
+                ],
+                "summary": "Create a process account",
+                "responses": {}
+            }
+        },
+        "/api/v1/process/admin/users/{userID}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-auth"
+                ],
+                "summary": "Disable a process account",
+                "responses": {}
+            }
+        },
+        "/api/v1/process/auth/login": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-auth"
+                ],
+                "summary": "Log in to the process administrator scope",
+                "responses": {}
+            }
+        },
         "/health": {
             "get": {
                 "description": "Report whether the HTTP process is running",
@@ -2345,6 +2427,11 @@ const docTemplate = `{
         },
         "/metrics": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Export database, HTTP, query, storage, and Go runtime metrics",
                 "produces": [
                     "text/plain"
@@ -3499,6 +3586,13 @@ const docTemplate = `{
                 }
             }
         }
+    },
+    "securityDefinitions": {
+        "BearerAuth": {
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
+        }
     }
 }`
 
@@ -3507,7 +3601,7 @@ var SwaggerInfo = &swag.Spec{
 	Version:          "v1",
 	Host:             "localhost:8080",
 	BasePath:         "/",
-	Schemes:          []string{"http"},
+	Schemes:          []string{"https"},
 	Title:            "EEGDB API",
 	Description:      "EEG Database HTTP REST API - Specialized time-series database for EEG data",
 	InfoInstanceName: "swagger",

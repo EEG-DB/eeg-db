@@ -17,11 +17,11 @@ import (
 
 // UserRecord is a human account. PasswordHash is deliberately never exposed.
 type UserRecord struct {
-	ID         int64
-	Username   string
-	Role       Role
-	CreatedAt  time.Time
-	DisabledAt *time.Time
+	ID         int64      `json:"id"`
+	Username   string     `json:"username"`
+	Role       Role       `json:"role"`
+	CreatedAt  time.Time  `json:"created_at"`
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
 }
 
 var ErrUserNotFound = errors.New("user not found")
@@ -32,7 +32,7 @@ type UserRepository interface {
 	LookupUser(ctx context.Context, username string) (UserRecord, string, error)
 	CreateUser(ctx context.Context, username, passwordHash string, role Role, createdAt time.Time) (int64, error)
 	ListUsers(ctx context.Context) ([]UserRecord, error)
-	DisableUser(ctx context.Context, id int64, disabledAt time.Time) (bool, error)
+	DisableUser(ctx context.Context, id int64, disabledAt time.Time) (disabled bool, lastAdmin bool, err error)
 	SessionSigningKey(ctx context.Context) ([]byte, error)
 }
 
@@ -130,9 +130,12 @@ func (s *AccountService) ListUsers(ctx context.Context) ([]UserRecord, error) {
 }
 
 func (s *AccountService) DisableUser(ctx context.Context, id int64) error {
-	ok, err := s.users.DisableUser(ctx, id, time.Now().UTC())
+	ok, lastAdmin, err := s.users.DisableUser(ctx, id, time.Now().UTC())
 	if err != nil {
 		return err
+	}
+	if lastAdmin {
+		return fmt.Errorf("cannot disable the last administrator")
 	}
 	if !ok {
 		return fmt.Errorf("user %d not found or already disabled", id)

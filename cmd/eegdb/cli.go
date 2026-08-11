@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 )
 
@@ -17,19 +16,18 @@ const (
 	commandCheck    commandKind = "check"
 	commandBackup   commandKind = "backup"
 	commandRestore  commandKind = "restore"
-	commandToken    commandKind = "token"
 	commandUser     commandKind = "user"
 	commandDatabase commandKind = "database"
 )
 
 const defaultDatabase = "default"
 
-type tokenAction string
+type userAction string
 
 const (
-	tokenCreate tokenAction = "create"
-	tokenList   tokenAction = "list"
-	tokenRevoke tokenAction = "revoke"
+	userCreate  userAction = "create"
+	userList    userAction = "list"
+	userDisable userAction = "disable"
 )
 
 type databaseAction string
@@ -48,10 +46,9 @@ type cliCommand struct {
 	path           string
 	studyID        string
 	channel        string
-	tokenAction    tokenAction
-	tokenName      string
-	tokenRole      string
-	tokenID        int64
+	userAction     userAction
+	username       string
+	userRole       string
 	password       string
 	passwordStdin  bool
 	databaseAction databaseAction
@@ -122,12 +119,9 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	case "restore":
 		cmd.kind = commandRestore
 		cmd.path, err = requireOneArg("restore", "backup source", args[1:])
-	case "token":
-		cmd.kind = commandToken
-		cmd.tokenAction, cmd.tokenName, cmd.tokenRole, cmd.tokenID, err = parseTokenArgs(args[1:])
 	case "user":
 		cmd.kind = commandUser
-		cmd.tokenAction, cmd.tokenName, cmd.tokenRole, cmd.password, cmd.passwordStdin, err = parseUserArgs(args[1:])
+		cmd.userAction, cmd.username, cmd.userRole, cmd.password, cmd.passwordStdin, err = parseUserArgs(args[1:])
 	case "database":
 		if databaseSpecified {
 			return cliCommand{}, fmt.Errorf("--database is not valid with database management commands")
@@ -143,18 +137,18 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	return cmd, nil
 }
 
-func parseUserArgs(args []string) (tokenAction, string, string, string, bool, error) {
+func parseUserArgs(args []string) (userAction, string, string, string, bool, error) {
 	if len(args) < 1 {
 		return "", "", "", "", false, fmt.Errorf("user: expected create, list, or disable")
 	}
 	if args[0] == "list" {
-		return tokenList, "", "", "", false, requireNoArgs("user list", args[1:])
+		return userList, "", "", "", false, requireNoArgs("user list", args[1:])
 	}
 	if args[0] == "disable" {
 		if len(args) != 2 {
 			return "", "", "", "", false, fmt.Errorf("user disable: user ID is required")
 		}
-		return tokenRevoke, args[1], "", "", false, nil
+		return userDisable, args[1], "", "", false, nil
 	}
 	if args[0] != "create" || len(args) < 2 {
 		return "", "", "", "", false, fmt.Errorf("user create: username is required")
@@ -168,12 +162,6 @@ func parseUserArgs(args []string) (tokenAction, string, string, string, bool, er
 			}
 			i++
 			role = args[i]
-		case "--password":
-			if i+1 >= len(args) {
-				return "", "", "", "", false, fmt.Errorf("user create: --password requires a value")
-			}
-			i++
-			password = args[i]
 		case "--password-stdin":
 			password = "-"
 		default:
@@ -183,10 +171,13 @@ func parseUserArgs(args []string) (tokenAction, string, string, string, bool, er
 	if role == "" {
 		return "", "", "", "", false, fmt.Errorf("user create: --role is required")
 	}
+	if role != "read" && role != "write" && role != "admin" {
+		return "", "", "", "", false, fmt.Errorf("user create: role must be read, write, or admin")
+	}
 	if password == "" {
 		return "", "", "", "", false, fmt.Errorf("user create: --password-stdin is required")
 	}
-	return tokenCreate, name, role, password, password == "-", nil
+	return userCreate, name, role, password, password == "-", nil
 }
 
 func extractConfigPath(args []string) (string, []string, error) {
@@ -306,71 +297,6 @@ func parseQueryArgs(args []string) (string, string, error) {
 	return studyID, channel, nil
 }
 
-func parseTokenArgs(args []string) (tokenAction, string, string, int64, error) {
-	if len(args) == 0 {
-		return "", "", "", 0, fmt.Errorf("token: expected create, list, or revoke")
-	}
-	switch args[0] {
-	case "create":
-		name, role, err := parseTokenCreateArgs(args[1:])
-		return tokenCreate, name, role, 0, err
-	case "list":
-		return tokenList, "", "", 0, requireNoArgs("token list", args[1:])
-	case "revoke":
-		rawID, err := requireOneArg("token revoke", "token ID", args[1:])
-		if err != nil {
-			return tokenRevoke, "", "", 0, err
-		}
-		id, err := strconv.ParseInt(rawID, 10, 64)
-		if err != nil || id <= 0 {
-			return tokenRevoke, "", "", 0, fmt.Errorf("token revoke: token ID must be a positive integer")
-		}
-		return tokenRevoke, "", "", id, nil
-	default:
-		return "", "", "", 0, fmt.Errorf("token: unknown action %q", args[0])
-	}
-}
-
-func parseTokenCreateArgs(args []string) (string, string, error) {
-	role := "admin"
-	roleSeen := false
-	var name string
-	for i := 0; i < len(args); i++ {
-		switch {
-		case args[i] == "--role":
-			if roleSeen {
-				return "", "", fmt.Errorf("token create: --role specified more than once")
-			}
-			value, next, err := optionValue(args, i, "--role")
-			if err != nil {
-				return "", "", err
-			}
-			role, i, roleSeen = value, next, true
-		case strings.HasPrefix(args[i], "--role="):
-			if roleSeen {
-				return "", "", fmt.Errorf("token create: --role specified more than once")
-			}
-			role = strings.TrimPrefix(args[i], "--role=")
-			roleSeen = true
-		case strings.HasPrefix(args[i], "-"):
-			return "", "", fmt.Errorf("token create: unknown option %q", args[i])
-		case name == "":
-			name = args[i]
-		default:
-			return "", "", fmt.Errorf("token create: unexpected argument %q", args[i])
-		}
-	}
-	if name == "" {
-		return "", "", fmt.Errorf("token create: token name is required")
-	}
-	switch role {
-	case "read", "write", "admin":
-	default:
-		return "", "", fmt.Errorf("token create: role must be read, write, or admin")
-	}
-	return name, role, nil
-}
-
 func parseDatabaseArgs(args []string) (databaseAction, string, error) {
 	if len(args) == 0 {
 		return "", "", fmt.Errorf("database: expected create, list, or delete")
@@ -427,14 +353,14 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] check")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] backup DEST")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] restore SOURCE")
-	fmt.Fprintln(w, "  eegdb [--config FILE] token create NAME [--role admin]                 # process token")
-	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] token list")
-	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] token revoke ID")
+	fmt.Fprintln(w, "  eegdb [--config FILE] user create NAME --role ROLE --password-stdin  # process account")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] user list")
+	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] user disable ID")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database create NAME")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database list")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database delete NAME")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Config path: --config/-config, then EEGDB_CONFIG, then ./eegdb.yaml")
 	fmt.Fprintln(w, "Database: --database, then EEGDB_DATABASE, then default")
-	fmt.Fprintln(w, "Token scope: process by default; use --database NAME for a database token")
+	fmt.Fprintln(w, "Account scope: process by default; use --database NAME for a database account")
 }

@@ -2265,6 +2265,8 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/httpapi.loggingSettingsResponse'
+      security:
+      - BearerAuth: []
       summary: Get runtime logging settings
       tags:
       - admin
@@ -2292,6 +2294,8 @@ paths:
             additionalProperties:
               type: string
             type: object
+      security:
+      - BearerAuth: []
       summary: Update runtime logging settings
       tags:
       - admin
@@ -2319,9 +2323,52 @@ paths:
             additionalProperties:
               type: string
             type: object
+      security:
+      - BearerAuth: []
       summary: Update runtime logging settings
       tags:
       - admin
+  /api/v1/process/admin/users:
+    get:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: List process accounts
+      tags:
+      - process-auth
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Create a process account
+      tags:
+      - process-auth
+  /api/v1/process/admin/users/{userID}:
+    delete:
+      produces:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Disable a process account
+      tags:
+      - process-auth
+  /api/v1/process/auth/login:
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses: {}
+      summary: Log in to the process administrator scope
+      tags:
+      - process-auth
   /health:
     get:
       description: Report whether the HTTP process is running
@@ -2347,9 +2394,16 @@ paths:
           description: OK
           schema:
             type: string
+      security:
+      - BearerAuth: []
       summary: Prometheus metrics
       tags:
       - system
 schemes:
-- http
+- https
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

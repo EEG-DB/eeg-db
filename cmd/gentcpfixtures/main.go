@@ -34,7 +34,7 @@ func main() {
 			HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: "golden-client"},
 		}})},
 		{"handshake_response", envelope(1, &protocolv1.Envelope{Body: &protocolv1.Envelope_HandshakeResponse{
-			HandshakeResponse: &protocolv1.HandshakeResponse{ServerVersion: "v1", AuthRequired: true, Nonce: []byte{1, 2, 3, 4}},
+			HandshakeResponse: &protocolv1.HandshakeResponse{ServerVersion: "v1", AuthRequired: true},
 		}})},
 		{"write_batch_float32", envelope(2, &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteBatchRequest{
 			WriteBatchRequest: &protocolv1.WriteBatchRequest{

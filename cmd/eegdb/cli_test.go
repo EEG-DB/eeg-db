@@ -81,20 +81,12 @@ func TestParseCLICommands(t *testing.T) {
 			want: cliCommand{kind: commandRestore, path: "backup-dir"},
 		},
 		{
-			name: "token create option after name",
-			args: []string{"token", "create", "bootstrap", "--role", "admin"},
-			want: cliCommand{kind: commandToken, tokenAction: tokenCreate, tokenName: "bootstrap", tokenRole: "admin"},
+			name: "user create",
+			args: []string{"user", "create", "bootstrap", "--role", "admin", "--password-stdin"},
+			want: cliCommand{kind: commandUser, userAction: userCreate, username: "bootstrap", userRole: "admin", password: "-", passwordStdin: true},
 		},
-		{
-			name: "token list",
-			args: []string{"token", "list"},
-			want: cliCommand{kind: commandToken, tokenAction: tokenList},
-		},
-		{
-			name: "token revoke",
-			args: []string{"token", "revoke", "42"},
-			want: cliCommand{kind: commandToken, tokenAction: tokenRevoke, tokenID: 42},
-		},
+		{name: "user list", args: []string{"user", "list"}, want: cliCommand{kind: commandUser, userAction: userList}},
+		{name: "user disable", args: []string{"user", "disable", "42"}, want: cliCommand{kind: commandUser, userAction: userDisable, username: "42"}},
 		{
 			name: "database create",
 			args: []string{"database", "create", "lab"},
@@ -123,12 +115,12 @@ func TestParseCLICommands(t *testing.T) {
 	}
 }
 
-func TestParseCLITokenDatabaseScopeIsExplicit(t *testing.T) {
-	process, err := parseCLI([]string{"token", "list"}, func(string) string { return "" })
+func TestParseCLIAccountDatabaseScopeIsExplicit(t *testing.T) {
+	process, err := parseCLI([]string{"user", "list"}, func(string) string { return "" })
 	require.NoError(t, err)
 	assert.False(t, process.databaseSet)
 
-	database, err := parseCLI([]string{"--database", "lab", "token", "list"}, func(string) string { return "" })
+	database, err := parseCLI([]string{"--database", "lab", "user", "list"}, func(string) string { return "" })
 	require.NoError(t, err)
 	assert.True(t, database.databaseSet)
 	assert.Equal(t, "lab", database.databaseName)
@@ -141,9 +133,12 @@ func TestParseCLIRejectsInvalidArguments(t *testing.T) {
 		{"query", "--study", "one", "--study", "two", "--channel", "F3"},
 		{"backup"},
 		{"backup", "one", "two"},
-		{"token"},
-		{"token", "create", "name", "--role", "owner"},
-		{"token", "revoke", "0"},
+		{"token", "list"},
+		{"user"},
+		{"user", "create", "name", "--role", "admin", "--password", "secret"},
+		{"user", "create", "name", "--role", "admin"},
+		{"user", "create", "name", "--role", "owner", "--password-stdin"},
+		{"user", "disable"},
 		{"database"},
 		{"database", "create"},
 		{"database", "list", "extra"},
@@ -164,7 +159,7 @@ func TestParseCLIRejectsInvalidArguments(t *testing.T) {
 }
 
 func TestParseCLIHelpDoesNotRequireConfig(t *testing.T) {
-	for _, args := range [][]string{{"--help"}, {"query", "--help"}, {"help", "token"}} {
+	for _, args := range [][]string{{"--help"}, {"query", "--help"}, {"help", "user"}} {
 		cmd, err := parseCLI(args, func(string) string { return "" })
 		require.NoError(t, err)
 		assert.Equal(t, commandHelp, cmd.kind)

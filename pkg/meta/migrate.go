@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS study_source_files (
     software_version TEXT NOT NULL DEFAULT ''
 );
 
-` + tokenSchema + userSchema + `
+` + userSchema + `
 
 CREATE TABLE IF NOT EXISTS quality_annotations (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,

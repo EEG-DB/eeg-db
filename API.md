@@ -4,13 +4,13 @@
 
 EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF 文件的导入导出、通道数据查询与写入等功能。
 
-默认 HTTP 服务地址：`http://localhost:8080`
+默认 HTTPS 服务地址：`https://localhost:8080`
 
 启动服务器（配置见 `eegdb.yaml` 中 `server` 段）：
 ```bash
 cp config.example.yaml eegdb.yaml
-eegdb token create process-admin --role admin --config eegdb.yaml
-eegdb --database default token create default-admin --role admin --config eegdb.yaml
+printf '%s\n' 'change-this-process-password' | eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-database-password' | eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 eegdb serve --config eegdb.yaml
 ```
 
@@ -27,26 +27,49 @@ eegdb serve --config eegdb.yaml
 
 ### 认证（默认开启）
 
-认证默认开启。启动服务前，必须创建一个进程管理员 token，并为每个将打开的数据库创建一个管理员 token：
+认证默认开启。先配置 HTTPS/TCP 共用的证书和短期 token 有效期，再创建进程管理员账户和每个数据库的管理员账户：
 
-```bash
-eegdb token create process-admin --role admin --config eegdb.yaml
-eegdb --database default token create default-admin --role admin --config eegdb.yaml
-# 明文 token 仅打印一次；服务端只存 SHA-256 哈希
+```yaml
+server:
+  tls_cert_file: ./tls.crt
+  tls_key_file: ./tls.key
+auth:
+  enabled: true
+  access_token_ttl: 15m
 ```
 
-**协议不传明文 token。** 客户端用 token **名称** + 本地保存的 **密钥** 对服务端 nonce 做证明：
+```bash
+printf '%s\n' 'change-this-process-password' | eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-database-password' | eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
+```
 
-`proof = SHA256( SHA256(plaintext_token) || nonce )`
+密码使用 Argon2id 保存，只允许通过 HTTPS 登录接口提交。登录返回的访问 token 是短期 Bearer 凭据，签发后绑定到一个数据库或 `process` 作用域；账户禁用后已有 token 立即失效。
 
 **HTTP**
 
-1. `GET /api/v1/auth/nonce` → `{ "auth_enabled": true, "nonce": "<hex>", "ttl_sec": 60 }`
-2. 业务请求带头：
-   - `X-EEGDB-Nonce: <hex>`
-   - `Authorization: EEGDB-Proof <token_name>:<proof_hex>`
+数据库登录：
 
-`Bearer` / `X-API-Key` 会被拒绝。
+```bash
+ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/databases/default/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"default-admin","password":"change-this-database-password"}' | jq -r .access_token)
+curl --cacert ./tls.crt https://localhost:8080/api/v1/databases/default/studies \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+进程级日志、pprof 和进程账户接口使用独立登录地址：
+
+```text
+POST   /api/v1/process/auth/login
+GET    /api/v1/process/admin/logging
+GET    /api/v1/process/admin/debug/pprof/
+GET    /metrics
+GET    /api/v1/process/admin/users
+POST   /api/v1/process/admin/users
+DELETE /api/v1/process/admin/users/{userID}
+```
+
+进程 token 不能访问数据库，数据库 token 也不能访问进程接口或其他数据库。`read`、`write`、`admin` 权限按路由检查。
 
 **TCP**
 
@@ -57,8 +80,8 @@ TCP 仅支持 Protobuf v1，完整帧为：
 ```
 
 1. 客户端发送 `Envelope.handshake_request`。
-2. 服务端返回 `handshake_response`；认证开启时附带 nonce。
-3. 客户端发送 `auth_request`，proof 仍使用上面的 SHA-256 公式。
+2. 服务端返回包含 `auth_required` 的 `handshake_response`。
+3. 客户端先通过对应数据库的 HTTPS 登录取得 token，再在 TLS TCP 连接中发送 `AuthRequest.access_token`。
 4. 服务端返回 `auth_response`，之后所有请求和响应通过 `request_id` 关联。
 
 协议源为 `proto/eegdb/v1/protocol.proto`。Magic、Length、CRC 或 Protobuf
@@ -235,17 +258,17 @@ PATCH /api/v1/process/admin/logging
 **典型线上排查：**
 ```bash
 # 只看慢请求 / 慢操作
-curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
+curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
   -H 'Content-Type: application/json' \
   -d '{"perf_enabled":true,"perf_verbose":false,"slow_threshold_ms":200}'
 
 # 打开完整 Debug + 全量性能日志
-curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
+curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
   -H 'Content-Type: application/json' \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 
 # 恢复安静模式
-curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
+curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
   -H 'Content-Type: application/json' \
   -d '{"level":"info","perf_enabled":true,"perf_verbose":false}'
 ```
@@ -413,7 +436,7 @@ Content-Type: multipart/form-data
 
 **cURL 示例：**
 ```bash
-curl -X POST http://localhost:8080/api/v1/import/edf \
+curl -X POST https://localhost:8080/api/v1/import/edf \
   -F "file=@/path/to/data.edf" \
   -F "lab=NeuroLab"
 ```
@@ -651,33 +674,33 @@ arrayType 对应 DataType：
 
 ```bash
 # 1. 导入 EDF（从响应 JSON 读取 study_id）
-curl -X POST http://localhost:8080/api/v1/import/edf \
+curl -X POST https://localhost:8080/api/v1/import/edf \
   -F "file=@recording.edf" \
   -F "lab=MyLab" \
   -F "paradigm=RestingState"
 
 # 2. 获取研究详情（将 STUDY_ID 替换为响应中的 study_id）
-curl http://localhost:8080/api/v1/studies/STUDY_ID
+curl https://localhost:8080/api/v1/studies/STUDY_ID
 
 # 3. 查询通道 0 的全部数据
-curl http://localhost:8080/api/v1/studies/my-study/channels/0/data
+curl https://localhost:8080/api/v1/studies/my-study/channels/0/data
 
 # 4. 查询通道 0 的索引 100~200 的数据
-curl "http://localhost:8080/api/v1/studies/my-study/channels/0/data?idx_start=100&idx_end=200"
+curl "https://localhost:8080/api/v1/studies/my-study/channels/0/data?idx_start=100&idx_end=200"
 
 # 5. 导出为 EDF
-curl -X POST http://localhost:8080/api/v1/studies/my-study/export \
+curl -X POST https://localhost:8080/api/v1/studies/my-study/export \
   -o exported.edf
 
 # 6. 删除研究
-curl -X DELETE http://localhost:8080/api/v1/studies/my-study
+curl -X DELETE https://localhost:8080/api/v1/studies/my-study
 ```
 
 ### 场景：手动创建研究并写入数据
 
 ```bash
 # 1. 创建研究（从响应 JSON 读取 study_id）
-curl -X POST http://localhost:8080/api/v1/studies \
+curl -X POST https://localhost:8080/api/v1/studies \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Real-time Recording",
@@ -700,7 +723,7 @@ curl -X POST http://localhost:8080/api/v1/studies \
   }'
 
 # 2. 批量写入数据
-curl -X POST "http://localhost:8080/api/v1/studies/${STUDY_ID}/batch?channel=0" \
+curl -X POST "https://localhost:8080/api/v1/studies/${STUDY_ID}/batch?channel=0" \
   -H "Content-Type: application/json" \
   -d '{
     "start_index": 0,
@@ -708,5 +731,5 @@ curl -X POST "http://localhost:8080/api/v1/studies/${STUDY_ID}/batch?channel=0" 
   }'
 
 # 3. 刷新到磁盘
-curl -X POST http://localhost:8080/api/v1/studies/realtime-001/flush
+curl -X POST https://localhost:8080/api/v1/studies/realtime-001/flush
 ```

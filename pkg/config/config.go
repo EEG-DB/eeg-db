@@ -80,7 +80,8 @@ type S3StorageConfig struct {
 }
 
 type AuthConfig struct {
-	Enabled bool `yaml:"enabled"`
+	Enabled        bool   `yaml:"enabled"`
+	AccessTokenTTL string `yaml:"access_token_ttl"`
 }
 
 type GCConfig struct {
@@ -146,7 +147,7 @@ func Default() Config {
 			SnowflakeNodeID: 1,
 		},
 		Auth: AuthConfig{
-			Enabled: true,
+			Enabled: true, AccessTokenTTL: "15m",
 		},
 		Logging: LoggingConfig{
 			Level:           "info",
@@ -212,6 +213,9 @@ func (c *Config) validate() error {
 	}
 	if c.Auth.Enabled && (strings.TrimSpace(c.Server.TLSCertFile) == "" || strings.TrimSpace(c.Server.TLSKeyFile) == "") {
 		return fmt.Errorf("server.tls_cert_file and server.tls_key_file are required when auth is enabled")
+	}
+	if ttl, err := time.ParseDuration(c.Auth.AccessTokenTTL); err != nil || ttl <= 0 {
+		return fmt.Errorf("auth.access_token_ttl must be a positive duration")
 	}
 	if c.Storage.DataDir == "" {
 		return fmt.Errorf("storage.data_dir is required")

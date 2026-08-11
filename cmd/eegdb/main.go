@@ -37,7 +37,10 @@ import (
 // @host      localhost:8080
 // @BasePath  /
 
-// @schemes http
+// @schemes https
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
 
 func main() {
 	// main 只负责进程级编排：解析命令、加载配置、初始化日志，再把具体
@@ -179,21 +182,17 @@ func main() {
 		fmt.Printf("Backup complete:\n")
 		fmt.Printf("  Destination: %s\n", cmd.path)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
-	case commandToken:
-		log.Error("token command has been removed; use account management")
-		exit(2)
 	case commandUser:
-		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
-			svc := database.Runtime().Auth()
-			switch cmd.tokenAction {
-			case tokenCreate:
+		run := func(svc *auth.AccountService) error {
+			switch cmd.userAction {
+			case userCreate:
 				password, readErr := readPasswordStdin(cmd.passwordStdin, cmd.password)
 				if readErr != nil {
 					return readErr
 				}
-				_, err := svc.CreateUser(ctx, cmd.tokenName, password, auth.Role(cmd.tokenRole))
+				_, err := svc.CreateUser(ctx, cmd.username, password, auth.Role(cmd.userRole))
 				return err
-			case tokenList:
+			case userList:
 				users, err := svc.ListUsers(ctx)
 				if err != nil {
 					return err
@@ -202,15 +201,29 @@ func main() {
 					fmt.Printf("%d\t%s\t%s\t%t\n", user.ID, user.Username, user.Role, user.DisabledAt != nil)
 				}
 				return nil
-			case tokenRevoke:
-				id, err := strconv.ParseInt(cmd.tokenName, 10, 64)
+			case userDisable:
+				id, err := strconv.ParseInt(cmd.username, 10, 64)
 				if err != nil {
 					return fmt.Errorf("user disable: invalid user ID")
 				}
 				return svc.DisableUser(ctx, id)
 			}
 			return fmt.Errorf("unknown user action")
-		})
+		}
+		var err error
+		if cmd.databaseSet {
+			err = withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
+				return run(database.Runtime().Auth())
+			})
+		} else {
+			err = withCommandServer(cfg, logFiles, func(databaseServer *server.Server) error {
+				svc, authErr := databaseServer.ProcessAuth()
+				if authErr != nil {
+					return authErr
+				}
+				return run(svc)
+			})
+		}
 		if err != nil {
 			log.Error("user command failed", "err", err)
 			exit(1)

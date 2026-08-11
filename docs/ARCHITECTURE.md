@@ -66,9 +66,9 @@ The current TCP wire format is defined only by `proto/eegdb/v1/protocol.proto` a
 
 `pkg/server` 将持久化数据库目录与运行时句柄注册表分离。每个 Database 位于 `databases/<name>` 下，并拥有独立的 SQLite catalog、WAL 和 SSTable 树。HTTP 请求、TCP 会话和后台管理任务都要获取运行时租约；存在有效租约时拒绝删除数据库，Server 关闭时会等待租约全部释放。文件系统操作和 Database 打开/关闭 I/O 在注册表互斥锁之外执行。
 
-Process-administrator tokens are stored separately under `<data_dir>/process`. They protect process-scoped logging and pprof endpoints and are independent of the per-database token catalogs.
+Process-administrator accounts and their session-signing key are stored separately under `<data_dir>/process`. HTTPS login issues short-lived process-scoped tokens that protect runtime logging, pprof, and process account endpoints; database tokens are rejected there.
 
-进程管理员 token 单独存放在 `<data_dir>/process`。它们保护进程级日志和 pprof 接口，与各数据库自己的 token catalog 相互独立。
+进程管理员账户及会话签名密钥单独存放在 `<data_dir>/process`。HTTPS 登录签发短期进程 token，用于保护运行时日志、pprof 和进程账户接口；数据库 token 会被拒绝。
 
 ## Storage and domain services / 存储与领域服务
 
@@ -154,9 +154,9 @@ The database package keeps configuration in `options.go`, operational statistics
 - `pkg/idgen`：进程级 Study ID 生成。
 - `pkg/requestctx`：通过 `context.Context` 传递请求关联值。
 
-Database identity is carried through request context and `db.Options`. Authentication uses the selected Database's token catalog, audit records always include `database_id`, and Prometheus storage/catalog metrics are emitted for every persisted Database with a `database_id` label.
+Database identity is carried through request context and `db.Options`. Authentication uses the selected Database's account store and signing key, audit records always include `database_id`, and Prometheus storage/catalog metrics are emitted for every persisted Database with a `database_id` label.
 
-数据库身份通过请求 context 和 `db.Options` 传递。认证使用所选 Database 的 token catalog；审计记录始终包含 `database_id`；每个持久化 Database 的 Prometheus 存储和 catalog 指标都带有 `database_id` 标签。
+数据库身份通过请求 context 和 `db.Options` 传递。认证使用所选 Database 的账户库和签名密钥；审计记录始终包含 `database_id`；每个持久化 Database 的 Prometheus 存储和 catalog 指标都带有 `database_id` 标签。
 
 Avoid adding unrelated shared helpers. Prefer a focused package and keep dependencies pointing from orchestration toward lower-level mechanisms.
 

@@ -17,6 +17,7 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.True(t, cfg.Server.HTTPEnabled)
 	assert.False(t, cfg.Server.TCPEnabled)
 	assert.True(t, cfg.Auth.Enabled)
+	assert.Equal(t, "15m", cfg.Auth.AccessTokenTTL)
 	assert.Equal(t, "./data", cfg.Storage.DataDir)
 	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
@@ -91,6 +92,7 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 		"bad query concurrency": "query:\n  max_concurrent: -1\n",
 		"bad query timeout":     "query:\n  timeout: -1s\n",
 		"one memtable":          "storage:\n  memtable_count: 1\n",
+		"zero access token ttl": "auth:\n  access_token_ttl: 0s\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.yaml")

@@ -21,8 +21,8 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 - 使用 SSTable、WAL、MemTable flush、后台 compaction、tombstone、retention 和延迟 GC。
 - 包含多种压缩路径：Delta+BitPack、predictive Rice、多通道 Rice、Gorilla、FLAC、WavPack、LZ4、Zstd、DCT/DWT 有损压缩和事件字典编码。
 - 支持索引范围读取、降采样、物理值转换、多通道查询、事件查询、Arrow 导出、NumPy helper 和 PyTorch Dataset 示例。
-- 支持默认开启的 HTTP/TCP challenge-response token 认证，明文 token 不会在网络上传输。
-- 提供 metrics、运行时日志配置、完整性检查、compaction、token 管理、备份恢复和冷分层 offload 等运维能力。
+- 支持默认开启的账户密码认证、HTTPS 登录、数据库隔离的短期 token，以及 HTTP/TCP TLS。
+- 提供 metrics、运行时日志配置、完整性检查、compaction、账户管理、备份恢复和冷分层 offload 等运维能力。
 
 ## 当前状态
 
@@ -47,19 +47,19 @@ WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源�
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-./bin/eegdb token create process-admin --role admin --config eegdb.yaml
-./bin/eegdb --database default token create default-admin --role admin --config eegdb.yaml
+printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-database-password' | ./bin/eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
 默认端口：
 
-- HTTP API：`http://localhost:8080`
-- TCP 二进制协议：`localhost:8081`
-- Swagger UI：`http://localhost:8080/swagger/index.html`
+- HTTPS API：`https://localhost:8080`
+- TLS TCP 二进制协议：`localhost:8081`
+- Swagger UI：`https://localhost:8080/swagger/index.html`
 
 进程数据目录是 Server 根目录；每个 Database 位于
-`databases/<name>`，拥有独立的 SQLite 元数据、WAL、SSTable、token
+`databases/<name>`，拥有独立的 SQLite 元数据、WAL、SSTable、账户
 和删除/GC 状态。HTTP/TCP 请求必须显式选择 Database。
 
 也可以使用封装脚本：
@@ -90,7 +90,7 @@ CLI 导入：
 HTTP 导入：
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/databases/default/import/edf \
+curl -X POST https://localhost:8080/api/v1/databases/default/import/edf \
   -F "file=@/path/to/recording.edf" \
   -F "lab=NeuroLab" \
   -F "paradigm=RestingState"
@@ -103,47 +103,47 @@ curl -X POST http://localhost:8080/api/v1/databases/default/import/edf \
 按采样点索引查询单通道：
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
 ```
 
 返回微伏物理值：
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
 ```
 
 查询时降采样：
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
 ```
 
 多通道查询：
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
 ```
 
 查询时重参考：
 
 ```bash
 # 通道 0 减去参考通道 1
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
 
 # 通道 0 减去通道 1 和 2 的平均参考
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
 ```
 
 查询事件：
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/events?start=0&end=10000000"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/events?start=0&end=10000000"
 ```
 
 导出 EDF：
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/export \
+curl -X POST https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/export \
   -o exported.edf
 ```
 
@@ -152,7 +152,7 @@ curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/exp
 创建 Study：
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/databases/default/studies \
+curl -X POST https://localhost:8080/api/v1/databases/default/studies \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Realtime EEG",
@@ -177,7 +177,7 @@ curl -X POST http://localhost:8080/api/v1/databases/default/studies \
 批量写入采样点：
 
 ```bash
-curl -X POST "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/batch?channel=0" \
+curl -X POST "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/batch?channel=0" \
   -H "Content-Type: application/json" \
   -d '{"start_index":0,"values":[10,11,12,13,14]}'
 ```
@@ -185,7 +185,7 @@ curl -X POST "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/ba
 将内存数据 flush 到磁盘：
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/flush
+curl -X POST https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/flush
 ```
 
 高吞吐写入建议使用 [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md) 中的 TCP 协议。Python uploader 可以在本地读取 EDF/FIF，并将转换后的通道数据上传到服务端。
@@ -230,14 +230,14 @@ python -m eegdb_client --host 127.0.0.1 download STUDY_ID \
 | `query` | HTTP 查询样本数限制、并发限制、请求超时 |
 | `gc` | 存储 GC 周期、grace period、retention days |
 | `cold_storage` | local 或 S3 兼容的 L2+ SSTable offload |
-| `auth` | 默认开启的 token challenge-response 认证 |
+| `auth` | 默认开启的账户认证与短期 token 有效期 |
 | `cluster` | Snowflake node ID，用于生成 study/job ID |
 | `logging` | text/JSON 日志和性能日志阈值 |
 
 运行时调整日志，无需重启：
 
 ```bash
-curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
+curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
   -H "Content-Type: application/json" \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 ```
@@ -251,27 +251,33 @@ auth:
   enabled: false
 ```
 
-首次启动前，请为进程创建管理员 token，并为服务将打开的每个数据库创建管理员 token。以默认数据库为例：
+配置 `server.tls_cert_file` 和 `server.tls_key_file` 后，首次启动前请为进程及服务将打开的每个数据库分别创建管理员账户。密码只从 stdin 读取：
 
 ```bash
-./bin/eegdb token create process-admin --role admin --config eegdb.yaml
-./bin/eegdb --database default token create default-admin --role admin --config eegdb.yaml
+printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-database-password' | ./bin/eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 ```
 
-之后应按最小权限原则创建客户端 token，例如上传客户端使用 `--role write`。
+之后应按最小权限原则创建账户，例如上传客户端使用 `--role write`。`user` 默认管理进程账户，显式添加 `--database NAME` 才管理数据库账户。
 
-明文 token 只会打印一次。客户端通过服务端 nonce 和本地 token hash 生成 proof。HTTP 使用 `X-EEGDB-Nonce` 与 `Authorization: EEGDB-Proof <token_name>:<proof_hex>`；TCP 使用 [API.md](API.md) 中描述的二进制认证消息。
+客户端通过对应作用域的 HTTPS `/auth/login` 提交账户密码并取得短期 token，HTTP 使用 `Authorization: Bearer <access_token>`；TCP 客户端先经 HTTPS 登录，再在 TLS 连接的 `AuthRequest` 中提交 token。token 默认 15 分钟过期，只能用于签发它的数据库或进程作用域，账户禁用后立即失效。迁移步骤见 [认证迁移说明](docs/AUTH_MIGRATION.md)。
+
+```bash
+PROCESS_ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/process/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"process-admin","password":"change-this-process-password"}' | jq -r .access_token)
+```
 
 ## 运维
 
 健康检查、metrics 和巡检：
 
 ```bash
-curl http://localhost:8080/health
-curl http://localhost:8080/metrics
+curl https://localhost:8080/health
+curl --cacert ./tls.crt https://localhost:8080/metrics -H "Authorization: Bearer $PROCESS_ACCESS_TOKEN"
 ./bin/eegdb check --config eegdb.yaml
-curl "http://localhost:8080/api/v1/admin/check?async=1&quick=1"
-curl -X POST "http://localhost:8080/api/v1/admin/jobs" \
+curl "https://localhost:8080/api/v1/admin/check?async=1&quick=1"
+curl -X POST "https://localhost:8080/api/v1/admin/jobs" \
   -H "Content-Type: application/json" \
   -d '{"type":"quality_scan","study_id":"STUDY_ID","detector_options":{"window_samples":512}}'
 ```
@@ -279,7 +285,7 @@ curl -X POST "http://localhost:8080/api/v1/admin/jobs" \
 手动 compaction：
 
 ```bash
-curl -X POST "http://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
+curl -X POST "https://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
 ```
 
 备份与恢复：
@@ -354,7 +360,7 @@ docs/                      生成的 Swagger/OpenAPI 文档
 internal/application/      transport-neutral use-case interfaces and DTOs
 internal/transport/httpapi/           HTTP API handlers and middleware
 internal/transport/tcpapi/            TCP 二进制协议服务端
-pkg/auth/                  token 服务和 proof 计算
+pkg/auth/                  账户、密码哈希、短期会话与权限
 pkg/coldstorage/           local/S3 冷分层后端
 pkg/domain/                共享领域类型、ID、转换 helper
 pkg/logging/               日志运行时、性能指标和文件输出

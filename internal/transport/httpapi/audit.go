@@ -12,8 +12,8 @@ import (
 )
 
 func requestOperator(r *http.Request) string {
-	if p, ok := auth.PrincipalFromContext(r.Context()); ok && p.Name != "" {
-		return p.Name
+	if p, ok := auth.PrincipalFromContext(r.Context()); ok && p.Username != "" {
+		return p.Username
 	}
 	if v := strings.TrimSpace(r.Header.Get("X-EEGDB-Operator")); v != "" {
 		return v
@@ -29,8 +29,8 @@ func requestAuditDetail(r *http.Request) map[string]interface{} {
 		"request_id":  requestctx.RequestID(r.Context()),
 	}
 	if p, ok := auth.PrincipalFromContext(r.Context()); ok {
-		detail["token_id"] = p.TokenID
-		detail["token_name"] = p.Name
+		detail["user_id"] = p.UserID
+		detail["username"] = p.Username
 		detail["role"] = string(p.Role)
 	}
 	if ua := strings.TrimSpace(r.UserAgent()); ua != "" {

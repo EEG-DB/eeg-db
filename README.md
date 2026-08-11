@@ -38,10 +38,10 @@ source license.
 - Provides indexed range reads, downsampling, physical value conversion,
   multi-channel queries, event queries, Arrow export, NumPy helpers, and a
   PyTorch dataset example.
-- Supports challenge-response API token auth for HTTP and TCP (enabled by default); plaintext
-  tokens are never sent on the wire.
+- Supports Argon2id account passwords, HTTPS login, database-scoped short-lived
+  access tokens, and TLS-protected HTTP/TCP transport (enabled by default).
 - Provides admin endpoints for metrics, runtime logging, integrity checks,
-  compaction, token management, backup, restore, and cold-tier offload.
+  compaction, account management, backup, restore, and cold-tier offload.
 
 ## Current Status
 
@@ -68,8 +68,8 @@ the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-./bin/eegdb token create process-admin --role admin --config eegdb.yaml
-./bin/eegdb --database default token create default-admin --role admin --config eegdb.yaml
+printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-database-password' | ./bin/eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
@@ -95,9 +95,9 @@ a Database cannot be closed or deleted while work is using it.
 The enabled protocols and their ports are configured under `server` in
 `eegdb.yaml`. The example configuration enables both protocols:
 
-- HTTP API: `http://localhost:8080`
-- TCP binary protocol: `localhost:8081`
-- Swagger UI: `http://localhost:8080/swagger/index.html`
+- HTTPS API: `https://localhost:8080`
+- TLS TCP binary protocol: `localhost:8081`
+- Swagger UI: `https://localhost:8080/swagger/index.html`
 
 The helper script exposes the same workflow:
 
@@ -127,7 +127,7 @@ CLI import:
 HTTP import:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/databases/default/import/edf \
+curl -X POST https://localhost:8080/api/v1/databases/default/import/edf \
   -F "file=@/path/to/recording.edf" \
   -F "lab=NeuroLab" \
   -F "paradigm=RestingState"
@@ -140,47 +140,47 @@ The server assigns the `study_id` and returns it in the response.
 Query one channel by index:
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024"
 ```
 
 Return physical values in microvolts:
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&physical=1"
 ```
 
 Downsample on read:
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?downsample=8&method=mean"
 ```
 
 Query multiple channels:
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/data?ids=0,1,2&idx_start=0&idx_end=1024"
 ```
 
 Re-reference at query time:
 
 ```bash
 # Channel 0 minus reference channel 1
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1"
 
 # Channel 0 minus the average of channels 1 and 2
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/channels/0/data?idx_start=0&idx_end=1024&reference=1,2"
 ```
 
 Query events:
 
 ```bash
-curl "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/events?start=0&end=10000000"
+curl "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/events?start=0&end=10000000"
 ```
 
 Export EDF:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/export \
+curl -X POST https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/export \
   -o exported.edf
 ```
 
@@ -189,7 +189,7 @@ curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/exp
 Create a study:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/databases/default/studies \
+curl -X POST https://localhost:8080/api/v1/databases/default/studies \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Realtime EEG",
@@ -214,7 +214,7 @@ curl -X POST http://localhost:8080/api/v1/databases/default/studies \
 Batch write samples:
 
 ```bash
-curl -X POST "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/batch?channel=0" \
+curl -X POST "https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/batch?channel=0" \
   -H "Content-Type: application/json" \
   -d '{"start_index":0,"values":[10,11,12,13,14]}'
 ```
@@ -222,7 +222,7 @@ curl -X POST "http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/ba
 Flush in-memory data:
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/databases/default/studies/STUDY_ID/flush
+curl -X POST https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/flush
 ```
 
 For high-throughput ingestion, use the TCP protocol documented in
@@ -274,14 +274,14 @@ sections:
 | `query` | HTTP sample limits, concurrent query limits, request timeout |
 | `gc` | storage GC interval, grace period, retention days |
 | `cold_storage` | local or S3-compatible L2+ SSTable offload |
-| `auth` | token challenge-response auth (enabled by default) |
+| `auth` | account auth and short-lived access-token TTL (enabled by default) |
 | `cluster` | Snowflake node ID for generated study/job IDs |
 | `logging` | text/JSON logs and performance logging thresholds |
 
 Runtime logging can be changed without restarting:
 
 ```bash
-curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
+curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
   -H "Content-Type: application/json" \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 ```
@@ -296,44 +296,53 @@ auth:
   enabled: false
 ```
 
-Before the first server start, create a process-admin token and an admin token
-for every database that the server will open. For the default database:
+Set `server.tls_cert_file` and `server.tls_key_file`, then create a process
+administrator account and an administrator account for every database before
+the first server start. Password input is accepted only from stdin:
 
 ```bash
-./bin/eegdb token create process-admin --role admin --config eegdb.yaml
-./bin/eegdb --database default token create default-admin --role admin --config eegdb.yaml
+printf '%s\n' 'change-this-process-password' | ./bin/eegdb user create process-admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-database-password' | ./bin/eegdb --database default user create default-admin --role admin --password-stdin --config eegdb.yaml
 ```
 
-Create additional client tokens with the least-privileged role required, for
-example `--role write` for an uploader.
+Create additional accounts with the least-privileged role required. `user`
+manages process accounts by default; add `--database NAME` for database accounts.
 
-The plaintext token is printed once. Clients authenticate by signing a server
-nonce with a local token hash. HTTP uses `X-EEGDB-Nonce` plus
-`Authorization: EEGDB-Proof <token_name>:<proof_hex>`. TCP uses the binary auth
-message described in [API.md](API.md).
+Clients post the account password to the scope's HTTPS `/auth/login` endpoint,
+then send `Authorization: Bearer <access_token>`. TCP clients obtain that token
+over HTTPS and submit it in the TLS handshake `AuthRequest`. Tokens expire after
+`auth.access_token_ttl` (default `15m`), are bound to one database or the process
+scope, and stop working immediately when the account is disabled. See
+[API.md](API.md) and [the migration guide](docs/AUTH_MIGRATION.md).
+
+```bash
+PROCESS_ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/process/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"process-admin","password":"change-this-process-password"}' | jq -r .access_token)
+```
 
 ## Operations
 
 Health, metrics, and inspection:
 
 ```bash
-curl http://localhost:8080/health
-curl http://localhost:8080/metrics
+curl https://localhost:8080/health
+curl --cacert ./tls.crt https://localhost:8080/metrics -H "Authorization: Bearer $PROCESS_ACCESS_TOKEN"
 ./bin/eegdb check --config eegdb.yaml
-curl "http://localhost:8080/api/v1/databases/default/admin/check?async=1&quick=1"
-curl -X POST "http://localhost:8080/api/v1/databases/default/admin/jobs" \
+curl "https://localhost:8080/api/v1/databases/default/admin/check?async=1&quick=1"
+curl -X POST "https://localhost:8080/api/v1/databases/default/admin/jobs" \
   -H "Content-Type: application/json" \
   -d '{"type":"quality_scan","study_id":"STUDY_ID","detector_options":{"window_samples":512}}'
 ```
 
 Database catalog, memtable, and SSTable metrics include a `database_id` label
-and cover every persisted Database. Authentication tokens are stored per
-Database, and audit details always include the selected `database_id`.
+and cover every persisted Database. Accounts and session-signing keys are
+isolated per Database, and audit details always include the selected `database_id`.
 
 Manual compaction:
 
 ```bash
-curl -X POST "http://localhost:8080/api/v1/databases/default/admin/compact?study_id=STUDY_ID"
+curl -X POST "https://localhost:8080/api/v1/databases/default/admin/compact?study_id=STUDY_ID"
 ```
 
 Backup and restore:
@@ -410,7 +419,7 @@ docs/                      generated Swagger/OpenAPI docs
 internal/application/      transport-neutral use-case interfaces and DTOs
 internal/transport/httpapi/           HTTP API, middleware, metrics, auth handlers
 internal/transport/tcpapi/            TCP binary protocol server
-pkg/auth/                  token service and proof calculation
+pkg/auth/                  accounts, password hashing, sessions, permissions
 pkg/coldstorage/           local/S3 cold-tier backends
 pkg/domain/                shared EEG domain types and conversions
 pkg/idgen/                 process-wide study ID generation

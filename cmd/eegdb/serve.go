@@ -81,8 +81,12 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 			stop:  httpSrv.Stop,
 		})
 
-		log.Info("starting HTTP API server", "addr", fmt.Sprintf("http://localhost:%d", httpCfg.Port))
-		fmt.Printf("EEGDB HTTP API server running on http://localhost:%d\n", httpCfg.Port)
+		scheme := "http"
+		if httpCfg.TLSCertFile != "" {
+			scheme = "https"
+		}
+		log.Info("starting HTTP API server", "addr", fmt.Sprintf("%s://localhost:%d", scheme, httpCfg.Port))
+		fmt.Printf("EEGDB HTTP API server running on %s://localhost:%d\n", scheme, httpCfg.Port)
 		fmt.Println("Endpoints:")
 		fmt.Println("  GET    /health")
 		fmt.Println("  GET    /metrics")
@@ -99,7 +103,8 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		fmt.Println("  GET    {base}/studies/{id}/channels/{ch}/data")
 		fmt.Println("  POST   {base}/studies/{id}/channels/{ch}/data")
 		fmt.Println("  POST   {base}/studies/{id}/flush")
-		fmt.Println("  GET/PUT {base}/admin/logging  (runtime debug/perf settings)")
+		fmt.Println("  POST   /api/v1/process/auth/login")
+		fmt.Println("  GET/PUT /api/v1/process/admin/logging  (runtime debug/perf settings)")
 		fmt.Println("  GET    {base}/admin/check     (read-only integrity check)")
 		fmt.Println()
 	}
@@ -188,12 +193,25 @@ func ensureAuthReady(ctx context.Context, d *db.Database) error {
 		return err
 	}
 	if n == 0 {
-		return fmt.Errorf("auth enabled but no API tokens")
+		return fmt.Errorf("auth enabled but no administrator account")
 	}
 	return nil
 }
 
 func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) error {
+	processAuth, err := databaseServer.ProcessAuth()
+	if err != nil {
+		return err
+	}
+	if processAuth.Enabled() {
+		admins, countErr := processAuth.ActiveAdminCount(ctx)
+		if countErr != nil {
+			return countErr
+		}
+		if admins == 0 {
+			return fmt.Errorf("process: auth enabled but no administrator account; create one with user create")
+		}
+	}
 	names, err := databaseServer.ListDatabases()
 	if err != nil {
 		return err
@@ -206,7 +224,7 @@ func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) e
 		authErr := ensureAuthReady(ctx, lease.Database)
 		lease.Release()
 		if authErr != nil {
-			return fmt.Errorf("database %s: %w; create one with --database %s", name, authErr, name)
+			return fmt.Errorf("database %s: %w; create one with --database %s user create", name, authErr, name)
 		}
 	}
 	return nil

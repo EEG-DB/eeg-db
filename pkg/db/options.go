@@ -33,6 +33,7 @@ type Options struct {
 	ColdOffloadLevel         int                 // offload SSTables at this level+ (0 = disabled)
 	ColdStorage              ColdStorageOptions
 	AuthEnabled              bool
+	AuthTokenTTL             time.Duration
 	AuditLogger              *audit.Logger
 }
 
@@ -54,6 +55,7 @@ func DefaultOptions() Options {
 		CompactBlockCodec:        eegcodec.BlockCodecZstd,
 		CompactionTargetFileSize: domain.DefaultCompactionTargetFileSize,
 		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
+		AuthTokenTTL:             15 * time.Minute,
 	}
 }
 
@@ -82,5 +84,8 @@ func applyOptionsDefaults(opts *Options) {
 	}
 	if opts.SegmentDurationSec <= 0 {
 		opts.SegmentDurationSec = def.SegmentDurationSec
+	}
+	if opts.AuthTokenTTL <= 0 {
+		opts.AuthTokenTTL = def.AuthTokenTTL
 	}
 }

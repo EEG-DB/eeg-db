@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/db"
@@ -60,7 +59,7 @@ type Server struct {
 	defaultName string
 	catalog     *catalog
 	processAuth *auth.AccountService
-	processMeta *meta.TokenStore
+	processMeta *meta.AccountStore
 
 	mu        sync.Mutex
 	cond      *sync.Cond
@@ -85,7 +84,7 @@ func Open(opts db.Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	processMeta, err := meta.NewTokenStore(filepath.Join(rootDir, "process"))
+	processMeta, err := meta.NewAccountStore(filepath.Join(rootDir, "process"))
 	if err != nil {
 		return nil, fmt.Errorf("open process metadata: %w", err)
 	}
@@ -94,7 +93,7 @@ func Open(opts db.Options) (*Server, error) {
 		template:           opts,
 		defaultName:        defaultDatabaseName,
 		catalog:            catalog,
-		processAuth:        auth.NewAccountService(processMeta.UserRepository(), opts.AuthEnabled, "process", 8*time.Hour),
+		processAuth:        auth.NewAccountService(processMeta.UserRepository(), opts.AuthEnabled, "process", opts.AuthTokenTTL),
 		processMeta:        processMeta,
 		registry:           make(map[string]*registryEntry),
 		closeDone:          make(chan struct{}),

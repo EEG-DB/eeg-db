@@ -1,6 +1,6 @@
 {
     "schemes": [
-        "http"
+        "https"
     ],
     "swagger": "2.0",
     "info": {
@@ -2217,6 +2217,11 @@
         },
         "/api/v1/process/admin/logging": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Return the active log level and performance-log settings",
                 "produces": [
                     "application/json"
@@ -2235,6 +2240,11 @@
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Replace or partially update log level and performance-log settings",
                 "consumes": [
                     "application/json"
@@ -2276,6 +2286,11 @@
                 }
             },
             "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Replace or partially update log level and performance-log settings",
                 "consumes": [
                     "application/json"
@@ -2317,6 +2332,73 @@
                 }
             }
         },
+        "/api/v1/process/admin/users": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-auth"
+                ],
+                "summary": "List process accounts",
+                "responses": {}
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-auth"
+                ],
+                "summary": "Create a process account",
+                "responses": {}
+            }
+        },
+        "/api/v1/process/admin/users/{userID}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-auth"
+                ],
+                "summary": "Disable a process account",
+                "responses": {}
+            }
+        },
+        "/api/v1/process/auth/login": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "process-auth"
+                ],
+                "summary": "Log in to the process administrator scope",
+                "responses": {}
+            }
+        },
         "/health": {
             "get": {
                 "description": "Report whether the HTTP process is running",
@@ -2342,6 +2424,11 @@
         },
         "/metrics": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Export database, HTTP, query, storage, and Go runtime metrics",
                 "produces": [
                     "text/plain"
@@ -3495,6 +3582,13 @@
                     }
                 }
             }
+        }
+    },
+    "securityDefinitions": {
+        "BearerAuth": {
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     }
 }
