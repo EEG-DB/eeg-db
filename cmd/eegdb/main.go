@@ -190,7 +190,7 @@ func main() {
 				if readErr != nil {
 					return readErr
 				}
-				_, err := svc.CreateUser(ctx, cmd.username, password, cmd.userRole == "admin")
+				_, err := svc.BootstrapAdmin(ctx, cmd.username, password)
 				return err
 			case userList:
 				users, err := svc.ListUsers(ctx)

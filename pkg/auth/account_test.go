@@ -23,6 +23,20 @@ func newAccountService(t *testing.T, ttl time.Duration) *auth.AccountService {
 	return auth.NewAccountService(store.UserRepository(), true, ttl)
 }
 
+func TestBootstrapAdminCreatesNamedAccountOnlyOnce(t *testing.T) {
+	ctx := context.Background()
+	service := newAccountService(t, time.Minute)
+	admin, err := service.BootstrapAdmin(ctx, "root-admin", "correct-password")
+	require.NoError(t, err)
+	require.Equal(t, "root-admin", admin.Username)
+	require.True(t, admin.IsAdmin)
+
+	_, err = service.BootstrapAdmin(ctx, "other-admin", "another-password")
+	require.ErrorContains(t, err, "already initialized")
+	_, _, err = service.Login(ctx, "root-admin", "correct-password")
+	require.NoError(t, err)
+}
+
 func TestGlobalAccountLoginAndDisable(t *testing.T) {
 	ctx := context.Background()
 	store, err := meta.NewAccountStore(t.TempDir())

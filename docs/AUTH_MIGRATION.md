@@ -18,19 +18,13 @@
      access_token_ttl: 15m
    ```
 
-3. 使用新二进制离线创建至少一个全局管理员账户：
+3. 交互式执行 `eegdb serve` 时会主动提示设置初始全局管理员。非交互部署可使用新二进制离线引导；该命令只能在尚无管理员时成功：
 
    ```bash
-   printf '%s\n' 'ADMIN_PASSWORD' | eegdb user create admin --role admin --password-stdin --config eegdb.yaml
+   printf '%s\n' 'ADMIN_PASSWORD' | eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
    ```
 
-4. 为应用创建全局普通账户，并按数据库授予 `read` 或 `write`：
-
-   ```bash
-   printf '%s\n' 'APP_PASSWORD' | eegdb user create app --role user --password-stdin --config eegdb.yaml
-   eegdb --database default user grant USER_ID --role read --config eegdb.yaml
-   eegdb --database research user grant USER_ID --role write --config eegdb.yaml
-   ```
+4. 启动服务并以 `admin` 登录，通过管理员账户 API 创建全局普通账户，再按数据库授予 `read` 或 `write`。完整请求示例见 `API.md`。
 
    更新客户端为 HTTPS `/api/v1/auth/login` 登录 + Bearer token；TCP 客户端必须使用
    TLS，并把 HTTPS 登录返回的 token 放入 `AuthRequest.access_token`。

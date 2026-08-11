@@ -183,31 +183,19 @@ func parseUserArgs(args []string) (userAction, string, string, string, bool, err
 	if args[0] != "create" || len(args) < 2 {
 		return "", "", "", "", false, fmt.Errorf("user create: username is required")
 	}
-	name, role, password := args[1], "", ""
+	name, password := args[1], ""
 	for i := 2; i < len(args); i++ {
 		switch args[i] {
-		case "--role":
-			if i+1 >= len(args) {
-				return "", "", "", "", false, fmt.Errorf("user create: --role requires a value")
-			}
-			i++
-			role = args[i]
 		case "--password-stdin":
 			password = "-"
 		default:
 			return "", "", "", "", false, fmt.Errorf("user create: unknown option %q", args[i])
 		}
 	}
-	if role == "" {
-		return "", "", "", "", false, fmt.Errorf("user create: --role is required")
-	}
-	if role != "user" && role != "admin" {
-		return "", "", "", "", false, fmt.Errorf("user create: role must be user or admin")
-	}
 	if password == "" {
 		return "", "", "", "", false, fmt.Errorf("user create: --password-stdin is required")
 	}
-	return userCreate, name, role, password, password == "-", nil
+	return userCreate, name, "admin", password, password == "-", nil
 }
 
 func extractConfigPath(args []string) (string, []string, error) {
@@ -383,7 +371,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] check")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] backup DEST")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] restore SOURCE")
-	fmt.Fprintln(w, "  eegdb [--config FILE] user create NAME --role ROLE --password-stdin")
+	fmt.Fprintln(w, "  eegdb [--config FILE] user create ADMIN_NAME --password-stdin")
 	fmt.Fprintln(w, "  eegdb [--config FILE] user list")
 	fmt.Fprintln(w, "  eegdb [--config FILE] user disable ID")
 	fmt.Fprintln(w, "  eegdb [--config FILE] --database NAME user grant ID --role read|write")

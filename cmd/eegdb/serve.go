@@ -1,15 +1,21 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
+	"os"
+	"strings"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/server"
+	"golang.org/x/term"
 )
 
 type serverProcess struct {
@@ -44,7 +50,14 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 	// 请求/会话释放租约前，对应数据库不能被关闭或删除。
 	serviceResolver := bootstrap.NewDatabaseServiceResolver(serverInstance)
 	defer serviceResolver.Close()
-	if err := ensureServerAuthReady(ctx, serverInstance); err != nil {
+	if err := ensureServerAuthReady(ctx, serverInstance, func(service *auth.AccountService) error {
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			return fmt.Errorf("initial administrator setup requires an interactive terminal; use: user create ADMIN_NAME --password-stdin")
+		}
+		return promptInitialAdmin(ctx, service, os.Stdin, os.Stdout, func() ([]byte, error) {
+			return term.ReadPassword(int(os.Stdin.Fd()))
+		})
+	}); err != nil {
 		return err
 	}
 	allowed, err := cfg.AllowedIPList()
@@ -182,7 +195,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 	}
 }
 
-func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) error {
+func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server, initialize func(*auth.AccountService) error) error {
 	accountAuth, err := databaseServer.AccountAuth()
 	if err != nil {
 		return err
@@ -195,7 +208,44 @@ func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server) e
 		return err
 	}
 	if adminCount == 0 {
-		return fmt.Errorf("auth enabled but no administrator account; create one with user create")
+		if initialize == nil {
+			return fmt.Errorf("auth enabled but the initial admin account is missing")
+		}
+		return initialize(accountAuth)
 	}
+	return nil
+}
+
+func promptInitialAdmin(ctx context.Context, service *auth.AccountService, input io.Reader, output io.Writer, readPassword func() ([]byte, error)) error {
+	fmt.Fprintln(output, "No administrator account exists. Create the initial global administrator.")
+	fmt.Fprint(output, "Administrator username [admin]: ")
+	username, err := bufio.NewReader(input).ReadString('\n')
+	if err != nil && len(username) == 0 {
+		return fmt.Errorf("read administrator username: %w", err)
+	}
+	username = strings.TrimSpace(username)
+	if username == "" {
+		username = "admin"
+	}
+	fmt.Fprint(output, "Administrator password: ")
+	password, err := readPassword()
+	fmt.Fprintln(output)
+	if err != nil {
+		return fmt.Errorf("read administrator password: %w", err)
+	}
+	fmt.Fprint(output, "Confirm administrator password: ")
+	confirmation, err := readPassword()
+	fmt.Fprintln(output)
+	if err != nil {
+		return fmt.Errorf("confirm administrator password: %w", err)
+	}
+	if string(password) != string(confirmation) {
+		return fmt.Errorf("administrator passwords do not match")
+	}
+	admin, err := service.BootstrapAdmin(ctx, username, string(password))
+	if err != nil {
+		return fmt.Errorf("create initial administrator: %w", err)
+	}
+	fmt.Fprintf(output, "Administrator %q created.\n", admin.Username)
 	return nil
 }

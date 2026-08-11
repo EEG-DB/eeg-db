@@ -68,9 +68,11 @@ the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
+
+On the first interactive start, EEGDB prompts for the initial global
+administrator username and a non-echoed password before opening any listener.
 
 `serve` is the default command. The configuration path is resolved from
 `--config`, then `EEGDB_CONFIG`, then `./eegdb.yaml`.
@@ -295,24 +297,23 @@ auth:
   enabled: false
 ```
 
-Set `server.tls_cert_file` and `server.tls_key_file`, then create at least one
-global administrator account before the first server start. Password input is
-accepted only from stdin:
+Set `server.tls_cert_file` and `server.tls_key_file`. On the first interactive
+start, `serve` prompts for the initial global administrator username, password,
+and password confirmation. For non-interactive deployment, run the one-time
+bootstrap command before starting the service; password input is accepted only
+from stdin:
 
 ```bash
-printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
 ```
 
 User identities are global. `admin` can access every database plus all process
 and account-management interfaces. Ordinary users receive `read` or `write`
 permission separately for each database; no grant means no access.
 
-```bash
-printf '%s\n' 'reader-password' | ./bin/eegdb user create analyst --role user --password-stdin --config eegdb.yaml
-./bin/eegdb --database default user grant 2 --role read --config eegdb.yaml
-./bin/eegdb --database research user grant 2 --role write --config eegdb.yaml
-./bin/eegdb --database research user revoke 2 --config eegdb.yaml
-```
+After startup, the initial administrator creates ordinary users and manages their
+database grants through the authenticated `/api/v1/admin/users` API; see
+[API.md](API.md) for complete examples.
 
 Clients post the account password to the global HTTPS `/api/v1/auth/login` endpoint,
 then send `Authorization: Bearer <access_token>`. TCP clients obtain that token

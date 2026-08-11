@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -16,15 +17,47 @@ func TestEnsureServerAuthReadyAcceptsAnyAdministratorAccount(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
-	err = ensureServerAuthReady(context.Background(), databaseServer)
-	require.ErrorContains(t, err, "no administrator account")
+	err = ensureServerAuthReady(context.Background(), databaseServer, nil)
+	require.ErrorContains(t, err, "initial admin account is missing")
 	require.NoError(t, databaseServer.CreateDatabase("lab"))
 	accountAuth, err := databaseServer.AccountAuth()
 	require.NoError(t, err)
-	_, err = accountAuth.CreateUser(
-		context.Background(), "default-admin", "default-admin-password", true,
-	)
+	_, err = accountAuth.BootstrapAdmin(context.Background(), "default-admin", "default-admin-password")
 	require.NoError(t, err)
 
-	require.NoError(t, ensureServerAuthReady(context.Background(), databaseServer))
+	require.NoError(t, ensureServerAuthReady(context.Background(), databaseServer, nil))
+}
+
+func TestPromptInitialAdminCreatesRequestedAdministrator(t *testing.T) {
+	databaseServer, err := server.Open(db.Options{DataDir: t.TempDir(), AuthEnabled: true})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	accountAuth, err := databaseServer.AccountAuth()
+	require.NoError(t, err)
+	passwords := [][]byte{[]byte("secure-password"), []byte("secure-password")}
+	var output bytes.Buffer
+	err = promptInitialAdmin(context.Background(), accountAuth, bytes.NewBufferString("qiushui\n"), &output, func() ([]byte, error) {
+		password := passwords[0]
+		passwords = passwords[1:]
+		return password, nil
+	})
+	require.NoError(t, err)
+	require.Contains(t, output.String(), `Administrator "qiushui" created.`)
+	_, _, err = accountAuth.Login(context.Background(), "qiushui", "secure-password")
+	require.NoError(t, err)
+}
+
+func TestPromptInitialAdminRejectsPasswordMismatch(t *testing.T) {
+	databaseServer, err := server.Open(db.Options{DataDir: t.TempDir(), AuthEnabled: true})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	accountAuth, err := databaseServer.AccountAuth()
+	require.NoError(t, err)
+	passwords := [][]byte{[]byte("secure-password"), []byte("different-password")}
+	err = promptInitialAdmin(context.Background(), accountAuth, bytes.NewBufferString("admin\n"), &bytes.Buffer{}, func() ([]byte, error) {
+		password := passwords[0]
+		passwords = passwords[1:]
+		return password, nil
+	})
+	require.ErrorContains(t, err, "do not match")
 }

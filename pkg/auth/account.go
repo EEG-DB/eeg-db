@@ -42,6 +42,7 @@ var (
 type UserRepository interface {
 	LookupUser(ctx context.Context, username string) (UserRecord, string, error)
 	CreateUser(ctx context.Context, username, passwordHash string, isAdmin bool, createdAt time.Time) (int64, error)
+	CreateInitialAdmin(ctx context.Context, username, passwordHash string, createdAt time.Time) (int64, bool, error)
 	ListUsers(ctx context.Context) ([]UserRecord, error)
 	DisableUser(ctx context.Context, id int64, disabledAt time.Time) (disabled bool, lastAdmin bool, err error)
 	SetDatabasePermission(ctx context.Context, userID int64, databaseID string, permission Role, updatedAt time.Time) error
@@ -102,6 +103,35 @@ func (s *AccountService) CreateUser(ctx context.Context, username, password stri
 		return UserRecord{}, err
 	}
 	return UserRecord{ID: id, Username: username, IsAdmin: isAdmin, CreatedAt: createdAt}, nil
+}
+
+// BootstrapAdmin creates the initial global administrator account exactly once.
+// It is intended for local installation bootstrap; subsequent accounts must be
+// created through an authenticated administrator API.
+func (s *AccountService) BootstrapAdmin(ctx context.Context, username, password string) (UserRecord, error) {
+	if s == nil || s.users == nil {
+		return UserRecord{}, fmt.Errorf("account service is not configured")
+	}
+	username = strings.TrimSpace(username)
+	if err := validateUsername(username); err != nil {
+		return UserRecord{}, err
+	}
+	if err := validatePassword(password); err != nil {
+		return UserRecord{}, err
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return UserRecord{}, err
+	}
+	createdAt := time.Now().UTC()
+	id, created, err := s.users.CreateInitialAdmin(ctx, username, hash, createdAt)
+	if err != nil {
+		return UserRecord{}, err
+	}
+	if !created {
+		return UserRecord{}, fmt.Errorf("administrator account is already initialized")
+	}
+	return UserRecord{ID: id, Username: username, IsAdmin: true, CreatedAt: createdAt}, nil
 }
 
 func (s *AccountService) Login(ctx context.Context, username, password string) (string, AccessClaims, error) {

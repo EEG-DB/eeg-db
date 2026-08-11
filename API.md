@@ -9,9 +9,10 @@ EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF
 启动服务器（配置见 `eegdb.yaml` 中 `server` 段）：
 ```bash
 cp config.example.yaml eegdb.yaml
-printf '%s\n' 'change-this-admin-password' | eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 eegdb serve --config eegdb.yaml
 ```
+
+首次交互式启动会先提示设置全局管理员用户名、密码和确认密码，密码不回显，然后才开始监听端口。
 
 `server.allowed_ips` 可限制允许访问的客户端 IP（CIDR 或单 IP）；留空表示不限制，对 HTTP 与 TCP 均生效。
 
@@ -26,7 +27,7 @@ eegdb serve --config eegdb.yaml
 
 ### 认证（默认开启）
 
-认证默认开启。先配置 HTTPS/TCP 共用的证书和短期 token 有效期，再创建至少一个管理员账户：
+认证默认开启。先配置 HTTPS/TCP 共用的证书和短期 token 有效期。首次交互式启动会提示创建初始管理员；非交互部署可预先执行只能成功一次的本地引导命令：
 
 ```yaml
 server:
@@ -38,7 +39,7 @@ auth:
 ```
 
 ```bash
-printf '%s\n' 'change-this-admin-password' | eegdb user create admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
 ```
 
 密码使用 Argon2id 保存，只允许通过 HTTPS 登录接口提交。登录返回的访问 token 是短期 Bearer 凭据；账户禁用后已有 token 立即失效。

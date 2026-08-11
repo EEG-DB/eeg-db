@@ -118,6 +118,28 @@ func (r *userRepository) CreateUser(ctx context.Context, username, hash string, 
 	return id, err
 }
 
+func (r *userRepository) CreateInitialAdmin(ctx context.Context, username, hash string, createdAt time.Time) (int64, bool, error) {
+	var id int64
+	var created bool
+	err := r.db.Update(ctx, func(tx *sql.Tx) error {
+		var admins int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE is_admin = 1 AND disabled_at IS NULL`).Scan(&admins); err != nil {
+			return err
+		}
+		if admins != 0 {
+			return nil
+		}
+		result, err := tx.ExecContext(ctx, `INSERT INTO users(username, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)`, username, hash, createdAt.Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+		id, err = result.LastInsertId()
+		created = err == nil
+		return err
+	})
+	return id, created, err
+}
+
 func (r *userRepository) ListUsers(ctx context.Context) ([]auth.UserRecord, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, username, is_admin, created_at, disabled_at FROM users ORDER BY id`)
 	if err != nil {

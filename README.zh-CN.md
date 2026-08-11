@@ -47,9 +47,10 @@ WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源�
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create admin --role admin --password-stdin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
+
+首次在交互式终端启动时，EEGDB 会在监听端口前主动提示设置全局管理员用户名、密码和确认密码，密码不会回显。
 
 默认端口：
 
@@ -250,20 +251,15 @@ auth:
   enabled: false
 ```
 
-配置 `server.tls_cert_file` 和 `server.tls_key_file` 后，首次启动前至少创建一个全局管理员账户。密码只从 stdin 读取：
+配置 `server.tls_cert_file` 和 `server.tls_key_file` 后，首次交互式启动会主动提示设置全局管理员用户名、密码和确认密码。非交互部署可在启动前执行一次性引导命令，密码只从 stdin 读取：
 
 ```bash
-printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create admin --role admin --password-stdin --config eegdb.yaml
+printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
 ```
 
 用户身份全局唯一。`admin` 可访问所有数据库以及进程/账户管理接口；普通用户通过授权表分别获得每个数据库的 `read` 或 `write` 权限，没有授权即不能访问。
 
-```bash
-printf '%s\n' 'reader-password' | ./bin/eegdb user create analyst --role user --password-stdin --config eegdb.yaml
-./bin/eegdb --database default user grant 2 --role read --config eegdb.yaml
-./bin/eegdb --database research user grant 2 --role write --config eegdb.yaml
-./bin/eegdb --database research user revoke 2 --config eegdb.yaml
-```
+服务启动后，由初始管理员通过需要管理员 token 的 `/api/v1/admin/users` 接口创建普通用户并管理逐库权限，完整示例见 [API.md](API.md)。
 
 客户端通过全局 HTTPS `/api/v1/auth/login` 提交账户密码并取得短期 token，HTTP 使用 `Authorization: Bearer <access_token>`；TCP 客户端先经 HTTPS 登录，再在 TLS 连接的 `AuthRequest` 中提交 token。token 默认 15 分钟过期；账户禁用、数据库授权变更或撤销会立即影响已有 token。迁移步骤见 [认证迁移说明](docs/AUTH_MIGRATION.md)。
 

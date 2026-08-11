@@ -187,11 +187,11 @@ cmd_run() {
     check)
       exec "$BINARY" check --config "$CONFIG_FILE" "$@"
       ;;
-    backup|restore|token)
+    backup|restore|user|database)
       exec "$BINARY" "$mode" "$@" --config "$CONFIG_FILE"
       ;;
     *)
-      echo "unknown run mode: $mode (server|import|query|check|backup|restore|token)" >&2
+      echo "unknown run mode: $mode (server|import|query|check|backup|restore|user|database)" >&2
       exit 1
       ;;
   esac
@@ -229,7 +229,7 @@ Usage:
   $0 run check
   $0 run backup DEST
   $0 run restore SOURCE
-  $0 run user create NAME --role ROLE --password-stdin
+  $0 user create ADMIN_NAME --password-stdin
   $0 test [go test args...]
   $0 clean              Remove bin/ and dist/
 
@@ -256,6 +256,7 @@ main() {
     build) cmd_build "$@" ;;
     package|pack) cmd_package "$@" ;;
     run) cmd_run "$@" ;;
+    user|database) cmd_run "$cmd" "$@" ;;
     test) cmd_test "$@" ;;
     clean) cmd_clean "$@" ;;
     help|-h|--help) usage ;;
