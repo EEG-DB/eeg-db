@@ -115,6 +115,8 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
 			ReadTimeout:      tcpCfg.ReadTimeout,
 			WriteTimeout:     tcpCfg.WriteTimeout,
+			TLSCertFile:      tcpCfg.TLSCertFile,
+			TLSKeyFile:       tcpCfg.TLSKeyFile,
 		}, logFiles.AccessLogger("tcp.access"))
 		processes = append(processes, serverProcess{
 			name: "TCP",

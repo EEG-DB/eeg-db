@@ -2,6 +2,7 @@ package tcpapi
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -21,6 +22,8 @@ type TCPServerConfig struct {
 	AccessLogEnabled bool
 	ReadTimeout      time.Duration
 	WriteTimeout     time.Duration
+	TLSCertFile      string
+	TLSKeyFile       string
 }
 
 // TCPServer is a TCP server for high-throughput EEG data ingestion.
@@ -42,6 +45,8 @@ type TCPServer struct {
 	accessLog       bool
 	readTimeout     time.Duration
 	writeTimeout    time.Duration
+	tlsCertFile     string
+	tlsKeyFile      string
 	lifecycleCtx    context.Context
 	lifecycleStop   context.CancelFunc
 	invalidFrames   atomic.Uint64
@@ -64,6 +69,8 @@ func NewTCPServer(serviceResolver application.DatabaseServiceResolver, cfg TCPSe
 		accessLog:       cfg.AccessLogEnabled,
 		readTimeout:     cfg.ReadTimeout,
 		writeTimeout:    cfg.WriteTimeout,
+		tlsCertFile:     cfg.TLSCertFile,
+		tlsKeyFile:      cfg.TLSKeyFile,
 		lifecycleCtx:    lifecycleCtx,
 		lifecycleStop:   lifecycleStop,
 		stopCh:          make(chan struct{}),
@@ -85,7 +92,17 @@ func (s *TCPServer) servicesForDatabase(databaseID string) (application.TCPServi
 // Start starts the TCP server (blocking).
 func (s *TCPServer) Start(port int) error {
 	addr := fmt.Sprintf(":%d", port)
-	ln, err := net.Listen("tcp", addr)
+	var ln net.Listener
+	var err error
+	if s.tlsCertFile != "" {
+		cert, loadErr := tls.LoadX509KeyPair(s.tlsCertFile, s.tlsKeyFile)
+		if loadErr != nil {
+			return fmt.Errorf("load TCP TLS certificate: %w", loadErr)
+		}
+		ln, err = tls.Listen("tcp", addr, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+	} else {
+		ln, err = net.Listen("tcp", addr)
+	}
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
 	}
