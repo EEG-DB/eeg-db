@@ -53,6 +53,7 @@ type cliCommand struct {
 	tokenRole      string
 	tokenID        int64
 	password       string
+	passwordStdin  bool
 	databaseAction databaseAction
 	databaseTarget string
 }
@@ -126,7 +127,7 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 		cmd.tokenAction, cmd.tokenName, cmd.tokenRole, cmd.tokenID, err = parseTokenArgs(args[1:])
 	case "user":
 		cmd.kind = commandUser
-		cmd.tokenAction, cmd.tokenName, cmd.tokenRole, cmd.password, err = parseUserArgs(args[1:])
+		cmd.tokenAction, cmd.tokenName, cmd.tokenRole, cmd.password, cmd.passwordStdin, err = parseUserArgs(args[1:])
 	case "database":
 		if databaseSpecified {
 			return cliCommand{}, fmt.Errorf("--database is not valid with database management commands")
@@ -142,39 +143,50 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	return cmd, nil
 }
 
-func parseUserArgs(args []string) (tokenAction, string, string, string, error) {
-	if len(args) < 1 || args[0] != "create" {
-		return "", "", "", "", fmt.Errorf("user: expected create")
+func parseUserArgs(args []string) (tokenAction, string, string, string, bool, error) {
+	if len(args) < 1 {
+		return "", "", "", "", false, fmt.Errorf("user: expected create, list, or disable")
 	}
-	if len(args) < 2 {
-		return "", "", "", "", fmt.Errorf("user create: username is required")
+	if args[0] == "list" {
+		return tokenList, "", "", "", false, requireNoArgs("user list", args[1:])
+	}
+	if args[0] == "disable" {
+		if len(args) != 2 {
+			return "", "", "", "", false, fmt.Errorf("user disable: user ID is required")
+		}
+		return tokenRevoke, args[1], "", "", false, nil
+	}
+	if args[0] != "create" || len(args) < 2 {
+		return "", "", "", "", false, fmt.Errorf("user create: username is required")
 	}
 	name, role, password := args[1], "", ""
 	for i := 2; i < len(args); i++ {
 		switch args[i] {
 		case "--role":
 			if i+1 >= len(args) {
-				return "", "", "", "", fmt.Errorf("user create: --role requires a value")
+				return "", "", "", "", false, fmt.Errorf("user create: --role requires a value")
 			}
 			i++
 			role = args[i]
 		case "--password":
 			if i+1 >= len(args) {
-				return "", "", "", "", fmt.Errorf("user create: --password requires a value")
+				return "", "", "", "", false, fmt.Errorf("user create: --password requires a value")
 			}
 			i++
 			password = args[i]
+		case "--password-stdin":
+			password = "-"
 		default:
-			return "", "", "", "", fmt.Errorf("user create: unknown option %q", args[i])
+			return "", "", "", "", false, fmt.Errorf("user create: unknown option %q", args[i])
 		}
 	}
 	if role == "" {
-		return "", "", "", "", fmt.Errorf("user create: --role is required")
+		return "", "", "", "", false, fmt.Errorf("user create: --role is required")
 	}
 	if password == "" {
-		return "", "", "", "", fmt.Errorf("user create: --password is required")
+		return "", "", "", "", false, fmt.Errorf("user create: --password-stdin is required")
 	}
-	return tokenCreate, name, role, password, nil
+	return tokenCreate, name, role, password, password == "-", nil
 }
 
 func extractConfigPath(args []string) (string, []string, error) {

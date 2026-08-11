@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
@@ -181,8 +184,32 @@ func main() {
 		exit(2)
 	case commandUser:
 		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
-			_, err := database.Runtime().Auth().CreateUser(ctx, cmd.tokenName, cmd.password, auth.Role(cmd.tokenRole))
-			return err
+			svc := database.Runtime().Auth()
+			switch cmd.tokenAction {
+			case tokenCreate:
+				password, readErr := readPasswordStdin(cmd.passwordStdin, cmd.password)
+				if readErr != nil {
+					return readErr
+				}
+				_, err := svc.CreateUser(ctx, cmd.tokenName, password, auth.Role(cmd.tokenRole))
+				return err
+			case tokenList:
+				users, err := svc.ListUsers(ctx)
+				if err != nil {
+					return err
+				}
+				for _, user := range users {
+					fmt.Printf("%d\t%s\t%s\t%t\n", user.ID, user.Username, user.Role, user.DisabledAt != nil)
+				}
+				return nil
+			case tokenRevoke:
+				id, err := strconv.ParseInt(cmd.tokenName, 10, 64)
+				if err != nil {
+					return fmt.Errorf("user disable: invalid user ID")
+				}
+				return svc.DisableUser(ctx, id)
+			}
+			return fmt.Errorf("unknown user action")
 		})
 		if err != nil {
 			log.Error("user command failed", "err", err)
@@ -197,6 +224,21 @@ func main() {
 			exit(1)
 		}
 	}
+}
+
+func readPasswordStdin(required bool, value string) (string, error) {
+	if !required {
+		return "", fmt.Errorf("user create: --password-stdin is required")
+	}
+	b, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return "", err
+	}
+	password := strings.TrimRight(string(b), "\r\n")
+	if password == "" {
+		return "", fmt.Errorf("password is empty")
+	}
+	return password, nil
 }
 
 func loadConfig(path string) (config.Config, error) {
