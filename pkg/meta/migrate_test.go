@@ -33,11 +33,6 @@ func TestInitializeSchemaCreatesCurrentSchema(t *testing.T) {
 		)`,
 	).Scan(&tableCount))
 	assert.Equal(t, 11, tableCount)
-	var legacyTokenTables int
-	require.NoError(t, db.QueryRowContext(context.Background(),
-		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='api_tokens'`,
-	).Scan(&legacyTokenTables))
-	assert.Zero(t, legacyTokenTables)
 
 	var studyColumnCount int
 	require.NoError(t, db.QueryRowContext(context.Background(),

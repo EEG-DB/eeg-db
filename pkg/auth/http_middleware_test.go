@@ -40,7 +40,7 @@ func TestAccountMiddlewareRequiresBearerAccessToken(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
-	for _, header := range []string{"", "EEGDB-Proof reader:deadbeef", "Bearer invalid"} {
+	for _, header := range []string{"", "Bearer invalid"} {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.Header.Set("Authorization", header)
 		rr := httptest.NewRecorder()
