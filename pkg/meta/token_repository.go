@@ -45,7 +45,7 @@ func NewTokenStore(basePath string) (*TokenStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.ExecContext(context.Background(), tokenSchema); err != nil {
+	if _, err := db.ExecContext(context.Background(), tokenSchema+userSchema); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize token store: %w", err)
 	}
