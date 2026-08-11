@@ -21,7 +21,7 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 - 使用 SSTable、WAL、MemTable flush、后台 compaction、tombstone、retention 和延迟 GC。
 - 包含多种压缩路径：Delta+BitPack、predictive Rice、多通道 Rice、Gorilla、FLAC、WavPack、LZ4、Zstd、DCT/DWT 有损压缩和事件字典编码。
 - 支持索引范围读取、降采样、物理值转换、多通道查询、事件查询、Arrow 导出、NumPy helper 和 PyTorch Dataset 示例。
-- 支持可选的 HTTP/TCP challenge-response token 认证，明文 token 不会在网络上传输。
+- 支持默认开启的 HTTP/TCP challenge-response token 认证，明文 token 不会在网络上传输。
 - 提供 metrics、运行时日志配置、完整性检查、compaction、token 管理、备份恢复和冷分层 offload 等运维能力。
 
 ## 当前状态
@@ -47,6 +47,8 @@ WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源�
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
+./bin/eegdb token create process-admin --role admin --config eegdb.yaml
+./bin/eegdb --database default token create default-admin --role admin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
@@ -228,7 +230,7 @@ python -m eegdb_client --host 127.0.0.1 download STUDY_ID \
 | `query` | HTTP 查询样本数限制、并发限制、请求超时 |
 | `gc` | 存储 GC 周期、grace period、retention days |
 | `cold_storage` | local 或 S3 兼容的 L2+ SSTable offload |
-| `auth` | 可选 token challenge-response 认证 |
+| `auth` | 默认开启的 token challenge-response 认证 |
 | `cluster` | Snowflake node ID，用于生成 study/job ID |
 | `logging` | text/JSON 日志和性能日志阈值 |
 
@@ -242,18 +244,21 @@ curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
 
 ## 认证
 
-认证默认关闭。开启方式：
+认证默认开启。仅在开发环境需要关闭时，可设置：
 
 ```yaml
 auth:
-  enabled: true
+  enabled: false
 ```
 
-创建 token：
+首次启动前，请为进程创建管理员 token，并为服务将打开的每个数据库创建管理员 token。以默认数据库为例：
 
 ```bash
-./bin/eegdb token create myclient --role write --config eegdb.yaml
+./bin/eegdb token create process-admin --role admin --config eegdb.yaml
+./bin/eegdb --database default token create default-admin --role admin --config eegdb.yaml
 ```
+
+之后应按最小权限原则创建客户端 token，例如上传客户端使用 `--role write`。
 
 明文 token 只会打印一次。客户端通过服务端 nonce 和本地 token hash 生成 proof。HTTP 使用 `X-EEGDB-Nonce` 与 `Authorization: EEGDB-Proof <token_name>:<proof_hex>`；TCP 使用 [API.md](API.md) 中描述的二进制认证消息。
 

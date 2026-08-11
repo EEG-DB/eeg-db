@@ -9,6 +9,8 @@ EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF
 启动服务器（配置见 `eegdb.yaml` 中 `server` 段）：
 ```bash
 cp config.example.yaml eegdb.yaml
+eegdb token create process-admin --role admin --config eegdb.yaml
+eegdb --database default token create default-admin --role admin --config eegdb.yaml
 eegdb serve --config eegdb.yaml
 ```
 
@@ -23,12 +25,13 @@ eegdb serve --config eegdb.yaml
 - 时间单位：微秒（us），除非另有说明
 - 采样点索引：从 0 开始的 uint64
 
-### 认证（可选）
+### 认证（默认开启）
 
-默认关闭。在 `config.yaml` 中设置 `auth.enabled: true` 后，需先用 CLI 创建 token：
+认证默认开启。启动服务前，必须创建一个进程管理员 token，并为每个将打开的数据库创建一个管理员 token：
 
 ```bash
-eegdb token create myclient --role write --config eegdb.yaml
+eegdb token create process-admin --role admin --config eegdb.yaml
+eegdb --database default token create default-admin --role admin --config eegdb.yaml
 # 明文 token 仅打印一次；服务端只存 SHA-256 哈希
 ```
 

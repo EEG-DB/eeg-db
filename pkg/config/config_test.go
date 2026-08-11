@@ -16,6 +16,7 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	cfg := Default()
 	assert.True(t, cfg.Server.HTTPEnabled)
 	assert.False(t, cfg.Server.TCPEnabled)
+	assert.True(t, cfg.Auth.Enabled)
 	assert.Equal(t, "./data", cfg.Storage.DataDir)
 	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
@@ -60,6 +61,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.False(t, http.PprofEnabled)
 
 	assert.True(t, cfg.Audit.Enabled)
+	assert.True(t, cfg.Auth.Enabled)
 	assert.Equal(t, int64(100), cfg.Audit.MaxSizeMB)
 	assert.Equal(t, 10, cfg.Audit.MaxBackups)
 }

@@ -143,6 +143,9 @@ func Default() Config {
 		Cluster: ClusterConfig{
 			SnowflakeNodeID: 1,
 		},
+		Auth: AuthConfig{
+			Enabled: true,
+		},
 		Logging: LoggingConfig{
 			Level:           "info",
 			Format:          "auto",

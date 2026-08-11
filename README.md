@@ -38,7 +38,7 @@ source license.
 - Provides indexed range reads, downsampling, physical value conversion,
   multi-channel queries, event queries, Arrow export, NumPy helpers, and a
   PyTorch dataset example.
-- Supports optional challenge-response API token auth for HTTP and TCP; plaintext
+- Supports challenge-response API token auth for HTTP and TCP (enabled by default); plaintext
   tokens are never sent on the wire.
 - Provides admin endpoints for metrics, runtime logging, integrity checks,
   compaction, token management, backup, restore, and cold-tier offload.
@@ -68,6 +68,8 @@ the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
+./bin/eegdb token create process-admin --role admin --config eegdb.yaml
+./bin/eegdb --database default token create default-admin --role admin --config eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
@@ -272,7 +274,7 @@ sections:
 | `query` | HTTP sample limits, concurrent query limits, request timeout |
 | `gc` | storage GC interval, grace period, retention days |
 | `cold_storage` | local or S3-compatible L2+ SSTable offload |
-| `auth` | optional token challenge-response auth |
+| `auth` | token challenge-response auth (enabled by default) |
 | `cluster` | Snowflake node ID for generated study/job IDs |
 | `logging` | text/JSON logs and performance logging thresholds |
 
@@ -286,18 +288,24 @@ curl -X PUT http://localhost:8080/api/v1/process/admin/logging \
 
 ## Authentication
 
-Auth is off by default. Enable it with:
+Auth is enabled by default. To disable it explicitly (development environments
+only), set:
 
 ```yaml
 auth:
-  enabled: true
+  enabled: false
 ```
 
-Create a token:
+Before the first server start, create a process-admin token and an admin token
+for every database that the server will open. For the default database:
 
 ```bash
-./bin/eegdb token create myclient --role write --database research --config eegdb.yaml
+./bin/eegdb token create process-admin --role admin --config eegdb.yaml
+./bin/eegdb --database default token create default-admin --role admin --config eegdb.yaml
 ```
+
+Create additional client tokens with the least-privileged role required, for
+example `--role write` for an uploader.
 
 The plaintext token is printed once. Clients authenticate by signing a server
 nonce with a local token hash. HTTP uses `X-EEGDB-Nonce` plus
