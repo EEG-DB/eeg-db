@@ -15,8 +15,8 @@ import (
 // DBOptions converts validated configuration into database runtime options.
 func DBOptions(cfg config.Config) (db.Options, error) {
 	authTokenTTL, err := time.ParseDuration(cfg.Auth.AccessTokenTTL)
-	if err != nil || authTokenTTL <= 0 {
-		return db.Options{}, fmt.Errorf("auth.access_token_ttl must be a positive duration")
+	if err != nil || authTokenTTL <= 0 || authTokenTTL > config.MaxAccessTokenTTL {
+		return db.Options{}, fmt.Errorf("auth.access_token_ttl must be a positive duration no greater than %s", config.MaxAccessTokenTTL)
 	}
 	flush, err := nonNegativeDuration(cfg.Storage.FlushInterval, "storage.flush_interval")
 	if err != nil {

@@ -779,6 +779,24 @@ info:
   title: EEGDB API
   version: v1
 paths:
+  /api/v1/account/password:
+    put:
+      consumes:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Change the authenticated account password
+      tags:
+      - auth
+  /api/v1/admin/auth/rotate-signing-key:
+    post:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Rotate the access-token signing key
+      tags:
+      - auth
   /api/v1/admin/users:
     get:
       produces:
@@ -808,6 +826,24 @@ paths:
       security:
       - BearerAuth: []
       summary: Disable a global account
+      tags:
+      - auth
+  /api/v1/admin/users/{userID}/enable:
+    post:
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Enable a disabled global account
+      tags:
+      - auth
+  /api/v1/admin/users/{userID}/password:
+    put:
+      consumes:
+      - application/json
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Reset a global account password
       tags:
       - auth
   /api/v1/admin/users/{userID}/permissions/{databaseID}:

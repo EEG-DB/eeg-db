@@ -297,6 +297,10 @@ auth:
   enabled: false
 ```
 
+Disabling authentication opens database and process diagnostics for development,
+but account login and account-management APIs remain unavailable so anonymous
+callers cannot plant or modify accounts.
+
 Set `server.tls_cert_file` and `server.tls_key_file`. On the first interactive
 start, `serve` prompts for the initial global administrator username, password,
 and password confirmation. For non-interactive deployment, run the one-time
@@ -318,9 +322,11 @@ database grants through the authenticated `/api/v1/admin/users` API; see
 Clients post the account password to the global HTTPS `/api/v1/auth/login` endpoint,
 then send `Authorization: Bearer <access_token>`. TCP clients obtain that token
 over HTTPS and submit it in the TLS handshake `AuthRequest`. Tokens expire after
-`auth.access_token_ttl` (default `15m`) and stop working immediately when the
-account is disabled. Database grant changes are checked on every request and
-therefore affect existing tokens immediately. See
+`auth.access_token_ttl` (default `15m`, maximum `24h`) and stop working immediately
+when the account is disabled, its password changes, or the signing key is rotated.
+Database grant changes are checked on every request and therefore affect existing
+tokens immediately. Login is bounded by request size, concurrency, and failure
+rate. The account directory is restricted to the service owner. See
 [API.md](API.md) and [the migration guide](docs/AUTH_MIGRATION.md).
 
 ```bash

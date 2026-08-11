@@ -34,6 +34,15 @@ type HTTPAuthenticator interface {
 // HTTPMiddlewareForPermission authenticates a request and enforces the
 // permission selected by its HTTP transport route.
 func HTTPMiddlewareForPermission(svc HTTPAuthenticator, permission Permission, next http.Handler) http.Handler {
+	return httpMiddleware(svc, permission, true, next)
+}
+
+// HTTPMiddlewareAuthenticated requires a valid account without imposing a role.
+func HTTPMiddlewareAuthenticated(svc HTTPAuthenticator, next http.Handler) http.Handler {
+	return httpMiddleware(svc, 0, false, next)
+}
+
+func httpMiddleware(svc HTTPAuthenticator, permission Permission, enforcePermission bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil || !svc.Enabled() {
 			next.ServeHTTP(w, r)
@@ -56,7 +65,7 @@ func HTTPMiddlewareForPermission(svc HTTPAuthenticator, permission Permission, n
 			return
 		}
 		p := Principal{UserID: rec.ID, Username: rec.Username, Role: rec.Role}
-		if !Allows(p.Role, permission) {
+		if enforcePermission && !Allows(p.Role, permission) {
 			writeForbidden(w)
 			return
 		}

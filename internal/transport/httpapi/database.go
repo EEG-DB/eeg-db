@@ -27,29 +27,27 @@ func (s *HTTPServer) databaseHandler(permission auth.Permission, handler databas
 			writeError(w, http.StatusBadRequest, "database_id is required")
 			return
 		}
-		lease, err := s.serviceResolver.AcquireHTTP(databaseID)
+		authService, err := s.serviceResolver.DatabaseAuth(databaseID)
 		if err != nil {
-			writeError(w, http.StatusNotFound, err.Error())
+			writeError(w, http.StatusServiceUnavailable, err.Error())
 			return
-		}
-		defer lease.Release()
-		services := lease.Services
-
-		scoped := &databaseScope{
-			HTTPServer: s,
-			services:   services,
-			adminJobs:  lease.AdminJobs,
 		}
 		ctx := requestctx.WithDatabaseID(r.Context(), databaseID)
 		r = r.WithContext(ctx)
-
-		if permission == 0 {
-			handler(scoped, w, r)
-			return
-		}
 		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			lease, err := s.serviceResolver.AcquireHTTP(databaseID)
+			if err != nil {
+				writeError(w, http.StatusNotFound, err.Error())
+				return
+			}
+			defer lease.Release()
+			scoped := &databaseScope{HTTPServer: s, services: lease.Services, adminJobs: lease.AdminJobs}
 			handler(scoped, w, r)
 		})
-		auth.HTTPMiddlewareForPermission(services.AuthService, permission, next).ServeHTTP(w, r)
+		if permission == 0 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		auth.HTTPMiddlewareForPermission(authService, permission, next).ServeHTTP(w, r)
 	}
 }

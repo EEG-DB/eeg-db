@@ -12,18 +12,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"golang.org/x/crypto/argon2"
 )
 
 // UserRecord is a human account. PasswordHash is deliberately never exposed.
 type UserRecord struct {
-	ID          int64                `json:"id"`
-	Username    string               `json:"username"`
-	IsAdmin     bool                 `json:"is_admin"`
-	Permissions []DatabasePermission `json:"permissions,omitempty"`
-	CreatedAt   time.Time            `json:"created_at"`
-	DisabledAt  *time.Time           `json:"disabled_at,omitempty"`
-	Role        Role                 `json:"-"`
+	ID           int64                `json:"id"`
+	Username     string               `json:"username"`
+	IsAdmin      bool                 `json:"is_admin"`
+	Permissions  []DatabasePermission `json:"permissions,omitempty"`
+	CreatedAt    time.Time            `json:"created_at"`
+	DisabledAt   *time.Time           `json:"disabled_at,omitempty"`
+	Role         Role                 `json:"-"`
+	TokenVersion int                  `json:"-"`
 }
 
 // DatabasePermission grants one global user read or write access to a database.
@@ -35,6 +37,7 @@ type DatabasePermission struct {
 var (
 	ErrUserNotFound               = errors.New("user not found")
 	ErrDatabasePermissionNotFound = errors.New("database permission not found")
+	dummyPasswordHash             = encodedPasswordHash("invalid-password-placeholder", make([]byte, 16))
 )
 
 // UserRepository persists global user accounts and the signing key for
@@ -45,18 +48,22 @@ type UserRepository interface {
 	CreateInitialAdmin(ctx context.Context, username, passwordHash string, createdAt time.Time) (int64, bool, error)
 	ListUsers(ctx context.Context) ([]UserRecord, error)
 	DisableUser(ctx context.Context, id int64, disabledAt time.Time) (disabled bool, lastAdmin bool, err error)
+	EnableUser(ctx context.Context, id int64) (bool, error)
+	UpdatePassword(ctx context.Context, id int64, passwordHash string) (bool, error)
 	SetDatabasePermission(ctx context.Context, userID int64, databaseID string, permission Role, updatedAt time.Time) error
 	RevokeDatabasePermission(ctx context.Context, userID int64, databaseID string) (bool, error)
 	DatabasePermission(ctx context.Context, userID int64, databaseID string) (Role, error)
 	DeleteDatabasePermissions(ctx context.Context, databaseID string) error
 	SessionSigningKey(ctx context.Context) ([]byte, error)
+	RotateSessionSigningKey(ctx context.Context) error
 }
 
 // AccessClaims are signed into a global access token.
 type AccessClaims struct {
-	Version   int    `json:"v"`
-	Subject   string `json:"sub"`
-	ExpiresAt int64  `json:"exp"`
+	Version      int    `json:"v"`
+	Subject      string `json:"sub"`
+	TokenVersion int    `json:"tv"`
+	ExpiresAt    int64  `json:"exp"`
 }
 
 // AccountService authenticates passwords and signs/verifies short-lived
@@ -66,6 +73,7 @@ type AccountService struct {
 	users   UserRepository
 	enabled bool
 	ttl     time.Duration
+	audit   *audit.Logger
 }
 
 const maxAccessTokenSize = 4096
@@ -78,6 +86,14 @@ func NewAccountService(users UserRepository, enabled bool, ttl time.Duration) *A
 }
 
 func (s *AccountService) Enabled() bool { return s != nil && s.enabled }
+
+func (s *AccountService) SetAuditLogger(logger *audit.Logger) { s.audit = logger }
+
+func (s *AccountService) auditEvent(action audit.Action, detail map[string]interface{}) {
+	if s != nil && s.audit != nil {
+		s.audit.Log(audit.Event{Action: action, Detail: detail})
+	}
+}
 
 func (s *AccountService) CreateUser(ctx context.Context, username, password string, isAdmin bool) (UserRecord, error) {
 	if s == nil || s.users == nil {
@@ -102,6 +118,7 @@ func (s *AccountService) CreateUser(ctx context.Context, username, password stri
 		}
 		return UserRecord{}, err
 	}
+	s.auditEvent(audit.ActionCreateUser, map[string]interface{}{"user_id": id, "username": username, "is_admin": isAdmin})
 	return UserRecord{ID: id, Username: username, IsAdmin: isAdmin, CreatedAt: createdAt}, nil
 }
 
@@ -131,6 +148,7 @@ func (s *AccountService) BootstrapAdmin(ctx context.Context, username, password 
 	if !created {
 		return UserRecord{}, fmt.Errorf("administrator account is already initialized")
 	}
+	s.auditEvent(audit.ActionCreateUser, map[string]interface{}{"user_id": id, "username": username, "is_admin": true, "bootstrap": true})
 	return UserRecord{ID: id, Username: username, IsAdmin: true, CreatedAt: createdAt}, nil
 }
 
@@ -139,15 +157,21 @@ func (s *AccountService) Login(ctx context.Context, username, password string) (
 		return "", AccessClaims{}, fmt.Errorf("authentication is disabled")
 	}
 	username = strings.TrimSpace(username)
-	rec, encoded, err := s.users.LookupUser(ctx, username)
-	if errors.Is(err, ErrUserNotFound) || err != nil || rec.DisabledAt != nil || !verifyPassword(encoded, password) {
+	rec, encoded, lookupErr := s.users.LookupUser(ctx, username)
+	if lookupErr != nil {
+		encoded = dummyPasswordHash
+	}
+	passwordValid := verifyPassword(encoded, password)
+	if lookupErr != nil || rec.DisabledAt != nil || !passwordValid {
+		s.auditEvent(audit.ActionLoginFailure, map[string]interface{}{"username": username})
 		return "", AccessClaims{}, fmt.Errorf("invalid username or password")
 	}
-	claims := AccessClaims{Version: 2, Subject: rec.Username, ExpiresAt: time.Now().UTC().Add(s.ttl).Unix()}
+	claims := AccessClaims{Version: 3, Subject: rec.Username, TokenVersion: rec.TokenVersion, ExpiresAt: time.Now().UTC().Add(s.ttl).Unix()}
 	token, err := s.sign(ctx, claims)
 	if err != nil {
 		return "", AccessClaims{}, err
 	}
+	s.auditEvent(audit.ActionLoginSuccess, map[string]interface{}{"user_id": rec.ID, "username": rec.Username})
 	return token, claims, nil
 }
 
@@ -160,7 +184,7 @@ func (s *AccountService) ValidateAccessToken(ctx context.Context, token string) 
 		return UserRecord{}, fmt.Errorf("invalid or expired access token")
 	}
 	rec, _, err := s.users.LookupUser(ctx, claims.Subject)
-	if err != nil || rec.DisabledAt != nil {
+	if err != nil || rec.DisabledAt != nil || rec.TokenVersion != claims.TokenVersion {
 		return UserRecord{}, fmt.Errorf("invalid or expired access token")
 	}
 	if rec.IsAdmin {
@@ -215,7 +239,11 @@ func (s *AccountService) SetDatabasePermission(ctx context.Context, userID int64
 	if permission != RoleRead && permission != RoleWrite {
 		return fmt.Errorf("database permission must be read or write")
 	}
-	return s.users.SetDatabasePermission(ctx, userID, databaseID, permission, time.Now().UTC())
+	if err := s.users.SetDatabasePermission(ctx, userID, databaseID, permission, time.Now().UTC()); err != nil {
+		return err
+	}
+	s.auditEvent(audit.ActionGrantPermission, map[string]interface{}{"user_id": userID, "database_id": databaseID, "permission": permission})
+	return nil
 }
 
 func (s *AccountService) RevokeDatabasePermission(ctx context.Context, userID int64, databaseID string) error {
@@ -230,6 +258,7 @@ func (s *AccountService) RevokeDatabasePermission(ctx context.Context, userID in
 	if !ok {
 		return fmt.Errorf("database permission not found")
 	}
+	s.auditEvent(audit.ActionRevokePermission, map[string]interface{}{"user_id": userID, "database_id": databaseID})
 	return nil
 }
 
@@ -248,6 +277,54 @@ func (s *AccountService) DisableUser(ctx context.Context, id int64) error {
 	if !ok {
 		return fmt.Errorf("user %d not found or already disabled", id)
 	}
+	s.auditEvent(audit.ActionDisableUser, map[string]interface{}{"user_id": id})
+	return nil
+}
+
+func (s *AccountService) EnableUser(ctx context.Context, id int64) error {
+	ok, err := s.users.EnableUser(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("user %d not found or already enabled", id)
+	}
+	s.auditEvent(audit.ActionEnableUser, map[string]interface{}{"user_id": id})
+	return nil
+}
+
+func (s *AccountService) ResetPassword(ctx context.Context, id int64, password string) error {
+	if err := validatePassword(password); err != nil {
+		return err
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	ok, err := s.users.UpdatePassword(ctx, id, hash)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("user %d not found", id)
+	}
+	s.auditEvent(audit.ActionResetPassword, map[string]interface{}{"user_id": id})
+	return nil
+}
+
+func (s *AccountService) ChangePassword(ctx context.Context, username, currentPassword, newPassword string) error {
+	rec, encoded, err := s.users.LookupUser(ctx, strings.TrimSpace(username))
+	if err != nil || rec.DisabledAt != nil || !verifyPassword(encoded, currentPassword) {
+		return fmt.Errorf("current password is invalid")
+	}
+	return s.ResetPassword(ctx, rec.ID, newPassword)
+}
+
+func (s *AccountService) RotateSessionSigningKey(ctx context.Context) error {
+	if err := s.users.RotateSessionSigningKey(ctx); err != nil {
+		return err
+	}
+	s.auditEvent(audit.ActionRotateSigningKey, nil)
 	return nil
 }
 
@@ -303,7 +380,7 @@ func (s *AccountService) verify(ctx context.Context, token string) (AccessClaims
 	}
 	var claims AccessClaims
 	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil || json.Unmarshal(payload, &claims) != nil || claims.Version != 2 || claims.Subject == "" {
+	if err != nil || json.Unmarshal(payload, &claims) != nil || claims.Version != 3 || claims.Subject == "" || claims.TokenVersion < 1 {
 		return AccessClaims{}, errors.New("invalid access token claims")
 	}
 	return claims, nil
@@ -333,8 +410,12 @@ func hashPassword(password string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
+	return encodedPasswordHash(password, salt), nil
+}
+
+func encodedPasswordHash(password string, salt []byte) string {
 	hash := argon2.IDKey([]byte(password), salt, 3, 64*1024, 2, 32)
-	return fmt.Sprintf("argon2id$v=19$m=65536,t=3,p=2$%s$%s", base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(hash)), nil
+	return fmt.Sprintf("argon2id$v=19$m=65536,t=3,p=2$%s$%s", base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(hash))
 }
 
 func verifyPassword(encoded, password string) bool {

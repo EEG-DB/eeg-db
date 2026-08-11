@@ -46,18 +46,16 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), "", protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "database_id is required", false)
 		return
 	}
-	services, release, err := s.servicesForDatabase(databaseID)
+	authService, err := s.serviceResolver.DatabaseAuth(databaseID)
 	if err != nil {
-		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, err.Error(), false)
+		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_INTERNAL, "authentication service unavailable", true)
 		return
 	}
-	defer release()
-	session := &protobufSession{TCPServer: s, services: services, databaseID: databaseID}
-
-	authService := services.AuthService
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
 	accessToken := ""
+	var authEnvelope *protocolv1.Envelope
+	var readErr error
 	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_HandshakeResponse{HandshakeResponse: &protocolv1.HandshakeResponse{
 			ServerVersion: domain.EEGDBVersion,
@@ -68,7 +66,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	}
 
 	if authRequired {
-		authEnvelope, readErr := reader.ReadEnvelope()
+		authEnvelope, readErr = reader.ReadEnvelope()
 		if readErr != nil {
 			s.logger.Warn("protobuf auth read failed", "remote", remoteAddr, "err", readErr)
 			return
@@ -88,6 +86,21 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		}
 		accessToken = authRequest.GetAccessToken()
 		role = record.Role
+	}
+	services, release, err := s.servicesForDatabase(databaseID)
+	if err != nil {
+		if authRequired {
+			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
+				Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{Authenticated: false}},
+			}))
+		} else {
+			_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, "database not found", false)
+		}
+		return
+	}
+	defer release()
+	session := &protobufSession{TCPServer: s, services: services, databaseID: databaseID}
+	if authRequired {
 		if err := s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 			Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{
 				Authenticated: true,

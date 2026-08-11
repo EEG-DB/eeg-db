@@ -11,6 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const MaxAccessTokenTTL = 24 * time.Hour
+
 // Config is the root EEGDB configuration file schema.
 type Config struct {
 	Server      ServerConfig      `yaml:"server"`
@@ -214,8 +216,8 @@ func (c *Config) validate() error {
 	if c.Auth.Enabled && (strings.TrimSpace(c.Server.TLSCertFile) == "" || strings.TrimSpace(c.Server.TLSKeyFile) == "") {
 		return fmt.Errorf("server.tls_cert_file and server.tls_key_file are required when auth is enabled")
 	}
-	if ttl, err := time.ParseDuration(c.Auth.AccessTokenTTL); err != nil || ttl <= 0 {
-		return fmt.Errorf("auth.access_token_ttl must be a positive duration")
+	if ttl, err := time.ParseDuration(c.Auth.AccessTokenTTL); err != nil || ttl <= 0 || ttl > MaxAccessTokenTTL {
+		return fmt.Errorf("auth.access_token_ttl must be a positive duration no greater than %s", MaxAccessTokenTTL)
 	}
 	if c.Storage.DataDir == "" {
 		return fmt.Errorf("storage.data_dir is required")

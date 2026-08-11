@@ -7,13 +7,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
@@ -183,63 +181,18 @@ func main() {
 		fmt.Printf("  Destination: %s\n", cmd.path)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
 	case commandUser:
-		run := func(svc *auth.AccountService) error {
-			switch cmd.userAction {
-			case userCreate:
-				password, readErr := readPasswordStdin(cmd.passwordStdin, cmd.password)
-				if readErr != nil {
-					return readErr
-				}
-				_, err := svc.BootstrapAdmin(ctx, cmd.username, password)
-				return err
-			case userList:
-				users, err := svc.ListUsers(ctx)
-				if err != nil {
-					return err
-				}
-				for _, user := range users {
-					role := "user"
-					if user.IsAdmin {
-						role = "admin"
-					}
-					fmt.Printf("%d\t%s\t%s\t%t", user.ID, user.Username, role, user.DisabledAt != nil)
-					for _, permission := range user.Permissions {
-						fmt.Printf("\t%s:%s", permission.DatabaseID, permission.Permission)
-					}
-					fmt.Println()
-				}
-				return nil
-			case userDisable:
-				id, err := strconv.ParseInt(cmd.username, 10, 64)
-				if err != nil {
-					return fmt.Errorf("user disable: invalid user ID")
-				}
-				return svc.DisableUser(ctx, id)
-			case userGrant, userRevoke:
-				id, err := strconv.ParseInt(cmd.username, 10, 64)
-				if err != nil {
-					return fmt.Errorf("user %s: invalid user ID", cmd.userAction)
-				}
-				if cmd.userAction == userGrant {
-					return svc.SetDatabasePermission(ctx, id, cmd.databaseName, auth.Role(cmd.userRole))
-				}
-				return svc.RevokeDatabasePermission(ctx, id, cmd.databaseName)
-			}
-			return fmt.Errorf("unknown user action")
+		password, err := readPasswordStdin(cmd.passwordStdin, cmd.password)
+		if err != nil {
+			log.Error("user command failed", "err", err)
+			exit(1)
 		}
-		err := withCommandServer(cfg, logFiles, func(databaseServer *server.Server) error {
-			if cmd.userAction == userGrant || cmd.userAction == userRevoke {
-				lease, acquireErr := databaseServer.AcquireDatabase(cmd.databaseName)
-				if acquireErr != nil {
-					return acquireErr
-				}
-				lease.Release()
-			}
+		err = withCommandServer(cfg, logFiles, func(databaseServer *server.Server) error {
 			svc, authErr := databaseServer.AccountAuth()
 			if authErr != nil {
 				return authErr
 			}
-			return run(svc)
+			_, authErr = svc.BootstrapAdmin(ctx, cmd.username, password)
+			return authErr
 		})
 		if err != nil {
 			log.Error("user command failed", "err", err)

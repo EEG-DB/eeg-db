@@ -24,6 +24,37 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/account/password": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Change the authenticated account password",
+                "responses": {}
+            }
+        },
+        "/api/v1/admin/auth/rotate-signing-key": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Rotate the access-token signing key",
+                "responses": {}
+            }
+        },
         "/api/v1/admin/users": {
             "get": {
                 "security": [
@@ -73,6 +104,37 @@ const docTemplate = `{
                     "auth"
                 ],
                 "summary": "Disable a global account",
+                "responses": {}
+            }
+        },
+        "/api/v1/admin/users/{userID}/enable": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Enable a disabled global account",
+                "responses": {}
+            }
+        },
+        "/api/v1/admin/users/{userID}/password": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Reset a global account password",
                 "responses": {}
             }
         },

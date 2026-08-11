@@ -93,6 +93,7 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 		"bad query timeout":     "query:\n  timeout: -1s\n",
 		"one memtable":          "storage:\n  memtable_count: 1\n",
 		"zero access token ttl": "auth:\n  access_token_ttl: 0s\n",
+		"excessive token ttl":   "auth:\n  access_token_ttl: 25h\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.yaml")

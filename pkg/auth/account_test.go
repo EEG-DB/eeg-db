@@ -1,6 +1,7 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/stretchr/testify/require"
@@ -49,7 +51,7 @@ func TestGlobalAccountLoginAndDisable(t *testing.T) {
 
 	token, claims, err := service.Login(ctx, "lab-user", "correct-password")
 	require.NoError(t, err)
-	require.Equal(t, 2, claims.Version)
+	require.Equal(t, 3, claims.Version)
 	record, err := service.ValidateAccessTokenForDatabase(ctx, token, "lab-a")
 	require.NoError(t, err)
 	require.Equal(t, auth.RoleWrite, record.Role)
@@ -101,6 +103,55 @@ func TestExpiredAccessTokenIsRejected(t *testing.T) {
 	time.Sleep(1100 * time.Millisecond)
 	_, err = service.ValidateAccessToken(ctx, token)
 	require.ErrorContains(t, err, "invalid or expired")
+}
+
+func TestPasswordAndSigningKeyChangesInvalidateTokens(t *testing.T) {
+	ctx := context.Background()
+	service := newAccountService(t, time.Minute)
+	user, err := service.CreateUser(ctx, "password-user", "original-password", false)
+	require.NoError(t, err)
+	token, _, err := service.Login(ctx, user.Username, "original-password")
+	require.NoError(t, err)
+	require.NoError(t, service.ChangePassword(ctx, user.Username, "original-password", "replacement-password"))
+	_, err = service.ValidateAccessToken(ctx, token)
+	require.ErrorContains(t, err, "invalid or expired")
+	_, _, err = service.Login(ctx, user.Username, "original-password")
+	require.Error(t, err)
+	token, _, err = service.Login(ctx, user.Username, "replacement-password")
+	require.NoError(t, err)
+	require.NoError(t, service.RotateSessionSigningKey(ctx))
+	_, err = service.ValidateAccessToken(ctx, token)
+	require.ErrorContains(t, err, "invalid or expired")
+}
+
+func TestDisabledAccountCanBeResetAndEnabled(t *testing.T) {
+	ctx := context.Background()
+	service := newAccountService(t, time.Minute)
+	user, err := service.CreateUser(ctx, "recover-user", "original-password", false)
+	require.NoError(t, err)
+	require.NoError(t, service.DisableUser(ctx, user.ID))
+	require.NoError(t, service.ResetPassword(ctx, user.ID, "replacement-password"))
+	require.NoError(t, service.EnableUser(ctx, user.ID))
+	_, _, err = service.Login(ctx, user.Username, "replacement-password")
+	require.NoError(t, err)
+}
+
+func TestAccountSecurityOperationsAreAudited(t *testing.T) {
+	ctx := context.Background()
+	store, err := meta.NewAccountStore(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	var output bytes.Buffer
+	service := auth.NewAccountService(store.UserRepository(), true, time.Minute)
+	service.SetAuditLogger(audit.NewLogger(&output))
+	user, err := service.CreateUser(ctx, "audit-user", "correct-password", false)
+	require.NoError(t, err)
+	_, _, err = service.Login(ctx, user.Username, "wrong-password")
+	require.Error(t, err)
+	require.NoError(t, service.SetDatabasePermission(ctx, user.ID, "lab", auth.RoleRead))
+	require.Contains(t, output.String(), `"action":"account_create"`)
+	require.Contains(t, output.String(), `"action":"account_login_failure"`)
+	require.Contains(t, output.String(), `"action":"account_permission_grant"`)
 }
 
 func TestCannotDisableLastAdministrator(t *testing.T) {

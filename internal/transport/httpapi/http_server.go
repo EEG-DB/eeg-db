@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -39,6 +40,8 @@ type HTTPServer struct {
 	querySem        chan struct{}
 	observability   observabilityConfig
 	httpMetrics     httpMetrics
+	loginSem        chan struct{}
+	loginLimiter    *loginAttemptLimiter
 	tlsCertFile     string
 	tlsKeyFile      string
 }
@@ -68,8 +71,10 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 			accessLogEnabled:      cfg.AccessLogEnabled,
 			accessLogIncludeQuery: cfg.AccessLogIncludeQuery,
 		},
-		tlsCertFile: cfg.TLSCertFile,
-		tlsKeyFile:  cfg.TLSKeyFile,
+		tlsCertFile:  cfg.TLSCertFile,
+		tlsKeyFile:   cfg.TLSKeyFile,
+		loginSem:     make(chan struct{}, maxConcurrentLogins),
+		loginLimiter: newLoginAttemptLimiter(),
 	}
 	if cfg.MaxQueryConcurrent > 0 {
 		s.querySem = make(chan struct{}, cfg.MaxQueryConcurrent)
@@ -90,6 +95,7 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 		Handler:      handler,
 		ReadTimeout:  readTO,
 		WriteTimeout: writeTO,
+		TLSConfig:    &tls.Config{MinVersion: tls.VersionTLS12},
 	}
 
 	return s

@@ -85,6 +85,14 @@ func (r *DatabaseServiceResolver) AcquireProcess() (application.ProcessServiceLe
 	}, nil
 }
 
+func (r *DatabaseServiceResolver) DatabaseAuth(databaseID string) (application.AccessTokenValidator, error) {
+	accountAuth, err := r.databases.AccountAuth()
+	if err != nil {
+		return nil, err
+	}
+	return accountAuth.DatabaseAuthorizer(databaseID), nil
+}
+
 func (r *DatabaseServiceResolver) ListDatabases() ([]string, error) {
 	return r.databases.ListDatabases()
 }

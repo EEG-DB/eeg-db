@@ -251,6 +251,8 @@ auth:
   enabled: false
 ```
 
+关闭认证会开放开发环境下的数据库与进程诊断接口，但账户登录和账户管理接口仍不可用，匿名调用者不能预置或修改账户。
+
 配置 `server.tls_cert_file` 和 `server.tls_key_file` 后，首次交互式启动会主动提示设置全局管理员用户名、密码和确认密码。非交互部署可在启动前执行一次性引导命令，密码只从 stdin 读取：
 
 ```bash
@@ -261,7 +263,7 @@ printf '%s\n' 'change-this-admin-password' | ./bin/eegdb user create ADMIN_NAME 
 
 服务启动后，由初始管理员通过需要管理员 token 的 `/api/v1/admin/users` 接口创建普通用户并管理逐库权限，完整示例见 [API.md](API.md)。
 
-客户端通过全局 HTTPS `/api/v1/auth/login` 提交账户密码并取得短期 token，HTTP 使用 `Authorization: Bearer <access_token>`；TCP 客户端先经 HTTPS 登录，再在 TLS 连接的 `AuthRequest` 中提交 token。token 默认 15 分钟过期；账户禁用、数据库授权变更或撤销会立即影响已有 token。迁移步骤见 [认证迁移说明](docs/AUTH_MIGRATION.md)。
+客户端通过全局 HTTPS `/api/v1/auth/login` 提交账户密码并取得短期 token，HTTP 使用 `Authorization: Bearer <access_token>`；TCP 客户端先经 HTTPS 登录，再在 TLS 连接的 `AuthRequest` 中提交 token。token 默认 15 分钟、最长 24 小时；账户禁用、密码修改、签名密钥轮换、数据库授权变更或撤销都会立即影响已有 token。登录请求受大小、并发和失败频率限制，账户目录仅允许服务账户访问。迁移步骤见 [认证迁移说明](docs/AUTH_MIGRATION.md)。
 
 ```bash
 ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/auth/login \

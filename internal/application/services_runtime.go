@@ -28,6 +28,10 @@ type HTTPAuthService interface {
 	CreateUser(ctx context.Context, username, password string, isAdmin bool) (auth.UserRecord, error)
 	ListUsers(ctx context.Context) ([]auth.UserRecord, error)
 	DisableUser(ctx context.Context, id int64) error
+	EnableUser(ctx context.Context, id int64) error
+	ResetPassword(ctx context.Context, id int64, password string) error
+	ChangePassword(ctx context.Context, username, currentPassword, newPassword string) error
+	RotateSessionSigningKey(ctx context.Context) error
 	SetDatabasePermission(ctx context.Context, userID int64, databaseID string, permission auth.Role) error
 	RevokeDatabasePermission(ctx context.Context, userID int64, databaseID string) error
 }

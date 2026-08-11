@@ -69,6 +69,7 @@ cold_storage:
 # only; HTTP and TLS TCP requests use the returned short-lived Bearer token.
 auth:
   enabled: true
+  # Short-lived access tokens; maximum 24h.
   access_token_ttl: 15m
 
 cluster:

@@ -66,9 +66,9 @@ The current TCP wire format is defined only by `proto/eegdb/v1/protocol.proto` a
 
 `pkg/server` 将持久化数据库目录与运行时句柄注册表分离。每个 Database 位于 `databases/<name>` 下，并拥有独立的 SQLite catalog、WAL 和 SSTable 树。HTTP 请求、TCP 会话和后台管理任务都要获取运行时租约；存在有效租约时拒绝删除数据库，Server 关闭时会等待租约全部释放。文件系统操作和 Database 打开/关闭 I/O 在注册表互斥锁之外执行。
 
-Global accounts, per-database permissions, and the session-signing key are stored once under `<data_dir>/accounts`, independently of database metadata. Administrators bypass database grants; ordinary users need a read or write grant for the selected database. Grants are resolved on every request rather than embedded in access tokens.
+Global accounts, per-database permissions, token versions, and the session-signing key are stored once under the owner-only `<data_dir>/accounts`, independently of database metadata. Administrators bypass database grants; ordinary users need a read or write grant for the selected database. Grants are resolved before database lookup and on every request rather than embedded in access tokens. Password reset increments the account token version; signing-key rotation invalidates every token.
 
-全局账户、逐库权限及会话签名密钥只在 `<data_dir>/accounts` 存放一份，与数据库元数据分离。管理员绕过逐库授权；普通用户必须拥有目标数据库的 read 或 write 权限。权限在每次请求时解析，不固化进 token。
+全局账户、逐库权限、token 版本及会话签名密钥只在仅属主可访问的 `<data_dir>/accounts` 存放一份，与数据库元数据分离。管理员绕过逐库授权；普通用户必须拥有目标数据库的 read 或 write 权限。系统在查找数据库前及每次请求时解析授权，不把权限固化进 token。密码重置递增账户 token 版本，签名密钥轮换使全部 token 失效。
 
 ## Storage and domain services / 存储与领域服务
 

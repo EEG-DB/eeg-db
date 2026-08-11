@@ -104,6 +104,7 @@ func Open(opts db.Options) (*Server, error) {
 		closeDone:          make(chan struct{}),
 		lifecycleListeners: make(map[uint64]func(DatabaseLifecycleEvent)),
 	}
+	s.accountAuth.SetAuditLogger(opts.AuditLogger)
 	s.cond = sync.NewCond(&s.mu)
 	exists, err := catalog.Exists(defaultDatabaseName)
 	if err != nil {

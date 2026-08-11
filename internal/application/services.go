@@ -67,5 +67,6 @@ type DatabaseServiceResolver interface {
 	AcquireHTTP(databaseID string) (HTTPServiceLease, error)
 	AcquireTCP(databaseID string) (TCPServiceLease, error)
 	AcquireProcess() (ProcessServiceLease, error)
+	DatabaseAuth(databaseID string) (AccessTokenValidator, error)
 	ListDatabases() ([]string, error)
 }

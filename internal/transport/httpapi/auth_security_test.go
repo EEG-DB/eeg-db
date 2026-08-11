@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,13 +61,27 @@ func TestHTTPSGlobalAccountLoginAndPermissions(t *testing.T) {
 		require.NoError(t, requestErr)
 		return response
 	}
+	for _, path := range []string{"/api/v1/databases/lab/studies", "/api/v1/databases/missing/studies"} {
+		response := request(http.MethodGet, path, readerToken, nil)
+		require.Equal(t, http.StatusForbidden, response.StatusCode)
+		response.Body.Close()
+	}
+	response := request(http.MethodPost, "/api/v1/admin/users", adminToken, bytes.NewBufferString(`{"username":"oversized","password":"`+strings.Repeat("x", maxAccountRequestBodyBytes)+`"}`))
+	response.Body.Close()
+	require.Equal(t, http.StatusRequestEntityTooLarge, response.StatusCode)
+	response = request(http.MethodPost, "/api/v1/admin/users", adminToken, bytes.NewBufferString(`{"username":"global-reader","password":"another-password"}`))
+	response.Body.Close()
+	require.Equal(t, http.StatusConflict, response.StatusCode)
+	response = request(http.MethodPut, "/api/v1/admin/users/999999/password", adminToken, bytes.NewBufferString(`{"password":"replacement-password"}`))
+	response.Body.Close()
+	require.Equal(t, http.StatusNotFound, response.StatusCode)
 
 	for token, status := range map[string]int{"": http.StatusUnauthorized, readerToken: http.StatusForbidden, adminToken: http.StatusOK} {
 		response := request(http.MethodGet, "/api/v1/process/admin/logging", token, nil)
 		_ = response.Body.Close()
 		require.Equal(t, status, response.StatusCode)
 	}
-	response := request(http.MethodGet, "/api/v1/process/admin/debug/pprof/goroutine?debug=1", adminToken, nil)
+	response = request(http.MethodGet, "/api/v1/process/admin/debug/pprof/goroutine?debug=1", adminToken, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
 	response = request(http.MethodGet, "/metrics", adminToken, nil)
@@ -115,13 +130,61 @@ func TestHTTPSGlobalAccountLoginAndPermissions(t *testing.T) {
 	var created auth.UserRecord
 	require.NoError(t, json.NewDecoder(response.Body).Decode(&created))
 	require.Equal(t, "new-reader", created.Username)
+	createdToken := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/auth/login", "new-reader", "new-reader-password")
+	response = request(http.MethodPut, "/api/v1/admin/users/"+jsonNumber(created.ID)+"/password", adminToken, bytes.NewBufferString(`{"password":"replacement-password"}`))
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	response = request(http.MethodGet, "/api/v1/databases/default/studies", createdToken, nil)
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusUnauthorized, response.StatusCode)
+	replacementToken := loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/auth/login", "new-reader", "replacement-password")
+	response = request(http.MethodPut, "/api/v1/account/password", replacementToken, bytes.NewBufferString(`{"current_password":"replacement-password","new_password":"final-password"}`))
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusOK, response.StatusCode)
 	response = request(http.MethodDelete, "/api/v1/admin/users/"+jsonNumber(created.ID), adminToken, nil)
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
+	response = request(http.MethodPost, "/api/v1/admin/users/"+jsonNumber(created.ID)+"/enable", adminToken, nil)
+	_ = response.Body.Close()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	_ = loginTestAccount(t, tlsServer.Client(), tlsServer.URL+"/api/v1/auth/login", "new-reader", "final-password")
 
 	response = request(http.MethodPost, "/api/v1/databases/default/auth/login", "", bytes.NewBufferString(`{"username":"global-admin","password":"global-admin-password"}`))
 	_ = response.Body.Close()
 	require.Equal(t, http.StatusNotFound, response.StatusCode)
+}
+
+func TestAccountManagementUnavailableWhenAuthenticationDisabled(t *testing.T) {
+	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir(), AuthEnabled: false})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
+	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{}, nil)
+	tlsServer := httptest.NewTLSServer(server.Handler())
+	t.Cleanup(tlsServer.Close)
+
+	for _, request := range []*http.Request{
+		mustRequest(t, http.MethodGet, tlsServer.URL+"/api/v1/admin/users", nil),
+		mustRequest(t, http.MethodPost, tlsServer.URL+"/api/v1/admin/users", bytes.NewBufferString(`{"username":"planted-admin","password":"planted-password","is_admin":true}`)),
+		mustRequest(t, http.MethodPost, tlsServer.URL+"/api/v1/auth/login", bytes.NewBufferString(`{"username":"admin","password":"password"}`)),
+	} {
+		request.Header.Set("Content-Type", "application/json")
+		response, err := tlsServer.Client().Do(request)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusServiceUnavailable, response.StatusCode)
+		response.Body.Close()
+	}
+	accountAuth, err := databaseServer.AccountAuth()
+	require.NoError(t, err)
+	users, err := accountAuth.ListUsers(context.Background())
+	require.NoError(t, err)
+	require.Empty(t, users)
+}
+
+func mustRequest(t *testing.T, method, url string, body io.Reader) *http.Request {
+	t.Helper()
+	request, err := http.NewRequest(method, url, body)
+	require.NoError(t, err)
+	return request
 }
 
 func loginTestAccount(t *testing.T, client *http.Client, url, username, password string) string {

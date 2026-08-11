@@ -38,6 +38,8 @@ auth:
   access_token_ttl: 15m
 ```
 
+`access_token_ttl` 最大为 `24h`。认证关闭时数据库接口可用于开发，但登录与账户管理接口返回 `503`，不会授予匿名账户管理权限。
+
 ```bash
 printf '%s\n' 'change-this-admin-password' | eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
 ```
@@ -69,11 +71,15 @@ curl --cacert ./tls.crt https://localhost:8080/api/v1/databases/default/studies 
 
 ```text
 POST   /api/v1/auth/login
+PUT    /api/v1/account/password
 GET    /api/v1/admin/users
 POST   /api/v1/admin/users
 DELETE /api/v1/admin/users/{userID}
+POST   /api/v1/admin/users/{userID}/enable
+PUT    /api/v1/admin/users/{userID}/password
 PUT    /api/v1/admin/users/{userID}/permissions/{databaseID}
 DELETE /api/v1/admin/users/{userID}/permissions/{databaseID}
+POST   /api/v1/admin/auth/rotate-signing-key
 GET    /api/v1/process/admin/logging
 GET    /api/v1/process/admin/debug/pprof/
 GET    /metrics
@@ -92,6 +98,32 @@ curl --fail --cacert ./tls.crt -X PUT \
   -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
   -d '{"permission":"read"}'
 ```
+
+账户自行修改密码时必须提交当前密码；管理员可重置密码、恢复已禁用账户。改密或重置会立即使该账户的旧 token 失效：
+
+```bash
+curl --fail --cacert ./tls.crt -X PUT https://localhost:8080/api/v1/account/password \
+  -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"current_password":"old-password","new_password":"new-secure-password"}'
+
+curl --fail --cacert ./tls.crt -X PUT \
+  "https://localhost:8080/api/v1/admin/users/$USER_ID/password" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"password":"replacement-password"}'
+curl --fail --cacert ./tls.crt -X POST \
+  "https://localhost:8080/api/v1/admin/users/$USER_ID/enable" \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+紧急情况下，管理员可轮换签名密钥，使当前服务签发的所有 token 立即失效；调用成功后管理员也必须重新登录：
+
+```bash
+curl --fail --cacert ./tls.crt -X POST \
+  https://localhost:8080/api/v1/admin/auth/rotate-signing-key \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+登录和账户 JSON 请求体上限为 8 KiB。登录最多并发执行 4 次 Argon2id 校验；同一来源 IP 或用户名一分钟内连续失败 5 次后返回 `429`。
 
 **TCP**
 

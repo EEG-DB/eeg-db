@@ -218,34 +218,40 @@ func ensureServerAuthReady(ctx context.Context, databaseServer *server.Server, i
 
 func promptInitialAdmin(ctx context.Context, service *auth.AccountService, input io.Reader, output io.Writer, readPassword func() ([]byte, error)) error {
 	fmt.Fprintln(output, "No administrator account exists. Create the initial global administrator.")
-	fmt.Fprint(output, "Administrator username [admin]: ")
-	username, err := bufio.NewReader(input).ReadString('\n')
-	if err != nil && len(username) == 0 {
-		return fmt.Errorf("read administrator username: %w", err)
+	reader := bufio.NewReader(input)
+	for attempt := 1; attempt <= 3; attempt++ {
+		fmt.Fprint(output, "Administrator username [admin]: ")
+		username, err := reader.ReadString('\n')
+		if err != nil && len(username) == 0 {
+			return fmt.Errorf("read administrator username: %w", err)
+		}
+		username = strings.TrimSpace(username)
+		if username == "" {
+			username = "admin"
+		}
+		fmt.Fprint(output, "Administrator password: ")
+		password, err := readPassword()
+		fmt.Fprintln(output)
+		if err != nil {
+			return fmt.Errorf("read administrator password: %w", err)
+		}
+		fmt.Fprint(output, "Confirm administrator password: ")
+		confirmation, err := readPassword()
+		fmt.Fprintln(output)
+		if err != nil {
+			return fmt.Errorf("confirm administrator password: %w", err)
+		}
+		if string(password) != string(confirmation) {
+			fmt.Fprintln(output, "Administrator passwords do not match; try again.")
+			continue
+		}
+		admin, err := service.BootstrapAdmin(ctx, username, string(password))
+		if err != nil {
+			fmt.Fprintf(output, "Administrator setup failed: %v\n", err)
+			continue
+		}
+		fmt.Fprintf(output, "Administrator %q created.\n", admin.Username)
+		return nil
 	}
-	username = strings.TrimSpace(username)
-	if username == "" {
-		username = "admin"
-	}
-	fmt.Fprint(output, "Administrator password: ")
-	password, err := readPassword()
-	fmt.Fprintln(output)
-	if err != nil {
-		return fmt.Errorf("read administrator password: %w", err)
-	}
-	fmt.Fprint(output, "Confirm administrator password: ")
-	confirmation, err := readPassword()
-	fmt.Fprintln(output)
-	if err != nil {
-		return fmt.Errorf("confirm administrator password: %w", err)
-	}
-	if string(password) != string(confirmation) {
-		return fmt.Errorf("administrator passwords do not match")
-	}
-	admin, err := service.BootstrapAdmin(ctx, username, string(password))
-	if err != nil {
-		return fmt.Errorf("create initial administrator: %w", err)
-	}
-	fmt.Fprintf(output, "Administrator %q created.\n", admin.Username)
-	return nil
+	return fmt.Errorf("administrator setup failed after 3 attempts")
 }

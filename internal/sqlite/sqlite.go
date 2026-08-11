@@ -22,6 +22,7 @@ type Options struct {
 	BusyTimeout  time.Duration
 	MaxOpenConns int
 	MaxIdleConns int
+	ForeignKeys  bool
 }
 
 // Handle owns one SQLite connection pool and coordinates writes with
@@ -69,6 +70,9 @@ func connectionString(path string, options Options) string {
 	params.Add("_pragma", "journal_mode(WAL)")
 	params.Add("_pragma", "synchronous(NORMAL)")
 	params.Add("_pragma", "busy_timeout("+strconv.FormatInt(options.BusyTimeout.Milliseconds(), 10)+")")
+	if options.ForeignKeys {
+		params.Add("_pragma", "foreign_keys(1)")
+	}
 	return (&url.URL{
 		Scheme:   "file",
 		Path:     filepath.ToSlash(absolutePath),

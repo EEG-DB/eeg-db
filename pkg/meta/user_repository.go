@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+	token_version INTEGER NOT NULL DEFAULT 1 CHECK (token_version > 0),
     created_at TEXT NOT NULL,
     disabled_at TEXT
 );
@@ -36,10 +37,19 @@ CREATE INDEX IF NOT EXISTS idx_database_permissions_database ON database_permiss
 CREATE TABLE IF NOT EXISTS auth_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
+const accountSchemaVersion = 2
+
 type userRepository struct{ db *sqliteinfra.Handle }
 
 func initializeAccountSchema(ctx context.Context, db *sqliteinfra.Handle) error {
 	return db.Update(ctx, func(tx *sql.Tx) error {
+		var schemaVersion int
+		if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&schemaVersion); err != nil {
+			return err
+		}
+		if schemaVersion > accountSchemaVersion {
+			return fmt.Errorf("unsupported account schema version %d", schemaVersion)
+		}
 		rows, err := tx.QueryContext(ctx, `PRAGMA table_info(users)`)
 		if err != nil {
 			return err
@@ -60,7 +70,15 @@ func initializeAccountSchema(ctx context.Context, db *sqliteinfra.Handle) error 
 			return err
 		}
 		if len(columns) == 0 || columns["is_admin"] {
-			_, err = tx.ExecContext(ctx, userSchema)
+			if _, err = tx.ExecContext(ctx, userSchema); err != nil {
+				return err
+			}
+			if len(columns) != 0 && !columns["token_version"] {
+				if _, err = tx.ExecContext(ctx, `ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1 CHECK (token_version > 0)`); err != nil {
+					return err
+				}
+			}
+			_, err = tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, accountSchemaVersion))
 			return err
 		}
 		if !columns["role"] {
@@ -79,7 +97,10 @@ FROM users_legacy_role;
 DROP TABLE users_legacy_role;`); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, userSchema)
+		if _, err = tx.ExecContext(ctx, userSchema); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, accountSchemaVersion))
 		return err
 	})
 }
@@ -90,7 +111,7 @@ func (r *userRepository) LookupUser(ctx context.Context, username string) (auth.
 	var rec auth.UserRecord
 	var hash, created string
 	var disabled sql.NullString
-	err := r.db.QueryRowContext(ctx, `SELECT id, username, password_hash, is_admin, created_at, disabled_at FROM users WHERE username = ?`, username).Scan(&rec.ID, &rec.Username, &hash, &rec.IsAdmin, &created, &disabled)
+	err := r.db.QueryRowContext(ctx, `SELECT id, username, password_hash, is_admin, token_version, created_at, disabled_at FROM users WHERE username = ?`, username).Scan(&rec.ID, &rec.Username, &hash, &rec.IsAdmin, &rec.TokenVersion, &created, &disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.UserRecord{}, "", auth.ErrUserNotFound
 	}
@@ -207,6 +228,32 @@ func (r *userRepository) DisableUser(ctx context.Context, id int64, disabledAt t
 	return n > 0, lastAdmin, err
 }
 
+func (r *userRepository) EnableUser(ctx context.Context, id int64) (bool, error) {
+	var affected int64
+	err := r.db.Update(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL, token_version = token_version + 1 WHERE id = ? AND disabled_at IS NOT NULL`, id)
+		if err != nil {
+			return err
+		}
+		affected, err = result.RowsAffected()
+		return err
+	})
+	return affected > 0, err
+}
+
+func (r *userRepository) UpdatePassword(ctx context.Context, id int64, hash string) (bool, error) {
+	var affected int64
+	err := r.db.Update(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?`, hash, id)
+		if err != nil {
+			return err
+		}
+		affected, err = result.RowsAffected()
+		return err
+	})
+	return affected > 0, err
+}
+
 func (r *userRepository) SetDatabasePermission(ctx context.Context, userID int64, databaseID string, permission auth.Role, updatedAt time.Time) error {
 	return r.db.Update(ctx, func(tx *sql.Tx) error {
 		var isAdmin bool
@@ -301,4 +348,16 @@ func (r *userRepository) SessionSigningKey(ctx context.Context) ([]byte, error) 
 		return nil, fmt.Errorf("invalid session signing key")
 	}
 	return key, nil
+}
+
+func (r *userRepository) RotateSessionSigningKey(ctx context.Context) error {
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return err
+	}
+	encoded := hex.EncodeToString(key)
+	return r.db.Update(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO auth_settings(key, value) VALUES ('session_signing_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, encoded)
+		return err
+	})
 }

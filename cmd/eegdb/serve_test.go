@@ -53,11 +53,15 @@ func TestPromptInitialAdminRejectsPasswordMismatch(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	accountAuth, err := databaseServer.AccountAuth()
 	require.NoError(t, err)
-	passwords := [][]byte{[]byte("secure-password"), []byte("different-password")}
-	err = promptInitialAdmin(context.Background(), accountAuth, bytes.NewBufferString("admin\n"), &bytes.Buffer{}, func() ([]byte, error) {
+	passwords := [][]byte{
+		[]byte("secure-password"), []byte("different-password"),
+		[]byte("secure-password"), []byte("different-password"),
+		[]byte("secure-password"), []byte("different-password"),
+	}
+	err = promptInitialAdmin(context.Background(), accountAuth, bytes.NewBufferString("admin\nadmin\nadmin\n"), &bytes.Buffer{}, func() ([]byte, error) {
 		password := passwords[0]
 		passwords = passwords[1:]
 		return password, nil
 	})
-	require.ErrorContains(t, err, "do not match")
+	require.ErrorContains(t, err, "after 3 attempts")
 }

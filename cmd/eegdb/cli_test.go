@@ -85,8 +85,6 @@ func TestParseCLICommands(t *testing.T) {
 			args: []string{"user", "create", "root-admin", "--password-stdin"},
 			want: cliCommand{kind: commandUser, userAction: userCreate, username: "root-admin", userRole: "admin", password: "-", passwordStdin: true},
 		},
-		{name: "user list", args: []string{"user", "list"}, want: cliCommand{kind: commandUser, userAction: userList}},
-		{name: "user disable", args: []string{"user", "disable", "42"}, want: cliCommand{kind: commandUser, userAction: userDisable, username: "42"}},
 		{
 			name: "database create",
 			args: []string{"database", "create", "lab"},
@@ -116,23 +114,15 @@ func TestParseCLICommands(t *testing.T) {
 }
 
 func TestParseCLIUserDatabasePermissions(t *testing.T) {
-	global, err := parseCLI([]string{"user", "list"}, func(string) string { return "" })
-	require.NoError(t, err)
-	assert.False(t, global.databaseSet)
-
-	_, err = parseCLI([]string{"--database", "lab", "user", "list"}, func(string) string { return "" })
-	require.ErrorContains(t, err, "only valid")
-
-	grant, err := parseCLI([]string{"--database", "lab", "user", "grant", "42", "--role", "write"}, func(string) string { return "" })
-	require.NoError(t, err)
-	assert.Equal(t, userGrant, grant.userAction)
-	assert.Equal(t, "42", grant.username)
-	assert.Equal(t, "write", grant.userRole)
-	assert.Equal(t, "lab", grant.databaseName)
-
-	revoke, err := parseCLI([]string{"--database", "lab", "user", "revoke", "42"}, func(string) string { return "" })
-	require.NoError(t, err)
-	assert.Equal(t, userRevoke, revoke.userAction)
+	for _, args := range [][]string{
+		{"user", "list"},
+		{"user", "disable", "42"},
+		{"--database", "lab", "user", "grant", "42", "--role", "write"},
+		{"--database", "lab", "user", "revoke", "42"},
+	} {
+		_, err := parseCLI(args, func(string) string { return "" })
+		require.Error(t, err)
+	}
 }
 
 func TestParseCLIRejectsInvalidArguments(t *testing.T) {
