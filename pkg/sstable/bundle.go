@@ -186,6 +186,36 @@ func (w *Writer) tryBuildGraphRice(indices []int, chunks []domain.ColumnChunk) (
 	}
 }
 
+func (w *Writer) tryBuildGraphZstd(indices []int, chunks []domain.ColumnChunk) ([]byte, []uint16, uint8, error) {
+	if len(indices) < 2 {
+		return nil, nil, 0, fmt.Errorf("bundle: need >=2 channels")
+	}
+	ref := chunks[indices[0]]
+	dataType := ref.DataType
+	rate := w.sampleRateForChannel(ref.ChannelID)
+	ids := make([]uint16, len(indices))
+	switch dataType {
+	case domain.DataTypeADC_RAW_INT16:
+		chData := make([][]int16, len(indices))
+		for j, idx := range indices {
+			ids[j] = chunks[idx].ChannelID
+			chData[j] = chunks[idx].Samples
+		}
+		blob, err := eegcodec.EncodeGraphZstdInt16(chData, ids, rate)
+		return blob, ids, dataType, err
+	case domain.DataTypeADC_RAW_INT24:
+		chData := make([][]int32, len(indices))
+		for j, idx := range indices {
+			ids[j] = chunks[idx].ChannelID
+			chData[j] = chunks[idx].Samples24
+		}
+		blob, err := eegcodec.EncodeGraphZstdInt24(chData, ids, rate)
+		return blob, ids, dataType, err
+	default:
+		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
+	}
+}
+
 type bundleCandidate struct {
 	payload []byte
 	ids     []uint16
@@ -215,6 +245,9 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelFLAC})
 		}
 		if w.blockCodec == eegcodec.BlockCodecBest {
+			if payload, ids, _, err := w.tryBuildGraphZstd(bundleIdx, chunks); err == nil {
+				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressGraphZstd})
+			}
 			if payload, ids, _, err := w.tryBuildMCRice(bundleIdx, chunks); err == nil {
 				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelRice})
 			}
@@ -374,7 +407,9 @@ func extractBlockBundle(blockData []byte, hdr BlockHeader) ([]byte, int, error) 
 	if _, err := eegcodec.ParseMCFB(bundle); err != nil {
 		if _, riceErr := eegcodec.ParseMCRice(bundle); riceErr != nil {
 			if _, graphErr := eegcodec.ParseGraphRice(bundle); graphErr != nil {
-				return nil, 0, err
+				if _, zstdErr := eegcodec.ParseGraphZstd(bundle); zstdErr != nil {
+					return nil, 0, fmt.Errorf("bundle: unsupported or invalid payload: mcfb=%v mcrb=%v grrb=%v gzrb=%v", err, riceErr, graphErr, zstdErr)
+				}
 			}
 		}
 	}

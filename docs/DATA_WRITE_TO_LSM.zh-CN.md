@@ -417,6 +417,8 @@ Writer 会比较独立 Chunk 总大小与候选 bundle 总大小：
 - Multi-Channel FLAC；
 - Multi-Channel Predictive Rice（`best`）；
 - Graph Rice，即自适应选择父通道后编码残差（`best`）。
+- Graph Zstd：比较空间图预测与纯时间二阶预测，按 4 秒 Segment 独立压缩；首段作为
+  后续 Segment 的共享字典，使范围读取最多额外解压首段，同时保留跨段上下文收益（`best`）。
 
 只有 bundle 加上每通道引用描述仍然更小时才采用。每个 Chunk 保留自己的 Channel Header，但数据区改为指向共享 Bundle Payload，因此仍能按单通道范围读取。
 

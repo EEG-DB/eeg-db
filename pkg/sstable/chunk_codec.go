@@ -286,6 +286,8 @@ func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte
 			samples, err = eegcodec.DecodeMCRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		case domain.CompressGraphRice:
 			samples, err = eegcodec.DecodeGraphRiceInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		case domain.CompressGraphZstd:
+			samples, err = eegcodec.DecodeGraphZstdInt16Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		default:
 			return chunk, fmt.Errorf("bundle decode unsupported algo %d for int16", header.CompressAlgo)
 		}
@@ -302,6 +304,8 @@ func decodeBundleChunkPayload(header ChunkHeader, descWire []byte, bundle []byte
 			samples, err = eegcodec.DecodeMCRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		case domain.CompressGraphRice:
 			samples, err = eegcodec.DecodeGraphRiceInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
+		case domain.CompressGraphZstd:
+			samples, err = eegcodec.DecodeGraphZstdInt24Channel(bundle, int(desc.ChannelIndex), sampleStart, sampleEnd)
 		default:
 			return chunk, fmt.Errorf("bundle decode unsupported algo %d for int24", header.CompressAlgo)
 		}
