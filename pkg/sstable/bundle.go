@@ -222,16 +222,27 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 	bundleMembers := make(map[int]bundleMemberRef)
 	if w.lossyCodec == eegcodec.LossyCodecNone && bundleCodecEnabled(w.blockCodec) {
 		for _, group := range bundleEligibleGroups(chunks, w.channels) {
+			choiceKey := makeBundleChoiceKey(group, chunks, w.channels)
+			profile := profileBundle(group, chunks)
+			choice, known := w.smartBundles[choiceKey]
+			explore := w.blockCodec != eegcodec.BlockCodecBest || !known ||
+				choice.uses%smartExploreInterval == 0 || profileDrifted(choice.profile, profile)
 			candidates := make([]bundleCandidate, 0, 3)
-			if payload, ids, _, err := w.tryBuildMCFB(group, chunks); err == nil {
-				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelFLAC})
+			if explore || choice.algo == domain.CompressMultiChannelFLAC {
+				if payload, ids, _, err := w.tryBuildMCFB(group, chunks); err == nil {
+					candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelFLAC})
+				}
 			}
 			if w.blockCodec == eegcodec.BlockCodecBest {
-				if payload, ids, _, err := w.tryBuildMCRice(group, chunks); err == nil {
-					candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelRice})
+				if explore || choice.algo == domain.CompressMultiChannelRice {
+					if payload, ids, _, err := w.tryBuildMCRice(group, chunks); err == nil {
+						candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelRice})
+					}
 				}
-				if payload, ids, _, err := w.tryBuildGraphRice(group, chunks); err == nil {
-					candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressGraphRice})
+				if explore || choice.algo == domain.CompressGraphRice {
+					if payload, ids, _, err := w.tryBuildGraphRice(group, chunks); err == nil {
+						candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressGraphRice})
+					}
 				}
 			}
 			separateGroupBytes := 0
@@ -255,6 +266,18 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					bundleMembers[chunkIndex] = bundleMemberRef{bundleIndex: bundleIndex, memberIndex: memberIndex}
 				}
 			}
+			choice.uses++
+			winner := uint8(0)
+			if best != nil {
+				winner = best.algo
+			}
+			if explore || !known || winner != choice.algo {
+				choice.algo = winner
+				choice.profile = profile
+			} else {
+				choice.profile = blendProfile(choice.profile, profile)
+			}
+			w.smartBundles[choiceKey] = choice
 		}
 	}
 	useBundle := len(bundles) > 0

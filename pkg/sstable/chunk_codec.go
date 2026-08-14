@@ -124,6 +124,30 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 	return compressed, algo, numSamples, uncompressedSize, nil
 }
 
+func encodeChunkPayloadPreferred(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, preferred uint8, reuse bool) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
+	if !reuse || codec != eegcodec.BlockCodecBest || lossy != eegcodec.LossyCodecNone {
+		return encodeChunkPayload(chunk, codec, sampleRate, unit, lossy, lossyParams)
+	}
+	switch chunk.DataType {
+	case domain.DataTypeADC_RAW_INT16:
+		compressed, algo, err = eegcodec.EncodeInt16SamplesPreferred(chunk.Samples, preferred, sampleRate)
+		numSamples = uint32(len(chunk.Samples))
+		uncompressedSize = numSamples * 2
+	case domain.DataTypeADC_RAW_INT24:
+		if preferred == domain.CompressFrameBitPack {
+			compressed, err = eegcodec.FrameBitPackCompressInt32(chunk.Samples24)
+			algo = domain.CompressFrameBitPack
+		} else {
+			compressed, algo, err = eegcodec.EncodeInt32SamplesPreferred(chunk.Samples24, preferred, sampleRate)
+		}
+		numSamples = uint32(len(chunk.Samples24))
+		uncompressedSize = numSamples * 3
+	default:
+		return encodeChunkPayload(chunk, codec, sampleRate, unit, lossy, lossyParams)
+	}
+	return compressed, algo, numSamples, uncompressedSize, err
+}
+
 func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, sampleEnd int) (domain.ColumnChunk, error) {
 	chunk := domain.ColumnChunk{
 		ChannelID: header.ChannelID,

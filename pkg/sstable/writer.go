@@ -28,6 +28,8 @@ type Writer struct {
 	blockCodec       eegcodec.BlockCodec
 	lossyCodec       eegcodec.LossyCodec
 	lossyParams      eegcodec.LossyParams
+	smartChunks      map[uint16]smartChunkChoice
+	smartBundles     map[bundleChoiceKey]smartBundleChoice
 }
 
 // NewWriter creates a new SSTable writer with best-effort block compression (import default).
@@ -70,6 +72,8 @@ func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, 
 		blockCodec:     codec,
 		lossyCodec:     lossy,
 		lossyParams:    params,
+		smartChunks:    make(map[uint16]smartChunkChoice),
+		smartBundles:   make(map[bundleChoiceKey]smartBundleChoice),
 	}
 	w.header.MinSampleIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 
@@ -252,12 +256,23 @@ func (w *Writer) WriteBlock(windowStartOffsetUS int64, chunks []domain.ColumnChu
 }
 
 func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, error) {
-	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayload(
-		chunk, w.blockCodec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams,
+	codec := w.blockCodec
+	preferred, reuse := w.preferredChunkAlgorithm(chunk)
+	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayloadPreferred(
+		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, preferred, reuse,
 	)
+	if err != nil && reuse {
+		// A stale or unsupported hint must never make a write fail. Fall back to
+		// exhaustive Best and refresh the choice.
+		compressed, algo, numSamples, uncompressedSize, err = encodeChunkPayload(
+			chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams,
+		)
+		reuse = false
+	}
 	if err != nil {
 		return nil, nil, err
 	}
+	w.observeChunkAlgorithm(chunk, algo, reuse)
 
 	// Store the chunk's sample offset relative to this channel's first sample in
 	// the storage window so mixed-rate or sparse data can recover StartIndex.
