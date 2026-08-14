@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
@@ -362,11 +363,6 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 		return nil, fmt.Errorf("block CRC mismatch")
 	}
 
-	bundleData, _, err := extractBlockBundle(blockData, bh)
-	if err != nil {
-		return nil, fmt.Errorf("parse bundle: %w", err)
-	}
-
 	offset := uint32(BlockHeaderSize) + uint32(bh.ChunkBitmapBytes)
 	footerSize := uint32(8)
 	for i := uint32(0); i < bh.NumChunks; i++ {
@@ -416,11 +412,17 @@ func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, cha
 			}
 
 			var chunk domain.ColumnChunk
+			var err error
 			if ch.CompressAlgo == domain.CompressMultiChannelFLAC || ch.CompressAlgo == domain.CompressMultiChannelRice || ch.CompressAlgo == domain.CompressGraphRice {
-				if len(bundleData) == 0 {
-					return nil, fmt.Errorf("bundle chunk without bundle payload")
-				}
 				compressed := blockData[chunkDataStart:chunkDataEnd]
+				desc, parseErr := eegcodec.ParseBundleChannelDesc(compressed)
+				if parseErr != nil {
+					return nil, fmt.Errorf("parse bundle reference: %w", parseErr)
+				}
+				bundleData, bundleErr := extractBlockBundleAt(blockData, bh, desc.BundleDataOffset)
+				if bundleErr != nil {
+					return nil, fmt.Errorf("parse bundle: %w", bundleErr)
+				}
 				chunk, err = decodeBundleChunkPayload(ch, compressed, bundleData, sampleStart, sampleEnd)
 			} else {
 				compressed := blockData[chunkDataStart:chunkDataEnd]

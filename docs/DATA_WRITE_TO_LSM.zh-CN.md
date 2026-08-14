@@ -253,10 +253,10 @@ typed samples
 
 | 数据类型 | 单通道编码 | 可选二级/候选策略 |
 | --- | --- | --- |
-| ADC `int16` | 分段 Delta+BitPack | LZ4、Zstd；`best` 还比较 Predictive Rice、FLAC、WavPack |
+| ADC `int16` | 分段 Delta+BitPack | LZ4、Zstd；`best` 还比较 Predictive Rice、AdaptivePCM、FLAC、WavPack |
 | ADC RAW `int24` | 在 `int32` 宿主中编码，落盘未压缩大小按 3 B/样本计算；分段 Delta+BitPack | 与 `int16` 相同，并额外比较 FrameBitPack |
 | `float32` | Gorilla XOR | LZ4 或 Zstd；可选固定 µV 步长量化 |
-| `float64` | Gorilla XOR | LZ4 或 Zstd |
+| `float64` | Gorilla XOR | LZ4 或 Zstd；可选固定 µV 步长量化 |
 | `int64` | Delta-of-Delta + Simple8b | LZ4 或 Zstd |
 | Event Chunk | 字典/RLE | LZ4 或 Zstd；但当前业务事件实际写入 SQLite |
 
@@ -428,7 +428,7 @@ Writer 会比较独立 Chunk 总大小与候选 bundle 总大小：
 - `dct`：DCT-II 后保留部分系数，适用于 `int16/int24`；
 - `uv1`、`uv0.1`、`uv0.01`、`uv0.001`：按指定 µV 步长量化 `float32`。
 
-启用有损模式会关闭跨通道 bundle。默认是 `none`，即全链路无损。
+启用有损模式会关闭跨通道 bundle。UV 量化只接受 `FLOAT32/FLOAT64` 导联；整数 ADC 导联不能使用 UV 模式。默认是 `none`，即全链路无损。
 
 ## 7. LSM 各层如何存储
 

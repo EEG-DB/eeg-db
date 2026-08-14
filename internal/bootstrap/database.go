@@ -46,6 +46,10 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
+	compactL2Codec, err := blockCodec(cfg.Storage.CompactL2BlockCodec, eegcodec.BlockCodecBest, "storage.compact_l2_block_codec")
+	if err != nil {
+		return db.Options{}, err
+	}
 	lossyCodec, lossyParams, err := lossyCodec(cfg.Storage.ImportLossyCodec)
 	if err != nil {
 		return db.Options{}, fmt.Errorf("storage.import_lossy_codec: %w", err)
@@ -77,6 +81,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		FlushBlockCodec:          flushCodec,
 		ImportBlockCodec:         importCodec,
 		CompactBlockCodec:        compactCodec,
+		CompactL2BlockCodec:      compactL2Codec,
 		CompactionTargetFileSize: cfg.Storage.CompactionTargetFileSize,
 		ImportLossyCodec:         lossyCodec,
 		ImportLossyParams:        lossyParams,

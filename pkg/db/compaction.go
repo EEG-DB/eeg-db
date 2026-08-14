@@ -87,7 +87,11 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, s
 		}
 		ref.FilePath = path
 	}
-	result, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), m.compactBlockCodec, m.compactionTargetFileSize)
+	codec := m.compactBlockCodec
+	if sourceLevel >= 1 {
+		codec = m.compactL2BlockCodec
+	}
+	result, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), codec, m.compactionTargetFileSize)
 	if err != nil {
 		return err
 	}

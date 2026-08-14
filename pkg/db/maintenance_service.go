@@ -27,6 +27,7 @@ type Maintenance struct {
 	gcGracePeriod            time.Duration
 	retentionDays            int
 	compactBlockCodec        eegcodec.BlockCodec
+	compactL2BlockCodec      eegcodec.BlockCodec
 	compactionTargetFileSize int64
 	flushMemTable            func(context.Context, string) error
 	deleteStudy              func(context.Context, string) error

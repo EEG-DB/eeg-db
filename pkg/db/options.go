@@ -28,6 +28,7 @@ type Options struct {
 	ImportLossyCodec         eegcodec.LossyCodec // EDF/TCP import lossy (none|dwt|dct|uv*)
 	ImportLossyParams        eegcodec.LossyParams
 	CompactBlockCodec        eegcodec.BlockCodec // L0→L1 compaction (default Zstd)
+	CompactL2BlockCodec      eegcodec.BlockCodec // L1→L2 archival compaction (default Best)
 	CompactionTargetFileSize int64               // split compacted SSTables near this size
 	SegmentDurationSec       float64             // delta+bitpack window in seconds (default 1s)
 	RingBufferWindowMs       int                 // multi-channel align window (0 = disabled)
@@ -55,6 +56,7 @@ func DefaultOptions() Options {
 		ImportLossyCodec:         eegcodec.LossyCodecNone,
 		ImportLossyParams:        eegcodec.DefaultLossyParams(),
 		CompactBlockCodec:        eegcodec.BlockCodecZstd,
+		CompactL2BlockCodec:      eegcodec.BlockCodecBest,
 		CompactionTargetFileSize: domain.DefaultCompactionTargetFileSize,
 		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
 		AuthTokenTTL:             15 * time.Minute,

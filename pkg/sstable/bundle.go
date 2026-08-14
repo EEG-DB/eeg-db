@@ -3,6 +3,7 @@ package sstable
 import (
 	"fmt"
 	"hash/crc32"
+	"math"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -40,42 +41,45 @@ func (w *Writer) encodeChunksSeparate(windowStartOffsetUS int64, chunks []domain
 	return out, nil
 }
 
-func bundleEligibleIndices(chunks []domain.ColumnChunk, channels []domain.ChannelDef) []int {
-	if len(chunks) < 2 {
-		return nil
-	}
-	var indices []int
-	var refType uint8
-	var refCount int
-	var refStart uint64
-	var refRate float64
+type bundleGroupKey struct {
+	dataType uint8
+	count    int
+	start    uint64
+	rateBits uint64
+}
 
-	for i, ch := range chunks {
-		if ch.DataType != domain.DataTypeADC_RAW_INT16 && ch.DataType != domain.DataTypeADC_RAW_INT24 {
+// bundleEligibleGroups returns every aligned sampling cohort, rather than only
+// the cohort matching the first signal. This lets EEG/EOG/status channels with
+// different rates form independent bundles inside the same physical block.
+func bundleEligibleGroups(chunks []domain.ColumnChunk, channels []domain.ChannelDef) [][]int {
+	groups := make(map[bundleGroupKey][]int)
+	order := make([]bundleGroupKey, 0)
+	for index, chunk := range chunks {
+		if chunk.DataType != domain.DataTypeADC_RAW_INT16 && chunk.DataType != domain.DataTypeADC_RAW_INT24 {
 			continue
 		}
-		n := domain.ColumnChunkCount(ch)
-		if n == 0 {
+		count := domain.ColumnChunkCount(chunk)
+		if count == 0 {
 			continue
 		}
-		rate := sampleRateForChannelDef(channels, ch.ChannelID)
-		if len(indices) == 0 {
-			refType = ch.DataType
-			refCount = n
-			refStart = ch.StartIndex
-			refRate = rate
-			indices = append(indices, i)
-			continue
+		key := bundleGroupKey{
+			dataType: chunk.DataType,
+			count:    count,
+			start:    chunk.StartIndex,
+			rateBits: math.Float64bits(sampleRateForChannelDef(channels, chunk.ChannelID)),
 		}
-		if ch.DataType != refType || n != refCount || ch.StartIndex != refStart || rate != refRate {
-			continue
+		if _, exists := groups[key]; !exists {
+			order = append(order, key)
 		}
-		indices = append(indices, i)
+		groups[key] = append(groups[key], index)
 	}
-	if len(indices) < 2 {
-		return nil
+	out := make([][]int, 0, len(order))
+	for _, key := range order {
+		if len(groups[key]) >= 2 {
+			out = append(out, groups[key])
+		}
 	}
-	return indices
+	return out
 }
 
 func sampleRateForChannelDef(channels []domain.ChannelDef, channelID uint16) float64 {
@@ -192,6 +196,17 @@ type bundleCandidate struct {
 	algo    uint8
 }
 
+type selectedBundle struct {
+	payload []byte
+	algo    uint8
+	members []int
+}
+
+type bundleMemberRef struct {
+	bundleIndex int
+	memberIndex int
+}
+
 func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.ColumnChunk) ([]byte, bool, error) {
 	separate, err := w.encodeChunksSeparate(windowStartOffsetUS, chunks)
 	if err != nil {
@@ -203,52 +218,46 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 		separateTotal += ec.totalBytes
 	}
 
-	bundleIdx := bundleEligibleIndices(chunks, w.channels)
-	useBundle := false
-	var bundlePayload []byte
-	var selectedBundleAlgo uint8
-	bundleMember := map[int]int{} // chunk index -> bundle channel index
-
-	if w.lossyCodec == eegcodec.LossyCodecNone && bundleCodecEnabled(w.blockCodec) && len(bundleIdx) >= 2 {
-		var candidates []bundleCandidate
-		if payload, ids, _, err := w.tryBuildMCFB(bundleIdx, chunks); err == nil {
-			candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelFLAC})
-		}
-		if w.blockCodec == eegcodec.BlockCodecBest {
-			if payload, ids, _, err := w.tryBuildMCRice(bundleIdx, chunks); err == nil {
-				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelRice})
+	var bundles []selectedBundle
+	bundleMembers := make(map[int]bundleMemberRef)
+	if w.lossyCodec == eegcodec.LossyCodecNone && bundleCodecEnabled(w.blockCodec) {
+		for _, group := range bundleEligibleGroups(chunks, w.channels) {
+			candidates := make([]bundleCandidate, 0, 3)
+			if payload, ids, _, err := w.tryBuildMCFB(group, chunks); err == nil {
+				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelFLAC})
 			}
-			if payload, ids, _, err := w.tryBuildGraphRice(bundleIdx, chunks); err == nil {
-				candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressGraphRice})
-			}
-		}
-		bestBundleTotal := separateTotal
-		var bestCandidate *bundleCandidate
-		for _, cand := range candidates {
-			bundleTotal := len(cand.payload)
-			for i, ec := range separate {
-				if _, ok := indexOfBundleMember(bundleIdx, i); ok {
-					bundleTotal += ChunkHeaderSize + eegcodec.BundleChannelDescSize
-				} else {
-					bundleTotal += ec.totalBytes
+			if w.blockCodec == eegcodec.BlockCodecBest {
+				if payload, ids, _, err := w.tryBuildMCRice(group, chunks); err == nil {
+					candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelRice})
+				}
+				if payload, ids, _, err := w.tryBuildGraphRice(group, chunks); err == nil {
+					candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressGraphRice})
 				}
 			}
-			if bundleTotal < bestBundleTotal {
-				bestBundleTotal = bundleTotal
-				c := cand
-				bestCandidate = &c
+			separateGroupBytes := 0
+			for _, index := range group {
+				separateGroupBytes += separate[index].totalBytes
 			}
-		}
-		if bestCandidate != nil {
-			useBundle = true
-			bundlePayload = bestCandidate.payload
-			selectedBundleAlgo = bestCandidate.algo
-			for j, chunkIdx := range bundleIdx {
-				bundleMember[chunkIdx] = j
-				_ = bestCandidate.ids[j]
+			bestBytes := separateGroupBytes
+			var best *bundleCandidate
+			for _, candidate := range candidates {
+				candidateBytes := len(candidate.payload) + len(group)*(ChunkHeaderSize+eegcodec.BundleChannelDescSize)
+				if candidateBytes < bestBytes {
+					bestBytes = candidateBytes
+					copy := candidate
+					best = &copy
+				}
+			}
+			if best != nil {
+				bundleIndex := len(bundles)
+				bundles = append(bundles, selectedBundle{payload: best.payload, algo: best.algo, members: group})
+				for memberIndex, chunkIndex := range group {
+					bundleMembers[chunkIndex] = bundleMemberRef{bundleIndex: bundleIndex, memberIndex: memberIndex}
+				}
 			}
 		}
 	}
+	useBundle := len(bundles) > 0
 
 	// Build block body without header/footer.
 	bitmapBytes := (len(w.channels) + 7) / 8
@@ -260,19 +269,21 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 		}
 	}
 
-	body := make([]byte, 0, separateTotal+len(bundlePayload)+256)
+	body := make([]byte, 0, separateTotal+256)
 	body = append(body, chunkBitmap...)
 
-	bundleOffset := uint32(0)
-	if useBundle {
-		bundleOffset = uint32(BlockHeaderSize + bitmapBytes)
-		for i, ec := range separate {
-			if _, ok := bundleMember[i]; ok {
-				bundleOffset += uint32(ChunkHeaderSize + eegcodec.BundleChannelDescSize)
-			} else {
-				bundleOffset += uint32(ec.totalBytes)
-			}
+	bundleOffsets := make([]uint32, len(bundles))
+	nextBundleOffset := uint32(BlockHeaderSize + bitmapBytes)
+	for index, encoded := range separate {
+		if _, bundled := bundleMembers[index]; bundled {
+			nextBundleOffset += uint32(ChunkHeaderSize + eegcodec.BundleChannelDescSize)
+		} else {
+			nextBundleOffset += uint32(encoded.totalBytes)
 		}
+	}
+	for index, bundle := range bundles {
+		bundleOffsets[index] = nextBundleOffset
+		nextBundleOffset += uint32(len(bundle.payload))
 	}
 
 	for i, ec := range separate {
@@ -281,8 +292,9 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			body = append(body, ec.data...)
 			continue
 		}
-		if bIdx, ok := bundleMember[i]; ok {
-			hdr, desc, err := w.encodeBundleRefChunk(ec.chunk, windowStartOffsetUS, bIdx, bundleOffset, selectedBundleAlgo)
+		if ref, ok := bundleMembers[i]; ok {
+			bundle := bundles[ref.bundleIndex]
+			hdr, desc, err := w.encodeBundleRefChunk(ec.chunk, windowStartOffsetUS, ref.memberIndex, bundleOffsets[ref.bundleIndex], bundle.algo)
 			if err != nil {
 				return nil, false, err
 			}
@@ -293,8 +305,8 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			body = append(body, ec.data...)
 		}
 	}
-	if useBundle {
-		body = append(body, bundlePayload...)
+	for _, bundle := range bundles {
+		body = append(body, bundle.payload...)
 	}
 
 	return body, useBundle, nil
@@ -347,36 +359,44 @@ func blockHasBundle(hdr BlockHeader) bool {
 	return hdr.Reserved2&blockFlagHasBundle != 0
 }
 
-func extractBlockBundle(blockData []byte, hdr BlockHeader) ([]byte, int, error) {
+func extractBlockBundleAt(blockData []byte, hdr BlockHeader, bundleOffset uint32) ([]byte, error) {
 	if !blockHasBundle(hdr) {
-		return nil, 0, nil
+		return nil, nil
 	}
 	footerStart := len(blockData) - 8
 	if footerStart < BlockHeaderSize {
-		return nil, 0, fmt.Errorf("bundle: block too short")
+		return nil, fmt.Errorf("bundle: block too short")
 	}
-	// Walk chunks to find end of chunk region.
+	// Walk references to locate the next bundle. Bundle payloads are appended in
+	// ascending offset order, so [bundleOffset,nextOffset) is self-contained.
 	offset := BlockHeaderSize + int(hdr.ChunkBitmapBytes)
+	nextBundleOffset := uint32(footerStart)
 	for i := uint32(0); i < hdr.NumChunks; i++ {
 		if offset+ChunkHeaderSize > footerStart {
-			return nil, 0, fmt.Errorf("bundle: chunk header truncated")
+			return nil, fmt.Errorf("bundle: chunk header truncated")
 		}
 		var ch ChunkHeader
 		if err := ch.Deserialize(blockData[offset : offset+ChunkHeaderSize]); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		offset += ChunkHeaderSize + int(ch.CompressedSize)
-	}
-	if offset >= footerStart {
-		return nil, 0, fmt.Errorf("bundle: missing payload")
-	}
-	bundle := blockData[offset:footerStart]
-	if _, err := eegcodec.ParseMCFB(bundle); err != nil {
-		if _, riceErr := eegcodec.ParseMCRice(bundle); riceErr != nil {
-			if _, graphErr := eegcodec.ParseGraphRice(bundle); graphErr != nil {
-				return nil, 0, err
+		dataStart := offset + ChunkHeaderSize
+		dataEnd := dataStart + int(ch.CompressedSize)
+		if dataEnd > footerStart {
+			return nil, fmt.Errorf("bundle: chunk data truncated")
+		}
+		if ch.CompressAlgo == domain.CompressMultiChannelFLAC || ch.CompressAlgo == domain.CompressMultiChannelRice || ch.CompressAlgo == domain.CompressGraphRice {
+			desc, err := eegcodec.ParseBundleChannelDesc(blockData[dataStart:dataEnd])
+			if err != nil {
+				return nil, err
+			}
+			if desc.BundleDataOffset > bundleOffset && desc.BundleDataOffset < nextBundleOffset {
+				nextBundleOffset = desc.BundleDataOffset
 			}
 		}
+		offset = dataEnd
 	}
-	return bundle, offset, nil
+	if bundleOffset < uint32(offset) || bundleOffset >= uint32(footerStart) || nextBundleOffset > uint32(footerStart) || nextBundleOffset <= bundleOffset {
+		return nil, fmt.Errorf("bundle: invalid payload span [%d:%d)", bundleOffset, nextBundleOffset)
+	}
+	return blockData[bundleOffset:nextBundleOffset], nil
 }

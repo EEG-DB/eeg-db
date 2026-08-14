@@ -51,12 +51,13 @@ type StorageConfig struct {
 	CompactionInterval        string `yaml:"compaction_interval"`
 	CompactionTargetFileSize  int64  `yaml:"compaction_target_file_size"`
 	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
-	FlushBlockCodec    string  `yaml:"flush_block_codec"`
-	ImportBlockCodec   string  `yaml:"import_block_codec"`
-	CompactBlockCodec  string  `yaml:"compact_block_codec"`
-	ImportLossyCodec   string  `yaml:"import_lossy_codec"`    // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
-	SegmentDurationSec float64 `yaml:"segment_duration_sec"`  // delta+bitpack window (seconds)
-	RingBufferWindowMs int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
+	FlushBlockCodec     string  `yaml:"flush_block_codec"`
+	ImportBlockCodec    string  `yaml:"import_block_codec"`
+	CompactBlockCodec   string  `yaml:"compact_block_codec"`
+	CompactL2BlockCodec string  `yaml:"compact_l2_block_codec"`
+	ImportLossyCodec    string  `yaml:"import_lossy_codec"`    // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
+	SegmentDurationSec  float64 `yaml:"segment_duration_sec"`  // delta+bitpack window (seconds)
+	RingBufferWindowMs  int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
 }
 
 type QueryConfig struct {

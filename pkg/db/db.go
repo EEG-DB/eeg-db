@@ -146,6 +146,7 @@ func Open(opts Options) (result *Database, err error) {
 		gcGracePeriod:            opts.GCGracePeriod,
 		retentionDays:            opts.RetentionDays,
 		compactBlockCodec:        opts.CompactBlockCodec,
+		compactL2BlockCodec:      opts.CompactL2BlockCodec,
 		compactionTargetFileSize: opts.CompactionTargetFileSize,
 		flushMemTable:            db.FlushMemTable,
 		deleteStudy:              db.DeleteStudy,

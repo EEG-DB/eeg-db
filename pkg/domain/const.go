@@ -38,6 +38,7 @@ const (
 	CompressMultiChannelRice = 0x18 // reference channel + predictive Rice residuals (lossless)
 	CompressGraphRice        = 0x19 // adaptive parent-channel residuals + predictive Rice (lossless)
 	CompressUVQuantize       = 0x1A // FLOAT fixed-step µV quantize → int16/int24 PCM
+	CompressAdaptivePCM      = 0x1B // frame-adaptive delta/Rice/patched-bitpack PCM
 )
 
 // Block duration defaults

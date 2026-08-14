@@ -36,7 +36,8 @@ storage:
   flush_block_codec: lz4    # hot memtable flush
   import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd/predictive-rice/multichannel-rice/flac/wavpack
   import_lossy_codec: none   # optional lossy transform: none | dwt | dct (overrides lossless for ADC)
-  compact_block_codec: zstd # L1+ cold compaction
+  compact_block_codec: zstd # L0 -> L1 balanced compaction
+  compact_l2_block_codec: best # L2 archive: maximize compression
 
 query:
   # Max total samples returned by one HTTP query (0 = unlimited).

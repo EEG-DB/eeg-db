@@ -21,7 +21,10 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 		if len(chunk.Samples) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int16 samples for channel %d", chunk.ChannelID)
 		}
-		if lossy != eegcodec.LossyCodecNone && !lossy.IsUV() {
+		if lossy.IsUV() {
+			return nil, 0, 0, 0, fmt.Errorf("uv lossy compression requires FLOAT data type, channel %d is INT16", chunk.ChannelID)
+		}
+		if lossy != eegcodec.LossyCodecNone {
 			compressed, algo, err = eegcodec.EncodeLossyInt16(chunk.Samples, lossy, sampleRate, lossyParams)
 		} else {
 			compressed, algo, err = eegcodec.EncodeInt16SamplesWithCodec(chunk.Samples, codec, sampleRate)
@@ -36,7 +39,10 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 		if len(chunk.Samples24) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty int24 samples for channel %d", chunk.ChannelID)
 		}
-		if lossy != eegcodec.LossyCodecNone && !lossy.IsUV() {
+		if lossy.IsUV() {
+			return nil, 0, 0, 0, fmt.Errorf("uv lossy compression requires FLOAT data type, channel %d is INT24", chunk.ChannelID)
+		}
+		if lossy != eegcodec.LossyCodecNone {
 			compressed, algo, err = eegcodec.EncodeLossyInt32(chunk.Samples24, lossy, sampleRate, lossyParams)
 			if err != nil {
 				return nil, 0, 0, 0, err
@@ -61,6 +67,8 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 		}
 		if lossy.IsUV() {
 			compressed, algo, err = eegcodec.EncodeLossyFloat32(chunk.Float32, lossy, sampleRate, lossyParams, unit, codec)
+		} else if lossy != eegcodec.LossyCodecNone {
+			return nil, 0, 0, 0, fmt.Errorf("FLOAT32 only supports uv lossy compression, got %s", lossy.String())
 		} else {
 			compressed, algo, err = eegcodec.EncodeFloat32SamplesWithCodec(chunk.Float32, codec)
 		}
@@ -74,7 +82,13 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 		if len(chunk.Float64) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty float64 samples for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = eegcodec.EncodeFloat64SamplesWithCodec(chunk.Float64, codec)
+		if lossy.IsUV() {
+			compressed, algo, err = eegcodec.EncodeLossyFloat64(chunk.Float64, lossy, sampleRate, lossyParams, unit, codec)
+		} else if lossy != eegcodec.LossyCodecNone {
+			return nil, 0, 0, 0, fmt.Errorf("FLOAT64 only supports uv lossy compression, got %s", lossy.String())
+		} else {
+			compressed, algo, err = eegcodec.EncodeFloat64SamplesWithCodec(chunk.Float64, codec)
+		}
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -133,7 +147,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		switch header.CompressAlgo {
 		case domain.CompressDWTLossy, domain.CompressDCTLossy:
 			samples, err = eegcodec.DecodeLossyInt16Range(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
-		case domain.CompressDeltaBitPack, domain.CompressLZ4, domain.CompressZstd, domain.CompressFLAC, domain.CompressWavPack, domain.CompressPredictiveRice:
+		case domain.CompressDeltaBitPack, domain.CompressLZ4, domain.CompressZstd, domain.CompressFLAC, domain.CompressWavPack, domain.CompressPredictiveRice, domain.CompressAdaptivePCM:
 			samples, err = eegcodec.DecodeInt16SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case domain.CompressNone:
 			raw, err := decodeInt16Raw(compressed, n)
@@ -156,7 +170,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		switch header.CompressAlgo {
 		case domain.CompressDWTLossy, domain.CompressDCTLossy:
 			samples, err = eegcodec.DecodeLossyInt32Range(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
-		case domain.CompressDeltaBitPack, domain.CompressLZ4, domain.CompressZstd, domain.CompressFLAC, domain.CompressWavPack, domain.CompressPredictiveRice:
+		case domain.CompressDeltaBitPack, domain.CompressLZ4, domain.CompressZstd, domain.CompressFLAC, domain.CompressWavPack, domain.CompressPredictiveRice, domain.CompressAdaptivePCM:
 			samples, err = eegcodec.DecodeInt32SamplesRange(compressed, header.CompressAlgo, n, sampleStart, sampleEnd)
 		case domain.CompressFrameBitPack:
 			samples, err = eegcodec.FrameBitPackDecompressInt32Range(compressed, n, sampleStart, sampleEnd)
@@ -203,10 +217,18 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		var samples []float64
 		var err error
 		switch header.CompressAlgo {
+		case domain.CompressUVQuantize:
+			samples, err = eegcodec.DecodeFloat64QuantizedRange(compressed, n, sampleStart, sampleEnd)
 		case domain.CompressGorillaXOR, domain.CompressLZ4, domain.CompressZstd:
 			samples, err = eegcodec.DecodeFloat64Samples(compressed, header.CompressAlgo, n)
+			if err == nil && (sampleStart != 0 || sampleEnd != n) {
+				samples = samples[sampleStart:sampleEnd]
+			}
 		case domain.CompressNone:
 			samples, err = decodeFloat64Raw(compressed, n)
+			if err == nil && (sampleStart != 0 || sampleEnd != n) {
+				samples = samples[sampleStart:sampleEnd]
+			}
 		default:
 			return chunk, fmt.Errorf("unsupported compression for float64: %d", header.CompressAlgo)
 		}
