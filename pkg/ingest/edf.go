@@ -20,8 +20,39 @@ type EDFImporter struct {
 	blockCodec          eegcodec.BlockCodec
 	lossyCodec          eegcodec.LossyCodec
 	lossyParams         eegcodec.LossyParams
+	autoWindowDuration  bool
 	// FailAfterRecord aborts import after N records (test hook; 0 = disabled).
 	FailAfterRecord int
+}
+
+// WithAutoWindowDuration enables deterministic 10/30/60-second EDF window
+// selection from the file header. When disabled, maxWindowDurationMs is used.
+func (imp *EDFImporter) WithAutoWindowDuration(enabled bool) *EDFImporter {
+	imp.autoWindowDuration = enabled
+	return imp
+}
+
+func adaptiveImportWindowDurationMs(hdr edflib.Header) uint32 {
+	durationSec := float64(hdr.DataRecords) * hdr.DataRecordDurSec
+	if durationSec <= 10 || hdr.NumSignals <= 0 {
+		return 10_000
+	}
+	maxRate := 0.0
+	for _, signal := range hdr.Signals {
+		if signal.SampleRate > maxRate {
+			maxRate = signal.SampleRate
+		}
+	}
+	switch {
+	case hdr.NumSignals >= 32 && durationSec >= 60:
+		return 60_000
+	case hdr.NumSignals <= 8 && maxRate >= 500 && durationSec >= 30:
+		return 30_000
+	case durationSec >= 30:
+		return 30_000
+	default:
+		return 10_000
+	}
 }
 
 // NewEDFImporter creates a new EDF importer.
@@ -64,6 +95,7 @@ type ImportResult struct {
 	PatientID           string
 	Completed           bool
 	LastRecord          int
+	WindowDurationMs    uint32
 }
 
 // Import reads an EDF/BDF file and produces an SSTable + Study metadata.

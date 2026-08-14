@@ -23,6 +23,7 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
 	assert.Equal(t, uint32(1000), cfg.Storage.MaxWindowDurationMs)
 	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxWindowDurationMs)
+	assert.True(t, cfg.Storage.ImportAutoWindowDuration)
 	assert.Equal(t, 1.0, cfg.Storage.SegmentDurationSec)
 	assert.Equal(t, "5m", cfg.Storage.FlushInterval)
 }

@@ -68,6 +68,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		MemTableCount:            cfg.Storage.MemTableCount,
 		WindowDurationMs:         cfg.Storage.MaxWindowDurationMs,
 		ImportWindowDurationMs:   cfg.Storage.ImportMaxWindowDurationMs,
+		ImportAutoWindowDuration: cfg.Storage.ImportAutoWindowDuration,
 		FlushInterval:            flush,
 		GCInterval:               gcInterval,
 		GCGracePeriod:            gcGrace,

@@ -46,6 +46,7 @@ type StorageConfig struct {
 	// YAML keys retain their legacy spelling for configuration compatibility.
 	MaxWindowDurationMs       uint32 `yaml:"max_block_duration_ms"`        // max realtime storage-window span (ms)
 	ImportMaxWindowDurationMs uint32 `yaml:"import_max_block_duration_ms"` // max import storage-window span (ms)
+	ImportAutoWindowDuration  bool   `yaml:"import_auto_block_duration"`   // auto-select 10/30/60-second EDF windows
 	FlushInterval             string `yaml:"flush_interval"`
 	CompactionInterval        string `yaml:"compaction_interval"`
 	CompactionTargetFileSize  int64  `yaml:"compaction_target_file_size"`
@@ -172,6 +173,7 @@ func defaultStorageConfig() StorageConfig {
 		MemTableCount:             2,
 		MaxWindowDurationMs:       domain.DefaultWindowDurationMs,
 		ImportMaxWindowDurationMs: domain.DefaultImportWindowDurationMs,
+		ImportAutoWindowDuration:  true,
 		SegmentDurationSec:        domain.DefaultSegmentDurationSec,
 		FlushInterval:             "5m",
 		CompactionInterval:        "1h",

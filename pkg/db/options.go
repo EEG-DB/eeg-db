@@ -16,6 +16,7 @@ type Options struct {
 	MemTableCount            int                 // mutable plus immutable MemTables per study
 	WindowDurationMs         uint32              // realtime storage-window duration/cap in milliseconds
 	ImportWindowDurationMs   uint32              // EDF import storage-window duration/cap in milliseconds
+	ImportAutoWindowDuration bool                // choose 10/30/60-second EDF windows from file characteristics
 	FlushInterval            time.Duration       // automatic flush interval (0 = disabled)
 	SkipFlushOnClose         bool                // test hook: leave WAL data for recovery on next open
 	GCInterval               time.Duration       // background physical GC interval (0 = disabled)
@@ -45,6 +46,7 @@ func DefaultOptions() Options {
 		MemTableCount:            2,
 		WindowDurationMs:         domain.DefaultWindowDurationMs,
 		ImportWindowDurationMs:   domain.DefaultImportWindowDurationMs,
+		ImportAutoWindowDuration: true,
 		FlushInterval:            5 * time.Minute,
 		GCInterval:               time.Hour,
 		GCGracePeriod:            24 * time.Hour,

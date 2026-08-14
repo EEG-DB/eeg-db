@@ -26,6 +26,7 @@ func main() {
 	tmpRoot := flag.String("tmp", "", "temporary output directory (default: os temp)")
 	keep := flag.Bool("keep", false, "keep generated .edb files")
 	modeList := flag.String("modes", "lz4,zstd,flac,wavpack,best", "comma-separated modes to benchmark")
+	autoBlock := flag.Bool("auto-block", false, "choose 10/30/60-second block duration from EDF characteristics")
 	flag.Parse()
 
 	if flag.NArg() != 1 {
@@ -72,7 +73,7 @@ func main() {
 		if !wanted[m.name] {
 			continue
 		}
-		row := runMode(source, workDir, uint32(*blockMS), m)
+		row := runMode(source, workDir, uint32(*blockMS), m, *autoBlock)
 		fmt.Println(row)
 	}
 	if *keep {
@@ -80,12 +81,12 @@ func main() {
 	}
 }
 
-func runMode(source, workDir string, blockMS uint32, m mode) string {
+func runMode(source, workDir string, blockMS uint32, m mode, autoBlock bool) string {
 	outDir := filepath.Join(workDir, safeName(m.name))
 	if err := os.MkdirAll(outDir, 0755); err != nil {
 		return fmt.Sprintf("| %s | ERROR | | | | %v |", m.name, err)
 	}
-	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams()).WithAutoWindowDuration(autoBlock)
 
 	start := time.Now()
 	res, err := imp.Import(source, "compression-bench", domain.StudyAttrs{})
@@ -99,6 +100,9 @@ func runMode(source, workDir string, blockMS uint32, m mode) string {
 		return fmt.Sprintf("| %s | ERROR | | %s | | %v |", m.name, formatDuration(importDur), err)
 	}
 	algos, payload, raw := inspectPayload(res.SSTablePath)
+	if autoBlock {
+		algos = fmt.Sprintf("block=%dms, %s", res.WindowDurationMs, algos)
+	}
 	decodeDur := decodeFirstChannel(res.SSTablePath)
 	ratio := "-"
 	if raw > 0 {

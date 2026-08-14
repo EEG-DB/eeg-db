@@ -106,7 +106,7 @@ func Open(opts Options) (result *Database, err error) {
 			eegcodec.DefaultLossyParams(),
 			opts.MemTableCount,
 		),
-		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportWindowDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams),
+		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportWindowDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams).WithAutoWindowDuration(opts.ImportAutoWindowDuration),
 		logger:      dbLog,
 		background:  newBackgroundWorkers(),
 	}

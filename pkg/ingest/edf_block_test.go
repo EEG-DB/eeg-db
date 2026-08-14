@@ -28,3 +28,28 @@ func TestEDFImportDynamicBlockSplitsAtMax(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, result.NumBlocks)
 }
+
+func TestEDFImportAutoWindowDuration(t *testing.T) {
+	tests := []struct {
+		name             string
+		signals          int
+		records          int
+		samplesPerRecord int
+		wantWindowMS     uint32
+		wantBlocks       int
+	}{
+		{name: "short", signals: 2, records: 3, samplesPerRecord: 10, wantWindowMS: 10_000, wantBlocks: 1},
+		{name: "high-rate-8ch", signals: 8, records: 40, samplesPerRecord: 1000, wantWindowMS: 30_000, wantBlocks: 2},
+		{name: "dense-35ch", signals: 35, records: 120, samplesPerRecord: 10, wantWindowMS: 60_000, wantBlocks: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			edfPath := mustCreateTestEDF(t, tt.signals, tt.records, tt.samplesPerRecord)
+			importer := NewEDFImporter(t.TempDir(), 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams()).WithAutoWindowDuration(true)
+			result, err := importer.Import(edfPath, "auto", domain.StudyAttrs{})
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantWindowMS, result.WindowDurationMs)
+			assert.Equal(t, tt.wantBlocks, result.NumBlocks)
+		})
+	}
+}

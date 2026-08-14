@@ -53,6 +53,10 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 	if fromRecord >= numRecords {
 		return nil, fmt.Errorf("from_record %d >= total records %d", fromRecord, numRecords)
 	}
+	windowDurationMs := imp.maxWindowDurationMs
+	if imp.autoWindowDuration {
+		windowDurationMs = adaptiveImportWindowDurationMs(hdr)
+	}
 
 	endRecord := numRecords
 	if maxRecords > 0 {
@@ -75,7 +79,7 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, domain.SSTableFileExt))
 	}
 
-	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, imp.maxWindowDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
+	writer, err := sstable.NewWriterWithCodecLossyParams(outputPath, windowDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}
@@ -90,7 +94,7 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 	if durRec <= 0 {
 		durRec = 1.0
 	}
-	maxWindowSec := float64(imp.maxWindowDurationMs) / 1000.0
+	maxWindowSec := float64(windowDurationMs) / 1000.0
 	maxRecordsPerBlock := int(math.Ceil(maxWindowSec / durRec))
 	if maxRecordsPerBlock < 1 {
 		maxRecordsPerBlock = 1
@@ -142,6 +146,7 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 			SourceFormatWarning: ExtensionMismatchMessage(filePath, hdr.FileType),
 			Completed:           completed,
 			LastRecord:          lastRec,
+			WindowDurationMs:    windowDurationMs,
 		}
 	}
 

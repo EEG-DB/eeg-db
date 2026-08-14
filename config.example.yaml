@@ -24,6 +24,7 @@ storage:
   # Max block span (ms). Continuous data fills one block until this cap; index gaps start a new block.
   max_block_duration_ms: 60000           # realtime memtable flush
   import_max_block_duration_ms: 10000  # EDF import: max 10s per block (continuous data fills until cap)
+  import_auto_block_duration: true     # choose 10s/30s/60s from EDF characteristics
   segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
   flush_interval: 5m
   # Multi-channel TCP align window (ms); 0 disables ring buffer
