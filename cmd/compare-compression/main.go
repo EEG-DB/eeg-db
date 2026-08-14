@@ -25,6 +25,7 @@ func main() {
 	blockMS := flag.Uint("block-ms", 10000, "import block duration in milliseconds")
 	tmpRoot := flag.String("tmp", "", "temporary output directory (default: os temp)")
 	keep := flag.Bool("keep", false, "keep generated .edb files")
+	modeList := flag.String("modes", "lz4,zstd,flac,wavpack,best", "comma-separated modes to benchmark")
 	flag.Parse()
 
 	if flag.NArg() != 1 {
@@ -58,12 +59,19 @@ func main() {
 		{"wavpack", eegcodec.BlockCodecWavPack},
 		{"best", eegcodec.BlockCodecBest},
 	}
+	wanted := make(map[string]bool)
+	for _, name := range strings.Split(*modeList, ",") {
+		wanted[strings.TrimSpace(name)] = true
+	}
 
 	fmt.Printf("source: %s (%.2f MB)\n", source, mb(fileSize(source)))
 	fmt.Printf("block_ms: %d\n\n", *blockMS)
 	fmt.Println("| mode | .edb size | payload/raw | import | decode ch0 | algos |")
 	fmt.Println("|------|-----------|-------------|--------|------------|-------|")
 	for _, m := range modes {
+		if !wanted[m.name] {
+			continue
+		}
 		row := runMode(source, workDir, uint32(*blockMS), m)
 		fmt.Println(row)
 	}
