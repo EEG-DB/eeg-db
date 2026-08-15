@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: eegdb/eegdb-codec
-          ref: f0e6dfd7b849bcd0acbb114173039382c54f2339
+          ref: 96e4801020cb163cb8a4dceaee077e0d06166b9f
           path: eegdb-codec
 
       - uses: actions/checkout@v4
