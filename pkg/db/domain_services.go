@@ -8,6 +8,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/storage"
 )
 
@@ -39,7 +40,7 @@ type Imports struct {
 	store        *meta.Store
 	memtables    *engine.MemTableManager
 	importer     *ingest.EDFImporter
-	sstableFiles storage.SSTableFileStore
+	sstableFiles sstable.FileStore
 	logger       *slog.Logger
 	operationMu  *sync.RWMutex
 	createStudy  func(context.Context, *storage.StudyRecord) error

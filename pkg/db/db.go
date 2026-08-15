@@ -16,7 +16,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/meta"
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
 var dbLog = logging.L("db")
@@ -35,7 +35,7 @@ type Database struct {
 	wal          *engine.WAL
 	memtables    *engine.MemTableManager
 	edfImporter  *ingest.EDFImporter
-	sstableFiles storage.SSTableFileStore
+	sstableFiles sstable.FileStore
 	logger       *slog.Logger
 	opMu         sync.RWMutex
 	closeOnce    sync.Once
@@ -106,7 +106,7 @@ func Open(opts Options) (result *Database, err error) {
 		).WithSegmentDuration(opts.SegmentDurationSec),
 		edfImporter:  ingest.NewEDFImporter(sstableDir, opts.ImportWindowDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams).WithSegmentDuration(opts.SegmentDurationSec).WithAutoWindowDuration(opts.ImportAutoWindowDuration),
 		logger:       dbLog,
-		sstableFiles: storage.SSTableFileStore{},
+		sstableFiles: sstable.FileStore{},
 		background:   newBackgroundWorkers(),
 	}
 	defer func() {

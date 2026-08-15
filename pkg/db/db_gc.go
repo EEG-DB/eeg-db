@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
 func (db *Database) startBackgroundGC(interval time.Duration) {
@@ -50,13 +50,13 @@ func (m *Maintenance) RunStorageGC(ctx context.Context) error {
 			m.logger.Warn("check sstable tombstone failed", "path", path, "err", err)
 			continue
 		}
-		if state == storage.SSTableFileMissing {
+		if state == sstable.FileMissing {
 			if err := m.store.DequeueGC(ctx, path); err != nil {
 				return fmt.Errorf("dequeue missing gc %s: %w", path, err)
 			}
 			continue
 		}
-		if state == storage.SSTableFileActive {
+		if state == sstable.FileActive {
 			retired, err := m.store.IsSSTableRetired(ctx, path)
 			if err != nil {
 				return err

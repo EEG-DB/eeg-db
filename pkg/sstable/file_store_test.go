@@ -1,23 +1,22 @@
-package storage
+package sstable
 
 import (
 	"path/filepath"
 	"testing"
 
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/stretchr/testify/require"
 )
 
-func TestSSTableFileStoreLifecycle(t *testing.T) {
+func TestFileStoreLifecycle(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lifecycle.edb")
-	files := SSTableFileStore{}
+	files := FileStore{}
 
 	state, err := files.State(path)
 	require.NoError(t, err)
-	require.Equal(t, SSTableFileMissing, state)
+	require.Equal(t, FileMissing, state)
 
-	writer, err := sstable.NewWriter(path, 1000)
+	writer, err := NewWriter(path, 1000)
 	require.NoError(t, err)
 	require.NoError(t, writer.WriteChannelDirectory([]domain.ChannelDef{{
 		ChannelID:  0,
@@ -29,7 +28,7 @@ func TestSSTableFileStoreLifecycle(t *testing.T) {
 
 	state, err = files.State(path)
 	require.NoError(t, err)
-	require.Equal(t, SSTableFileActive, state)
+	require.Equal(t, FileActive, state)
 	exists, err := files.Exists(path)
 	require.NoError(t, err)
 	require.True(t, exists)
@@ -44,7 +43,7 @@ func TestSSTableFileStoreLifecycle(t *testing.T) {
 	require.NoError(t, files.Retire(path))
 	state, err = files.State(path)
 	require.NoError(t, err)
-	require.Equal(t, SSTableFileTombstoned, state)
+	require.Equal(t, FileTombstoned, state)
 
 	require.NoError(t, files.Remove(path))
 	require.NoError(t, files.Remove(path))
@@ -53,5 +52,5 @@ func TestSSTableFileStoreLifecycle(t *testing.T) {
 	require.False(t, exists)
 	state, err = files.State(path)
 	require.NoError(t, err)
-	require.Equal(t, SSTableFileMissing, state)
+	require.Equal(t, FileMissing, state)
 }

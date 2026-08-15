@@ -10,6 +10,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/storage"
 )
 
@@ -201,7 +202,7 @@ func (db *Database) finishStudyDeletion(ctx context.Context, candidate *meta.Del
 		}
 		state, err := db.sstableFiles.State(ref.FilePath)
 		if err == nil {
-			if state == storage.SSTableFileActive {
+			if state == sstable.FileActive {
 				if err := db.sstableFiles.Retire(ref.FilePath); err != nil {
 					db.logger.Warn("defer deleted sstable tombstone to gc", "study_id", studyID, "path", ref.FilePath, "err", err)
 				}
