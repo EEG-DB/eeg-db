@@ -1,6 +1,7 @@
 package sstable
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -10,6 +11,60 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestTypedByIndexSkipsNonOverlappingBlocks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "typed-range.edb")
+	channels := []domain.ChannelDef{
+		{ChannelID: 1, Label: "I24", DataType: domain.DataTypeADC_RAW_INT24, SampleRate: 1000},
+		{ChannelID: 2, Label: "F32", DataType: domain.DataTypeFLOAT32, SampleRate: 1000},
+		{ChannelID: 3, Label: "F64", DataType: domain.DataTypeFLOAT64, SampleRate: 1000},
+		{ChannelID: 4, Label: "I64", DataType: domain.DataTypeINT64, SampleRate: 1000},
+	}
+	w, err := NewWriter(path, 100)
+	require.NoError(t, err)
+	require.NoError(t, w.WriteChannelDirectory(channels))
+	require.NoError(t, w.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT24, StartIndex: 0, Samples24: []int32{1, 2, 3}},
+		{ChannelID: 2, DataType: domain.DataTypeFLOAT32, StartIndex: 0, Float32: []float32{1, 2, 3}},
+		{ChannelID: 3, DataType: domain.DataTypeFLOAT64, StartIndex: 0, Float64: []float64{1, 2, 3}},
+		{ChannelID: 4, DataType: domain.DataTypeINT64, StartIndex: 0, Int64: []int64{1, 2, 3}},
+	}))
+	require.NoError(t, w.WriteBlock(100000, []domain.ColumnChunk{
+		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT24, StartIndex: 100, Samples24: []int32{101, 102, 103}},
+		{ChannelID: 2, DataType: domain.DataTypeFLOAT32, StartIndex: 100, Float32: []float32{101, 102, 103}},
+		{ChannelID: 3, DataType: domain.DataTypeFLOAT64, StartIndex: 100, Float64: []float64{101, 102, 103}},
+		{ChannelID: 4, DataType: domain.DataTypeINT64, StartIndex: 100, Int64: []int64{101, 102, 103}},
+	}))
+	require.NoError(t, w.Close())
+
+	r, err := NewReader(path)
+	require.NoError(t, err)
+	firstBlock := r.BlockIndexEntries()[0]
+	require.NoError(t, r.Close())
+
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	require.NoError(t, err)
+	_, err = f.WriteAt([]byte{0xff}, int64(firstBlock.Offset)+BlockHeaderSize)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+
+	r, err = NewReader(path)
+	require.NoError(t, err)
+	defer r.Close()
+
+	gotI24, err := r.ReadChannelInt24ByIndex(1, 100, 103)
+	require.NoError(t, err)
+	require.Equal(t, []int32{101, 102, 103}, gotI24)
+	gotF32, err := r.ReadChannelFloat32ByIndex(2, 100, 103)
+	require.NoError(t, err)
+	require.Equal(t, []float32{101, 102, 103}, gotF32)
+	gotF64, err := r.ReadChannelFloat64ByIndex(3, 100, 103)
+	require.NoError(t, err)
+	require.Equal(t, []float64{101, 102, 103}, gotF64)
+	gotI64, err := r.ReadChannelInt64ByIndex(4, 100, 103)
+	require.NoError(t, err)
+	require.Equal(t, []int64{101, 102, 103}, gotI64)
+}
 
 func TestDataTypeRoundtrip(t *testing.T) {
 	t.Parallel()

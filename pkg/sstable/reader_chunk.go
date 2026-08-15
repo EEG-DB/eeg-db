@@ -191,126 +191,38 @@ func (r *Reader) ReadChannelEvents(channelID uint16) ([]domain.Event, error) {
 
 // ReadChannelInt24ByIndex reads int24 samples in sample index range [startIndex, endIndex).
 func (r *Reader) ReadChannelInt24ByIndex(channelID uint16, startIndex, endIndex uint64) ([]int32, error) {
-	chunks, err := r.readAllChunks(channelID)
+	chunks, err := r.ReadChannelChunksByIndex(channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
-	var out []int32
-	for _, chunk := range chunks {
-		if len(chunk.Samples24) == 0 {
-			continue
-		}
-		blockStart := chunk.StartIndex
-		blockEnd := blockStart + uint64(len(chunk.Samples24))
-		if blockEnd <= startIndex || blockStart >= endIndex {
-			continue
-		}
-		from := uint64(0)
-		if startIndex > blockStart {
-			from = startIndex - blockStart
-		}
-		to := uint64(len(chunk.Samples24))
-		if endIndex < blockEnd {
-			to = endIndex - blockStart
-		}
-		if from < to {
-			out = append(out, chunk.Samples24[from:to]...)
-		}
-	}
-	return out, nil
+	return appendChunksInt24(chunks)
 }
 
 // ReadChannelFloat64ByIndex reads float64 samples in sample index range [startIndex, endIndex).
 func (r *Reader) ReadChannelFloat64ByIndex(channelID uint16, startIndex, endIndex uint64) ([]float64, error) {
-	chunks, err := r.readAllChunks(channelID)
+	chunks, err := r.ReadChannelChunksByIndex(channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
-	var out []float64
-	for _, chunk := range chunks {
-		if len(chunk.Float64) == 0 {
-			continue
-		}
-		blockStart := chunk.StartIndex
-		blockEnd := blockStart + uint64(len(chunk.Float64))
-		if blockEnd <= startIndex || blockStart >= endIndex {
-			continue
-		}
-		from := uint64(0)
-		if startIndex > blockStart {
-			from = startIndex - blockStart
-		}
-		to := uint64(len(chunk.Float64))
-		if endIndex < blockEnd {
-			to = endIndex - blockStart
-		}
-		if from < to {
-			out = append(out, chunk.Float64[from:to]...)
-		}
-	}
-	return out, nil
+	return appendChunksFloat64(chunks)
 }
 
 // ReadChannelFloat32ByIndex reads float32 samples in sample index range [startIndex, endIndex).
 func (r *Reader) ReadChannelFloat32ByIndex(channelID uint16, startIndex, endIndex uint64) ([]float32, error) {
-	chunks, err := r.readAllChunks(channelID)
+	chunks, err := r.ReadChannelChunksByIndex(channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
-	var out []float32
-	for _, chunk := range chunks {
-		if len(chunk.Float32) == 0 {
-			continue
-		}
-		blockStart := chunk.StartIndex
-		blockEnd := blockStart + uint64(len(chunk.Float32))
-		if blockEnd <= startIndex || blockStart >= endIndex {
-			continue
-		}
-		from := uint64(0)
-		if startIndex > blockStart {
-			from = startIndex - blockStart
-		}
-		to := uint64(len(chunk.Float32))
-		if endIndex < blockEnd {
-			to = endIndex - blockStart
-		}
-		if from < to {
-			out = append(out, chunk.Float32[from:to]...)
-		}
-	}
-	return out, nil
+	return appendChunksFloat32(chunks)
 }
 
 // ReadChannelInt64ByIndex reads int64 samples in sample index range [startIndex, endIndex).
 func (r *Reader) ReadChannelInt64ByIndex(channelID uint16, startIndex, endIndex uint64) ([]int64, error) {
-	chunks, err := r.readAllChunks(channelID)
+	chunks, err := r.ReadChannelChunksByIndex(channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
-	var out []int64
-	for _, chunk := range chunks {
-		if len(chunk.Int64) == 0 {
-			continue
-		}
-		blockStart := chunk.StartIndex
-		blockEnd := blockStart + uint64(len(chunk.Int64))
-		if blockEnd <= startIndex || blockStart >= endIndex {
-			continue
-		}
-		from := uint64(0)
-		if startIndex > blockStart {
-			from = startIndex - blockStart
-		}
-		to := uint64(len(chunk.Int64))
-		if endIndex < blockEnd {
-			to = endIndex - blockStart
-		}
-		if from < to {
-			out = append(out, chunk.Int64[from:to]...)
-		}
-	}
-	return out, nil
+	return appendChunksInt64(chunks)
 }
 
 // ReadChannelInt24Range reads int24 samples in a time range (microseconds).
