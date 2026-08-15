@@ -62,10 +62,6 @@ func Open(opts Options) (result *Database, err error) {
 	if opts.MemTableCount < 2 {
 		return nil, fmt.Errorf("memtable count must be at least 2")
 	}
-	if err := configureSegmentDuration(opts.SegmentDurationSec); err != nil {
-		return nil, err
-	}
-
 	if err := os.MkdirAll(opts.DataDir, 0755); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
@@ -105,8 +101,8 @@ func Open(opts Options) (result *Database, err error) {
 			eegcodec.LossyCodecNone,
 			eegcodec.DefaultLossyParams(),
 			opts.MemTableCount,
-		),
-		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportWindowDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams).WithAutoWindowDuration(opts.ImportAutoWindowDuration),
+		).WithSegmentDuration(opts.SegmentDurationSec),
+		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportWindowDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams).WithSegmentDuration(opts.SegmentDurationSec).WithAutoWindowDuration(opts.ImportAutoWindowDuration),
 		logger:      dbLog,
 		background:  newBackgroundWorkers(),
 	}
@@ -148,6 +144,7 @@ func Open(opts Options) (result *Database, err error) {
 		compactBlockCodec:        opts.CompactBlockCodec,
 		compactL2BlockCodec:      opts.CompactL2BlockCodec,
 		compactionTargetFileSize: opts.CompactionTargetFileSize,
+		segmentDurationSec:       opts.SegmentDurationSec,
 		flushMemTable:            db.FlushMemTable,
 		deleteStudy:              db.DeleteStudy,
 		maybeOffload:             db.maybeOffloadSSTable,

@@ -7,6 +7,7 @@ import (
 	"net"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb-codec/pkg/wire"
 	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/audit"
@@ -150,10 +151,10 @@ func (s *protobufSession) queryTypedByIndex(ctx context.Context, studyID string,
 func encodeCompressedSamples(samples any, codec eegcodec.BlockCodec, sampleRate float64) ([]byte, uint8, uint32, error) {
 	switch values := samples.(type) {
 	case []int16:
-		data, algorithm, err := eegcodec.EncodeInt16SamplesWithCodec(values, codec, sampleRate)
+		data, algorithm, err := eegcodec.EncodeInt16SamplesWithCodec(values, codec, sampleRate, wire.DefaultSegmentDurationSec)
 		return data, uint8(algorithm), uint32(len(values)), err
 	case []int32:
-		data, algorithm, err := eegcodec.EncodeInt32SamplesWithCodec(values, codec, sampleRate)
+		data, algorithm, err := eegcodec.EncodeInt32SamplesWithCodec(values, codec, sampleRate, wire.DefaultSegmentDurationSec)
 		return data, uint8(algorithm), uint32(len(values)), err
 	case []float32:
 		data, algorithm, err := eegcodec.EncodeFloat32SamplesWithCodec(values, codec)

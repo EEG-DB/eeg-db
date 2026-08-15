@@ -29,6 +29,7 @@ type Maintenance struct {
 	compactBlockCodec        eegcodec.BlockCodec
 	compactL2BlockCodec      eegcodec.BlockCodec
 	compactionTargetFileSize int64
+	segmentDurationSec       float64
 	flushMemTable            func(context.Context, string) error
 	deleteStudy              func(context.Context, string) error
 	maybeOffload             func(context.Context, string, *domain.SSTableRef) error

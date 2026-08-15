@@ -100,7 +100,7 @@ func TestTypedBatchSkipListFlushAggregatesSortedRuns(t *testing.T) {
 	require.NoError(t, mt.WriteTypedContinuous(0, 1, domain.DataTypeFLOAT32, []float32{20, 21}))
 
 	path := filepath.Join(dir, "skiplist.edb")
-	_, err := mt.Flush(path, []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 512}}, domain.DefaultWindowDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	_, err := mt.Flush(path, []domain.ChannelDef{{ChannelID: 0, Label: "F3", DataType: domain.DataTypeFLOAT32, SampleRate: 512}}, domain.DefaultWindowDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), domain.DefaultSegmentDurationSec)
 	require.NoError(t, err)
 
 	reader, err := sstable.NewReader(path)
@@ -183,7 +183,7 @@ func TestMemTableFlushToSSTable(t *testing.T) {
 	}
 
 	outputPath := filepath.Join(tmpDir, "flush_test.edb")
-	path, err := mt.Flush(outputPath, channels, domain.DefaultWindowDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	path, err := mt.Flush(outputPath, channels, domain.DefaultWindowDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), domain.DefaultSegmentDurationSec)
 	require.NoError(t, err)
 	assert.Equal(t, outputPath, path)
 
@@ -206,7 +206,7 @@ func TestMemTableFlushEmpty(t *testing.T) {
 	mt := NewMemTable("test_study", 1024*1024)
 
 	outputPath := filepath.Join(tmpDir, "empty.edb")
-	_, err := mt.Flush(outputPath, nil, domain.DefaultWindowDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	_, err := mt.Flush(outputPath, nil, domain.DefaultWindowDurationMs, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), domain.DefaultSegmentDurationSec)
 	assert.Error(t, err)
 }
 
@@ -289,7 +289,7 @@ func TestMemTableFlushAlignsDifferentSampleRatesByTime(t *testing.T) {
 		{ChannelID: 1, Label: "fast", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1000},
 	}
 	path := filepath.Join(t.TempDir(), "mixed-rate.edb")
-	_, err := mt.Flush(path, channels, 1000, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	_, err := mt.Flush(path, channels, 1000, eegcodec.BlockCodecLZ4, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), domain.DefaultSegmentDurationSec)
 	require.NoError(t, err)
 
 	reader, err := sstable.NewReader(path)

@@ -10,7 +10,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
-func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, err error) {
+func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate, segmentDurationSec float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, err error) {
 	count := domain.ColumnChunkCount(chunk)
 	if count == 0 && chunk.DataType != domain.DataTypeEVENT {
 		return nil, 0, 0, 0, fmt.Errorf("empty chunk for channel %d data type %d", chunk.ChannelID, chunk.DataType)
@@ -27,7 +27,7 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 		if lossy != eegcodec.LossyCodecNone {
 			compressed, algo, err = eegcodec.EncodeLossyInt16(chunk.Samples, lossy, sampleRate, lossyParams)
 		} else {
-			compressed, algo, err = eegcodec.EncodeInt16SamplesWithCodec(chunk.Samples, codec, sampleRate)
+			compressed, algo, err = eegcodec.EncodeInt16SamplesWithCodec(chunk.Samples, codec, sampleRate, segmentDurationSec)
 		}
 		if err != nil {
 			return nil, 0, 0, 0, err
@@ -51,7 +51,7 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 			uncompressedSize = numSamples * 3
 			return compressed, algo, numSamples, uncompressedSize, nil
 		}
-		compressed, algo, err = eegcodec.EncodeInt32SamplesWithCodec(chunk.Samples24, codec, sampleRate)
+		compressed, algo, err = eegcodec.EncodeInt32SamplesWithCodec(chunk.Samples24, codec, sampleRate, segmentDurationSec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
@@ -63,7 +63,7 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 			return nil, 0, 0, 0, fmt.Errorf("empty float32 samples for channel %d", chunk.ChannelID)
 		}
 		if lossy.IsUV() {
-			compressed, algo, err = eegcodec.EncodeLossyFloat32(chunk.Float32, lossy, sampleRate, lossyParams, unit, codec)
+			compressed, algo, err = eegcodec.EncodeLossyFloat32(chunk.Float32, lossy, sampleRate, segmentDurationSec, lossyParams, unit, codec)
 		} else if lossy != eegcodec.LossyCodecNone {
 			return nil, 0, 0, 0, fmt.Errorf("FLOAT32 only supports uv lossy compression, got %s", lossy.String())
 		} else {
@@ -80,7 +80,7 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 			return nil, 0, 0, 0, fmt.Errorf("empty float64 samples for channel %d", chunk.ChannelID)
 		}
 		if lossy.IsUV() {
-			compressed, algo, err = eegcodec.EncodeLossyFloat64(chunk.Float64, lossy, sampleRate, lossyParams, unit, codec)
+			compressed, algo, err = eegcodec.EncodeLossyFloat64(chunk.Float64, lossy, sampleRate, segmentDurationSec, lossyParams, unit, codec)
 		} else if lossy != eegcodec.LossyCodecNone {
 			return nil, 0, 0, 0, fmt.Errorf("FLOAT64 only supports uv lossy compression, got %s", lossy.String())
 		} else {
@@ -121,9 +121,9 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 	return compressed, algo, numSamples, uncompressedSize, nil
 }
 
-func encodeChunkPayloadAdaptive(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, selector *eegcodec.BestSelector, streamKey uint64) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, err error) {
+func encodeChunkPayloadAdaptive(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate, segmentDurationSec float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, selector *eegcodec.BestSelector, streamKey uint64) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, err error) {
 	if codec != eegcodec.BlockCodecBest || lossy != eegcodec.LossyCodecNone || selector == nil {
-		return encodeChunkPayload(chunk, codec, sampleRate, unit, lossy, lossyParams)
+		return encodeChunkPayload(chunk, codec, sampleRate, segmentDurationSec, unit, lossy, lossyParams)
 	}
 	switch chunk.DataType {
 	case domain.DataTypeADC_RAW_INT16:
@@ -137,7 +137,7 @@ func encodeChunkPayloadAdaptive(chunk domain.ColumnChunk, codec eegcodec.BlockCo
 		numSamples = uint32(len(chunk.Samples24))
 		uncompressedSize = numSamples * 3
 	default:
-		return encodeChunkPayload(chunk, codec, sampleRate, unit, lossy, lossyParams)
+		return encodeChunkPayload(chunk, codec, sampleRate, segmentDurationSec, unit, lossy, lossyParams)
 	}
 	return compressed, algo, numSamples, uncompressedSize, err
 }

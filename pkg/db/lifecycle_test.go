@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -45,8 +44,13 @@ func TestOpenReleasesResourcesAfterLateInitializationFailure(t *testing.T) {
 	}
 }
 
-func TestSegmentDurationMustAgreeAcrossDatabases(t *testing.T) {
-	require.NoError(t, configureSegmentDuration(domain.DefaultSegmentDurationSec))
-	err := configureSegmentDuration(domain.DefaultSegmentDurationSec + 1)
-	require.ErrorContains(t, err, "process-wide")
+func TestDatabasesMayUseIndependentSegmentDurations(t *testing.T) {
+	first, err := Open(Options{DataDir: t.TempDir(), SegmentDurationSec: 0.5, SkipFlushOnClose: true})
+	require.NoError(t, err)
+	defer first.Close()
+	second, err := Open(Options{DataDir: t.TempDir(), SegmentDurationSec: 2, SkipFlushOnClose: true})
+	require.NoError(t, err)
+	defer second.Close()
+	require.Equal(t, 0.5, first.opts.SegmentDurationSec)
+	require.Equal(t, 2.0, second.opts.SegmentDurationSec)
 }

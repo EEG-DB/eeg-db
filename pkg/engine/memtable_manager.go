@@ -54,22 +54,23 @@ func newMemTableGeneration(studyID string, maxSize int64) *memTableGeneration {
 
 // MemTableManager maintains one mutable table and bounded immutable tables per study.
 type MemTableManager struct {
-	mu               sync.RWMutex
-	tables           map[string]*studyMemTables
-	studyChannels    map[string][]domain.ChannelDef
-	wal              *WAL
-	flushDir         string
-	maxSize          int64
-	maxTables        int
-	windowDurationMs uint32
-	blockCodec       eegcodec.BlockCodec
-	lossyCodec       eegcodec.LossyCodec
-	lossyParams      eegcodec.LossyParams
-	flushInterval    time.Duration
-	onFlush          MemTableFlushFunc
-	stopCh           chan struct{}
-	stopOnce         sync.Once
-	wg               sync.WaitGroup
+	mu                 sync.RWMutex
+	tables             map[string]*studyMemTables
+	studyChannels      map[string][]domain.ChannelDef
+	wal                *WAL
+	flushDir           string
+	maxSize            int64
+	maxTables          int
+	windowDurationMs   uint32
+	blockCodec         eegcodec.BlockCodec
+	lossyCodec         eegcodec.LossyCodec
+	lossyParams        eegcodec.LossyParams
+	segmentDurationSec float64
+	flushInterval      time.Duration
+	onFlush            MemTableFlushFunc
+	stopCh             chan struct{}
+	stopOnce           sync.Once
+	wg                 sync.WaitGroup
 }
 
 // NewMemTableManager creates a manager. maxTables defaults to two: one mutable
@@ -89,18 +90,26 @@ func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, windowDuration
 		maxTables = tableCount[0]
 	}
 	return &MemTableManager{
-		tables:           make(map[string]*studyMemTables),
-		studyChannels:    make(map[string][]domain.ChannelDef),
-		wal:              wal,
-		flushDir:         flushDir,
-		maxSize:          maxSize,
-		maxTables:        maxTables,
-		windowDurationMs: windowDurationMs,
-		blockCodec:       blockCodec,
-		lossyCodec:       lossyCodec,
-		lossyParams:      lossyParams,
-		stopCh:           make(chan struct{}),
+		tables:             make(map[string]*studyMemTables),
+		studyChannels:      make(map[string][]domain.ChannelDef),
+		wal:                wal,
+		flushDir:           flushDir,
+		maxSize:            maxSize,
+		maxTables:          maxTables,
+		windowDurationMs:   windowDurationMs,
+		blockCodec:         blockCodec,
+		lossyCodec:         lossyCodec,
+		lossyParams:        lossyParams,
+		segmentDurationSec: domain.DefaultSegmentDurationSec,
+		stopCh:             make(chan struct{}),
 	}
+}
+
+func (mm *MemTableManager) WithSegmentDuration(seconds float64) *MemTableManager {
+	if seconds > 0 {
+		mm.segmentDurationSec = seconds
+	}
+	return mm
 }
 
 func (mm *MemTableManager) state(studyID string, create bool) *studyMemTables {
@@ -270,7 +279,7 @@ func (mm *MemTableManager) flushGeneration(studyID string, generation *memTableG
 		return "", fmt.Errorf("create flush dir: %w", err)
 	}
 	outputPath := filepath.Join(mm.flushDir, fmt.Sprintf("%s_%d%s", studyID, time.Now().UnixNano(), domain.SSTableFileExt))
-	if _, err := generation.table.Flush(outputPath, channels, mm.windowDurationMs, mm.blockCodec, mm.lossyCodec, mm.lossyParams); err != nil {
+	if _, err := generation.table.Flush(outputPath, channels, mm.windowDurationMs, mm.blockCodec, mm.lossyCodec, mm.lossyParams, mm.segmentDurationSec); err != nil {
 		return "", err
 	}
 	if onFlush != nil {

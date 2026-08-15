@@ -125,7 +125,7 @@ func TestDataTypeInt24FrameBitPackCandidate(t *testing.T) {
 		ChannelID: 0,
 		DataType:  domain.DataTypeADC_RAW_INT24,
 		Samples24: samples,
-	}, eegcodec.BlockCodecBest, 250, "uV", eegcodec.LossyCodecNone, eegcodec.LossyParams{})
+	}, eegcodec.BlockCodecBest, 250, domain.DefaultSegmentDurationSec, "uV", eegcodec.LossyCodecNone, eegcodec.LossyParams{})
 
 	require.NoError(t, err)
 	assert.Equal(t, wire.Algo(domain.CompressFrameBitPack), algo)

@@ -20,6 +20,7 @@ type EDFImporter struct {
 	blockCodec          eegcodec.BlockCodec
 	lossyCodec          eegcodec.LossyCodec
 	lossyParams         eegcodec.LossyParams
+	segmentDurationSec  float64
 	autoWindowDuration  bool
 	// FailAfterRecord aborts import after N records (test hook; 0 = disabled).
 	FailAfterRecord int
@@ -73,7 +74,15 @@ func NewEDFImporter(outputDir string, maxWindowDurationMs uint32, blockCodec eeg
 		blockCodec:          blockCodec,
 		lossyCodec:          lossyCodec,
 		lossyParams:         lossyParams,
+		segmentDurationSec:  domain.DefaultSegmentDurationSec,
 	}
+}
+
+func (imp *EDFImporter) WithSegmentDuration(seconds float64) *EDFImporter {
+	if seconds > 0 {
+		imp.segmentDurationSec = seconds
+	}
+	return imp
 }
 
 // ImportResult contains the result of an import operation.

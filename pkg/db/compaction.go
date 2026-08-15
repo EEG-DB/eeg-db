@@ -29,7 +29,7 @@ func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
 		return err
 	}
 	compactL1 := activeFilesAtLevel(initialManifest.SSTableFiles, 1) > 0
-	if err := m.compactStudyAtLevel(ctx, studyID, 0, compaction.CompactStudyL0Files); err != nil {
+	if err := m.compactStudyAtLevel(ctx, studyID, 0, compaction.CompactStudyL0FilesWithSegmentDuration); err != nil {
 		return err
 	}
 	// Do not immediately re-compact a set of L1 parts produced from an otherwise
@@ -39,7 +39,7 @@ func (m *Maintenance) CompactStudy(ctx context.Context, studyID string) error {
 	if !compactL1 {
 		return nil
 	}
-	return m.compactStudyAtLevel(ctx, studyID, 1, compaction.CompactStudyL1Files)
+	return m.compactStudyAtLevel(ctx, studyID, 1, compaction.CompactStudyL1FilesWithSegmentDuration)
 }
 
 func (m *Maintenance) compactionLock(studyID string) *sync.Mutex {
@@ -64,7 +64,7 @@ func activeFilesAtLevel(refs []domain.SSTableRef, level int) int {
 	return count
 }
 
-func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, sourceLevel int, compactFn func(*storage.StudyRecord, string, eegcodec.BlockCodec, int64) (compaction.Result, error)) error {
+func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, sourceLevel int, compactFn func(*storage.StudyRecord, string, eegcodec.BlockCodec, int64, float64) (compaction.Result, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, s
 	if sourceLevel >= 1 {
 		codec = m.compactL2BlockCodec
 	}
-	result, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), codec, m.compactionTargetFileSize)
+	result, err := compactFn(study, filepath.Join(m.dataDir, "sstables"), codec, m.compactionTargetFileSize, m.segmentDurationSec)
 	if err != nil {
 		return err
 	}
