@@ -121,17 +121,19 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 	return compressed, algo, numSamples, uncompressedSize, nil
 }
 
-func encodeChunkPayloadPreferred(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, preferred uint8, reuse bool) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
-	if !reuse || codec != eegcodec.BlockCodecBest || lossy != eegcodec.LossyCodecNone {
+func encodeChunkPayloadAdaptive(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, selector *eegcodec.BestSelector, streamKey uint64) (compressed []byte, algo uint8, numSamples uint32, uncompressedSize uint32, err error) {
+	if codec != eegcodec.BlockCodecBest || lossy != eegcodec.LossyCodecNone || selector == nil {
 		return encodeChunkPayload(chunk, codec, sampleRate, unit, lossy, lossyParams)
 	}
 	switch chunk.DataType {
 	case domain.DataTypeADC_RAW_INT16:
-		compressed, algo, err = eegcodec.EncodeInt16SamplesPreferred(chunk.Samples, preferred, sampleRate)
+		result, encodeErr := selector.EncodeInt16(streamKey, chunk.Samples, sampleRate)
+		compressed, algo, err = result.Payload, result.Algo, encodeErr
 		numSamples = uint32(len(chunk.Samples))
 		uncompressedSize = numSamples * 2
 	case domain.DataTypeADC_RAW_INT24:
-		compressed, algo, err = eegcodec.EncodeInt32SamplesPreferred(chunk.Samples24, preferred, sampleRate)
+		result, encodeErr := selector.EncodeInt24(streamKey, chunk.Samples24, sampleRate)
+		compressed, algo, err = result.Payload, result.Algo, encodeErr
 		numSamples = uint32(len(chunk.Samples24))
 		uncompressedSize = numSamples * 3
 	default:

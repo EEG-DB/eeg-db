@@ -255,37 +255,11 @@ func (w *Writer) WriteBlock(windowStartOffsetUS int64, chunks []domain.ColumnChu
 
 func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, error) {
 	codec := w.blockCodec
-	var preferred uint8
-	var reuse bool
-	if codec == eegcodec.BlockCodecBest && w.lossyCodec == eegcodec.LossyCodecNone {
-		switch chunk.DataType {
-		case domain.DataTypeADC_RAW_INT16:
-			preferred, reuse = w.bestSelector.PreferredInt16(uint64(chunk.ChannelID), chunk.Samples)
-		case domain.DataTypeADC_RAW_INT24:
-			preferred, reuse = w.bestSelector.PreferredInt32(uint64(chunk.ChannelID), chunk.Samples24)
-		}
-	}
-	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayloadPreferred(
-		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, preferred, reuse,
+	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayloadAdaptive(
+		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, w.bestSelector, uint64(chunk.ChannelID),
 	)
-	if err != nil && reuse {
-		// A stale or unsupported hint must never make a write fail. Fall back to
-		// exhaustive Best and refresh the choice.
-		compressed, algo, numSamples, uncompressedSize, err = encodeChunkPayload(
-			chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams,
-		)
-		reuse = false
-	}
 	if err != nil {
 		return nil, nil, err
-	}
-	if codec == eegcodec.BlockCodecBest && w.lossyCodec == eegcodec.LossyCodecNone {
-		switch chunk.DataType {
-		case domain.DataTypeADC_RAW_INT16:
-			w.bestSelector.ObserveInt16(uint64(chunk.ChannelID), chunk.Samples, algo, reuse)
-		case domain.DataTypeADC_RAW_INT24:
-			w.bestSelector.ObserveInt32(uint64(chunk.ChannelID), chunk.Samples24, algo, reuse)
-		}
 	}
 
 	// Store the chunk's sample offset relative to this channel's first sample in

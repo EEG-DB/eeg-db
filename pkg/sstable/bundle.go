@@ -124,8 +124,6 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			maxEncodedBytes := separateGroupBytes - len(group)*ChunkHeaderSize
 			ids := make([]uint16, len(group))
 			var best eegcodec.BundleEncoding
-			var preferred uint8
-			var reuse bool
 			first := chunks[group[0]]
 			switch first.DataType {
 			case domain.DataTypeADC_RAW_INT16:
@@ -134,11 +132,9 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples
 				}
 				if w.blockCodec == eegcodec.BlockCodecBest {
-					preferred, reuse = w.bestSelector.PreferredBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID))
-				}
-				best, err = eegcodec.EncodeBestBundleInt16(values, ids, w.sampleRateForChannel(first.ChannelID), w.blockCodec, preferred, reuse, maxEncodedBytes)
-				if w.blockCodec == eegcodec.BlockCodecBest {
-					w.bestSelector.ObserveBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), best.Algo, reuse)
+					best, err = w.bestSelector.EncodeBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), w.blockCodec, maxEncodedBytes)
+				} else {
+					best, err = eegcodec.EncodeBestBundleInt16(values, ids, w.sampleRateForChannel(first.ChannelID), w.blockCodec, 0, false, maxEncodedBytes)
 				}
 			case domain.DataTypeADC_RAW_INT24:
 				values := make([][]int32, len(group))
@@ -146,11 +142,9 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples24
 				}
 				if w.blockCodec == eegcodec.BlockCodecBest {
-					preferred, reuse = w.bestSelector.PreferredBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID))
-				}
-				best, err = eegcodec.EncodeBestBundleInt24(values, ids, w.sampleRateForChannel(first.ChannelID), w.blockCodec, preferred, reuse, maxEncodedBytes)
-				if w.blockCodec == eegcodec.BlockCodecBest {
-					w.bestSelector.ObserveBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), best.Algo, reuse)
+					best, err = w.bestSelector.EncodeBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), w.blockCodec, maxEncodedBytes)
+				} else {
+					best, err = eegcodec.EncodeBestBundleInt24(values, ids, w.sampleRateForChannel(first.ChannelID), w.blockCodec, 0, false, maxEncodedBytes)
 				}
 			}
 			if err != nil {
