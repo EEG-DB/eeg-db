@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.19.24
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.103.3
 	github.com/bwmarrin/snowflake v0.3.0
-	github.com/eegdb/eegdb-codec v0.1.1-0.20260815143332-96e4801020cb
+	github.com/eegdb/eegdb-codec v0.1.1-0.20260815063332-96e4801020cb
 	github.com/eegdb/go-edflib v0.1.0
 	github.com/stretchr/testify v1.11.1
 	github.com/swaggo/http-swagger v1.3.4
@@ -20,8 +20,6 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.46.1
 )
-
-replace github.com/eegdb/eegdb-codec => ../eegdb-codec
 
 require (
 	github.com/KyleBanks/depth v1.2.1 // indirect

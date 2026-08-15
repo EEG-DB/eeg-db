@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: eegdb/eegdb-codec
-          ref: 96e4801020cb163cb8a4dceaee077e0d06166b9f
+          fetch-depth: 0
           path: eegdb-codec
 
       - uses: actions/checkout@v4
@@ -28,6 +28,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25'
+
+      - name: Use codec version declared by EEGDB
+        working-directory: eegdb
+        run: |
+          codec_version="$(awk '$1 == "github.com/eegdb/eegdb-codec" { print $2 }' go.mod)"
+          codec_commit="${codec_version##*-}"
+          test -n "$codec_commit"
+          git -C ../eegdb-codec checkout "$codec_commit"
+          go work init . ../eegdb-codec
 
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
