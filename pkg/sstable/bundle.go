@@ -23,24 +23,6 @@ type encodedChunkResult struct {
 	totalBytes int
 }
 
-func (w *Writer) encodeChunksSeparate(windowStartOffsetUS int64, chunks []domain.ColumnChunk) ([]encodedChunkResult, error) {
-	out := make([]encodedChunkResult, len(chunks))
-	for i, chunk := range chunks {
-		hdr, data, err := w.encodeChunk(chunk, windowStartOffsetUS)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = encodedChunkResult{
-			chunk:      chunk,
-			header:     hdr,
-			data:       data,
-			algo:       hdr[3],
-			totalBytes: len(hdr) + len(data),
-		}
-	}
-	return out, nil
-}
-
 type bundleGroupKey struct {
 	dataType uint8
 	count    int
@@ -103,27 +85,36 @@ type bundleMemberRef struct {
 }
 
 func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.ColumnChunk) ([]byte, bool, error) {
-	separate, err := w.encodeChunksSeparate(windowStartOffsetUS, chunks)
-	if err != nil {
-		return nil, false, err
-	}
-
-	separateTotal := 0
-	for _, ec := range separate {
-		separateTotal += ec.totalBytes
+	separate := make([]encodedChunkResult, len(chunks))
+	separateReady := make([]bool, len(chunks))
+	encodeSeparate := func(index int) error {
+		if separateReady[index] {
+			return nil
+		}
+		chunk := chunks[index]
+		hdr, data, err := w.encodeChunk(chunk, windowStartOffsetUS)
+		if err != nil {
+			return err
+		}
+		separate[index] = encodedChunkResult{
+			chunk:      chunk,
+			header:     hdr,
+			data:       data,
+			algo:       hdr[3],
+			totalBytes: len(hdr) + len(data),
+		}
+		separateReady[index] = true
+		return nil
 	}
 
 	var bundles []selectedBundle
 	bundleMembers := make(map[int]bundleMemberRef)
 	if w.lossyCodec == eegcodec.LossyCodecNone && bundleCodecEnabled(w.blockCodec) {
 		for _, group := range bundleEligibleGroups(chunks, w.channels) {
-			separateGroupBytes := 0
-			for _, index := range group {
-				separateGroupBytes += separate[index].totalBytes
-			}
-			maxEncodedBytes := separateGroupBytes - len(group)*ChunkHeaderSize
 			ids := make([]uint16, len(group))
 			var best eegcodec.BundleEncoding
+			var decided bool
+			var err error
 			first := chunks[group[0]]
 			switch first.DataType {
 			case domain.DataTypeADC_RAW_INT16:
@@ -132,8 +123,19 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples
 				}
 				if w.blockCodec == eegcodec.BlockCodecBest {
-					best, err = w.bestSelector.EncodeBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), w.blockCodec, maxEncodedBytes)
+					best, decided, err = w.bestSelector.TryCachedBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID))
+					if err == nil && !decided {
+						maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
+						if encodeErr != nil {
+							return nil, false, encodeErr
+						}
+						best, err = w.bestSelector.ExploreBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
+					}
 				} else {
+					maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
+					if encodeErr != nil {
+						return nil, false, encodeErr
+					}
 					best, err = eegcodec.EncodeBestBundleInt16(values, ids, w.sampleRateForChannel(first.ChannelID), w.blockCodec, 0, false, maxEncodedBytes)
 				}
 			case domain.DataTypeADC_RAW_INT24:
@@ -142,8 +144,19 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples24
 				}
 				if w.blockCodec == eegcodec.BlockCodecBest {
-					best, err = w.bestSelector.EncodeBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), w.blockCodec, maxEncodedBytes)
+					best, decided, err = w.bestSelector.TryCachedBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID))
+					if err == nil && !decided {
+						maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
+						if encodeErr != nil {
+							return nil, false, encodeErr
+						}
+						best, err = w.bestSelector.ExploreBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
+					}
 				} else {
+					maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
+					if encodeErr != nil {
+						return nil, false, encodeErr
+					}
 					best, err = eegcodec.EncodeBestBundleInt24(values, ids, w.sampleRateForChannel(first.ChannelID), w.blockCodec, 0, false, maxEncodedBytes)
 				}
 			}
@@ -159,7 +172,20 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			}
 		}
 	}
+	for index := range chunks {
+		if _, bundled := bundleMembers[index]; !bundled {
+			if err := encodeSeparate(index); err != nil {
+				return nil, false, err
+			}
+		}
+	}
 	useBundle := len(bundles) > 0
+	separateTotal := 0
+	for index, encoded := range separate {
+		if _, bundled := bundleMembers[index]; !bundled {
+			separateTotal += encoded.totalBytes
+		}
+	}
 
 	// Build block body without header/footer.
 	bitmapBytes := (len(w.channels) + 7) / 8
@@ -189,14 +215,9 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 	}
 
 	for i, ec := range separate {
-		if !useBundle {
-			body = append(body, ec.header...)
-			body = append(body, ec.data...)
-			continue
-		}
 		if ref, ok := bundleMembers[i]; ok {
 			bundle := bundles[ref.bundleIndex]
-			hdr, desc, err := w.encodeBundleRefChunk(ec.chunk, windowStartOffsetUS, ref.memberIndex, bundleOffsets[ref.bundleIndex], bundle.algo)
+			hdr, desc, err := w.encodeBundleRefChunk(chunks[i], windowStartOffsetUS, ref.memberIndex, bundleOffsets[ref.bundleIndex], bundle.algo)
 			if err != nil {
 				return nil, false, err
 			}
@@ -212,6 +233,17 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 	}
 
 	return body, useBundle, nil
+}
+
+func encodeSeparateGroup(group []int, separate []encodedChunkResult, encode func(int) error) (int, error) {
+	total := 0
+	for _, index := range group {
+		if err := encode(index); err != nil {
+			return 0, err
+		}
+		total += separate[index].totalBytes
+	}
+	return total - len(group)*ChunkHeaderSize, nil
 }
 
 func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64, bundleChannelIndex int, bundleOffset uint32, algo uint8) ([]byte, []byte, error) {
