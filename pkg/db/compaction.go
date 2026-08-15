@@ -2,8 +2,6 @@ package db
 
 import (
 	"context"
-	"errors"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -11,7 +9,6 @@ import (
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine/compaction"
-	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/storage"
 )
 
@@ -118,7 +115,7 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, s
 	}
 	committed = true
 	for _, p := range result.Removed {
-		if err := sstable.MarkTombstone(p); err != nil {
+		if err := m.sstableFiles.Retire(p); err != nil {
 			m.logger.Warn("defer compacted sstable tombstone to gc", "path", p, "err", err)
 		}
 	}
@@ -133,7 +130,7 @@ func (m *Maintenance) cleanupCompactionOutputs(refs []domain.SSTableRef) {
 			}
 		}
 		if ref.FilePath != "" {
-			if err := os.Remove(ref.FilePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := m.sstableFiles.Remove(ref.FilePath); err != nil {
 				m.logger.Warn("remove unpublished sstable failed", "path", ref.FilePath, "err", err)
 			}
 		}

@@ -19,7 +19,7 @@ func (s *Imports) savePartialImportJob(
 	result *ingest.ImportResult,
 	removeSourceOnComplete bool,
 ) (*domain.Study, string, error) {
-	study := buildStudyFromImportResult(studyID, attrs, result)
+	study := s.buildStudyFromImportResult(studyID, attrs, result)
 	if err := s.createStudy(ctx, study); err != nil {
 		return nil, "", err
 	}
@@ -72,8 +72,8 @@ func (s *Imports) ImportEDFResume(ctx context.Context, jobID string) (*domain.St
 			Level:     0,
 			CreatedAt: time.Now().UTC(),
 		}
-		if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
-			published.DataSize = fi.Size()
+		if size, statErr := s.sstableFiles.Size(result.SSTablePath); statErr == nil {
+			published.DataSize = size
 		}
 		published.IndexRange = domain.IndexRange{Start: result.StartIndex, End: result.EndIndex}
 		published.NumBlocks = result.NumBlocks
@@ -122,9 +122,9 @@ func (s *Imports) ImportEDFPartial(ctx context.Context, filePath string, attrs d
 	if err != nil {
 		return nil, "", err
 	}
-	study := buildStudyFromImportResult(studyID, attrs, result)
+	study := s.buildStudyFromImportResult(studyID, attrs, result)
 	if err := s.createStudy(ctx, study); err != nil {
-		_ = os.Remove(result.SSTablePath)
+		_ = s.sstableFiles.Remove(result.SSTablePath)
 		return nil, "", err
 	}
 	if len(study.Channels) > 0 {
@@ -152,10 +152,10 @@ func (s *Imports) ImportEDFPartial(ctx context.Context, filePath string, attrs d
 	return study.Study, jobID, nil
 }
 
-func buildStudyFromImportResult(studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) *storage.StudyRecord {
+func (s *Imports) buildStudyFromImportResult(studyID string, attrs domain.StudyAttrs, result *ingest.ImportResult) *storage.StudyRecord {
 	var dataSize int64
-	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
-		dataSize = fi.Size()
+	if size, statErr := s.sstableFiles.Size(result.SSTablePath); statErr == nil {
+		dataSize = size
 	}
 	return &storage.StudyRecord{Study: &domain.Study{
 		StudyID:             studyID,

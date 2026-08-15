@@ -16,6 +16,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 var dbLog = logging.L("db")
@@ -26,24 +27,25 @@ var dbLog = logging.L("db")
 // quality analysis, maintenance, and process operations are exposed through
 // dedicated services.
 type Database struct {
-	dataDir     string
-	opts        Options
-	store       *meta.Store
-	coldStore   coldstorage.Backend
-	ringbuf     *ringbuf.Manager
-	wal         *engine.WAL
-	memtables   *engine.MemTableManager
-	edfImporter *ingest.EDFImporter
-	logger      *slog.Logger
-	opMu        sync.RWMutex
-	closeOnce   sync.Once
-	closeErr    error
-	background  backgroundWorkers
-	runtime     *Runtime
-	maintenance *Maintenance
-	events      *Events
-	quality     *Quality
-	imports     *Imports
+	dataDir      string
+	opts         Options
+	store        *meta.Store
+	coldStore    coldstorage.Backend
+	ringbuf      *ringbuf.Manager
+	wal          *engine.WAL
+	memtables    *engine.MemTableManager
+	edfImporter  *ingest.EDFImporter
+	sstableFiles storage.SSTableFileStore
+	logger       *slog.Logger
+	opMu         sync.RWMutex
+	closeOnce    sync.Once
+	closeErr     error
+	background   backgroundWorkers
+	runtime      *Runtime
+	maintenance  *Maintenance
+	events       *Events
+	quality      *Quality
+	imports      *Imports
 }
 
 // Open opens or creates a database at the given path.
@@ -102,9 +104,10 @@ func Open(opts Options) (result *Database, err error) {
 			eegcodec.DefaultLossyParams(),
 			opts.MemTableCount,
 		).WithSegmentDuration(opts.SegmentDurationSec),
-		edfImporter: ingest.NewEDFImporter(sstableDir, opts.ImportWindowDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams).WithSegmentDuration(opts.SegmentDurationSec).WithAutoWindowDuration(opts.ImportAutoWindowDuration),
-		logger:      dbLog,
-		background:  newBackgroundWorkers(),
+		edfImporter:  ingest.NewEDFImporter(sstableDir, opts.ImportWindowDurationMs, opts.ImportBlockCodec, opts.ImportLossyCodec, opts.ImportLossyParams).WithSegmentDuration(opts.SegmentDurationSec).WithAutoWindowDuration(opts.ImportAutoWindowDuration),
+		logger:       dbLog,
+		sstableFiles: storage.SSTableFileStore{},
+		background:   newBackgroundWorkers(),
 	}
 	defer func() {
 		if err != nil {
@@ -125,18 +128,20 @@ func Open(opts Options) (result *Database, err error) {
 		queryChannelByIndex: db.QueryChannelByIndex,
 	}
 	db.imports = &Imports{
-		dataDir:     db.dataDir,
-		store:       store,
-		memtables:   db.memtables,
-		importer:    db.edfImporter,
-		logger:      db.logger,
-		operationMu: &db.opMu,
-		createStudy: db.createStudy,
+		dataDir:      db.dataDir,
+		store:        store,
+		memtables:    db.memtables,
+		importer:     db.edfImporter,
+		sstableFiles: db.sstableFiles,
+		logger:       db.logger,
+		operationMu:  &db.opMu,
+		createStudy:  db.createStudy,
 	}
 	db.maintenance = &Maintenance{
 		dataDir:                  db.dataDir,
 		store:                    store,
 		memtables:                db.memtables,
+		sstableFiles:             db.sstableFiles,
 		logger:                   db.logger,
 		operationMu:              &db.opMu,
 		gcGracePeriod:            opts.GCGracePeriod,

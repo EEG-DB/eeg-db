@@ -15,12 +15,16 @@ func (db *Database) openSSTableReader(ref domain.SSTableRef) (*sstable.Reader, e
 	if err != nil {
 		return nil, err
 	}
-	return sstable.NewReader(path)
+	return db.sstableFiles.Open(path)
 }
 
 func (db *Database) ensureSSTableLocal(ref domain.SSTableRef) (string, error) {
 	if ref.FilePath != "" {
-		if _, err := os.Stat(ref.FilePath); err == nil {
+		exists, err := db.sstableFiles.Exists(ref.FilePath)
+		if err != nil {
+			return "", fmt.Errorf("inspect local sstable %s: %w", ref.FilePath, err)
+		}
+		if exists {
 			return ref.FilePath, nil
 		}
 	}
@@ -34,7 +38,11 @@ func (db *Database) ensureSSTableLocal(ref domain.SSTableRef) (string, error) {
 	if localPath == "" {
 		localPath = filepath.Join(db.dataDir, "sstables", "cache", filepath.Base(ref.RemoteKey))
 	}
-	if _, err := os.Stat(localPath); err == nil {
+	exists, err := db.sstableFiles.Exists(localPath)
+	if err != nil {
+		return "", fmt.Errorf("inspect cached sstable %s: %w", localPath, err)
+	}
+	if exists {
 		return localPath, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(localPath), 0755); err != nil {

@@ -59,7 +59,7 @@ func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.Che
 				continue
 			}
 
-			info, err := os.Stat(path)
+			size, err := m.sstableFiles.Size(path)
 			if err != nil {
 				if ref.RemoteKey != "" {
 					res.RemoteOnlySSTables++
@@ -70,13 +70,13 @@ func (m *Maintenance) CheckWithOptions(ctx context.Context, opts maintenance.Che
 				}
 				continue
 			}
-			if ref.DataSize > 0 && info.Size() != ref.DataSize {
+			if ref.DataSize > 0 && size != ref.DataSize {
 				res.AddIssue("warning", study.StudyID, path,
-					fmt.Sprintf("metadata data_size=%d but file size=%d", ref.DataSize, info.Size()))
+					fmt.Sprintf("metadata data_size=%d but file size=%d", ref.DataSize, size))
 			}
 
 			if !opts.Quick {
-				r, err := sstable.NewReader(path)
+				r, err := m.sstableFiles.Open(path)
 				if err != nil {
 					res.CorruptSSTables++
 					res.AddIssue("error", study.StudyID, path, fmt.Sprintf("sstable unreadable: %v", err))

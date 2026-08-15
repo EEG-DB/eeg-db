@@ -66,8 +66,8 @@ func (s *Imports) importEDFWithSource(
 	sourceMeta := s.sourceFileMetadata(ctx, filePath, source)
 	sourceMeta.Format = result.SourceFileFormat
 	var dataSize int64
-	if fi, statErr := os.Stat(result.SSTablePath); statErr == nil {
-		dataSize = fi.Size()
+	if size, statErr := s.sstableFiles.Size(result.SSTablePath); statErr == nil {
+		dataSize = size
 	}
 	study := &storage.StudyRecord{Study: &domain.Study{
 		StudyID: studyID, Name: studyID, PatientID: result.PatientID,
@@ -85,7 +85,7 @@ func (s *Imports) importEDFWithSource(
 		study.SourceStoredPath = filePath
 	}
 	if err := s.createStudy(ctx, study); err != nil {
-		_ = os.Remove(result.SSTablePath)
+		_ = s.sstableFiles.Remove(result.SSTablePath)
 		return nil, fmt.Errorf("create study: %w", err)
 	}
 	if len(study.Channels) > 0 {

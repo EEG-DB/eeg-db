@@ -3,11 +3,9 @@ package db
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
 // recoverAllStudies recovers WAL data for all existing studies.
@@ -44,14 +42,14 @@ func (db *Database) recoverAllStudies() error {
 func (db *Database) onMemTableFlushed(studyID string, path string, maxWriteSequence uint64) error {
 	ctx := context.Background()
 	ref := domain.SSTableRef{FilePath: path, Level: 0, MaxWriteSequence: maxWriteSequence, CreatedAt: time.Now().UTC()}
-	if reader, err := sstable.NewReader(path); err == nil {
+	if reader, err := db.sstableFiles.Open(path); err == nil {
 		header := reader.Header()
 		ref.IndexRange = domain.IndexRange{Start: header.MinSampleIndex, End: header.MaxSampleIndex}
 		ref.NumBlocks = reader.BlockCount()
 		reader.Close()
 	}
-	if fi, err := os.Stat(path); err == nil {
-		ref.DataSize = fi.Size()
+	if size, err := db.sstableFiles.Size(path); err == nil {
+		ref.DataSize = size
 	}
 
 	if err := db.store.PublishSSTable(ctx, studyID, ref, ref.IndexRange.End, int64(ref.IndexRange.End)); err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 // Maintenance owns administrative operations that inspect or rewrite database
@@ -20,6 +21,7 @@ type Maintenance struct {
 	dataDir                  string
 	store                    *meta.Store
 	memtables                *engine.MemTableManager
+	sstableFiles             storage.SSTableFileStore
 	logger                   *slog.Logger
 	operationMu              *sync.RWMutex
 	compactionMu             sync.Mutex

@@ -3,10 +3,9 @@ package db
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb/pkg/storage"
 )
 
 func (db *Database) startBackgroundGC(interval time.Duration) {
@@ -46,18 +45,18 @@ func (m *Maintenance) RunStorageGC(ctx context.Context) error {
 		return err
 	}
 	for _, path := range paths {
-		tombstoned, err := sstable.IsTombstone(path)
+		state, err := m.sstableFiles.State(path)
 		if err != nil {
-			if os.IsNotExist(err) {
-				if err := m.store.DequeueGC(ctx, path); err != nil {
-					return fmt.Errorf("dequeue missing gc %s: %w", path, err)
-				}
-				continue
-			}
 			m.logger.Warn("check sstable tombstone failed", "path", path, "err", err)
 			continue
 		}
-		if !tombstoned {
+		if state == storage.SSTableFileMissing {
+			if err := m.store.DequeueGC(ctx, path); err != nil {
+				return fmt.Errorf("dequeue missing gc %s: %w", path, err)
+			}
+			continue
+		}
+		if state == storage.SSTableFileActive {
 			retired, err := m.store.IsSSTableRetired(ctx, path)
 			if err != nil {
 				return err
@@ -66,12 +65,12 @@ func (m *Maintenance) RunStorageGC(ctx context.Context) error {
 				m.logger.Warn("skip gc for active sstable", "path", path)
 				continue
 			}
-			if err := sstable.MarkTombstone(path); err != nil {
+			if err := m.sstableFiles.Retire(path); err != nil {
 				m.logger.Warn("mark pending gc sstable tombstone failed", "path", path, "err", err)
 				continue
 			}
 		}
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		if err := m.sstableFiles.Remove(path); err != nil {
 			m.logger.Warn("remove sstable failed", "path", path, "err", err)
 			continue
 		}

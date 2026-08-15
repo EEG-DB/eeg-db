@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -11,7 +10,6 @@ import (
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/meta"
-	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/storage"
 )
 
@@ -201,12 +199,15 @@ func (db *Database) finishStudyDeletion(ctx context.Context, candidate *meta.Del
 		if ref.FilePath == "" {
 			continue
 		}
-		if _, err := os.Stat(ref.FilePath); err == nil {
-			if err := sstable.MarkTombstone(ref.FilePath); err != nil {
-				db.logger.Warn("defer deleted sstable tombstone to gc", "study_id", studyID, "path", ref.FilePath, "err", err)
+		state, err := db.sstableFiles.State(ref.FilePath)
+		if err == nil {
+			if state == storage.SSTableFileActive {
+				if err := db.sstableFiles.Retire(ref.FilePath); err != nil {
+					db.logger.Warn("defer deleted sstable tombstone to gc", "study_id", studyID, "path", ref.FilePath, "err", err)
+				}
 			}
-		} else if !os.IsNotExist(err) {
-			db.logger.Warn("stat deleted sstable failed", "study_id", studyID, "path", ref.FilePath, "err", err)
+		} else {
+			db.logger.Warn("inspect deleted sstable failed", "study_id", studyID, "path", ref.FilePath, "err", err)
 		}
 	}
 	if err := db.store.MarkStudyGCPending(ctx, studyID); err != nil {
