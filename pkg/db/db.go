@@ -11,6 +11,7 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/engine/ringbuf"
 	"github.com/eegdb/eegdb/pkg/ingest"
@@ -46,6 +47,7 @@ type Database struct {
 	events       *Events
 	quality      *Quality
 	imports      *Imports
+	signalReads  *signalReadEngine
 }
 
 // Open opens or creates a database at the given path.
@@ -114,6 +116,25 @@ func Open(opts Options) (result *Database, err error) {
 			err = errors.Join(err, db.closeResources(false))
 		}
 	}()
+	db.signalReads = &signalReadEngine{
+		snapshotMemory: func(studyID string, channelID uint16) []domain.ColumnChunk {
+			var chunks []domain.ColumnChunk
+			for _, table := range db.memtables.GetMemTables(studyID) {
+				chunks = append(chunks, table.SnapshotChannelChunks(channelID)...)
+			}
+			return chunks
+		},
+		loadSSTableRefs: func(ctx context.Context, studyID string) ([]domain.SSTableRef, error) {
+			manifest, loadErr := db.store.GetSignalManifest(ctx, studyID)
+			if loadErr != nil {
+				return nil, loadErr
+			}
+			return manifest.SSTableFiles, nil
+		},
+		openSSTableReader: func(ctx context.Context, ref domain.SSTableRef) (channelChunkReader, error) {
+			return db.openSSTableReader(ctx, ref)
+		},
+	}
 	db.runtime = &Runtime{
 		databaseID: opts.DatabaseID,
 		dataDir:    db.dataDir,
@@ -281,7 +302,7 @@ func (db *Database) QueryChannelByIndex(ctx context.Context, studyID string, cha
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return db.queryMergedInt16(ctx, studyID, channelID, startIndex, endIndex)
+	return db.signalReads.queryMergedInt16(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelRange reads samples for a channel within a time range (in microseconds).
@@ -326,7 +347,7 @@ func (db *Database) QueryChannelInt24ByIndex(ctx context.Context, studyID string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return db.queryMergedInt24(ctx, studyID, channelID, startIndex, endIndex)
+	return db.signalReads.queryMergedInt24(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelInt24Range reads int24 samples in a time range (microseconds).

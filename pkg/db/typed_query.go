@@ -25,7 +25,7 @@ func (db *Database) QueryChannelFloat32ByIndex(ctx context.Context, studyID stri
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return db.queryMergedFloat32(ctx, studyID, channelID, startIndex, endIndex)
+	return db.signalReads.queryMergedFloat32(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelFloat64Range reads float64 samples in a time range (microseconds).
@@ -48,7 +48,7 @@ func (db *Database) QueryChannelFloat64ByIndex(ctx context.Context, studyID stri
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return db.queryMergedFloat64(ctx, studyID, channelID, startIndex, endIndex)
+	return db.signalReads.queryMergedFloat64(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelInt64Range reads int64 samples in a time range (microseconds).
@@ -71,7 +71,7 @@ func (db *Database) QueryChannelInt64ByIndex(ctx context.Context, studyID string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return db.queryMergedInt64(ctx, studyID, channelID, startIndex, endIndex)
+	return db.signalReads.queryMergedInt64(ctx, studyID, channelID, startIndex, endIndex)
 }
 
 // QueryChannelDownsample returns downsampled int16 channel data.

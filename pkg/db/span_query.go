@@ -13,7 +13,7 @@ func (db *Database) QueryChannelSpansByIndex(ctx context.Context, studyID string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	chunks, err := db.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
+	chunks, err := db.signalReads.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -24,7 +24,7 @@ func (db *Database) QueryChannelInt24SpansByIndex(ctx context.Context, studyID s
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	chunks, err := db.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
+	chunks, err := db.signalReads.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func (db *Database) QueryChannelFloat32SpansByIndex(ctx context.Context, studyID
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	chunks, err := db.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
+	chunks, err := db.signalReads.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (db *Database) QueryChannelFloat64SpansByIndex(ctx context.Context, studyID
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	chunks, err := db.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
+	chunks, err := db.signalReads.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func (db *Database) QueryChannelInt64SpansByIndex(ctx context.Context, studyID s
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	chunks, err := db.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
+	chunks, err := db.signalReads.collectChannelChunks(ctx, studyID, channelID, startIndex, endIndex)
 	if err != nil {
 		return nil, err
 	}
