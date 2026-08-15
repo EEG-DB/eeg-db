@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: eegdb/eegdb-codec
+          ref: 1a8b3bf35b1507343b2013b3b087c736d444d7bf
           path: eegdb-codec
 
       - uses: actions/checkout@v4
@@ -30,10 +31,6 @@ jobs:
 
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
-
-      - name: Use local codec checkout
-        working-directory: eegdb
-        run: go mod edit -replace=github.com/eegdb/eegdb-codec=../eegdb-codec
 
       - name: Generate test fixtures
         working-directory: eegdb
