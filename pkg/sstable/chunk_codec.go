@@ -260,7 +260,7 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		if err != nil {
 			return chunk, err
 		}
-		chunk.Int64 = samples
+		chunk.Int64 = samples[sampleStart:sampleEnd]
 
 	case domain.DataTypeEVENT:
 		events, err := eegcodec.DecodeEvents(compressed, wire.Algo(header.CompressAlgo), n)

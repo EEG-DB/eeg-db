@@ -66,6 +66,39 @@ func TestTypedByIndexSkipsNonOverlappingBlocks(t *testing.T) {
 	require.Equal(t, []int64{101, 102, 103}, gotI64)
 }
 
+func TestReadChannelInt64ByIndexClipsOverlappingChunk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "int64-range.edb")
+	w, err := NewWriter(path, 1000)
+	require.NoError(t, err)
+	require.NoError(t, w.WriteChannelDirectory([]domain.ChannelDef{{
+		ChannelID:  7,
+		Label:      "I64",
+		DataType:   domain.DataTypeINT64,
+		SampleRate: 10,
+	}}))
+	require.NoError(t, w.WriteBlock(0, []domain.ColumnChunk{{
+		ChannelID:  7,
+		DataType:   domain.DataTypeINT64,
+		StartIndex: 0,
+		Int64:      []int64{10, 11, 12, 13, 14, 15},
+	}}))
+	require.NoError(t, w.Close())
+
+	r, err := NewReader(path)
+	require.NoError(t, err)
+	defer r.Close()
+
+	chunks, err := r.ReadChannelChunksByIndex(7, 2, 5)
+	require.NoError(t, err)
+	require.Len(t, chunks, 1)
+	require.Equal(t, uint64(2), chunks[0].StartIndex)
+	require.Equal(t, []int64{12, 13, 14}, chunks[0].Int64)
+
+	values, err := r.ReadChannelInt64ByIndex(7, 2, 5)
+	require.NoError(t, err)
+	require.Equal(t, []int64{12, 13, 14}, values)
+}
+
 func TestDataTypeRoundtrip(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
