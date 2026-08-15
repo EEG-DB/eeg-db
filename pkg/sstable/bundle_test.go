@@ -172,3 +172,63 @@ func TestWriterGraphRiceBundleRoundTrip(t *testing.T) {
 		assert.Equal(t, samples[c][400:800], part)
 	}
 }
+
+func TestWriterBestBundleCachedPlanPreservesBlockLayout(t *testing.T) {
+	const (
+		n  = 1500
+		ch = 12
+	)
+	channels := make([]domain.ChannelDef, ch)
+	chunks := make([]domain.ColumnChunk, ch)
+	ids := make([]uint16, ch)
+	valuesByChannel := make([][]int16, ch)
+	for channel := range chunks {
+		values := make([]int16, n)
+		for sample := range values {
+			values[sample] = int16((sample*7919)%65535 - 32768)
+		}
+		channels[channel] = domain.ChannelDef{ChannelID: uint16(channel), DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 500}
+		chunks[channel] = domain.ColumnChunk{ChannelID: uint16(channel), DataType: domain.DataTypeADC_RAW_INT16, Samples: values}
+		ids[channel], valuesByChannel[channel] = uint16(channel), values
+	}
+
+	w, err := NewWriterWithCodec(filepath.Join(t.TempDir(), "cached-plan.edb"), 10000, eegcodec.BlockCodecBest)
+	require.NoError(t, err)
+	defer w.Close()
+	require.NoError(t, w.WriteChannelDirectory(channels))
+	seed, err := w.bestSelector.ExploreBundleInt16(ids, valuesByChannel, 500, int(^uint(0)>>1))
+	require.NoError(t, err)
+	require.True(t, seed.Used)
+
+	explored, exploredBundle, err := w.assembleBlockData(0, chunks)
+	require.NoError(t, err)
+	require.True(t, exploredBundle)
+	cached, cachedBundle, err := w.assembleBlockData(0, chunks)
+	require.NoError(t, err)
+	require.True(t, cachedBundle)
+	require.Equal(t, explored, cached)
+}
+
+func TestWriterBestFallsBackWhenBundleMetadataExceedsSpaceBudget(t *testing.T) {
+	channels := []domain.ChannelDef{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1},
+		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 1},
+	}
+	chunks := []domain.ColumnChunk{
+		{ChannelID: 0, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{11}},
+		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{12}},
+	}
+
+	w, err := NewWriterWithCodec(filepath.Join(t.TempDir(), "separate-plan.edb"), 10000, eegcodec.BlockCodecBest)
+	require.NoError(t, err)
+	defer w.Close()
+	require.NoError(t, w.WriteChannelDirectory(channels))
+
+	explored, exploredBundle, err := w.assembleBlockData(0, chunks)
+	require.NoError(t, err)
+	require.False(t, exploredBundle)
+	cached, cachedBundle, err := w.assembleBlockData(0, chunks)
+	require.NoError(t, err)
+	require.False(t, cachedBundle)
+	require.Equal(t, explored, cached)
+}
