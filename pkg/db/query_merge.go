@@ -55,34 +55,104 @@ func (db *Database) collectChannelChunks(ctx context.Context, studyID string, ch
 }
 
 func mergeChunkSpans[T any](chunks []domain.ColumnChunk, startIndex, endIndex uint64, values func(domain.ColumnChunk) []T) []domain.SampleSpan[T] {
-	indexed := make(map[uint64]T)
+	var spans []domain.SampleSpan[T]
 	for _, chunk := range chunks {
-		for i, value := range values(chunk) {
-			index := chunk.StartIndex + uint64(i)
-			if index >= startIndex && index < endIndex {
-				indexed[index] = value
+		chunkValues := values(chunk)
+		if len(chunkValues) == 0 {
+			continue
+		}
+		chunkEnd := chunk.StartIndex + uint64(len(chunkValues))
+		if chunkEnd < chunk.StartIndex {
+			chunkEnd = ^uint64(0)
+		}
+		if chunkEnd <= startIndex || chunk.StartIndex >= endIndex {
+			continue
+		}
+		clippedStart := chunk.StartIndex
+		if clippedStart < startIndex {
+			chunkValues = chunkValues[int(startIndex-clippedStart):]
+			clippedStart = startIndex
+		}
+		if uint64(len(chunkValues)) > endIndex-clippedStart {
+			chunkValues = chunkValues[:int(endIndex-clippedStart)]
+		}
+		spans = overlaySampleSpan(spans, domain.SampleSpan[T]{StartIndex: clippedStart, Values: chunkValues})
+	}
+	return coalesceSampleSpans(spans)
+}
+
+// overlaySampleSpan applies one newer span over sorted, non-overlapping older
+// spans. Work is proportional to the number of chunk boundaries, not samples.
+func overlaySampleSpan[T any](spans []domain.SampleSpan[T], newer domain.SampleSpan[T]) []domain.SampleSpan[T] {
+	if len(newer.Values) == 0 {
+		return spans
+	}
+	newStart := newer.StartIndex
+	newEnd := newStart + uint64(len(newer.Values))
+	out := make([]domain.SampleSpan[T], 0, len(spans)+1)
+	inserted := false
+	for _, current := range spans {
+		currentEnd := current.StartIndex + uint64(len(current.Values))
+		switch {
+		case currentEnd <= newStart:
+			out = append(out, current)
+		case newEnd <= current.StartIndex:
+			if !inserted {
+				out = append(out, newer)
+				inserted = true
+			}
+			out = append(out, current)
+		default:
+			if current.StartIndex < newStart {
+				out = append(out, domain.SampleSpan[T]{
+					StartIndex: current.StartIndex,
+					Values:     current.Values[:int(newStart-current.StartIndex)],
+				})
+			}
+			if !inserted {
+				out = append(out, newer)
+				inserted = true
+			}
+			if currentEnd > newEnd {
+				out = append(out, domain.SampleSpan[T]{
+					StartIndex: newEnd,
+					Values:     current.Values[int(newEnd-current.StartIndex):],
+				})
 			}
 		}
 	}
-	indices := make([]uint64, 0, len(indexed))
-	for index := range indexed {
-		indices = append(indices, index)
+	if !inserted {
+		out = append(out, newer)
 	}
-	sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
-	var spans []domain.SampleSpan[T]
-	for i := 0; i < len(indices); {
-		end := i + 1
-		for end < len(indices) && indices[end] == indices[end-1]+1 {
+	return out
+}
+
+func coalesceSampleSpans[T any](spans []domain.SampleSpan[T]) []domain.SampleSpan[T] {
+	if len(spans) < 2 {
+		return spans
+	}
+	out := make([]domain.SampleSpan[T], 0, len(spans))
+	for start := 0; start < len(spans); {
+		end := start + 1
+		total := len(spans[start].Values)
+		nextIndex := spans[start].StartIndex + uint64(total)
+		for end < len(spans) && spans[end].StartIndex == nextIndex {
+			total += len(spans[end].Values)
+			nextIndex += uint64(len(spans[end].Values))
 			end++
 		}
-		span := domain.SampleSpan[T]{StartIndex: indices[i], Values: make([]T, end-i)}
-		for j := i; j < end; j++ {
-			span.Values[j-i] = indexed[indices[j]]
+		if end == start+1 {
+			out = append(out, spans[start])
+		} else {
+			values := make([]T, 0, total)
+			for i := start; i < end; i++ {
+				values = append(values, spans[i].Values...)
+			}
+			out = append(out, domain.SampleSpan[T]{StartIndex: spans[start].StartIndex, Values: values})
 		}
-		spans = append(spans, span)
-		i = end
+		start = end
 	}
-	return spans
+	return out
 }
 
 func flattenSpans[T any](spans []domain.SampleSpan[T]) []T {
