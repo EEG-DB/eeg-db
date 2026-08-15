@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb-codec/pkg/wire"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -127,14 +128,14 @@ func TestDataTypeInt24FrameBitPackCandidate(t *testing.T) {
 	}, eegcodec.BlockCodecBest, 250, "uV", eegcodec.LossyCodecNone, eegcodec.LossyParams{})
 
 	require.NoError(t, err)
-	assert.Equal(t, uint8(domain.CompressFrameBitPack), algo)
+	assert.Equal(t, wire.Algo(domain.CompressFrameBitPack), algo)
 	assert.Equal(t, uint32(len(samples)), n)
 	assert.Equal(t, uint32(len(samples)*3), rawSize)
 
 	chunk, err := decodeChunkPayload(ChunkHeader{
 		ChannelID:        0,
 		DataType:         domain.DataTypeADC_RAW_INT24,
-		CompressAlgo:     algo,
+		CompressAlgo:     uint8(algo),
 		NumSamples:       n,
 		CompressedSize:   uint32(len(payload)),
 		UncompressedSize: rawSize,

@@ -21,7 +21,7 @@ func TestUVLossyFloat64RoundTrip(t *testing.T) {
 		ChannelID: 4, DataType: domain.DataTypeFLOAT64, Float64: samples,
 	}, eegcodec.BlockCodecBest, 1000, "uV", eegcodec.LossyCodecUV, eegcodec.LossyParams{UVPrecision: 0.01})
 	require.NoError(t, err)
-	decoded, err := decodeChunkPayload(ChunkHeader{ChannelID: 4, DataType: domain.DataTypeFLOAT64, CompressAlgo: algo, NumSamples: count}, payload, 0, len(samples))
+	decoded, err := decodeChunkPayload(ChunkHeader{ChannelID: 4, DataType: domain.DataTypeFLOAT64, CompressAlgo: uint8(algo), NumSamples: count}, payload, 0, len(samples))
 	require.NoError(t, err)
 	for i := range samples {
 		require.InDelta(t, samples[i], decoded.Float64[i], 0.0051)

@@ -6,6 +6,7 @@ import (
 	"math"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	"github.com/eegdb/eegdb-codec/pkg/wire"
 	"github.com/eegdb/eegdb/pkg/domain"
 )
 
@@ -16,10 +17,8 @@ func bundleCodecEnabled(codec eegcodec.BlockCodec) bool {
 }
 
 type encodedChunkResult struct {
-	chunk      domain.ColumnChunk
 	header     []byte
 	data       []byte
-	algo       uint8
 	totalBytes int
 }
 
@@ -75,7 +74,7 @@ func sampleRateForChannelDef(channels []domain.ChannelDef, channelID uint16) flo
 
 type selectedBundle struct {
 	payload []byte
-	algo    uint8
+	algo    wire.Algo
 	members []int
 }
 
@@ -97,10 +96,8 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			return err
 		}
 		separate[index] = encodedChunkResult{
-			chunk:      chunk,
 			header:     hdr,
 			data:       data,
-			algo:       hdr[3],
 			totalBytes: len(hdr) + len(data),
 		}
 		separateReady[index] = true
@@ -246,7 +243,7 @@ func encodeSeparateGroup(group []int, separate []encodedChunkResult, encode func
 	return total - len(group)*ChunkHeaderSize, nil
 }
 
-func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64, bundleChannelIndex int, bundleOffset uint32, algo uint8) ([]byte, []byte, error) {
+func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64, bundleChannelIndex int, bundleOffset uint32, algo wire.Algo) ([]byte, []byte, error) {
 	numSamples := uint32(domain.ColumnChunkCount(chunk))
 	var uncompressed uint32
 	switch chunk.DataType {
@@ -268,7 +265,7 @@ func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, windowStartOffse
 	header := ChunkHeader{
 		ChannelID:                 chunk.ChannelID,
 		DataType:                  chunk.DataType,
-		CompressAlgo:              algo,
+		CompressAlgo:              uint8(algo),
 		NumSamples:                numSamples,
 		CompressedSize:            uint32(len(desc)),
 		UncompressedSize:          uncompressed,

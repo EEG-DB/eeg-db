@@ -151,19 +151,19 @@ func encodeCompressedSamples(samples any, codec eegcodec.BlockCodec, sampleRate 
 	switch values := samples.(type) {
 	case []int16:
 		data, algorithm, err := eegcodec.EncodeInt16SamplesWithCodec(values, codec, sampleRate)
-		return data, algorithm, uint32(len(values)), err
+		return data, uint8(algorithm), uint32(len(values)), err
 	case []int32:
 		data, algorithm, err := eegcodec.EncodeInt32SamplesWithCodec(values, codec, sampleRate)
-		return data, algorithm, uint32(len(values)), err
+		return data, uint8(algorithm), uint32(len(values)), err
 	case []float32:
 		data, algorithm, err := eegcodec.EncodeFloat32SamplesWithCodec(values, codec)
-		return data, algorithm, uint32(len(values)), err
+		return data, uint8(algorithm), uint32(len(values)), err
 	case []float64:
 		data, algorithm, err := eegcodec.EncodeFloat64SamplesWithCodec(values, codec)
-		return data, algorithm, uint32(len(values)), err
+		return data, uint8(algorithm), uint32(len(values)), err
 	case []int64:
 		data, algorithm, err := eegcodec.EncodeInt64SamplesWithCodec(values, codec)
-		return data, algorithm, uint32(len(values)), err
+		return data, uint8(algorithm), uint32(len(values)), err
 	default:
 		return nil, 0, 0, fmt.Errorf("unsupported sample type %T", samples)
 	}

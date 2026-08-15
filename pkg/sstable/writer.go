@@ -272,7 +272,7 @@ func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64
 	header := ChunkHeader{
 		ChannelID:                 chunk.ChannelID,
 		DataType:                  chunk.DataType,
-		CompressAlgo:              algo,
+		CompressAlgo:              uint8(algo),
 		NumSamples:                numSamples,
 		CompressedSize:            uint32(len(compressed)),
 		UncompressedSize:          uncompressedSize,
