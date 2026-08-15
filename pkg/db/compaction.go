@@ -78,7 +78,7 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, s
 		if ref.Tombstone || ref.Level != sourceLevel {
 			continue
 		}
-		path, localErr := m.ensureSSTableLocal(*ref)
+		path, localErr := m.ensureSSTableLocal(ctx, *ref)
 		if localErr != nil {
 			return localErr
 		}

@@ -10,15 +10,18 @@ import (
 	"github.com/eegdb/eegdb/pkg/sstable"
 )
 
-func (db *Database) openSSTableReader(ref domain.SSTableRef) (*sstable.Reader, error) {
-	path, err := db.ensureSSTableLocal(ref)
+func (db *Database) openSSTableReader(ctx context.Context, ref domain.SSTableRef) (*sstable.Reader, error) {
+	path, err := db.ensureSSTableLocal(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
 	return db.sstableFiles.Open(path)
 }
 
-func (db *Database) ensureSSTableLocal(ref domain.SSTableRef) (string, error) {
+func (db *Database) ensureSSTableLocal(ctx context.Context, ref domain.SSTableRef) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if ref.FilePath != "" {
 		exists, err := db.sstableFiles.Exists(ref.FilePath)
 		if err != nil {
@@ -48,8 +51,28 @@ func (db *Database) ensureSSTableLocal(ref domain.SSTableRef) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(localPath), 0755); err != nil {
 		return "", err
 	}
-	if err := db.coldStore.Download(context.Background(), ref.RemoteKey, localPath); err != nil {
+	temp, err := os.CreateTemp(filepath.Dir(localPath), "."+filepath.Base(localPath)+".download-*")
+	if err != nil {
+		return "", fmt.Errorf("create cold download temp file: %w", err)
+	}
+	tempPath := temp.Name()
+	if err := temp.Close(); err != nil {
+		_ = os.Remove(tempPath)
+		return "", fmt.Errorf("close cold download temp file: %w", err)
+	}
+	defer os.Remove(tempPath)
+	if err := db.coldStore.Download(ctx, ref.RemoteKey, tempPath); err != nil {
 		return "", fmt.Errorf("cold download %s: %w", ref.RemoteKey, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tempPath, localPath); err != nil {
+		// A concurrent reader may have published the same cache entry first.
+		if exists, inspectErr := db.sstableFiles.Exists(localPath); inspectErr == nil && exists {
+			return localPath, nil
+		}
+		return "", fmt.Errorf("publish cold download %s: %w", ref.RemoteKey, err)
 	}
 	db.logger.Info("sstable pulled from cold storage", "key", ref.RemoteKey, "path", localPath)
 	return localPath, nil

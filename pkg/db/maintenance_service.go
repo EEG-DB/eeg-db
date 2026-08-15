@@ -36,7 +36,7 @@ type Maintenance struct {
 	deleteStudy              func(context.Context, string) error
 	maybeOffload             func(context.Context, string, *domain.SSTableRef) error
 	deleteOffloaded          func(context.Context, string) error
-	ensureSSTableLocal       func(domain.SSTableRef) (string, error)
+	ensureSSTableLocal       func(context.Context, domain.SSTableRef) (string, error)
 	audit                    func(audit.Event)
 }
 

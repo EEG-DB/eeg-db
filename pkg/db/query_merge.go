@@ -39,7 +39,7 @@ func (db *Database) collectChannelChunks(ctx context.Context, studyID string, ch
 		if ref.IndexRange.End > 0 && (ref.IndexRange.End <= startIndex || ref.IndexRange.Start >= endIndex) {
 			continue
 		}
-		reader, err := db.openSSTableReader(ref)
+		reader, err := db.openSSTableReader(ctx, ref)
 		if err != nil {
 			return nil, fmt.Errorf("open SSTable %s: %w", ref.FilePath, err)
 		}
