@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/eegdb/eegdb-codec/pkg/wire"
+
 // Magic numbers
 const (
 	SSTableMagic   = "EEGS"
@@ -21,24 +23,24 @@ const (
 
 // Compression algorithms
 const (
-	CompressNone             = 0x00
-	CompressDeltaBitPack     = 0x01
-	CompressDeltaOfDeltaS8b  = 0x02
-	CompressGorillaXOR       = 0x03
-	CompressRLE              = 0x04
-	CompressFrameBitPack     = 0x05
-	CompressLZ4              = 0x10
-	CompressZstd             = 0x11
-	CompressFLAC             = 0x12
-	CompressWavPack          = 0x13
-	CompressMultiChannelFLAC = 0x14
-	CompressDWTLossy         = 0x15 // Haar DWT + threshold + quantize (lossy)
-	CompressDCTLossy         = 0x16 // DCT-II + sparse coeffs (lossy)
-	CompressPredictiveRice   = 0x17 // second-order predictor + Rice residuals (lossless)
-	CompressMultiChannelRice = 0x18 // reference channel + predictive Rice residuals (lossless)
-	CompressGraphRice        = 0x19 // adaptive parent-channel residuals + predictive Rice (lossless)
-	CompressUVQuantize       = 0x1A // FLOAT fixed-step µV quantize → int16/int24 PCM
-	CompressAdaptivePCM      = 0x1B // frame-adaptive delta/Rice/patched-bitpack PCM
+	CompressNone             = uint8(wire.AlgoNone)
+	CompressDeltaBitPack     = uint8(wire.AlgoDeltaBitPack)
+	CompressDeltaOfDeltaS8b  = uint8(wire.AlgoDeltaOfDeltaS8b)
+	CompressGorillaXOR       = uint8(wire.AlgoGorillaXOR)
+	CompressRLE              = uint8(wire.AlgoRLE)
+	CompressFrameBitPack     = uint8(wire.AlgoFrameBitPack)
+	CompressLZ4              = uint8(wire.AlgoLZ4)
+	CompressZstd             = uint8(wire.AlgoZstd)
+	CompressFLAC             = uint8(wire.AlgoFLAC)
+	CompressWavPack          = uint8(wire.AlgoWavPack)
+	CompressMultiChannelFLAC = uint8(wire.AlgoMultiChannelFLAC)
+	CompressDWTLossy         = uint8(wire.AlgoDWTLossy)
+	CompressDCTLossy         = uint8(wire.AlgoDCTLossy)
+	CompressPredictiveRice   = uint8(wire.AlgoPredictiveRice)
+	CompressMultiChannelRice = uint8(wire.AlgoMultiChannelRice)
+	CompressGraphRice        = uint8(wire.AlgoGraphRice)
+	CompressUVQuantize       = uint8(wire.AlgoUVQuantize)
+	CompressAdaptivePCM      = uint8(wire.AlgoAdaptivePCM)
 )
 
 // Block duration defaults

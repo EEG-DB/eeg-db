@@ -55,9 +55,6 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
-		if framePayload, frameErr := eegcodec.FrameBitPackCompressInt32(chunk.Samples24); frameErr == nil && len(framePayload) < len(compressed) {
-			compressed, algo = framePayload, domain.CompressFrameBitPack
-		}
 		numSamples = uint32(len(chunk.Samples24))
 		uncompressedSize = numSamples * 3
 
@@ -134,12 +131,7 @@ func encodeChunkPayloadPreferred(chunk domain.ColumnChunk, codec eegcodec.BlockC
 		numSamples = uint32(len(chunk.Samples))
 		uncompressedSize = numSamples * 2
 	case domain.DataTypeADC_RAW_INT24:
-		if preferred == domain.CompressFrameBitPack {
-			compressed, err = eegcodec.FrameBitPackCompressInt32(chunk.Samples24)
-			algo = domain.CompressFrameBitPack
-		} else {
-			compressed, algo, err = eegcodec.EncodeInt32SamplesPreferred(chunk.Samples24, preferred, sampleRate)
-		}
+		compressed, algo, err = eegcodec.EncodeInt32SamplesPreferred(chunk.Samples24, preferred, sampleRate)
 		numSamples = uint32(len(chunk.Samples24))
 		uncompressedSize = numSamples * 3
 	default:

@@ -28,8 +28,7 @@ type Writer struct {
 	blockCodec       eegcodec.BlockCodec
 	lossyCodec       eegcodec.LossyCodec
 	lossyParams      eegcodec.LossyParams
-	smartChunks      map[uint16]smartChunkChoice
-	smartBundles     map[bundleChoiceKey]smartBundleChoice
+	bestSelector     *eegcodec.BestSelector
 }
 
 // NewWriter creates a new SSTable writer with best-effort block compression (import default).
@@ -72,8 +71,7 @@ func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, 
 		blockCodec:     codec,
 		lossyCodec:     lossy,
 		lossyParams:    params,
-		smartChunks:    make(map[uint16]smartChunkChoice),
-		smartBundles:   make(map[bundleChoiceKey]smartBundleChoice),
+		bestSelector:   eegcodec.NewBestSelector(),
 	}
 	w.header.MinSampleIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 
@@ -257,7 +255,16 @@ func (w *Writer) WriteBlock(windowStartOffsetUS int64, chunks []domain.ColumnChu
 
 func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, error) {
 	codec := w.blockCodec
-	preferred, reuse := w.preferredChunkAlgorithm(chunk)
+	var preferred uint8
+	var reuse bool
+	if codec == eegcodec.BlockCodecBest && w.lossyCodec == eegcodec.LossyCodecNone {
+		switch chunk.DataType {
+		case domain.DataTypeADC_RAW_INT16:
+			preferred, reuse = w.bestSelector.PreferredInt16(uint64(chunk.ChannelID), chunk.Samples)
+		case domain.DataTypeADC_RAW_INT24:
+			preferred, reuse = w.bestSelector.PreferredInt32(uint64(chunk.ChannelID), chunk.Samples24)
+		}
+	}
 	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayloadPreferred(
 		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, preferred, reuse,
 	)
@@ -272,7 +279,14 @@ func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64
 	if err != nil {
 		return nil, nil, err
 	}
-	w.observeChunkAlgorithm(chunk, algo, reuse)
+	if codec == eegcodec.BlockCodecBest && w.lossyCodec == eegcodec.LossyCodecNone {
+		switch chunk.DataType {
+		case domain.DataTypeADC_RAW_INT16:
+			w.bestSelector.ObserveInt16(uint64(chunk.ChannelID), chunk.Samples, algo, reuse)
+		case domain.DataTypeADC_RAW_INT24:
+			w.bestSelector.ObserveInt32(uint64(chunk.ChannelID), chunk.Samples24, algo, reuse)
+		}
+	}
 
 	// Store the chunk's sample offset relative to this channel's first sample in
 	// the storage window so mixed-rate or sparse data can recover StartIndex.

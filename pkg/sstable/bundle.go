@@ -91,111 +91,6 @@ func sampleRateForChannelDef(channels []domain.ChannelDef, channelID uint16) flo
 	return 0
 }
 
-func (w *Writer) tryBuildMCFB(indices []int, chunks []domain.ColumnChunk) ([]byte, []uint16, uint8, error) {
-	if len(indices) < 2 {
-		return nil, nil, 0, fmt.Errorf("bundle: need >=2 channels")
-	}
-	ref := chunks[indices[0]]
-	dataType := ref.DataType
-	rate := w.sampleRateForChannel(ref.ChannelID)
-
-	ids := make([]uint16, len(indices))
-	switch dataType {
-	case domain.DataTypeADC_RAW_INT16:
-		chData := make([][]int16, len(indices))
-		for j, idx := range indices {
-			ch := chunks[idx]
-			ids[j] = ch.ChannelID
-			chData[j] = append([]int16(nil), ch.Samples...)
-		}
-		blob, err := eegcodec.EncodeMCFBInt16(chData, ids, rate)
-		return blob, ids, dataType, err
-	case domain.DataTypeADC_RAW_INT24:
-		chData := make([][]int32, len(indices))
-		for j, idx := range indices {
-			ch := chunks[idx]
-			ids[j] = ch.ChannelID
-			chData[j] = append([]int32(nil), ch.Samples24...)
-		}
-		blob, err := eegcodec.EncodeMCFBInt24(chData, ids, rate)
-		return blob, ids, dataType, err
-	default:
-		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
-	}
-}
-
-func (w *Writer) tryBuildMCRice(indices []int, chunks []domain.ColumnChunk) ([]byte, []uint16, uint8, error) {
-	if len(indices) < 2 {
-		return nil, nil, 0, fmt.Errorf("bundle: need >=2 channels")
-	}
-	ref := chunks[indices[0]]
-	dataType := ref.DataType
-	rate := w.sampleRateForChannel(ref.ChannelID)
-
-	ids := make([]uint16, len(indices))
-	switch dataType {
-	case domain.DataTypeADC_RAW_INT16:
-		chData := make([][]int16, len(indices))
-		for j, idx := range indices {
-			ch := chunks[idx]
-			ids[j] = ch.ChannelID
-			chData[j] = append([]int16(nil), ch.Samples...)
-		}
-		blob, err := eegcodec.EncodeMCRiceInt16(chData, ids, rate)
-		return blob, ids, dataType, err
-	case domain.DataTypeADC_RAW_INT24:
-		chData := make([][]int32, len(indices))
-		for j, idx := range indices {
-			ch := chunks[idx]
-			ids[j] = ch.ChannelID
-			chData[j] = append([]int32(nil), ch.Samples24...)
-		}
-		blob, err := eegcodec.EncodeMCRiceInt24(chData, ids, rate)
-		return blob, ids, dataType, err
-	default:
-		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
-	}
-}
-
-func (w *Writer) tryBuildGraphRice(indices []int, chunks []domain.ColumnChunk) ([]byte, []uint16, uint8, error) {
-	if len(indices) < 2 {
-		return nil, nil, 0, fmt.Errorf("bundle: need >=2 channels")
-	}
-	ref := chunks[indices[0]]
-	dataType := ref.DataType
-	rate := w.sampleRateForChannel(ref.ChannelID)
-
-	ids := make([]uint16, len(indices))
-	switch dataType {
-	case domain.DataTypeADC_RAW_INT16:
-		chData := make([][]int16, len(indices))
-		for j, idx := range indices {
-			ch := chunks[idx]
-			ids[j] = ch.ChannelID
-			chData[j] = append([]int16(nil), ch.Samples...)
-		}
-		blob, err := eegcodec.EncodeGraphRiceInt16(chData, ids, rate)
-		return blob, ids, dataType, err
-	case domain.DataTypeADC_RAW_INT24:
-		chData := make([][]int32, len(indices))
-		for j, idx := range indices {
-			ch := chunks[idx]
-			ids[j] = ch.ChannelID
-			chData[j] = append([]int32(nil), ch.Samples24...)
-		}
-		blob, err := eegcodec.EncodeGraphRiceInt24(chData, ids, rate)
-		return blob, ids, dataType, err
-	default:
-		return nil, nil, 0, fmt.Errorf("bundle: unsupported data type %d", dataType)
-	}
-}
-
-type bundleCandidate struct {
-	payload []byte
-	ids     []uint16
-	algo    uint8
-}
-
 type selectedBundle struct {
 	payload []byte
 	algo    uint8
@@ -222,62 +117,52 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 	bundleMembers := make(map[int]bundleMemberRef)
 	if w.lossyCodec == eegcodec.LossyCodecNone && bundleCodecEnabled(w.blockCodec) {
 		for _, group := range bundleEligibleGroups(chunks, w.channels) {
-			choiceKey := makeBundleChoiceKey(group, chunks, w.channels)
-			profile := profileBundle(group, chunks)
-			choice, known := w.smartBundles[choiceKey]
-			explore := w.blockCodec != eegcodec.BlockCodecBest || !known ||
-				choice.uses%smartExploreInterval == 0 || profileDrifted(choice.profile, profile)
-			candidates := make([]bundleCandidate, 0, 3)
-			if explore || choice.algo == domain.CompressMultiChannelFLAC {
-				if payload, ids, _, err := w.tryBuildMCFB(group, chunks); err == nil {
-					candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelFLAC})
-				}
-			}
-			if w.blockCodec == eegcodec.BlockCodecBest {
-				if explore || choice.algo == domain.CompressMultiChannelRice {
-					if payload, ids, _, err := w.tryBuildMCRice(group, chunks); err == nil {
-						candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressMultiChannelRice})
-					}
-				}
-				if explore || choice.algo == domain.CompressGraphRice {
-					if payload, ids, _, err := w.tryBuildGraphRice(group, chunks); err == nil {
-						candidates = append(candidates, bundleCandidate{payload: payload, ids: ids, algo: domain.CompressGraphRice})
-					}
-				}
-			}
 			separateGroupBytes := 0
 			for _, index := range group {
 				separateGroupBytes += separate[index].totalBytes
 			}
-			bestBytes := separateGroupBytes
-			var best *bundleCandidate
-			for _, candidate := range candidates {
-				candidateBytes := len(candidate.payload) + len(group)*(ChunkHeaderSize+eegcodec.BundleChannelDescSize)
-				if candidateBytes < bestBytes {
-					bestBytes = candidateBytes
-					copy := candidate
-					best = &copy
+			maxEncodedBytes := separateGroupBytes - len(group)*ChunkHeaderSize
+			ids := make([]uint16, len(group))
+			var best eegcodec.BundleEncoding
+			var preferred uint8
+			var reuse bool
+			first := chunks[group[0]]
+			switch first.DataType {
+			case domain.DataTypeADC_RAW_INT16:
+				values := make([][]int16, len(group))
+				for i, index := range group {
+					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples
+				}
+				if w.blockCodec == eegcodec.BlockCodecBest {
+					preferred, reuse = w.bestSelector.PreferredBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID))
+				}
+				best, err = eegcodec.EncodeBestBundleInt16(values, ids, w.sampleRateForChannel(first.ChannelID), w.blockCodec, preferred, reuse, maxEncodedBytes)
+				if w.blockCodec == eegcodec.BlockCodecBest {
+					w.bestSelector.ObserveBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), best.Algo, reuse)
+				}
+			case domain.DataTypeADC_RAW_INT24:
+				values := make([][]int32, len(group))
+				for i, index := range group {
+					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples24
+				}
+				if w.blockCodec == eegcodec.BlockCodecBest {
+					preferred, reuse = w.bestSelector.PreferredBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID))
+				}
+				best, err = eegcodec.EncodeBestBundleInt24(values, ids, w.sampleRateForChannel(first.ChannelID), w.blockCodec, preferred, reuse, maxEncodedBytes)
+				if w.blockCodec == eegcodec.BlockCodecBest {
+					w.bestSelector.ObserveBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), best.Algo, reuse)
 				}
 			}
-			if best != nil {
+			if err != nil {
+				return nil, false, err
+			}
+			if best.Used {
 				bundleIndex := len(bundles)
-				bundles = append(bundles, selectedBundle{payload: best.payload, algo: best.algo, members: group})
+				bundles = append(bundles, selectedBundle{payload: best.Payload, algo: best.Algo, members: group})
 				for memberIndex, chunkIndex := range group {
 					bundleMembers[chunkIndex] = bundleMemberRef{bundleIndex: bundleIndex, memberIndex: memberIndex}
 				}
 			}
-			choice.uses++
-			winner := uint8(0)
-			if best != nil {
-				winner = best.algo
-			}
-			if explore || !known || winner != choice.algo {
-				choice.algo = winner
-				choice.profile = profile
-			} else {
-				choice.profile = blendProfile(choice.profile, profile)
-			}
-			w.smartBundles[choiceKey] = choice
 		}
 	}
 	useBundle := len(bundles) > 0
@@ -333,15 +218,6 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 	}
 
 	return body, useBundle, nil
-}
-
-func indexOfBundleMember(indices []int, chunkIdx int) (int, bool) {
-	for j, idx := range indices {
-		if idx == chunkIdx {
-			return j, true
-		}
-	}
-	return 0, false
 }
 
 func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64, bundleChannelIndex int, bundleOffset uint32, algo uint8) ([]byte, []byte, error) {
