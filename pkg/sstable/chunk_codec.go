@@ -107,12 +107,20 @@ func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sam
 		if len(chunk.Events) == 0 {
 			return nil, 0, 0, 0, fmt.Errorf("empty events for channel %d", chunk.ChannelID)
 		}
-		compressed, algo, err = eegcodec.EncodeEventsWithCodec(toCodecEvents(chunk.Events), codec)
+		codecEvents := toCodecEvents(chunk.Events)
+		compressed, algo, err = eegcodec.EncodeEventsWithCodec(codecEvents, codec)
 		if err != nil {
 			return nil, 0, 0, 0, err
 		}
+		rawSize, sizeErr := eegcodec.EventsRawSize(codecEvents)
+		if sizeErr != nil {
+			return nil, 0, 0, 0, sizeErr
+		}
+		if uint64(rawSize) > uint64(^uint32(0)) {
+			return nil, 0, 0, 0, fmt.Errorf("event raw payload too large: %d", rawSize)
+		}
 		numSamples = uint32(len(chunk.Events))
-		uncompressedSize = uint32(len(compressed))
+		uncompressedSize = uint32(rawSize)
 
 	default:
 		return nil, 0, 0, 0, fmt.Errorf("unsupported data type: %d", chunk.DataType)
@@ -213,16 +221,8 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		switch header.CompressAlgo {
 		case domain.CompressUVQuantize:
 			samples, err = eegcodec.DecodeFloat32QuantizedRange(compressed, n, sampleStart, sampleEnd)
-		case domain.CompressGorillaXOR, domain.CompressLZ4, domain.CompressZstd:
-			samples, err = eegcodec.DecodeFloat32Samples(compressed, wire.Algo(header.CompressAlgo), n)
-			if err == nil && (sampleStart != 0 || sampleEnd != n) {
-				samples = samples[sampleStart:sampleEnd]
-			}
-		case domain.CompressNone:
-			samples, err = eegcodec.DecodeFloat32Raw(compressed, n)
-			if err == nil && (sampleStart != 0 || sampleEnd != n) {
-				samples = samples[sampleStart:sampleEnd]
-			}
+		case domain.CompressGorillaXOR, domain.CompressLZ4, domain.CompressZstd, domain.CompressNone:
+			samples, err = eegcodec.DecodeFloat32SamplesRange(compressed, wire.Algo(header.CompressAlgo), n, sampleStart, sampleEnd)
 		default:
 			return chunk, fmt.Errorf("unsupported compression for float32: %d", header.CompressAlgo)
 		}
@@ -237,16 +237,8 @@ func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, samp
 		switch header.CompressAlgo {
 		case domain.CompressUVQuantize:
 			samples, err = eegcodec.DecodeFloat64QuantizedRange(compressed, n, sampleStart, sampleEnd)
-		case domain.CompressGorillaXOR, domain.CompressLZ4, domain.CompressZstd:
-			samples, err = eegcodec.DecodeFloat64Samples(compressed, wire.Algo(header.CompressAlgo), n)
-			if err == nil && (sampleStart != 0 || sampleEnd != n) {
-				samples = samples[sampleStart:sampleEnd]
-			}
-		case domain.CompressNone:
-			samples, err = decodeFloat64Raw(compressed, n)
-			if err == nil && (sampleStart != 0 || sampleEnd != n) {
-				samples = samples[sampleStart:sampleEnd]
-			}
+		case domain.CompressGorillaXOR, domain.CompressLZ4, domain.CompressZstd, domain.CompressNone:
+			samples, err = eegcodec.DecodeFloat64SamplesRange(compressed, wire.Algo(header.CompressAlgo), n, sampleStart, sampleEnd)
 		default:
 			return chunk, fmt.Errorf("unsupported compression for float64: %d", header.CompressAlgo)
 		}

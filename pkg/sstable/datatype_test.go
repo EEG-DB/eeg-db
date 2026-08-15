@@ -99,6 +99,50 @@ func TestReadChannelInt64ByIndexClipsOverlappingChunk(t *testing.T) {
 	require.Equal(t, []int64{12, 13, 14}, values)
 }
 
+func TestDecodeEventChunkReportsRawUncompressedSize(t *testing.T) {
+	events := []domain.Event{
+		{Onset: 1, Duration: 2, ChannelID: 3, Code: "A", Description: "alpha"},
+		{Onset: 4, Duration: 5, ChannelID: 6, Code: "BC", Description: "beta"},
+	}
+	_, _, count, rawSize, err := encodeChunkPayload(
+		domain.ColumnChunk{ChannelID: 9, DataType: domain.DataTypeEVENT, Events: events},
+		eegcodec.BlockCodecBest,
+		0,
+		domain.DefaultSegmentDurationSec,
+		"",
+		eegcodec.LossyCodecNone,
+		eegcodec.DefaultLossyParams(),
+	)
+	require.NoError(t, err)
+	require.Equal(t, uint32(2), count)
+	require.Equal(t, uint32((22+1+5)+(22+2+4)), rawSize)
+}
+
+func TestReadFloatChannelsByIndexClipOverlappingChunk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "float-range.edb")
+	w, err := NewWriter(path, 1000)
+	require.NoError(t, err)
+	require.NoError(t, w.WriteChannelDirectory([]domain.ChannelDef{
+		{ChannelID: 1, Label: "F32", DataType: domain.DataTypeFLOAT32, SampleRate: 10},
+		{ChannelID: 2, Label: "F64", DataType: domain.DataTypeFLOAT64, SampleRate: 10},
+	}))
+	require.NoError(t, w.WriteBlock(0, []domain.ColumnChunk{
+		{ChannelID: 1, DataType: domain.DataTypeFLOAT32, Float32: []float32{10, 11, 12, 13, 14, 15}},
+		{ChannelID: 2, DataType: domain.DataTypeFLOAT64, Float64: []float64{20, 21, 22, 23, 24, 25}},
+	}))
+	require.NoError(t, w.Close())
+
+	r, err := NewReader(path)
+	require.NoError(t, err)
+	defer r.Close()
+	got32, err := r.ReadChannelFloat32ByIndex(1, 2, 5)
+	require.NoError(t, err)
+	require.Equal(t, []float32{12, 13, 14}, got32)
+	got64, err := r.ReadChannelFloat64ByIndex(2, 1, 4)
+	require.NoError(t, err)
+	require.Equal(t, []float64{21, 22, 23}, got64)
+}
+
 func TestDataTypeRoundtrip(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
