@@ -26,6 +26,9 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.True(t, cfg.Storage.ImportAutoWindowDuration)
 	assert.Equal(t, 1.0, cfg.Storage.SegmentDurationSec)
 	assert.Equal(t, "5m", cfg.Storage.FlushInterval)
+	assert.Equal(t, "balanced", cfg.Storage.ImportBestPolicy)
+	assert.Equal(t, "smallest", cfg.Storage.CompactL2BestPolicy)
+	assert.Equal(t, 3, cfg.Storage.CompressionCandidateConcurrency)
 }
 
 func TestLoadExampleYAML(t *testing.T) {
@@ -93,6 +96,8 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 		"bad query concurrency": "query:\n  max_concurrent: -1\n",
 		"bad query timeout":     "query:\n  timeout: -1s\n",
 		"one memtable":          "storage:\n  memtable_count: 1\n",
+		"bad best policy":       "storage:\n  import_best_policy: fastest\n",
+		"bad candidate workers": "storage:\n  compression_candidate_concurrency: -1\n",
 		"zero access token ttl": "auth:\n  access_token_ttl: 0s\n",
 		"excessive token ttl":   "auth:\n  access_token_ttl: 25h\n",
 	} {

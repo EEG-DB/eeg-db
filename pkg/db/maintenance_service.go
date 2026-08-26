@@ -30,6 +30,7 @@ type Maintenance struct {
 	retentionDays            int
 	compactBlockCodec        eegcodec.BlockCodec
 	compactL2BlockCodec      eegcodec.BlockCodec
+	compactL2BestOptions     eegcodec.BestSelectorOptions
 	compactionTargetFileSize int64
 	segmentDurationSec       float64
 	flushMemTable            func(context.Context, string) error

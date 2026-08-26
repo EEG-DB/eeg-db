@@ -53,10 +53,14 @@ func NewWriterWithCodecLossyParams(path string, windowDurationMs uint32, codec e
 }
 
 func NewWriterWithCodecLossyParamsAndSegmentDuration(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, segmentDurationSec float64) (*Writer, error) {
-	return newWriter(path, windowDurationMs, codec, lossy, params, segmentDurationSec)
+	return NewWriterWithCodecLossyParamsSegmentAndBestOptions(path, windowDurationMs, codec, lossy, params, segmentDurationSec, eegcodec.BestSelectorOptions{Policy: eegcodec.BestPolicySmallest})
 }
 
-func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, segmentDurationSec float64) (*Writer, error) {
+func NewWriterWithCodecLossyParamsSegmentAndBestOptions(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, segmentDurationSec float64, bestOptions eegcodec.BestSelectorOptions) (*Writer, error) {
+	return newWriter(path, windowDurationMs, codec, lossy, params, segmentDurationSec, bestOptions)
+}
+
+func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, segmentDurationSec float64, bestOptions eegcodec.BestSelectorOptions) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -80,7 +84,7 @@ func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, 
 		lossyCodec:         lossy,
 		lossyParams:        params,
 		segmentDurationSec: segmentDurationSec,
-		bestSelector:       eegcodec.NewBestSelector(segmentDurationSec),
+		bestSelector:       eegcodec.NewBestSelectorWithOptions(segmentDurationSec, bestOptions),
 	}
 	w.header.MinSampleIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 

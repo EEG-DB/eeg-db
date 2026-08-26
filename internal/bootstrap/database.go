@@ -50,6 +50,14 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
+	importBestPolicy, err := eegcodec.ParseBestPolicy(cfg.Storage.ImportBestPolicy)
+	if err != nil {
+		return db.Options{}, fmt.Errorf("storage.import_best_policy: %w", err)
+	}
+	compactL2BestPolicy, err := eegcodec.ParseBestPolicy(cfg.Storage.CompactL2BestPolicy)
+	if err != nil {
+		return db.Options{}, fmt.Errorf("storage.compact_l2_best_policy: %w", err)
+	}
 	lossyCodec, lossyParams, err := lossyCodec(cfg.Storage.ImportLossyCodec)
 	if err != nil {
 		return db.Options{}, fmt.Errorf("storage.import_lossy_codec: %w", err)
@@ -67,26 +75,29 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		offloadLevel = 2
 	}
 	return db.Options{
-		DataDir:                  cfg.Storage.DataDir,
-		MemTableSize:             cfg.Storage.MemTableSize,
-		MemTableCount:            cfg.Storage.MemTableCount,
-		WindowDurationMs:         cfg.Storage.MaxWindowDurationMs,
-		ImportWindowDurationMs:   cfg.Storage.ImportMaxWindowDurationMs,
-		ImportAutoWindowDuration: cfg.Storage.ImportAutoWindowDuration,
-		FlushInterval:            flush,
-		GCInterval:               gcInterval,
-		GCGracePeriod:            gcGrace,
-		RetentionDays:            cfg.GC.RetentionDays,
-		CompactionInterval:       compaction,
-		FlushBlockCodec:          flushCodec,
-		ImportBlockCodec:         importCodec,
-		CompactBlockCodec:        compactCodec,
-		CompactL2BlockCodec:      compactL2Codec,
-		CompactionTargetFileSize: cfg.Storage.CompactionTargetFileSize,
-		ImportLossyCodec:         lossyCodec,
-		ImportLossyParams:        lossyParams,
-		SegmentDurationSec:       segmentDuration,
-		RingBufferWindowMs:       cfg.Storage.RingBufferWindowMs,
+		DataDir:                         cfg.Storage.DataDir,
+		MemTableSize:                    cfg.Storage.MemTableSize,
+		MemTableCount:                   cfg.Storage.MemTableCount,
+		WindowDurationMs:                cfg.Storage.MaxWindowDurationMs,
+		ImportWindowDurationMs:          cfg.Storage.ImportMaxWindowDurationMs,
+		ImportAutoWindowDuration:        cfg.Storage.ImportAutoWindowDuration,
+		FlushInterval:                   flush,
+		GCInterval:                      gcInterval,
+		GCGracePeriod:                   gcGrace,
+		RetentionDays:                   cfg.GC.RetentionDays,
+		CompactionInterval:              compaction,
+		FlushBlockCodec:                 flushCodec,
+		ImportBlockCodec:                importCodec,
+		CompactBlockCodec:               compactCodec,
+		CompactL2BlockCodec:             compactL2Codec,
+		ImportBestPolicy:                importBestPolicy,
+		CompactL2BestPolicy:             compactL2BestPolicy,
+		CompressionCandidateConcurrency: cfg.Storage.CompressionCandidateConcurrency,
+		CompactionTargetFileSize:        cfg.Storage.CompactionTargetFileSize,
+		ImportLossyCodec:                lossyCodec,
+		ImportLossyParams:               lossyParams,
+		SegmentDurationSec:              segmentDuration,
+		RingBufferWindowMs:              cfg.Storage.RingBufferWindowMs,
 		ColdStorage: db.ColdStorageOptions{
 			Enabled:      cfg.ColdStorage.Enabled,
 			Provider:     cfg.ColdStorage.Provider,

@@ -51,13 +51,16 @@ type StorageConfig struct {
 	CompactionInterval        string `yaml:"compaction_interval"`
 	CompactionTargetFileSize  int64  `yaml:"compaction_target_file_size"`
 	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
-	FlushBlockCodec     string  `yaml:"flush_block_codec"`
-	ImportBlockCodec    string  `yaml:"import_block_codec"`
-	CompactBlockCodec   string  `yaml:"compact_block_codec"`
-	CompactL2BlockCodec string  `yaml:"compact_l2_block_codec"`
-	ImportLossyCodec    string  `yaml:"import_lossy_codec"`    // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
-	SegmentDurationSec  float64 `yaml:"segment_duration_sec"`  // delta+bitpack window (seconds)
-	RingBufferWindowMs  int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
+	FlushBlockCodec                 string  `yaml:"flush_block_codec"`
+	ImportBlockCodec                string  `yaml:"import_block_codec"`
+	CompactBlockCodec               string  `yaml:"compact_block_codec"`
+	CompactL2BlockCodec             string  `yaml:"compact_l2_block_codec"`
+	ImportBestPolicy                string  `yaml:"import_best_policy"`
+	CompactL2BestPolicy             string  `yaml:"compact_l2_best_policy"`
+	CompressionCandidateConcurrency int     `yaml:"compression_candidate_concurrency"`
+	ImportLossyCodec                string  `yaml:"import_lossy_codec"`    // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
+	SegmentDurationSec              float64 `yaml:"segment_duration_sec"`  // delta+bitpack window (seconds)
+	RingBufferWindowMs              int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
 }
 
 type QueryConfig struct {
@@ -169,16 +172,19 @@ func Default() Config {
 
 func defaultStorageConfig() StorageConfig {
 	return StorageConfig{
-		DataDir:                   "./data",
-		MemTableSize:              64 * 1024 * 1024,
-		MemTableCount:             2,
-		MaxWindowDurationMs:       domain.DefaultWindowDurationMs,
-		ImportMaxWindowDurationMs: domain.DefaultImportWindowDurationMs,
-		ImportAutoWindowDuration:  true,
-		SegmentDurationSec:        domain.DefaultSegmentDurationSec,
-		FlushInterval:             "5m",
-		CompactionInterval:        "1h",
-		CompactionTargetFileSize:  domain.DefaultCompactionTargetFileSize,
+		DataDir:                         "./data",
+		MemTableSize:                    64 * 1024 * 1024,
+		MemTableCount:                   2,
+		MaxWindowDurationMs:             domain.DefaultWindowDurationMs,
+		ImportMaxWindowDurationMs:       domain.DefaultImportWindowDurationMs,
+		ImportAutoWindowDuration:        true,
+		SegmentDurationSec:              domain.DefaultSegmentDurationSec,
+		FlushInterval:                   "5m",
+		CompactionInterval:              "1h",
+		CompactionTargetFileSize:        domain.DefaultCompactionTargetFileSize,
+		ImportBestPolicy:                "balanced",
+		CompactL2BestPolicy:             "smallest",
+		CompressionCandidateConcurrency: 3,
 	}
 }
 
@@ -230,6 +236,14 @@ func (c *Config) validate() error {
 	}
 	if c.Storage.MemTableCount < 2 {
 		return fmt.Errorf("storage.memtable_count must be at least 2")
+	}
+	if c.Storage.CompressionCandidateConcurrency < 0 {
+		return fmt.Errorf("storage.compression_candidate_concurrency must be non-negative")
+	}
+	for name, value := range map[string]string{"storage.import_best_policy": c.Storage.ImportBestPolicy, "storage.compact_l2_best_policy": c.Storage.CompactL2BestPolicy} {
+		if value != "smallest" && value != "balanced" {
+			return fmt.Errorf("%s must be smallest or balanced", name)
+		}
 	}
 	if c.Query.MaxSamples < 0 {
 		return fmt.Errorf("query.max_samples must be non-negative")

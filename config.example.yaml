@@ -34,10 +34,13 @@ storage:
   compaction_target_file_size: 268435456 # 256 MiB per compacted SSTable
   # Block-level compression selector (signal-level Delta+BitPack/Gorilla always on)
   flush_block_codec: lz4    # hot memtable flush
-  import_block_codec: best  # EDF import: pick smallest of delta/lz4/zstd/predictive-rice/multichannel-rice/flac/wavpack
+  import_block_codec: best  # EDF import: dynamically compare signal and multi-channel codecs
+  import_best_policy: balanced # require material savings before choosing a slower Best candidate
   import_lossy_codec: none   # optional lossy transform: none | dwt | dct (overrides lossless for ADC)
   compact_block_codec: zstd # L0 -> L1 balanced compaction
   compact_l2_block_codec: best # L2 archive: maximize compression
+  compact_l2_best_policy: smallest # preserve maximum compression for archival data
+  compression_candidate_concurrency: 3 # per-exploration workers; globally bounded by GOMAXPROCS
 
 query:
   # Max total samples returned by one HTTP query (0 = unlimited).
