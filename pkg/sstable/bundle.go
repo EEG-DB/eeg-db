@@ -120,12 +120,12 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples
 				}
 				if w.blockCodec == eegcodec.BlockCodecBest {
-					best, decided, err = w.bestSelector.TryCachedBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID))
+					maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
+					if encodeErr != nil {
+						return nil, false, encodeErr
+					}
+					best, decided, err = w.bestSelector.TryCachedBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
 					if err == nil && !decided {
-						maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
-						if encodeErr != nil {
-							return nil, false, encodeErr
-						}
 						best, err = w.bestSelector.ExploreBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
 					}
 				} else {
@@ -141,12 +141,12 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples24
 				}
 				if w.blockCodec == eegcodec.BlockCodecBest {
-					best, decided, err = w.bestSelector.TryCachedBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID))
+					maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
+					if encodeErr != nil {
+						return nil, false, encodeErr
+					}
+					best, decided, err = w.bestSelector.TryCachedBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
 					if err == nil && !decided {
-						maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
-						if encodeErr != nil {
-							return nil, false, encodeErr
-						}
 						best, err = w.bestSelector.ExploreBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
 					}
 				} else {

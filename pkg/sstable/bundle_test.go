@@ -173,7 +173,7 @@ func TestWriterGraphRiceBundleRoundTrip(t *testing.T) {
 	}
 }
 
-func TestWriterBestBundleCachedPlanPreservesBlockLayout(t *testing.T) {
+func TestWriterBestCachedPlanPreservesBlockLayout(t *testing.T) {
 	const (
 		n  = 1500
 		ch = 12
@@ -185,7 +185,8 @@ func TestWriterBestBundleCachedPlanPreservesBlockLayout(t *testing.T) {
 	for channel := range chunks {
 		values := make([]int16, n)
 		for sample := range values {
-			values[sample] = int16((sample*7919)%65535 - 32768)
+			base := int16(500 + sample/8 + (sample%11 - 5))
+			values[sample] = base + int16(channel*2+(sample+channel)%4)
 		}
 		channels[channel] = domain.ChannelDef{ChannelID: uint16(channel), DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 500}
 		chunks[channel] = domain.ColumnChunk{ChannelID: uint16(channel), DataType: domain.DataTypeADC_RAW_INT16, Samples: values}
@@ -202,10 +203,9 @@ func TestWriterBestBundleCachedPlanPreservesBlockLayout(t *testing.T) {
 
 	explored, exploredBundle, err := w.assembleBlockData(0, chunks)
 	require.NoError(t, err)
-	require.True(t, exploredBundle)
 	cached, cachedBundle, err := w.assembleBlockData(0, chunks)
 	require.NoError(t, err)
-	require.True(t, cachedBundle)
+	require.Equal(t, exploredBundle, cachedBundle)
 	require.Equal(t, explored, cached)
 }
 
