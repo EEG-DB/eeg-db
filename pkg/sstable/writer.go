@@ -268,8 +268,9 @@ func (w *Writer) WriteBlock(windowStartOffsetUS int64, chunks []domain.ColumnChu
 
 func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, error) {
 	codec := w.blockCodec
+	scale, offset := w.floatMappingForChannel(chunk.ChannelID)
 	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayloadAdaptive(
-		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.segmentDurationSec, w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, w.bestSelector, uint64(chunk.ChannelID),
+		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.segmentDurationSec, w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, w.bestSelector, uint64(chunk.ChannelID), scale, offset,
 	)
 	if err != nil {
 		return nil, nil, err
@@ -331,6 +332,15 @@ func (w *Writer) unitForChannel(channelID uint16) string {
 		}
 	}
 	return "uV"
+}
+
+func (w *Writer) floatMappingForChannel(channelID uint16) (float64, float64) {
+	for _, channel := range w.channels {
+		if channel.ChannelID == channelID {
+			return channel.ScaleFactor, channel.Offset
+		}
+	}
+	return 0, 0
 }
 
 // Close finalizes the SSTable file by writing indexes and footer
