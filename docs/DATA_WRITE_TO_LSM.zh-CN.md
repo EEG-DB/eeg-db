@@ -255,8 +255,8 @@ typed samples
 | --- | --- | --- |
 | ADC `int16` | 分段 Delta+BitPack | LZ4、Zstd；`best` 还比较 Predictive Rice、AdaptivePCM、FLAC、WavPack |
 | ADC RAW `int24` | 在 `int32` 宿主中编码，落盘未压缩大小按 3 B/样本计算；分段 Delta+BitPack | 与 `int16` 相同，并额外比较 FrameBitPack |
-| `float32` | Gorilla XOR | LZ4 或 Zstd；可选固定 µV 步长量化 |
-| `float64` | Gorilla XOR | LZ4 或 Zstd；可选固定 µV 步长量化 |
+| `float32` | 优先按通道 `ScaleFactor/Offset` 做逐位可逆仿射整数化；不成立时回退 Gorilla XOR | 整数化后复用 PCM Best；Gorilla 可用 LZ4 或 Zstd；可选误差约束 µV 量化 |
+| `float64` | 优先按通道 `ScaleFactor/Offset` 做逐位可逆仿射整数化；不成立时回退 Gorilla XOR | 整数化后复用 PCM Best；Gorilla 可用 LZ4 或 Zstd；可选误差约束 µV 量化 |
 | `int64` | Delta-of-Delta + Simple8b | LZ4 或 Zstd |
 | Event Chunk | 字典/RLE | LZ4 或 Zstd；但当前业务事件实际写入 SQLite |
 
@@ -428,9 +428,11 @@ Writer 会比较独立 Chunk 总大小与候选 bundle 总大小：
 
 - `dwt`：Haar DWT、阈值和量化，适用于 `int16/int24`；
 - `dct`：DCT-II 后保留部分系数，适用于 `int16/int24`；
-- `uv1`、`uv0.1`、`uv0.01`、`uv0.001`：按指定 µV 步长量化 `float32`。
+- `uv1`、`uv0.1`、`uv0.01`、`uv0.001`：把指定值作为 µV 量化精度，自动以其一半作为最大绝对误差，确定居中偏移、量化步长和 INT16/INT24 表示，支持 `float32` 与 `float64`。
 
 启用有损模式会关闭跨通道 bundle。UV 量化只接受 `FLOAT32/FLOAT64` 导联；整数 ADC 导联不能使用 UV 模式。默认是 `none`，即全链路无损。
+
+未启用有损模式时，Best 仍会优先尝试无损浮点整数化。只有当 `ScaleFactor/Offset` 映射对本 Chunk 的每个样本都能逐位还原且整数载荷小于原始浮点载荷时才采用；否则自动回退 Gorilla/raw，不改变数据精度。
 
 ## 7. LSM 各层如何存储
 
