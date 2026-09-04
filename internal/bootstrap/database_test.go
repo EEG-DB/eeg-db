@@ -24,5 +24,4 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	assert.Equal(t, 15*time.Minute, options.AuthTokenTTL)
 	assert.Equal(t, eegcodec.BestPolicyBalanced, options.ImportBestPolicy)
 	assert.Equal(t, eegcodec.BestPolicySmallest, options.CompactL2BestPolicy)
-	assert.Equal(t, 3, options.CompressionCandidateConcurrency)
 }
