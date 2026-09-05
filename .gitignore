@@ -44,6 +44,7 @@ sstables/
 logs/
 tmp/
 temp/
+benchmark-results/
 
 # Generated data files
 *.edb

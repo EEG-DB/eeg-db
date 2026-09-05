@@ -465,6 +465,18 @@ make fmt
 make vet
 ```
 
+Run an EDF/BDF compression comparison:
+
+```bash
+go run ./cmd/compare-compression -auto-block recording-1.edf recording-2.edf
+```
+
+Every completed run writes a timestamped Excel workbook under
+`benchmark-results/`. Use `-report path/to/result.xlsx` to choose the output
+path. One invocation produces one workbook for all supplied files. It contains
+numeric compression and timing metrics, an input manifest, and a normalized
+per-file, per-mode algorithm distribution.
+
 End-to-end uploader tests:
 
 ```bash

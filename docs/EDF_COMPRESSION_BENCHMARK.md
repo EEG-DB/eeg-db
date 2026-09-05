@@ -30,6 +30,23 @@ GOCACHE=/tmp/eegdb-gocache go run ./cmd/compare-compression \
   /mnt/d/psg.edf
 ```
 
+每次命令成功执行后都会生成一份 Excel 工作簿。命令可接受一个或多个 EDF/BDF；
+同一次执行的全部输入写入同一份报告。默认路径为
+`benchmark-results/<timestamp>-<source>.xlsx`（多文件时使用 `<N>-files`）；可以用
+`-report` 指定路径：
+
+```bash
+go run ./cmd/compare-compression \
+  -auto-block \
+  -report benchmark-results/realdata-auto.xlsx \
+  /path/to/recording-1.edf /path/to/recording-2.edf
+```
+
+`Summary` 工作表保存参数、运行环境、每个输入和模式的 EDB/payload/raw 字节数、
+压缩率、导入与解码耗时、实际 block 时长和错误；`Inputs` 工作表记录输入清单；
+`Algorithms` 工作表按输入、模式和 wire code 记录 chunk 数量及占比。数值和百分比
+保留为 Excel 数值类型，可直接筛选、汇总和绘图。
+
 ## Results
 
 ### 中文说明

@@ -27,17 +27,21 @@ func main() {
 	keep := flag.Bool("keep", false, "keep generated .edb files")
 	modeList := flag.String("modes", "lz4,zstd,flac,wavpack,best", "comma-separated modes to benchmark")
 	autoBlock := flag.Bool("auto-block", false, "choose 10/30/60-second block duration from EDF characteristics")
+	report := flag.String("report", "", "Excel report path (default: benchmark-results/<timestamp>-<source>.xlsx)")
 	flag.Parse()
 
-	if flag.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: compare-compression [flags] FILE.edf|FILE.bdf")
+	if flag.NArg() == 0 {
+		fmt.Fprintln(os.Stderr, "usage: compare-compression [flags] FILE.edf|FILE.bdf [FILE.edf|FILE.bdf ...]")
 		flag.PrintDefaults()
 		os.Exit(2)
 	}
-	source := flag.Arg(0)
-	if _, err := os.Stat(source); err != nil {
-		fmt.Fprintf(os.Stderr, "source: %v\n", err)
-		os.Exit(1)
+	inputs := make([]benchmarkInput, 0, flag.NArg())
+	for _, source := range flag.Args() {
+		if _, err := os.Stat(source); err != nil {
+			fmt.Fprintf(os.Stderr, "source %s: %v\n", source, err)
+			os.Exit(1)
+		}
+		inputs = append(inputs, benchmarkInput{Path: source, Bytes: fileSize(source)})
 	}
 
 	workDir := *tmpRoot
@@ -65,65 +69,124 @@ func main() {
 		wanted[strings.TrimSpace(name)] = true
 	}
 
-	fmt.Printf("source: %s (%.2f MB)\n", source, mb(fileSize(source)))
-	fmt.Printf("block_ms: %d\n\n", *blockMS)
-	fmt.Println("| mode | .edb size | payload/raw | import | decode ch0 | algos |")
-	fmt.Println("|------|-----------|-------------|--------|------------|-------|")
-	for _, m := range modes {
-		if !wanted[m.name] {
-			continue
+	startedAt := time.Now()
+	results := make([]benchmarkResult, 0, len(inputs)*len(modes))
+	for inputIndex, input := range inputs {
+		fmt.Printf("source: %s (%.2f MB)\n", input.Path, mb(input.Bytes))
+		fmt.Printf("block_ms: %d\n\n", *blockMS)
+		fmt.Println("| mode | .edb size | payload/raw | import | decode ch0 | algos |")
+		fmt.Println("|------|-----------|-------------|--------|------------|-------|")
+		inputWorkDir := filepath.Join(workDir, fmt.Sprintf("%03d-%s", inputIndex+1, safeName(filepath.Base(input.Path))))
+		for _, m := range modes {
+			if !wanted[m.name] {
+				continue
+			}
+			result := runMode(input, inputWorkDir, uint32(*blockMS), m, *autoBlock)
+			results = append(results, result)
+			fmt.Println(result.markdownRow())
 		}
-		row := runMode(source, workDir, uint32(*blockMS), m, *autoBlock)
-		fmt.Println(row)
+		fmt.Println()
 	}
 	if *keep {
 		fmt.Printf("\noutputs kept under: %s\n", workDir)
 	}
+	reportPath := benchmarkReportPath(*report, inputs, startedAt)
+	err := writeBenchmarkReport(reportPath, benchmarkReport{
+		GeneratedAt: startedAt,
+		Inputs:      inputs,
+		BlockMS:     uint32(*blockMS),
+		AutoBlock:   *autoBlock,
+		KeepOutputs: *keep,
+		Modes:       *modeList,
+		Results:     results,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "write Excel report: %v\n", err)
+		os.Exit(1)
+	}
+	absReportPath, err := filepath.Abs(reportPath)
+	if err != nil {
+		absReportPath = reportPath
+	}
+	fmt.Printf("\nExcel report: %s\n", absReportPath)
 }
 
-func runMode(source, workDir string, blockMS uint32, m mode, autoBlock bool) string {
+type benchmarkInput struct {
+	Path  string
+	Bytes int64
+}
+
+type benchmarkResult struct {
+	Source           string
+	SourceBytes      int64
+	Mode             string
+	EDBBytes         int64
+	PayloadBytes     uint64
+	RawBytes         uint64
+	ImportDuration   time.Duration
+	DecodeDuration   time.Duration
+	WindowDurationMS uint32
+	Algorithms       string
+	AlgorithmCounts  map[uint8]int
+	Err              error
+}
+
+func (r benchmarkResult) markdownRow() string {
+	if r.Err != nil {
+		return fmt.Sprintf("| %s | ERROR | | %s | | %v |", r.Mode, formatDuration(r.ImportDuration), r.Err)
+	}
+	ratio := "-"
+	if r.RawBytes > 0 {
+		ratio = fmt.Sprintf("%.2f%%", 100*float64(r.PayloadBytes)/float64(r.RawBytes))
+	}
+	return fmt.Sprintf("| %s | %.2f MB | %s | %s | %s | %s |",
+		r.Mode, mb(r.EDBBytes), ratio, formatDuration(r.ImportDuration), formatDuration(r.DecodeDuration), r.Algorithms)
+}
+
+func runMode(input benchmarkInput, workDir string, blockMS uint32, m mode, autoBlock bool) benchmarkResult {
+	result := benchmarkResult{Source: input.Path, SourceBytes: input.Bytes, Mode: m.name, WindowDurationMS: blockMS}
 	outDir := filepath.Join(workDir, safeName(m.name))
 	if err := os.MkdirAll(outDir, 0755); err != nil {
-		return fmt.Sprintf("| %s | ERROR | | | | %v |", m.name, err)
+		result.Err = err
+		return result
 	}
 	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams()).WithAutoWindowDuration(autoBlock)
 
 	start := time.Now()
-	res, err := imp.Import(source, "compression-bench", domain.StudyAttrs{})
-	importDur := time.Since(start)
+	res, err := imp.Import(input.Path, "compression-bench", domain.StudyAttrs{})
+	result.ImportDuration = time.Since(start)
 	if err != nil {
-		return fmt.Sprintf("| %s | ERROR | | %s | | %v |", m.name, formatDuration(importDur), err)
+		result.Err = err
+		return result
 	}
+	result.WindowDurationMS = res.WindowDurationMs
 
 	fi, err := os.Stat(res.SSTablePath)
 	if err != nil {
-		return fmt.Sprintf("| %s | ERROR | | %s | | %v |", m.name, formatDuration(importDur), err)
+		result.Err = err
+		return result
 	}
-	algos, payload, raw := inspectPayload(res.SSTablePath)
+	result.EDBBytes = fi.Size()
+	result.AlgorithmCounts, result.PayloadBytes, result.RawBytes = inspectPayload(res.SSTablePath)
+	result.Algorithms = formatAlgoCounts(result.AlgorithmCounts)
 	if autoBlock {
-		algos = fmt.Sprintf("block=%dms, %s", res.WindowDurationMs, algos)
+		result.Algorithms = fmt.Sprintf("block=%dms, %s", result.WindowDurationMS, result.Algorithms)
 	}
-	decodeDur := decodeFirstChannel(res.SSTablePath)
-	ratio := "-"
-	if raw > 0 {
-		ratio = fmt.Sprintf("%.2f%%", 100*float64(payload)/float64(raw))
-	}
-	return fmt.Sprintf("| %s | %.2f MB | %s | %s | %s | %s |",
-		m.name, mb(fi.Size()), ratio, formatDuration(importDur), formatDuration(decodeDur), algos)
+	result.DecodeDuration = decodeFirstChannel(res.SSTablePath)
+	return result
 }
 
-func inspectPayload(path string) (string, uint64, uint64) {
+func inspectPayload(path string) (map[uint8]int, uint64, uint64) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "?", 0, 0
+		return nil, 0, 0
 	}
 	r, err := sstable.NewReader(path)
 	if err != nil {
-		return "?", 0, 0
+		return nil, 0, 0
 	}
 	defer r.Close()
-	counts, payload, uncomp := scanChunks(raw, int(r.Header().NumBlocks))
-	return formatAlgoCounts(counts), payload, uncomp
+	return scanChunks(raw, int(r.Header().NumBlocks))
 }
 
 func scanChunks(data []byte, numBlocks int) (map[uint8]int, uint64, uint64) {
