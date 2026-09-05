@@ -44,6 +44,25 @@ func TestReaderChannels(t *testing.T) {
 	assert.Equal(t, "mV", chs[1].Unit)
 }
 
+func TestNewReaderRejectsTruncatedHeader(t *testing.T) {
+	headerSize := (&FileHeader{}).Size()
+	for _, size := range []int{0, headerSize - 1} {
+		path := filepath.Join(t.TempDir(), "truncated.edb")
+		require.NoError(t, os.WriteFile(path, make([]byte, size), 0600))
+
+		reader, err := NewReader(path)
+		require.ErrorContains(t, err, "sstable header truncated")
+		assert.Nil(t, reader)
+	}
+}
+
+func TestReadBlockChannelChunkRejectsShortBlock(t *testing.T) {
+	reader := &Reader{data: make([]byte, BlockHeaderSize)}
+	chunk, err := reader.readBlockChannelChunk(0, BlockHeaderSize, 0, 0, 0)
+	require.ErrorContains(t, err, "block too short")
+	assert.Nil(t, chunk)
+}
+
 func TestReaderIndexRange(t *testing.T) {
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "test.edb")

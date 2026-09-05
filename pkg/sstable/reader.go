@@ -56,6 +56,11 @@ func NewReader(path string) (*Reader, error) {
 	}
 
 	fileSize := info.Size()
+	headerSize := (&FileHeader{}).Size()
+	if fileSize < int64(headerSize) {
+		parseErr = fmt.Errorf("sstable header truncated: got %d bytes, want at least %d", fileSize, headerSize)
+		return nil, parseErr
+	}
 	r := &Reader{
 		path: path,
 		file: file,
@@ -81,7 +86,7 @@ func NewReader(path string) (*Reader, error) {
 	}
 
 	// Parse header
-	if err := r.header.Deserialize(r.data[0:64]); err != nil {
+	if err := r.header.Deserialize(r.data[:headerSize]); err != nil {
 		parseErr = fmt.Errorf("parse header: %w", err)
 		return nil, parseErr
 	}
@@ -342,10 +347,13 @@ func (r *Reader) findBlockIndexByIndex(targetIndex uint64) int {
 }
 
 func (r *Reader) readBlockChannelChunk(blockOffset uint64, blockSize uint32, channelID uint16, queryStart, queryEnd uint64) (*domain.ColumnChunk, error) {
-	if blockOffset+uint64(blockSize) > uint64(len(r.data)) {
+	if blockOffset > uint64(len(r.data)) || uint64(blockSize) > uint64(len(r.data))-blockOffset {
 		return nil, fmt.Errorf("block out of bounds: offset=%d size=%d", blockOffset, blockSize)
 	}
 	blockData := r.data[blockOffset : blockOffset+uint64(blockSize)]
+	if len(blockData) < BlockHeaderSize+8 {
+		return nil, fmt.Errorf("block too short: got %d bytes, want at least %d", len(blockData), BlockHeaderSize+8)
+	}
 
 	var bh BlockHeader
 	if err := bh.Deserialize(blockData[0:BlockHeaderSize]); err != nil {
