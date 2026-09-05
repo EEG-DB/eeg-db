@@ -118,6 +118,9 @@ func writeBenchmarkReport(path string, report benchmarkReport) error {
 	if err := book.SaveAs(path); err != nil {
 		return fmt.Errorf("save workbook: %w", err)
 	}
+	if err := os.Chmod(path, 0644); err != nil {
+		return fmt.Errorf("set workbook permissions: %w", err)
+	}
 	return nil
 }
 

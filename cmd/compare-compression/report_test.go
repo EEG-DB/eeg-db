@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -32,6 +33,9 @@ func TestWriteBenchmarkReport(t *testing.T) {
 		},
 	}
 	require.NoError(t, writeBenchmarkReport(path, report))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0644), info.Mode().Perm())
 
 	book, err := excelize.OpenFile(path)
 	require.NoError(t, err)
