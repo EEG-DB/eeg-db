@@ -278,6 +278,14 @@ func algoName(algo uint8) string {
 		return "none"
 	case domain.CompressDeltaBitPack:
 		return "delta"
+	case domain.CompressDeltaOfDeltaS8b:
+		return "delta-of-delta-s8b"
+	case domain.CompressGorillaXOR:
+		return "gorilla-xor"
+	case domain.CompressRLE:
+		return "rle"
+	case domain.CompressFrameBitPack:
+		return "frame-bitpack"
 	case domain.CompressLZ4:
 		return "lz4"
 	case domain.CompressZstd:
@@ -294,6 +302,12 @@ func algoName(algo uint8) string {
 		return "mcrice"
 	case domain.CompressGraphRice:
 		return "grrice"
+	case domain.CompressDWTLossy:
+		return "dwt-lossy"
+	case domain.CompressDCTLossy:
+		return "dct-lossy"
+	case domain.CompressUVQuantize:
+		return "uv-quantize"
 	case domain.CompressAdaptivePCM:
 		return "adaptive"
 	case domain.CompressLPCRice:

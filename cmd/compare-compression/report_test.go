@@ -14,6 +14,7 @@ import (
 
 func TestAlgoNameLPCRice(t *testing.T) {
 	require.Equal(t, "lpc-rice", algoName(domain.CompressLPCRice))
+	require.Equal(t, "frame-bitpack", algoName(domain.CompressFrameBitPack))
 }
 
 func TestBenchmarkReportPath(t *testing.T) {
