@@ -7,9 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/require"
 	"github.com/xuri/excelize/v2"
 )
+
+func TestAlgoNameLPCRice(t *testing.T) {
+	require.Equal(t, "lpc-rice", algoName(domain.CompressLPCRice))
+}
 
 func TestBenchmarkReportPath(t *testing.T) {
 	generatedAt := time.Date(2026, 9, 5, 11, 12, 13, 456000000, time.UTC)

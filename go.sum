@@ -53,6 +53,8 @@ github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkp
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
 github.com/eegdb/eegdb-codec v0.1.1-0.20260903142031-a4fa6abc9256 h1:yMwm6upysbyDIqGL0vDCnbEqy+/arVARBwxC15Ei1BQ=
 github.com/eegdb/eegdb-codec v0.1.1-0.20260903142031-a4fa6abc9256/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
+github.com/eegdb/eegdb-codec v0.1.1-0.20260905081118-fa05f1ab3a62 h1:Sur/ld3ZvikySS+iC6Wn68XFZMlduG5gJfOYZ6L5ids=
+github.com/eegdb/eegdb-codec v0.1.1-0.20260905081118-fa05f1ab3a62/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
 github.com/eegdb/go-edflib v0.1.0 h1:KucJzAwMgD1bvvGiDZPwp9WYcseRFmelf0PFtlE7FG0=
 github.com/eegdb/go-edflib v0.1.0/go.mod h1:KwkHteT/+sccYf7pWBrt7YuKCS+xIeUCom+L0KOAJT0=
 github.com/go-openapi/jsonpointer v0.19.3/go.mod h1:Pl9vOtqEWErmShwVjC8pYs9cog34VGT37dQOVbmoatg=

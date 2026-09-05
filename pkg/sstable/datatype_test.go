@@ -276,6 +276,27 @@ func TestDataTypeInt24FrameBitPackCandidate(t *testing.T) {
 	assert.Equal(t, samples[10:20], chunk.Samples24)
 }
 
+func TestDecodeChunkPayloadLPCRiceRanges(t *testing.T) {
+	int16Samples := make([]int16, 1200)
+	int24Samples := make([]int32, 1200)
+	for i := range int16Samples {
+		int16Samples[i] = int16(i/5 + i%11 - 5)
+		int24Samples[i] = int32(int16Samples[i]) * 64
+	}
+
+	payload16, algo16, err := eegcodec.EncodeInt16SamplesPreferred(int16Samples, wire.AlgoLPCRice, 256, domain.DefaultSegmentDurationSec)
+	require.NoError(t, err)
+	chunk16, err := decodeChunkPayload(ChunkHeader{DataType: domain.DataTypeADC_RAW_INT16, CompressAlgo: uint8(algo16), NumSamples: uint32(len(int16Samples))}, payload16, 500, 550)
+	require.NoError(t, err)
+	assert.Equal(t, int16Samples[500:550], chunk16.Samples)
+
+	payload24, algo24, err := eegcodec.EncodeInt32SamplesPreferred(int24Samples, wire.AlgoLPCRice, 256, domain.DefaultSegmentDurationSec)
+	require.NoError(t, err)
+	chunk24, err := decodeChunkPayload(ChunkHeader{DataType: domain.DataTypeADC_RAW_INT24, CompressAlgo: uint8(algo24), NumSamples: uint32(len(int24Samples))}, payload24, 500, 550)
+	require.NoError(t, err)
+	assert.Equal(t, int24Samples[500:550], chunk24.Samples24)
+}
+
 func TestDataTypeUnsupportedWrite(t *testing.T) {
 	t.Parallel()
 	w, err := NewWriter(filepath.Join(t.TempDir(), "bad.edb"), domain.DefaultWindowDurationMs)

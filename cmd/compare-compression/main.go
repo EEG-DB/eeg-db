@@ -296,6 +296,8 @@ func algoName(algo uint8) string {
 		return "grrice"
 	case domain.CompressAdaptivePCM:
 		return "adaptive"
+	case domain.CompressLPCRice:
+		return "lpc-rice"
 	default:
 		return fmt.Sprintf("0x%02x", algo)
 	}

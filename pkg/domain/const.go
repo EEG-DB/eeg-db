@@ -41,6 +41,7 @@ const (
 	CompressGraphRice        = uint8(wire.AlgoGraphRice)
 	CompressUVQuantize       = uint8(wire.AlgoUVQuantize)
 	CompressAdaptivePCM      = uint8(wire.AlgoAdaptivePCM)
+	CompressLPCRice          = uint8(wire.AlgoLPCRice)
 )
 
 // Block duration defaults
