@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"hash/crc32"
 	"math"
+	"runtime"
+	"sync"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb-codec/pkg/wire"
@@ -169,12 +171,14 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			}
 		}
 	}
+	remaining := make([]int, 0, len(chunks))
 	for index := range chunks {
 		if _, bundled := bundleMembers[index]; !bundled {
-			if err := encodeSeparate(index); err != nil {
-				return nil, false, err
-			}
+			remaining = append(remaining, index)
 		}
+	}
+	if err := encodeSeparateIndices(remaining, encodeSeparate); err != nil {
+		return nil, false, err
 	}
 	useBundle := len(bundles) > 0
 	separateTotal := 0
@@ -233,14 +237,57 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 }
 
 func encodeSeparateGroup(group []int, separate []encodedChunkResult, encode func(int) error) (int, error) {
+	if err := encodeSeparateIndices(group, encode); err != nil {
+		return 0, err
+	}
 	total := 0
 	for _, index := range group {
-		if err := encode(index); err != nil {
-			return 0, err
-		}
 		total += separate[index].totalBytes
 	}
 	return total - len(group)*ChunkHeaderSize, nil
+}
+
+func encodeSeparateIndices(indices []int, encode func(int) error) error {
+	if len(indices) == 0 {
+		return nil
+	}
+	workers := min(len(indices), runtime.GOMAXPROCS(0), 8)
+	if workers <= 1 {
+		for _, index := range indices {
+			if err := encode(index); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	jobs := make(chan int)
+	errs := make([]error, len(indices))
+	positions := make(map[int]int, len(indices))
+	for position, index := range indices {
+		positions[index] = position
+	}
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for worker := 0; worker < workers; worker++ {
+		go func() {
+			defer wg.Done()
+			for index := range jobs {
+				errs[positions[index]] = encode(index)
+			}
+		}()
+	}
+	for _, index := range indices {
+		jobs <- index
+	}
+	close(jobs)
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (w *Writer) encodeBundleRefChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64, bundleChannelIndex int, bundleOffset uint32, algo wire.Algo) ([]byte, []byte, error) {

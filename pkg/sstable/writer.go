@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"os"
+	"sync"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
@@ -15,21 +16,28 @@ var writerLogger = logging.L("sstable.writer")
 
 // Writer writes SSTable files
 type Writer struct {
-	path               string
-	file               *os.File
-	header             FileHeader
-	channels           []domain.ChannelDef
-	blockEntries       []BlockIndexEntry
-	channelEntries     []ChannelIndexEntry
-	blockChannels      map[int][]uint16 // block index → channel IDs present
-	blockCount         int
-	firstBlockOffset   int64
-	currentOffset      int64
-	blockCodec         eegcodec.BlockCodec
-	lossyCodec         eegcodec.LossyCodec
-	lossyParams        eegcodec.LossyParams
-	segmentDurationSec float64
-	bestSelector       *eegcodec.BestSelector
+	path                string
+	file                *os.File
+	header              FileHeader
+	channels            []domain.ChannelDef
+	blockEntries        []BlockIndexEntry
+	channelEntries      []ChannelIndexEntry
+	blockChannels       map[int][]uint16 // block index → channel IDs present
+	blockCount          int
+	firstBlockOffset    int64
+	currentOffset       int64
+	blockCodec          eegcodec.BlockCodec
+	lossyCodec          eegcodec.LossyCodec
+	lossyParams         eegcodec.LossyParams
+	segmentDurationSec  float64
+	bestSelectorOptions eegcodec.BestSelectorOptions
+	bestSelector        *eegcodec.BestSelector
+	chunkBestSelectors  map[uint16]*lockedBestSelector
+}
+
+type lockedBestSelector struct {
+	mu       sync.Mutex
+	selector *eegcodec.BestSelector
 }
 
 // NewWriter creates a new SSTable writer with best-effort block compression (import default).
@@ -75,16 +83,18 @@ func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, 
 		segmentDurationSec = domain.DefaultSegmentDurationSec
 	}
 	w := &Writer{
-		path:               path,
-		file:               file,
-		blockEntries:       make([]BlockIndexEntry, 0),
-		channelEntries:     make([]ChannelIndexEntry, 0),
-		blockChannels:      make(map[int][]uint16),
-		blockCodec:         codec,
-		lossyCodec:         lossy,
-		lossyParams:        params,
-		segmentDurationSec: segmentDurationSec,
-		bestSelector:       eegcodec.NewBestSelectorWithOptions(segmentDurationSec, bestOptions),
+		path:                path,
+		file:                file,
+		blockEntries:        make([]BlockIndexEntry, 0),
+		channelEntries:      make([]ChannelIndexEntry, 0),
+		blockChannels:       make(map[int][]uint16),
+		blockCodec:          codec,
+		lossyCodec:          lossy,
+		lossyParams:         params,
+		segmentDurationSec:  segmentDurationSec,
+		bestSelectorOptions: bestOptions,
+		bestSelector:        eegcodec.NewBestSelectorWithOptions(segmentDurationSec, bestOptions),
+		chunkBestSelectors:  make(map[uint16]*lockedBestSelector),
 	}
 	w.header.MinSampleIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 
@@ -112,6 +122,11 @@ func (w *Writer) WriteChannelDirectory(channels []domain.ChannelDef) error {
 		return fmt.Errorf("channel directory already written")
 	}
 	w.channels = channels
+	for _, channel := range channels {
+		w.chunkBestSelectors[channel.ChannelID] = &lockedBestSelector{
+			selector: eegcodec.NewBestSelectorWithOptions(w.segmentDurationSec, w.bestSelectorOptions),
+		}
+	}
 	w.header.NumChannels = uint16(len(channels))
 	w.header.ChannelDirOffset = uint64(w.currentOffset)
 
@@ -269,8 +284,14 @@ func (w *Writer) WriteBlock(windowStartOffsetUS int64, chunks []domain.ColumnChu
 func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, error) {
 	codec := w.blockCodec
 	scale, offset := w.floatMappingForChannel(chunk.ChannelID)
+	selector := w.bestSelector
+	if channelSelector, ok := w.chunkBestSelectors[chunk.ChannelID]; ok {
+		channelSelector.mu.Lock()
+		defer channelSelector.mu.Unlock()
+		selector = channelSelector.selector
+	}
 	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayloadAdaptive(
-		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.segmentDurationSec, w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, w.bestSelector, uint64(chunk.ChannelID), scale, offset,
+		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.segmentDurationSec, w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, selector, uint64(chunk.ChannelID), scale, offset,
 	)
 	if err != nil {
 		return nil, nil, err
