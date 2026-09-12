@@ -281,7 +281,7 @@ func (w *Writer) WriteBlock(windowStartOffsetUS int64, chunks []domain.ColumnChu
 	return nil
 }
 
-func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, error) {
+func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, eegcodec.AdaptiveProfile, error) {
 	codec := w.blockCodec
 	scale, offset := w.floatMappingForChannel(chunk.ChannelID)
 	selector := w.adaptiveSelector
@@ -290,18 +290,18 @@ func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64
 		defer channelSelector.mu.Unlock()
 		selector = channelSelector.selector
 	}
-	compressed, algo, numSamples, uncompressedSize, err := encodeChunkPayloadAdaptive(
+	compressed, algo, numSamples, uncompressedSize, profile, err := encodeChunkPayloadAdaptive(
 		chunk, codec, w.sampleRateForChannel(chunk.ChannelID), w.segmentDurationSec, w.unitForChannel(chunk.ChannelID), w.lossyCodec, w.lossyParams, selector, uint64(chunk.ChannelID), scale, offset,
 	)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, eegcodec.AdaptiveProfile{}, err
 	}
 
 	// Store the chunk's sample offset relative to this channel's first sample in
 	// the storage window so mixed-rate or sparse data can recover StartIndex.
 	sampleStartOffsetInWindow, err := w.sampleStartOffsetInWindow(chunk, windowStartOffsetUS)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, eegcodec.AdaptiveProfile{}, err
 	}
 
 	header := ChunkHeader{
@@ -319,7 +319,7 @@ func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64
 	data := append(header.Serialize(), compressed...)
 	header.ChunkCRC16 = uint16(crc32.ChecksumIEEE(data) & 0xFFFF)
 
-	return header.Serialize(), compressed, nil
+	return header.Serialize(), compressed, profile, nil
 }
 
 func (w *Writer) sampleStartOffsetInWindow(chunk domain.ColumnChunk, windowStartOffsetUS int64) (uint32, error) {

@@ -133,25 +133,27 @@ func encodeChunkPayloadWithFloatMapping(chunk domain.ColumnChunk, codec eegcodec
 	return compressed, algo, numSamples, uncompressedSize, nil
 }
 
-func encodeChunkPayloadAdaptive(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate, segmentDurationSec float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, selector *eegcodec.AdaptiveSelector, streamKey uint64, scale, offset float64) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, err error) {
+func encodeChunkPayloadAdaptive(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate, segmentDurationSec float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, selector *eegcodec.AdaptiveSelector, streamKey uint64, scale, offset float64) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, profile eegcodec.AdaptiveProfile, err error) {
 	if !eegcodec.IsAdaptiveBlockCodec(codec) || lossy != eegcodec.LossyCodecNone || selector == nil {
-		return encodeChunkPayloadWithFloatMapping(chunk, codec, sampleRate, segmentDurationSec, unit, lossy, lossyParams, scale, offset)
+		compressed, algo, numSamples, uncompressedSize, err = encodeChunkPayloadWithFloatMapping(chunk, codec, sampleRate, segmentDurationSec, unit, lossy, lossyParams, scale, offset)
+		return
 	}
 	switch chunk.DataType {
 	case domain.DataTypeADC_RAW_INT16:
 		result, encodeErr := selector.EncodeInt16(streamKey, chunk.Samples, sampleRate)
-		compressed, algo, err = result.Payload, result.Algo, encodeErr
+		compressed, algo, profile, err = result.Payload, result.Algo, result.Profile, encodeErr
 		numSamples = uint32(len(chunk.Samples))
 		uncompressedSize = numSamples * 2
 	case domain.DataTypeADC_RAW_INT24:
 		result, encodeErr := selector.EncodeInt24(streamKey, chunk.Samples24, sampleRate)
-		compressed, algo, err = result.Payload, result.Algo, encodeErr
+		compressed, algo, profile, err = result.Payload, result.Algo, result.Profile, encodeErr
 		numSamples = uint32(len(chunk.Samples24))
 		uncompressedSize = numSamples * 3
 	default:
-		return encodeChunkPayloadWithFloatMapping(chunk, codec, sampleRate, segmentDurationSec, unit, lossy, lossyParams, scale, offset)
+		compressed, algo, numSamples, uncompressedSize, err = encodeChunkPayloadWithFloatMapping(chunk, codec, sampleRate, segmentDurationSec, unit, lossy, lossyParams, scale, offset)
+		return
 	}
-	return compressed, algo, numSamples, uncompressedSize, err
+	return
 }
 
 func decodeChunkPayload(header ChunkHeader, compressed []byte, sampleStart, sampleEnd int) (domain.ColumnChunk, error) {

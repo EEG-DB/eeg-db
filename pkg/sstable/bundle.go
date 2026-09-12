@@ -22,6 +22,7 @@ type encodedChunkResult struct {
 	header     []byte
 	data       []byte
 	totalBytes int
+	profile    eegcodec.AdaptiveProfile
 }
 
 type bundleGroupKey struct {
@@ -93,7 +94,7 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			return nil
 		}
 		chunk := chunks[index]
-		hdr, data, err := w.encodeChunk(chunk, windowStartOffsetUS)
+		hdr, data, profile, err := w.encodeChunk(chunk, windowStartOffsetUS)
 		if err != nil {
 			return err
 		}
@@ -101,6 +102,7 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			header:     hdr,
 			data:       data,
 			totalBytes: len(hdr) + len(data),
+			profile:    profile,
 		}
 		separateReady[index] = true
 		return nil
@@ -118,6 +120,7 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 			switch first.DataType {
 			case domain.DataTypeADC_RAW_INT16:
 				values := make([][]int16, len(group))
+				profiles := make([]eegcodec.AdaptiveProfile, len(group))
 				for i, index := range group {
 					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples
 				}
@@ -126,9 +129,12 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					if encodeErr != nil {
 						return nil, false, encodeErr
 					}
-					best, decided, err = w.adaptiveSelector.TryCachedBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
+					for i, index := range group {
+						profiles[i] = separate[index].profile
+					}
+					best, decided, err = w.adaptiveSelector.TryCachedBundleInt16WithProfiles(ids, values, profiles, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
 					if err == nil && !decided {
-						best, err = w.adaptiveSelector.ExploreBundleInt16(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
+						best, err = w.adaptiveSelector.ExploreBundleInt16WithProfiles(ids, values, profiles, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
 					}
 				} else {
 					maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
@@ -139,6 +145,7 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 				}
 			case domain.DataTypeADC_RAW_INT24:
 				values := make([][]int32, len(group))
+				profiles := make([]eegcodec.AdaptiveProfile, len(group))
 				for i, index := range group {
 					ids[i], values[i] = chunks[index].ChannelID, chunks[index].Samples24
 				}
@@ -147,9 +154,12 @@ func (w *Writer) assembleBlockData(windowStartOffsetUS int64, chunks []domain.Co
 					if encodeErr != nil {
 						return nil, false, encodeErr
 					}
-					best, decided, err = w.adaptiveSelector.TryCachedBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
+					for i, index := range group {
+						profiles[i] = separate[index].profile
+					}
+					best, decided, err = w.adaptiveSelector.TryCachedBundleInt24WithProfiles(ids, values, profiles, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
 					if err == nil && !decided {
-						best, err = w.adaptiveSelector.ExploreBundleInt24(ids, values, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
+						best, err = w.adaptiveSelector.ExploreBundleInt24WithProfiles(ids, values, profiles, w.sampleRateForChannel(first.ChannelID), maxEncodedBytes)
 					}
 				} else {
 					maxEncodedBytes, encodeErr := encodeSeparateGroup(group, separate, encodeSeparate)
