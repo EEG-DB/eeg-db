@@ -24,7 +24,7 @@ func TestWriterBuildsMultipleSamplingRateBundles(t *testing.T) {
 		chunks[channel] = domain.ColumnChunk{ChannelID: uint16(channel), DataType: domain.DataTypeADC_RAW_INT16, Samples: samples}
 	}
 	path := filepath.Join(t.TempDir(), "multi-rate.edb")
-	writer, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecBest)
+	writer, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecBalanced)
 	require.NoError(t, err)
 	require.NoError(t, writer.WriteChannelDirectory(channels))
 	require.NoError(t, writer.WriteBlock(0, chunks))

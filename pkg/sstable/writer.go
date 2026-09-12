@@ -16,36 +16,35 @@ var writerLogger = logging.L("sstable.writer")
 
 // Writer writes SSTable files
 type Writer struct {
-	path                string
-	file                *os.File
-	header              FileHeader
-	channels            []domain.ChannelDef
-	blockEntries        []BlockIndexEntry
-	channelEntries      []ChannelIndexEntry
-	blockChannels       map[int][]uint16 // block index → channel IDs present
-	blockCount          int
-	firstBlockOffset    int64
-	currentOffset       int64
-	blockCodec          eegcodec.BlockCodec
-	lossyCodec          eegcodec.LossyCodec
-	lossyParams         eegcodec.LossyParams
-	segmentDurationSec  float64
-	bestSelectorOptions eegcodec.BestSelectorOptions
-	bestSelector        *eegcodec.BestSelector
-	chunkBestSelectors  map[uint16]*lockedBestSelector
+	path                   string
+	file                   *os.File
+	header                 FileHeader
+	channels               []domain.ChannelDef
+	blockEntries           []BlockIndexEntry
+	channelEntries         []ChannelIndexEntry
+	blockChannels          map[int][]uint16 // block index → channel IDs present
+	blockCount             int
+	firstBlockOffset       int64
+	currentOffset          int64
+	blockCodec             eegcodec.BlockCodec
+	lossyCodec             eegcodec.LossyCodec
+	lossyParams            eegcodec.LossyParams
+	segmentDurationSec     float64
+	adaptiveSelector       *eegcodec.AdaptiveSelector
+	chunkAdaptiveSelectors map[uint16]*lockedAdaptiveSelector
 }
 
-type lockedBestSelector struct {
+type lockedAdaptiveSelector struct {
 	mu       sync.Mutex
-	selector *eegcodec.BestSelector
+	selector *eegcodec.AdaptiveSelector
 }
 
-// NewWriter creates a new SSTable writer with best-effort block compression (import default).
+// NewWriter creates a new SSTable writer with balanced adaptive compression.
 func NewWriter(path string, windowDurationMs uint32) (*Writer, error) {
-	return NewWriterWithCodec(path, windowDurationMs, eegcodec.BlockCodecBest)
+	return NewWriterWithCodec(path, windowDurationMs, eegcodec.BlockCodecBalanced)
 }
 
-// NewWriterWithCodec creates a writer using the given secondary block codec (LZ4/Zstd/Best).
+// NewWriterWithCodec creates a writer using the given fixed or adaptive codec mode.
 func NewWriterWithCodec(path string, windowDurationMs uint32, codec eegcodec.BlockCodec) (*Writer, error) {
 	return NewWriterWithCodecAndLossy(path, windowDurationMs, codec, eegcodec.LossyCodecNone)
 }
@@ -61,14 +60,10 @@ func NewWriterWithCodecLossyParams(path string, windowDurationMs uint32, codec e
 }
 
 func NewWriterWithCodecLossyParamsAndSegmentDuration(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, segmentDurationSec float64) (*Writer, error) {
-	return NewWriterWithCodecLossyParamsSegmentAndBestOptions(path, windowDurationMs, codec, lossy, params, segmentDurationSec, eegcodec.BestSelectorOptions{Policy: eegcodec.BestPolicySmallest})
+	return newWriter(path, windowDurationMs, codec, lossy, params, segmentDurationSec)
 }
 
-func NewWriterWithCodecLossyParamsSegmentAndBestOptions(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, segmentDurationSec float64, bestOptions eegcodec.BestSelectorOptions) (*Writer, error) {
-	return newWriter(path, windowDurationMs, codec, lossy, params, segmentDurationSec, bestOptions)
-}
-
-func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, segmentDurationSec float64, bestOptions eegcodec.BestSelectorOptions) (*Writer, error) {
+func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, lossy eegcodec.LossyCodec, params eegcodec.LossyParams, segmentDurationSec float64) (*Writer, error) {
 	writerLogger.Debug("creating sstable writer", "path", path)
 	file, err := os.Create(path)
 	if err != nil {
@@ -82,19 +77,22 @@ func newWriter(path string, windowDurationMs uint32, codec eegcodec.BlockCodec, 
 	if segmentDurationSec <= 0 {
 		segmentDurationSec = domain.DefaultSegmentDurationSec
 	}
+	var selector *eegcodec.AdaptiveSelector
+	if eegcodec.IsAdaptiveBlockCodec(codec) {
+		selector = eegcodec.NewAdaptiveSelector(segmentDurationSec, codec)
+	}
 	w := &Writer{
-		path:                path,
-		file:                file,
-		blockEntries:        make([]BlockIndexEntry, 0),
-		channelEntries:      make([]ChannelIndexEntry, 0),
-		blockChannels:       make(map[int][]uint16),
-		blockCodec:          codec,
-		lossyCodec:          lossy,
-		lossyParams:         params,
-		segmentDurationSec:  segmentDurationSec,
-		bestSelectorOptions: bestOptions,
-		bestSelector:        eegcodec.NewBestSelectorWithOptions(segmentDurationSec, bestOptions),
-		chunkBestSelectors:  make(map[uint16]*lockedBestSelector),
+		path:                   path,
+		file:                   file,
+		blockEntries:           make([]BlockIndexEntry, 0),
+		channelEntries:         make([]ChannelIndexEntry, 0),
+		blockChannels:          make(map[int][]uint16),
+		blockCodec:             codec,
+		lossyCodec:             lossy,
+		lossyParams:            params,
+		segmentDurationSec:     segmentDurationSec,
+		adaptiveSelector:       selector,
+		chunkAdaptiveSelectors: make(map[uint16]*lockedAdaptiveSelector),
 	}
 	w.header.MinSampleIndex = ^uint64(0) // sentinel: first block may start at sample index 0
 
@@ -123,8 +121,10 @@ func (w *Writer) WriteChannelDirectory(channels []domain.ChannelDef) error {
 	}
 	w.channels = channels
 	for _, channel := range channels {
-		w.chunkBestSelectors[channel.ChannelID] = &lockedBestSelector{
-			selector: eegcodec.NewBestSelectorWithOptions(w.segmentDurationSec, w.bestSelectorOptions),
+		if eegcodec.IsAdaptiveBlockCodec(w.blockCodec) {
+			w.chunkAdaptiveSelectors[channel.ChannelID] = &lockedAdaptiveSelector{
+				selector: eegcodec.NewAdaptiveSelector(w.segmentDurationSec, w.blockCodec),
+			}
 		}
 	}
 	w.header.NumChannels = uint16(len(channels))
@@ -284,8 +284,8 @@ func (w *Writer) WriteBlock(windowStartOffsetUS int64, chunks []domain.ColumnChu
 func (w *Writer) encodeChunk(chunk domain.ColumnChunk, windowStartOffsetUS int64) ([]byte, []byte, error) {
 	codec := w.blockCodec
 	scale, offset := w.floatMappingForChannel(chunk.ChannelID)
-	selector := w.bestSelector
-	if channelSelector, ok := w.chunkBestSelectors[chunk.ChannelID]; ok {
+	selector := w.adaptiveSelector
+	if channelSelector, ok := w.chunkAdaptiveSelectors[chunk.ChannelID]; ok {
 		channelSelector.mu.Lock()
 		defer channelSelector.mu.Unlock()
 		selector = channelSelector.selector

@@ -21,7 +21,7 @@ func TestFloat32UVQuantizeRoundTrip(t *testing.T) {
 	}
 
 	params := eegcodec.LossyParams{UVPrecision: 0.1}
-	w, err := NewWriterWithCodecLossyParams(path, 10000, eegcodec.BlockCodecBest, eegcodec.LossyCodecUV, params)
+	w, err := NewWriterWithCodecLossyParams(path, 10000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecUV, params)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory([]domain.ChannelDef{
 		{ChannelID: 0, Label: "Fp1", DataType: domain.DataTypeFLOAT32, SampleRate: 1000, Unit: "V"},

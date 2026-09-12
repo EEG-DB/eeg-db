@@ -55,6 +55,8 @@ github.com/eegdb/eegdb-codec v0.1.1-0.20260905145258-e45c8be972bb h1:nkzFrTRcn2n
 github.com/eegdb/eegdb-codec v0.1.1-0.20260905145258-e45c8be972bb/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
 github.com/eegdb/eegdb-codec v0.1.1-0.20260909134537-af81b72094b0 h1:S8erosKXO0VMH76brojPchqFEce8ZMmaYCrW77oea2k=
 github.com/eegdb/eegdb-codec v0.1.1-0.20260909134537-af81b72094b0/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
+github.com/eegdb/eegdb-codec v0.1.1-0.20260912064724-386cf26d2460 h1:X7j4+foZweGgVOJ1BmkifQmwdbdJyMVac5JG7WVxncI=
+github.com/eegdb/eegdb-codec v0.1.1-0.20260912064724-386cf26d2460/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
 github.com/eegdb/go-edflib v0.1.0 h1:KucJzAwMgD1bvvGiDZPwp9WYcseRFmelf0PFtlE7FG0=
 github.com/eegdb/go-edflib v0.1.0/go.mod h1:KwkHteT/+sccYf7pWBrt7YuKCS+xIeUCom+L0KOAJT0=
 github.com/go-openapi/jsonpointer v0.19.3/go.mod h1:Pl9vOtqEWErmShwVjC8pYs9cog34VGT37dQOVbmoatg=

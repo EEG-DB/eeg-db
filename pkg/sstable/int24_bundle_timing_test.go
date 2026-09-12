@@ -29,7 +29,7 @@ func TestInt24WriteBlock67chWithGraphRice(t *testing.T) {
 			SampleRate: 1000,
 		}
 	}
-	w, err := NewWriterWithCodecAndLossy(path, 10000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone)
+	w, err := NewWriterWithCodecAndLossy(path, 10000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ func TestFloatChunkUsesExactChannelIntegerization(t *testing.T) {
 	}
 	payload, algo, count, rawSize, err := encodeChunkPayloadWithFloatMapping(
 		domain.ColumnChunk{ChannelID: 3, DataType: domain.DataTypeFLOAT32, Float32: samples},
-		eegcodec.BlockCodecBest, 256, domain.DefaultSegmentDurationSec, "uV",
+		eegcodec.BlockCodecBalanced, 256, domain.DefaultSegmentDurationSec, "uV",
 		eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), scale, offset,
 	)
 	require.NoError(t, err)

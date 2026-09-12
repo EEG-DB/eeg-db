@@ -189,7 +189,7 @@ func TestEDFImportBasic(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
-	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "test_study", domain.StudyAttrs{Lab: "test"})
 	require.NoError(t, err)
 
@@ -209,7 +209,7 @@ func TestEDFImportSSTableReadable(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
-	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "readable_study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -234,7 +234,7 @@ func TestEDFImportDataIntegrity(t *testing.T) {
 	samplesPerRecord := 5
 	edfPath := mustCreateTestEDF(t, numSignals, numRecords, samplesPerRecord)
 
-	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "integrity_study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -258,7 +258,7 @@ func TestEDFImportScaleFactor(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 1, 1, 10)
 
-	importer := NewEDFImporter(outputDir, 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(outputDir, 0, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "scale_study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -273,7 +273,7 @@ func TestEDFImportScaleFactor(t *testing.T) {
 
 func TestEDFImportNonexistentFile(t *testing.T) {
 	outputDir := t.TempDir()
-	importer := NewEDFImporter(outputDir, 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(outputDir, 0, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	_, err := importer.Import("/nonexistent/file.edf", "fail", domain.StudyAttrs{})
 	assert.Error(t, err)
 }
@@ -354,7 +354,7 @@ func TestEDFImportShortRecordDuration(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 1, 10, 10)
 
-	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "dur_study", domain.StudyAttrs{})
 	require.NoError(t, err)
 

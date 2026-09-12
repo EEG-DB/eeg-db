@@ -106,7 +106,7 @@ func TestDecodeEventChunkReportsRawUncompressedSize(t *testing.T) {
 	}
 	_, _, count, rawSize, err := encodeChunkPayload(
 		domain.ColumnChunk{ChannelID: 9, DataType: domain.DataTypeEVENT, Events: events},
-		eegcodec.BlockCodecBest,
+		eegcodec.BlockCodecBalanced,
 		0,
 		domain.DefaultSegmentDurationSec,
 		"",
@@ -257,7 +257,7 @@ func TestDataTypeInt24FrameBitPackCandidate(t *testing.T) {
 		ChannelID: 0,
 		DataType:  domain.DataTypeADC_RAW_INT24,
 		Samples24: samples,
-	}, eegcodec.BlockCodecBest, 250, domain.DefaultSegmentDurationSec, "uV", eegcodec.LossyCodecNone, eegcodec.LossyParams{})
+	}, eegcodec.BlockCodecBalanced, 250, domain.DefaultSegmentDurationSec, "uV", eegcodec.LossyCodecNone, eegcodec.LossyParams{})
 
 	require.NoError(t, err)
 	assert.Equal(t, wire.Algo(domain.CompressFrameBitPack), algo)

@@ -11,6 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestBundleCodecModes(t *testing.T) {
+	require.False(t, bundleCodecEnabled(eegcodec.BlockCodecFast))
+	require.True(t, bundleCodecEnabled(eegcodec.BlockCodecBalanced))
+	require.True(t, bundleCodecEnabled(eegcodec.BlockCodecSmallest))
+}
+
 func TestWriterBundleInt16RoundTrip(t *testing.T) {
 	const n = 2500
 	samples := make([][]int16, 4)
@@ -99,7 +105,7 @@ func TestWriterMultiChannelRiceBundleManyChannelsRoundTrip(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "mcrice-bundle.edb")
-	w, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecBest)
+	w, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecBalanced)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory(channels))
 	require.NoError(t, w.WriteBlock(0, chunks))
@@ -153,7 +159,7 @@ func TestWriterGraphRiceBundleRoundTrip(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "graph-rice-bundle.edb")
-	w, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecBest)
+	w, err := NewWriterWithCodec(path, 10000, eegcodec.BlockCodecBalanced)
 	require.NoError(t, err)
 	require.NoError(t, w.WriteChannelDirectory(channels))
 	require.NoError(t, w.WriteBlock(100, chunks))
@@ -193,11 +199,11 @@ func TestWriterBestCachedPlanPreservesBlockLayout(t *testing.T) {
 		ids[channel], valuesByChannel[channel] = uint16(channel), values
 	}
 
-	w, err := NewWriterWithCodec(filepath.Join(t.TempDir(), "cached-plan.edb"), 10000, eegcodec.BlockCodecBest)
+	w, err := NewWriterWithCodec(filepath.Join(t.TempDir(), "cached-plan.edb"), 10000, eegcodec.BlockCodecBalanced)
 	require.NoError(t, err)
 	defer w.Close()
 	require.NoError(t, w.WriteChannelDirectory(channels))
-	seed, err := w.bestSelector.ExploreBundleInt16(ids, valuesByChannel, 500, int(^uint(0)>>1))
+	seed, err := w.adaptiveSelector.ExploreBundleInt16(ids, valuesByChannel, 500, int(^uint(0)>>1))
 	require.NoError(t, err)
 	require.True(t, seed.Used)
 
@@ -219,7 +225,7 @@ func TestWriterBestFallsBackWhenBundleMetadataExceedsSpaceBudget(t *testing.T) {
 		{ChannelID: 1, DataType: domain.DataTypeADC_RAW_INT16, Samples: []int16{12}},
 	}
 
-	w, err := NewWriterWithCodec(filepath.Join(t.TempDir(), "separate-plan.edb"), 10000, eegcodec.BlockCodecBest)
+	w, err := NewWriterWithCodec(filepath.Join(t.TempDir(), "separate-plan.edb"), 10000, eegcodec.BlockCodecBalanced)
 	require.NoError(t, err)
 	defer w.Close()
 	require.NoError(t, w.WriteChannelDirectory(channels))

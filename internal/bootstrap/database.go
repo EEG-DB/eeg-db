@@ -38,7 +38,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
-	importCodec, err := blockCodec(cfg.Storage.ImportBlockCodec, eegcodec.BlockCodecBest, "storage.import_block_codec")
+	importCodec, err := blockCodec(cfg.Storage.ImportBlockCodec, eegcodec.BlockCodecBalanced, "storage.import_block_codec")
 	if err != nil {
 		return db.Options{}, err
 	}
@@ -46,17 +46,9 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
-	compactL2Codec, err := blockCodec(cfg.Storage.CompactL2BlockCodec, eegcodec.BlockCodecBest, "storage.compact_l2_block_codec")
+	compactL2Codec, err := blockCodec(cfg.Storage.CompactL2BlockCodec, eegcodec.BlockCodecSmallest, "storage.compact_l2_block_codec")
 	if err != nil {
 		return db.Options{}, err
-	}
-	importBestPolicy, err := eegcodec.ParseBestPolicy(cfg.Storage.ImportBestPolicy)
-	if err != nil {
-		return db.Options{}, fmt.Errorf("storage.import_best_policy: %w", err)
-	}
-	compactL2BestPolicy, err := eegcodec.ParseBestPolicy(cfg.Storage.CompactL2BestPolicy)
-	if err != nil {
-		return db.Options{}, fmt.Errorf("storage.compact_l2_best_policy: %w", err)
 	}
 	lossyCodec, lossyParams, err := lossyCodec(cfg.Storage.ImportLossyCodec)
 	if err != nil {
@@ -90,8 +82,6 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		ImportBlockCodec:         importCodec,
 		CompactBlockCodec:        compactCodec,
 		CompactL2BlockCodec:      compactL2Codec,
-		ImportBestPolicy:         importBestPolicy,
-		CompactL2BestPolicy:      compactL2BestPolicy,
 		CompactionTargetFileSize: cfg.Storage.CompactionTargetFileSize,
 		ImportLossyCodec:         lossyCodec,
 		ImportLossyParams:        lossyParams,

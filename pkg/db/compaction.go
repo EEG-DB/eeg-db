@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine/compaction"
 	"github.com/eegdb/eegdb/pkg/storage"
@@ -90,9 +89,9 @@ func (m *Maintenance) compactStudyAtLevel(ctx context.Context, studyID string, s
 	}
 	var result compaction.Result
 	if sourceLevel >= 1 {
-		result, err = compaction.CompactStudyL1FilesWithBestOptions(study, filepath.Join(m.dataDir, "sstables"), codec, m.compactionTargetFileSize, m.segmentDurationSec, m.compactL2BestOptions)
+		result, err = compaction.CompactStudyL1FilesWithSegmentDuration(study, filepath.Join(m.dataDir, "sstables"), codec, m.compactionTargetFileSize, m.segmentDurationSec)
 	} else {
-		result, err = compaction.CompactStudyL0FilesWithBestOptions(study, filepath.Join(m.dataDir, "sstables"), codec, m.compactionTargetFileSize, m.segmentDurationSec, eegcodec.BestSelectorOptions{Policy: eegcodec.BestPolicySmallest})
+		result, err = compaction.CompactStudyL0FilesWithSegmentDuration(study, filepath.Join(m.dataDir, "sstables"), codec, m.compactionTargetFileSize, m.segmentDurationSec)
 	}
 	if err != nil {
 		return err

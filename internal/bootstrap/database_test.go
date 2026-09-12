@@ -22,6 +22,6 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	assert.Equal(t, time.Hour, options.GCInterval)
 	assert.Equal(t, 24*time.Hour, options.GCGracePeriod)
 	assert.Equal(t, 15*time.Minute, options.AuthTokenTTL)
-	assert.Equal(t, eegcodec.BestPolicyBalanced, options.ImportBestPolicy)
-	assert.Equal(t, eegcodec.BestPolicySmallest, options.CompactL2BestPolicy)
+	assert.Equal(t, eegcodec.BlockCodecBalanced, options.ImportBlockCodec)
+	assert.Equal(t, eegcodec.BlockCodecSmallest, options.CompactL2BlockCodec)
 }

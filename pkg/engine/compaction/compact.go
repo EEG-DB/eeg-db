@@ -38,11 +38,7 @@ func CompactStudyL0Files(study *storage.StudyRecord, outDir string, blockCodec e
 }
 
 func CompactStudyL0FilesWithSegmentDuration(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64, segmentDurationSec float64) (Result, error) {
-	return CompactStudyL0FilesWithBestOptions(study, outDir, blockCodec, targetFileSize, segmentDurationSec, eegcodec.BestSelectorOptions{Policy: eegcodec.BestPolicySmallest})
-}
-
-func CompactStudyL0FilesWithBestOptions(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64, segmentDurationSec float64, bestOptions eegcodec.BestSelectorOptions) (Result, error) {
-	return compactStudyLevel(study, outDir, blockCodec, targetFileSize, segmentDurationSec, bestOptions, 0, 1)
+	return compactStudyLevel(study, outDir, blockCodec, targetFileSize, segmentDurationSec, 0, 1)
 }
 
 // CompactStudyL1Files compacts L1 and splits outputs after targetFileSize bytes.
@@ -51,14 +47,10 @@ func CompactStudyL1Files(study *storage.StudyRecord, outDir string, blockCodec e
 }
 
 func CompactStudyL1FilesWithSegmentDuration(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64, segmentDurationSec float64) (Result, error) {
-	return CompactStudyL1FilesWithBestOptions(study, outDir, blockCodec, targetFileSize, segmentDurationSec, eegcodec.BestSelectorOptions{Policy: eegcodec.BestPolicySmallest})
+	return compactStudyLevel(study, outDir, blockCodec, targetFileSize, segmentDurationSec, 1, 2)
 }
 
-func CompactStudyL1FilesWithBestOptions(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64, segmentDurationSec float64, bestOptions eegcodec.BestSelectorOptions) (Result, error) {
-	return compactStudyLevel(study, outDir, blockCodec, targetFileSize, segmentDurationSec, bestOptions, 1, 2)
-}
-
-func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64, segmentDurationSec float64, bestOptions eegcodec.BestSelectorOptions, srcLevel, dstLevel int) (Result, error) {
+func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eegcodec.BlockCodec, targetFileSize int64, segmentDurationSec float64, srcLevel, dstLevel int) (Result, error) {
 	var src []domain.SSTableRef
 	for _, ref := range study.SSTableFiles {
 		if ref.Tombstone || ref.Level != srcLevel {
@@ -142,7 +134,7 @@ func compactStudyLevel(study *storage.StudyRecord, outDir string, blockCodec eeg
 	if !hasCoverage {
 		return Result{}, nil
 	}
-	outputs := newOutputSet(study.StudyID, outDir, dstLevel, channels, windowDurationMs, blockCodec, targetFileSize, maxWriteSequence, segmentDurationSec, bestOptions)
+	outputs := newOutputSet(study.StudyID, outDir, dstLevel, channels, windowDurationMs, blockCodec, targetFileSize, maxWriteSequence, segmentDurationSec)
 	defer func() {
 		if outputs.failed {
 			outputs.cleanup()
@@ -250,7 +242,6 @@ type outputSet struct {
 	targetFileSize     int64
 	maxSequence        uint64
 	segmentDurationSec float64
-	bestOptions        eegcodec.BestSelectorOptions
 	stamp              int64
 	part               int
 	writer             *sstable.Writer
@@ -259,13 +250,13 @@ type outputSet struct {
 	failed             bool
 }
 
-func newOutputSet(studyID, outDir string, dstLevel int, channels []domain.ChannelDef, windowDurationMs uint32, blockCodec eegcodec.BlockCodec, targetFileSize int64, maxSequence uint64, segmentDurationSec float64, bestOptions eegcodec.BestSelectorOptions) *outputSet {
-	return &outputSet{studyID: studyID, outDir: outDir, dstLevel: dstLevel, channels: channels, windowDurationMs: windowDurationMs, blockCodec: blockCodec, targetFileSize: targetFileSize, maxSequence: maxSequence, segmentDurationSec: segmentDurationSec, bestOptions: bestOptions, stamp: time.Now().UnixNano()}
+func newOutputSet(studyID, outDir string, dstLevel int, channels []domain.ChannelDef, windowDurationMs uint32, blockCodec eegcodec.BlockCodec, targetFileSize int64, maxSequence uint64, segmentDurationSec float64) *outputSet {
+	return &outputSet{studyID: studyID, outDir: outDir, dstLevel: dstLevel, channels: channels, windowDurationMs: windowDurationMs, blockCodec: blockCodec, targetFileSize: targetFileSize, maxSequence: maxSequence, segmentDurationSec: segmentDurationSec, stamp: time.Now().UnixNano()}
 }
 
 func (o *outputSet) open() error {
 	path := filepath.Join(o.outDir, fmt.Sprintf("%s_L%d_%d_p%04d%s", o.studyID, o.dstLevel, o.stamp, o.part, domain.SSTableFileExt))
-	writer, err := sstable.NewWriterWithCodecLossyParamsSegmentAndBestOptions(path, o.windowDurationMs, o.blockCodec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), o.segmentDurationSec, o.bestOptions)
+	writer, err := sstable.NewWriterWithCodecLossyParamsAndSegmentDuration(path, o.windowDurationMs, o.blockCodec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), o.segmentDurationSec)
 	if err != nil {
 		return err
 	}

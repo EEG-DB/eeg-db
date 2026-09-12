@@ -13,7 +13,7 @@ func TestEDFImportDynamicBlockSingleWhenUnderMax(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 3, 10) // 3s total, 1s records
 
-	importer := NewEDFImporter(outputDir, 10000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(outputDir, 10000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "one_block", domain.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.NumBlocks)
@@ -23,7 +23,7 @@ func TestEDFImportDynamicBlockSplitsAtMax(t *testing.T) {
 	outputDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 3, 10)
 
-	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(outputDir, 1000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "three_blocks", domain.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 3, result.NumBlocks)
@@ -45,7 +45,7 @@ func TestEDFImportAutoWindowDuration(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			edfPath := mustCreateTestEDF(t, tt.signals, tt.records, tt.samplesPerRecord)
-			importer := NewEDFImporter(t.TempDir(), 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams()).WithAutoWindowDuration(true)
+			importer := NewEDFImporter(t.TempDir(), 1000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams()).WithAutoWindowDuration(true)
 			result, err := importer.Import(edfPath, "auto", domain.StudyAttrs{})
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantWindowMS, result.WindowDurationMs)

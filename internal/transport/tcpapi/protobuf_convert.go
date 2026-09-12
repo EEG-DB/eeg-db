@@ -249,7 +249,7 @@ func dataTypeFromProto(dataType protocolv1.DataType) (uint8, error) {
 
 func blockCodecFromProto(codec protocolv1.BlockCodec) (eegcodec.BlockCodec, error) {
 	if codec == protocolv1.BlockCodec_BLOCK_CODEC_UNSPECIFIED {
-		return eegcodec.BlockCodecBest, nil
+		return eegcodec.BlockCodecBalanced, nil
 	}
 	value := eegcodec.BlockCodec(int(codec) - 1)
 	if !eegcodec.ValidBlockCodec(value) {

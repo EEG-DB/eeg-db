@@ -153,7 +153,7 @@ func TestEDFImportExportDigitalMatch(t *testing.T) {
 	tmpDir := t.TempDir()
 	edfPath := mustCreateTestEDF(t, 2, 5, 256)
 
-	importer := NewEDFImporter(filepath.Join(tmpDir, "sst"), 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(filepath.Join(tmpDir, "sst"), 0, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(edfPath, "study", domain.StudyAttrs{})
 	require.NoError(t, err)
 
@@ -220,7 +220,7 @@ func TestEDFExportRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	// Re-import using existing EDFImporter
-	importer := NewEDFImporter(tmpDir, 0, eegcodec.BlockCodecBest, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
+	importer := NewEDFImporter(tmpDir, 0, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams())
 	result, err := importer.Import(exportedPath, "reimported", domain.StudyAttrs{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, result.NumChannels)

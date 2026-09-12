@@ -24,17 +24,15 @@ type Options struct {
 	RetentionDays            int                 // delete studies older than this (0 = disabled)
 	CompactionInterval       time.Duration       // background L0→L1 compaction (0 = disabled)
 	FlushBlockCodec          eegcodec.BlockCodec // memtable flush (default LZ4)
-	ImportBlockCodec         eegcodec.BlockCodec // EDF import (default best)
+	ImportBlockCodec         eegcodec.BlockCodec // EDF import (default balanced)
 	ImportLossyCodec         eegcodec.LossyCodec // EDF/TCP import lossy (none|dwt|dct|uv*)
 	ImportLossyParams        eegcodec.LossyParams
 	CompactBlockCodec        eegcodec.BlockCodec // L0→L1 compaction (default Zstd)
-	CompactL2BlockCodec      eegcodec.BlockCodec // L1→L2 archival compaction (default Best)
-	ImportBestPolicy         eegcodec.BestPolicy
-	CompactL2BestPolicy      eegcodec.BestPolicy
-	CompactionTargetFileSize int64   // split compacted SSTables near this size
-	SegmentDurationSec       float64 // delta+bitpack window in seconds (default 1s)
-	RingBufferWindowMs       int     // multi-channel align window (0 = disabled)
-	ColdOffloadLevel         int     // offload SSTables at this level+ (0 = disabled)
+	CompactL2BlockCodec      eegcodec.BlockCodec // L1→L2 archival compaction (default smallest)
+	CompactionTargetFileSize int64               // split compacted SSTables near this size
+	SegmentDurationSec       float64             // delta+bitpack window in seconds (default 1s)
+	RingBufferWindowMs       int                 // multi-channel align window (0 = disabled)
+	ColdOffloadLevel         int                 // offload SSTables at this level+ (0 = disabled)
 	ColdStorage              ColdStorageOptions
 	AuthEnabled              bool
 	AuthTokenTTL             time.Duration
@@ -54,13 +52,11 @@ func DefaultOptions() Options {
 		GCInterval:               time.Hour,
 		GCGracePeriod:            24 * time.Hour,
 		FlushBlockCodec:          eegcodec.BlockCodecLZ4,
-		ImportBlockCodec:         eegcodec.BlockCodecBest,
+		ImportBlockCodec:         eegcodec.BlockCodecBalanced,
 		ImportLossyCodec:         eegcodec.LossyCodecNone,
 		ImportLossyParams:        eegcodec.DefaultLossyParams(),
 		CompactBlockCodec:        eegcodec.BlockCodecZstd,
-		CompactL2BlockCodec:      eegcodec.BlockCodecBest,
-		ImportBestPolicy:         eegcodec.BestPolicyBalanced,
-		CompactL2BestPolicy:      eegcodec.BestPolicySmallest,
+		CompactL2BlockCodec:      eegcodec.BlockCodecSmallest,
 		CompactionTargetFileSize: domain.DefaultCompactionTargetFileSize,
 		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
 		AuthTokenTTL:             15 * time.Minute,

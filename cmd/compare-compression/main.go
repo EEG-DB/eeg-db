@@ -25,7 +25,7 @@ func main() {
 	blockMS := flag.Uint("block-ms", 10000, "import block duration in milliseconds")
 	tmpRoot := flag.String("tmp", "", "temporary output directory (default: os temp)")
 	keep := flag.Bool("keep", false, "keep generated .edb files")
-	modeList := flag.String("modes", "lz4,zstd,flac,wavpack,best", "comma-separated modes to benchmark")
+	modeList := flag.String("modes", "lz4,zstd,flac,wavpack,fast,balanced,smallest", "comma-separated modes to benchmark")
 	autoBlock := flag.Bool("auto-block", false, "choose 10/30/60-second block duration from EDF characteristics")
 	report := flag.String("report", "", "Excel report path (default: benchmark-results/<timestamp>-<source>.xlsx)")
 	flag.Parse()
@@ -62,7 +62,9 @@ func main() {
 		{"zstd", eegcodec.BlockCodecZstd},
 		{"flac", eegcodec.BlockCodecFLAC},
 		{"wavpack", eegcodec.BlockCodecWavPack},
-		{"best", eegcodec.BlockCodecBest},
+		{"fast", eegcodec.BlockCodecFast},
+		{"balanced", eegcodec.BlockCodecBalanced},
+		{"smallest", eegcodec.BlockCodecSmallest},
 	}
 	wanted := make(map[string]bool)
 	for _, name := range strings.Split(*modeList, ",") {

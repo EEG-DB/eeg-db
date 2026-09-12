@@ -50,13 +50,11 @@ type StorageConfig struct {
 	FlushInterval             string `yaml:"flush_interval"`
 	CompactionInterval        string `yaml:"compaction_interval"`
 	CompactionTargetFileSize  int64  `yaml:"compaction_target_file_size"`
-	// Secondary block codecs (DESIGN §6.1): lz4 | zstd | best
+	// Secondary block codecs: lz4 | zstd | flac | wavpack | fast | balanced | smallest
 	FlushBlockCodec     string  `yaml:"flush_block_codec"`
 	ImportBlockCodec    string  `yaml:"import_block_codec"`
 	CompactBlockCodec   string  `yaml:"compact_block_codec"`
 	CompactL2BlockCodec string  `yaml:"compact_l2_block_codec"`
-	ImportBestPolicy    string  `yaml:"import_best_policy"`
-	CompactL2BestPolicy string  `yaml:"compact_l2_best_policy"`
 	ImportLossyCodec    string  `yaml:"import_lossy_codec"`    // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
 	SegmentDurationSec  float64 `yaml:"segment_duration_sec"`  // delta+bitpack window (seconds)
 	RingBufferWindowMs  int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
@@ -181,8 +179,6 @@ func defaultStorageConfig() StorageConfig {
 		FlushInterval:             "5m",
 		CompactionInterval:        "1h",
 		CompactionTargetFileSize:  domain.DefaultCompactionTargetFileSize,
-		ImportBestPolicy:          "balanced",
-		CompactL2BestPolicy:       "smallest",
 	}
 }
 
@@ -234,11 +230,6 @@ func (c *Config) validate() error {
 	}
 	if c.Storage.MemTableCount < 2 {
 		return fmt.Errorf("storage.memtable_count must be at least 2")
-	}
-	for name, value := range map[string]string{"storage.import_best_policy": c.Storage.ImportBestPolicy, "storage.compact_l2_best_policy": c.Storage.CompactL2BestPolicy} {
-		if value != "smallest" && value != "balanced" {
-			return fmt.Errorf("%s must be smallest or balanced", name)
-		}
 	}
 	if c.Query.MaxSamples < 0 {
 		return fmt.Errorf("query.max_samples must be non-negative")

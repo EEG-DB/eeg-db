@@ -89,8 +89,10 @@ func TestProtobufBlockCodecMapping(t *testing.T) {
 		{protocolv1.BlockCodec_BLOCK_CODEC_ZSTD, eegcodec.BlockCodecZstd},
 		{protocolv1.BlockCodec_BLOCK_CODEC_FLAC, eegcodec.BlockCodecFLAC},
 		{protocolv1.BlockCodec_BLOCK_CODEC_WAVPACK, eegcodec.BlockCodecWavPack},
-		{protocolv1.BlockCodec_BLOCK_CODEC_BEST, eegcodec.BlockCodecBest},
-		{protocolv1.BlockCodec_BLOCK_CODEC_UNSPECIFIED, eegcodec.BlockCodecBest},
+		{protocolv1.BlockCodec_BLOCK_CODEC_FAST, eegcodec.BlockCodecFast},
+		{protocolv1.BlockCodec_BLOCK_CODEC_BALANCED, eegcodec.BlockCodecBalanced},
+		{protocolv1.BlockCodec_BLOCK_CODEC_SMALLEST, eegcodec.BlockCodecSmallest},
+		{protocolv1.BlockCodec_BLOCK_CODEC_UNSPECIFIED, eegcodec.BlockCodecBalanced},
 	}
 	for _, test := range tests {
 		got, err := blockCodecFromProto(test.wire)

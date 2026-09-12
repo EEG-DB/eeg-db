@@ -32,10 +32,10 @@ func main() {
 	}
 
 	modes := []mode{
-		{"best (lossless)", eegcodec.BlockCodecBest, eegcodec.LossyCodecNone},
+		{"balanced (lossless)", eegcodec.BlockCodecBalanced, eegcodec.LossyCodecNone},
 		{"flac (lossless)", eegcodec.BlockCodecFLAC, eegcodec.LossyCodecNone},
-		{"dwt (lossy)", eegcodec.BlockCodecBest, eegcodec.LossyCodecDWT},
-		{"dct (lossy)", eegcodec.BlockCodecBest, eegcodec.LossyCodecDCT},
+		{"dwt (lossy)", eegcodec.BlockCodecBalanced, eegcodec.LossyCodecDWT},
+		{"dct (lossy)", eegcodec.BlockCodecBalanced, eegcodec.LossyCodecDCT},
 	}
 
 	fmt.Printf("source: %s (%.2f MB)\n\n", edfPath, mb(fileSize(edfPath)))

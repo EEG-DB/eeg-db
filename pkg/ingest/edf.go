@@ -22,14 +22,8 @@ type EDFImporter struct {
 	lossyParams         eegcodec.LossyParams
 	segmentDurationSec  float64
 	autoWindowDuration  bool
-	bestOptions         eegcodec.BestSelectorOptions
 	// FailAfterRecord aborts import after N records (test hook; 0 = disabled).
 	FailAfterRecord int
-}
-
-func (imp *EDFImporter) WithBestSelectorOptions(options eegcodec.BestSelectorOptions) *EDFImporter {
-	imp.bestOptions = options
-	return imp
 }
 
 // WithAutoWindowDuration enables deterministic 10/30/60-second EDF window
@@ -69,7 +63,7 @@ func NewEDFImporter(outputDir string, maxWindowDurationMs uint32, blockCodec eeg
 		maxWindowDurationMs = domain.DefaultImportWindowDurationMs
 	}
 	if !eegcodec.ValidBlockCodec(blockCodec) {
-		blockCodec = eegcodec.BlockCodecBest
+		blockCodec = eegcodec.BlockCodecBalanced
 	}
 	if lossyParams == (eegcodec.LossyParams{}) {
 		lossyParams = eegcodec.DefaultLossyParams()

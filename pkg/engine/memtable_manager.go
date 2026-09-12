@@ -80,7 +80,7 @@ func NewMemTableManager(wal *WAL, flushDir string, maxSize int64, windowDuration
 		windowDurationMs = domain.DefaultImportWindowDurationMs
 	}
 	if !eegcodec.ValidBlockCodec(blockCodec) {
-		blockCodec = eegcodec.BlockCodecBest
+		blockCodec = eegcodec.BlockCodecBalanced
 	}
 	if lossyParams == (eegcodec.LossyParams{}) {
 		lossyParams = eegcodec.DefaultLossyParams()

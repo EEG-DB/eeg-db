@@ -79,7 +79,7 @@ func (imp *EDFImporter) importRecords(ctx context.Context, filePath, studyID str
 		outputPath = filepath.Join(imp.outputDir, fmt.Sprintf("%s_part%s", studyID, domain.SSTableFileExt))
 	}
 
-	writer, err := sstable.NewWriterWithCodecLossyParamsSegmentAndBestOptions(outputPath, windowDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams, imp.segmentDurationSec, imp.bestOptions)
+	writer, err := sstable.NewWriterWithCodecLossyParamsAndSegmentDuration(outputPath, windowDurationMs, imp.blockCodec, imp.lossyCodec, imp.lossyParams, imp.segmentDurationSec)
 	if err != nil {
 		return nil, fmt.Errorf("create sstable writer: %w", err)
 	}

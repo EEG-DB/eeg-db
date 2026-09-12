@@ -133,8 +133,8 @@ func encodeChunkPayloadWithFloatMapping(chunk domain.ColumnChunk, codec eegcodec
 	return compressed, algo, numSamples, uncompressedSize, nil
 }
 
-func encodeChunkPayloadAdaptive(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate, segmentDurationSec float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, selector *eegcodec.BestSelector, streamKey uint64, scale, offset float64) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, err error) {
-	if codec != eegcodec.BlockCodecBest || lossy != eegcodec.LossyCodecNone || selector == nil {
+func encodeChunkPayloadAdaptive(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate, segmentDurationSec float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams, selector *eegcodec.AdaptiveSelector, streamKey uint64, scale, offset float64) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, err error) {
+	if !eegcodec.IsAdaptiveBlockCodec(codec) || lossy != eegcodec.LossyCodecNone || selector == nil {
 		return encodeChunkPayloadWithFloatMapping(chunk, codec, sampleRate, segmentDurationSec, unit, lossy, lossyParams, scale, offset)
 	}
 	switch chunk.DataType {

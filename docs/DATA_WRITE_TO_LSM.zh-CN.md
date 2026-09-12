@@ -260,7 +260,7 @@ typed samples
 | `int64` | Delta-of-Delta + Simple8b | LZ4 或 Zstd |
 | Event Chunk | 字典/RLE | LZ4 或 Zstd；但当前业务事件实际写入 SQLite |
 
-`BlockCodecBest` 不是固定算法名，而是尝试多个候选并选择 payload 最短者。LZ4/Zstd 包装只有在“压缩结果 + 4 字节内层长度”仍比原信号 payload 更小时才会保留，否则继续使用内层编码。
+`BlockCodecFast`、`BlockCodecBalanced`、`BlockCodecSmallest` 是三档自适应模式：分别偏向编码速度、综合收益和最小 payload。LZ4/Zstd 包装只有在“压缩结果 + 4 字节内层长度”仍比原信号 payload 更小时才会保留，否则继续使用内层编码。
 
 Best 选择器支持两种确定性策略：`smallest` 始终选择最短 payload，适合 L2 归档；`balanced` 只有在较慢候选同时节省至少 5% 和 256 bytes 时才升级，适合导入路径。稳定流会复用上次胜者，并根据胜者与次优候选的差距按 16/64/256/1024 块动态安排完整审计；画像漂移、块形状变化或安全基线失败会立即重新评估。候选探索使用有界 worker，避免并发导入时为每个块同时启动全部编码器。
 

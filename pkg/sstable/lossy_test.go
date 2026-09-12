@@ -12,7 +12,7 @@ import (
 
 func TestLossyWriterReaderRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lossy.edb")
-	w, err := NewWriterWithCodecAndLossy(path, 1000, eegcodec.BlockCodecBest, eegcodec.LossyCodecDWT)
+	w, err := NewWriterWithCodecAndLossy(path, 1000, eegcodec.BlockCodecBalanced, eegcodec.LossyCodecDWT)
 	require.NoError(t, err)
 
 	channels := []domain.ChannelDef{{ChannelID: 0, Label: "EEG", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 250}}
