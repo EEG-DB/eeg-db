@@ -16,8 +16,8 @@ const docTemplate = `{
             "email": "support@eegdb.dev"
         },
         "license": {
-            "name": "PolyForm Noncommercial License 1.0.0",
-            "url": "https://polyformproject.org/licenses/noncommercial/1.0.0/"
+            "name": "Apache License 2.0",
+            "url": "https://www.apache.org/licenses/LICENSE-2.0.html"
         },
         "version": "{{.Version}}"
     },

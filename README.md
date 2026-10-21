@@ -9,17 +9,17 @@ study-centered metadata, dense multi-channel signal data, events, and EDF/BDF
 imports in an SSTable-based storage engine designed for neuroscience research
 workloads.
 
-The project is currently source-available for research, education, personal,
-and other non-commercial use.
+EEGDB is intended for research teams that need to organize multi-channel
+recordings, events, and study metadata, then query them through APIs or Python
+tools. The current release focuses on single-node deployments. Check the
+[roadmap](docs/ROADMAP.md) if you need multi-node high availability or
+distributed scaling.
 
 ## License
 
-EEGDB is licensed under the
-[PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use is not
-permitted without a separate commercial license from the copyright holder.
-
-This is a non-commercial source-available license, not an OSI-approved open
-source license.
+EEGDB uses [Apache License 2.0](LICENSE) (SPDX: `Apache-2.0`), an OSI-approved
+open-source license. Redistributions must retain the license and applicable
+copyright notices; modified files must carry notices describing the changes.
 
 ## What It Does
 
@@ -63,13 +63,24 @@ tracked work lives in [docs/ROADMAP.md](docs/ROADMAP.md):
 Fresh clones also need WavPack C headers under
 the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C headers.
 
+The project is split across three repositories: the
+[server](https://github.com/eegdb/eegdb), [codec library](https://github.com/eegdb/eegdb-codec),
+and [Python client](https://github.com/eegdb/eegdb_client_py). Clone this
+repository to run the server; the Python client and local read codec are optional.
+
 ## Quick Start
 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
+openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 365 -subj /CN=localhost
 ./bin/eegdb serve --config eegdb.yaml
 ```
+
+This certificate is for local evaluation only. Add `--cacert ./tls.crt` to
+`curl` commands when calling the local HTTPS API. For other machines, configure
+a certificate trusted by clients and set `server.tls_cert_file` and
+`server.tls_key_file` accordingly.
 
 On the first interactive start, EEGDB prompts for the initial global
 administrator username and a non-echoed password before opening any listener.
@@ -111,7 +122,7 @@ The helper script exposes the same workflow:
 Build the optional Python read codec from the codec repository for local decode:
 
 ```bash
-git clone git@github.com:eegdb/eegdb-codec.git
+git clone https://github.com/eegdb/eegdb-codec.git
 cd eegdb-codec
 make codec-wheel
 python -m pip install dist/python/eegdb_codec-*.whl
@@ -232,24 +243,31 @@ locally and stream converted channel data to the server.
 
 ## Python Tools
 
-The Python client now lives in the sibling repository
-[`../eegdb_client_py`](../eegdb_client_py), which includes:
+The Python client lives in the separate
+[eegdb_client_py repository](https://github.com/eegdb/eegdb_client_py), which includes:
 
 - `eegdb_client/`: desktop GUI plus TCP upload/download CLI
 - `examples/http_api_demo.py`: HTTP client helpers for upload, query, download,
   NumPy conversion, and EDF reconstruction
 - `examples/pytorch_chunk_dataset.py`: PyTorch sliding-window dataset example
 
-Install optional Python dependencies from:
+Clone the client repository and install its optional dependencies as described
+in its README:
 
 ```bash
-pip install -r ../eegdb_client_py/requirements.txt
+git clone https://github.com/eegdb/eegdb_client_py.git
+cd eegdb_client_py
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
 PyTorch users can start from
-[../eegdb_client_py/examples/pytorch_chunk_dataset.py](../eegdb_client_py/examples/pytorch_chunk_dataset.py).
+[pytorch_chunk_dataset.py](https://github.com/eegdb/eegdb_client_py/blob/main/examples/pytorch_chunk_dataset.py).
 
-Download over TCP and write local research formats:
+After cloning the Python client repository separately and installing its
+dependencies as described in its README, download over TCP and write local
+research formats:
 
 ```bash
 python -m eegdb_client --host 127.0.0.1 download STUDY_ID \

@@ -117,13 +117,16 @@ function Invoke-Package {
     $name = "eegdb-$ver-$goos-$goarch"
     $pkgDir = Join-Path $DistDir $name
     New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+    $thirdPartyDir = Join-Path $pkgDir "THIRD_PARTY_LICENSES"
+    New-Item -ItemType Directory -Force -Path $thirdPartyDir | Out-Null
 
     Copy-Item -Force $Binary $pkgDir
-    foreach ($file in @("README.md", "API.md", "config.example.yaml")) {
+    foreach ($file in @("README.md", "API.md", "config.example.yaml", "LICENSE", "NOTICE")) {
         if (Test-Path $file) {
             Copy-Item -Force $file $pkgDir
         }
     }
+    Copy-Item -Force "THIRD_PARTY_LICENSES/WAVPACK-LICENSE" $thirdPartyDir
 
     $runPs1 = Join-Path $pkgDir "run-server.ps1"
     $exeName = Split-Path -Leaf $Binary

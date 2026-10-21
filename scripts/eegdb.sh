@@ -116,9 +116,11 @@ cmd_package() {
   arch="$(go env GOARCH)"
   name="eegdb-${ver}-${os}-${arch}"
   mkdir -p "$DIST_DIR/$name"
+  mkdir -p "$DIST_DIR/$name/THIRD_PARTY_LICENSES"
 
   cp "$BINARY" "$DIST_DIR/$name/"
-  cp README.md API.md config.example.yaml "$DIST_DIR/$name/" 2>/dev/null || true
+  cp README.md API.md config.example.yaml LICENSE NOTICE "$DIST_DIR/$name/" 2>/dev/null || true
+  cp THIRD_PARTY_LICENSES/WAVPACK-LICENSE "$DIST_DIR/$name/THIRD_PARTY_LICENSES/"
   cat >"$DIST_DIR/$name/run-server.sh" <<'EOF'
 #!/usr/bin/env bash
 DIR="$(cd "$(dirname "$0")" && pwd)"

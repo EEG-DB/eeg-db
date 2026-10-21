@@ -4,13 +4,11 @@
 
 EEGDB 是一个面向 EEG 脑电数据的专用时序数据库。它以 Study 为中心组织元数据、密集多通道信号、事件和 EDF/BDF 导入数据，并使用针对科研工作负载设计的 SSTable 存储引擎。
 
-本项目目前以“源码可见、非商业使用”的方式发布，适合科研、教育、个人学习和其他非商业场景。
+它适合需要集中管理多通道记录、事件和实验元数据，并通过 API 或 Python 工具进行查询与分析的科研团队。当前版本以单机部署为主；如果需要多节点高可用或分布式扩展，请先查看[路线图](docs/ROADMAP.md)，确认能力符合需求。
 
-## 授权
+## 许可证
 
-EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版权持有人另行授予商业许可，不允许商业使用。
-
-注意：这是一个非商业 source-available 许可证，不是 OSI 认可的开源许可证。
+EEGDB 使用 [Apache License 2.0](LICENSE)（SPDX：`Apache-2.0`）。这是 OSI 认可的开源许可证。再分发时请保留许可证和适用的版权声明；修改过的文件应注明变更。
 
 ## 功能概览
 
@@ -42,13 +40,18 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 
 WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源码提供。
 
+项目由三个独立仓库组成：[服务端](https://github.com/eegdb/eegdb)、[编解码库](https://github.com/eegdb/eegdb-codec)和 [Python 客户端](https://github.com/eegdb/eegdb_client_py)。运行服务端只需克隆服务端仓库；Python 客户端和本地解码 codec 均为可选组件。
+
 ## 快速开始
 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
+openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 365 -subj /CN=localhost
 ./bin/eegdb serve --config eegdb.yaml
 ```
+
+此证书仅用于本机试用。访问本机 HTTPS API 时，可在 `curl` 命令中添加 `--cacert ./tls.crt`；部署到其他机器时应配置受客户端信任的证书，并相应设置 `server.tls_cert_file` 和 `server.tls_key_file`。
 
 首次在交互式终端启动时，EEGDB 会在监听端口前主动提示设置全局管理员用户名、密码和确认密码，密码不会回显。
 
@@ -73,7 +76,7 @@ cp config.example.yaml eegdb.yaml
 从 codec 仓库构建可选的 Python read codec，用于本地解压：
 
 ```bash
-git clone git@github.com:eegdb/eegdb-codec.git
+git clone https://github.com/eegdb/eegdb-codec.git
 cd eegdb-codec
 make codec-wheel
 python -m pip install dist/python/eegdb_codec-*.whl
@@ -193,21 +196,25 @@ curl -X POST https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/fl
 ## Python 工具
 
 Python 客户端现在收敛到了同级仓库
-[`../eegdb_client_py`](../eegdb_client_py)，其中包含：
+[eegdb_client_py](https://github.com/eegdb/eegdb_client_py)，其中包含：
 
 - `eegdb_client/`：桌面 GUI 和 TCP 上传/下载 CLI
 - `examples/http_api_demo.py`：HTTP client helper，支持上传、查询、下载、NumPy 转换和 EDF 重建
 - `examples/pytorch_chunk_dataset.py`：PyTorch 滑窗数据集示例
 
-安装可选 Python 依赖：
+克隆 Python 客户端仓库并按其 README 安装可选依赖：
 
 ```bash
-pip install -r ../eegdb_client_py/requirements.txt
+git clone https://github.com/eegdb/eegdb_client_py.git
+cd eegdb_client_py
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-PyTorch 用户可以参考 [../eegdb_client_py/examples/pytorch_chunk_dataset.py](../eegdb_client_py/examples/pytorch_chunk_dataset.py)。
+PyTorch 用户可以参考 [pytorch_chunk_dataset.py](https://github.com/eegdb/eegdb_client_py/blob/main/examples/pytorch_chunk_dataset.py)。
 
-通过 TCP 下载并写出本地科研格式：
+单独克隆 Python 客户端仓库并按其 README 安装依赖后，可通过 TCP 下载并写出本地科研格式：
 
 ```bash
 python -m eegdb_client --host 127.0.0.1 download STUDY_ID \
@@ -279,8 +286,8 @@ ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/auth
 curl https://localhost:8080/health
 curl --cacert ./tls.crt https://localhost:8080/metrics -H "Authorization: Bearer $ACCESS_TOKEN"
 ./bin/eegdb check --config eegdb.yaml
-curl "https://localhost:8080/api/v1/admin/check?async=1&quick=1"
-curl -X POST "https://localhost:8080/api/v1/admin/jobs" \
+curl --cacert ./tls.crt "https://localhost:8080/api/v1/databases/default/admin/check?async=1&quick=1"
+curl --cacert ./tls.crt -X POST "https://localhost:8080/api/v1/databases/default/admin/jobs" \
   -H "Content-Type: application/json" \
   -d '{"type":"quality_scan","study_id":"STUDY_ID","detector_options":{"window_samples":512}}'
 ```
@@ -288,7 +295,7 @@ curl -X POST "https://localhost:8080/api/v1/admin/jobs" \
 手动 compaction：
 
 ```bash
-curl -X POST "https://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
+curl --cacert ./tls.crt -X POST "https://localhost:8080/api/v1/databases/default/admin/compact?study_id=STUDY_ID"
 ```
 
 备份与恢复：
