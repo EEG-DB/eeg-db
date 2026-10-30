@@ -14,10 +14,6 @@ EEGDB 当前已具备单节点存储、HTTP/Protobuf TCP API、事件与 Trial �
 
 - Detect declared-versus-observed sample-rate drift during realtime uploads and
   expose warnings through metrics and performance logs.
-- Add Python reader adapters for BrainVision, XDF/LSL, EEGLAB, and BIDS EEG;
-  EDF/BDF, FIF/MNE, and Curry/CDT uploads are already supported.
-- Add resumable BIDS dataset import and selected-study export in the Python
-  client. Keep directory parsing outside the Go server.
 - Extend artifact detection and quality summaries using the canonical event
   and quality models.
 
