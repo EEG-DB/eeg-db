@@ -67,6 +67,8 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	handle("GET "+prefix+"/studies/{studyID}/psd", auth.PermissionRead, (*databaseScope).handleQueryMultiPSD)
 	handle("GET "+prefix+"/studies/{studyID}/quality", auth.PermissionRead, (*databaseScope).handleQueryQuality)
 	handle("POST "+prefix+"/studies/{studyID}/quality", auth.PermissionWrite, (*databaseScope).handleAddQualityAnnotation)
+	handle("PATCH "+prefix+"/studies/{studyID}/quality/{annotationID}", auth.PermissionWrite, (*databaseScope).handleUpdateQualityAnnotation)
+	handle("DELETE "+prefix+"/studies/{studyID}/quality/{annotationID}", auth.PermissionWrite, (*databaseScope).handleDeleteQualityAnnotation)
 	handle("POST "+prefix+"/studies/{studyID}/quality/scan", auth.PermissionWrite, (*databaseScope).handleQualityScan)
 	handle("GET "+prefix+"/studies/{studyID}/quality/score", auth.PermissionRead, (*databaseScope).handleQualityScore)
 	handle("GET "+prefix+"/studies/{studyID}/quality/scores", auth.PermissionRead, (*databaseScope).handleQualityScores)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb/pkg/errdefs"
 )
 
 const studyLevelChannelKey int64 = -1
@@ -34,6 +35,65 @@ func (s *Store) AddQualityAnnotation(ctx context.Context, annotation domain.Qual
 		return domain.QualityAnnotation{}, err
 	}
 	return stored, nil
+}
+
+// UpdateQualityAnnotation replaces one annotation and refreshes rollups.
+func (s *Store) UpdateQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
+	if annotation.ID <= 0 || annotation.StudyID == "" {
+		return domain.QualityAnnotation{}, errdefs.InvalidArgument("annotation ID and study ID are required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	annotation.UpdatedAt = time.Now().UTC()
+	metrics, err := json.Marshal(annotation.Metrics)
+	if err != nil {
+		return domain.QualityAnnotation{}, fmt.Errorf("marshal quality metrics: %w", err)
+	}
+	var channel any
+	if annotation.ChannelID != nil {
+		channel = *annotation.ChannelID
+	}
+	err = s.db.Update(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE quality_annotations SET
+			channel_id=?, start_index=?, end_index=?, start_time_us=?, end_time_us=?,
+			type=?, severity=?, confidence=?, source=?, algorithm=?, algorithm_version=?,
+			metrics_json=?, updated_at=?, reviewed_by=?, review_note=?
+			WHERE id=? AND study_id=?`,
+			channel, annotation.StartIndex, annotation.EndIndex, annotation.StartTimeUS, annotation.EndTimeUS,
+			annotation.Type, annotation.Severity, annotation.Confidence, annotation.Source,
+			annotation.Algorithm, annotation.AlgorithmVersion, string(metrics),
+			annotation.UpdatedAt.Format(time.RFC3339Nano), annotation.ReviewedBy, annotation.ReviewNote,
+			annotation.ID, annotation.StudyID)
+		if err != nil {
+			return err
+		}
+		count, _ := res.RowsAffected()
+		if count == 0 {
+			return errdefs.NotFound("quality annotation", fmt.Sprint(annotation.ID))
+		}
+		return rebuildQualitySummariesTx(ctx, tx, annotation.StudyID, annotation.Algorithm, annotation.AlgorithmVersion)
+	})
+	return annotation, err
+}
+
+// DeleteQualityAnnotation deletes one annotation and refreshes rollups.
+func (s *Store) DeleteQualityAnnotation(ctx context.Context, studyID string, annotationID int64) error {
+	if annotationID <= 0 || studyID == "" {
+		return errdefs.InvalidArgument("annotation ID and study ID are required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.Update(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM quality_annotations WHERE id=? AND study_id=?`, annotationID, studyID)
+		if err != nil {
+			return err
+		}
+		count, _ := res.RowsAffected()
+		if count == 0 {
+			return errdefs.NotFound("quality annotation", fmt.Sprint(annotationID))
+		}
+		return rebuildQualitySummariesTx(ctx, tx, studyID, "", "")
+	})
 }
 
 // ReplaceAutoQualityAnnotations replaces automatic detector output for a study

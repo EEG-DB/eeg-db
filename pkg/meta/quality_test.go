@@ -30,6 +30,11 @@ func TestStoreQualityAnnotationsAndSummaries(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotZero(t, stored.ID)
+	stored.Severity = domain.QualitySeverityWarning
+	stored.ReviewNote = "confirmed by reviewer"
+	updated, err := store.UpdateQualityAnnotation(context.Background(), stored)
+	require.NoError(t, err)
+	assert.Equal(t, domain.QualitySeverityWarning, updated.Severity)
 	_, err = store.AddQualityAnnotation(context.Background(), domain.QualityAnnotation{
 		StudyID:    study.StudyID,
 		StartIndex: 15,
@@ -57,9 +62,8 @@ func TestStoreQualityAnnotationsAndSummaries(t *testing.T) {
 	summaries, err := store.QualitySummaries(context.Background(), study.StudyID)
 	require.NoError(t, err)
 	require.Len(t, summaries, 2)
-	assert.Equal(t, domain.QualitySeverityUnusable, summaries[0].WorstSeverity)
-	assert.Equal(t, 1, summaries[0].UnusableCount)
-
+	assert.Equal(t, domain.QualitySeverityBad, summaries[0].WorstSeverity)
+	assert.Equal(t, 0, summaries[0].UnusableCount)
 	overviewAnnotations, overviewSummaries, err := store.QueryQualityOverview(
 		context.Background(),
 		domain.QueryQualityFilter{StudyID: study.StudyID, ChannelID: &ch, StartIndex: &start, EndIndex: &end},
@@ -67,6 +71,12 @@ func TestStoreQualityAnnotationsAndSummaries(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, overviewAnnotations, 2)
 	assert.Equal(t, summaries, overviewSummaries)
+
+	require.NoError(t, store.DeleteQualityAnnotation(context.Background(), study.StudyID, stored.ID))
+	remaining, err := store.QueryQualityAnnotations(context.Background(), domain.QueryQualityFilter{StudyID: study.StudyID})
+	require.NoError(t, err)
+	require.Len(t, remaining, 1)
+	assert.Equal(t, domain.QualityTypeDropout, remaining[0].Type)
 }
 
 func TestReplaceQualityScanRollsBackAnnotationsAndEventsTogether(t *testing.T) {

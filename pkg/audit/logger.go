@@ -66,6 +66,8 @@ const (
 	ActionExportEDF          Action = "export_edf"
 	ActionImportEDF          Action = "import_edf"
 	ActionAddQuality         Action = "quality_annotation_add"
+	ActionUpdateQuality      Action = "quality_annotation_update"
+	ActionDeleteQuality      Action = "quality_annotation_delete"
 	ActionScanQuality        Action = "quality_scan"
 	ActionRetentionDelete    Action = "retention_delete"
 	ActionLoginSuccess       Action = "account_login_success"

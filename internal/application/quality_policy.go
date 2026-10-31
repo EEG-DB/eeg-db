@@ -52,6 +52,28 @@ func (s *qualityService) AddQualityAnnotationByOperator(ctx context.Context, ann
 	return s.operations.AddQualityAnnotation(ctx, annotation)
 }
 
+func (s *qualityService) UpdateQualityAnnotationByOperator(ctx context.Context, annotation domain.QualityAnnotation, operator string) (domain.QualityAnnotation, error) {
+	annotation = domain.NormalizeQualityAnnotation(annotation)
+	annotation.ReviewedBy = operator
+	if annotation.ID <= 0 {
+		return domain.QualityAnnotation{}, errdefs.InvalidArgument("annotation ID is required")
+	}
+	if err := s.validateAnnotation(ctx, annotation); err != nil {
+		return domain.QualityAnnotation{}, err
+	}
+	return s.operations.UpdateQualityAnnotation(ctx, annotation)
+}
+
+func (s *qualityService) DeleteQualityAnnotation(ctx context.Context, studyID string, annotationID int64) error {
+	if annotationID <= 0 {
+		return errdefs.InvalidArgument("annotation ID is required")
+	}
+	if _, err := s.studies.GetStudyMetadata(ctx, studyID); err != nil {
+		return err
+	}
+	return s.operations.DeleteQualityAnnotation(ctx, studyID, annotationID)
+}
+
 func (s *qualityService) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
 	if err := s.validateFilter(ctx, filter); err != nil {
 		return nil, err

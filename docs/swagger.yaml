@@ -2157,6 +2157,68 @@ paths:
       summary: Add a quality annotation
       tags:
       - quality
+  /api/v1/databases/{databaseID}/studies/{studyID}/quality/{annotationID}:
+    delete:
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation ID
+        in: path
+        name: annotationID
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Delete a quality annotation
+      tags:
+      - quality
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation ID
+        in: path
+        name: annotationID
+        required: true
+        type: integer
+      - description: Updated annotation
+        in: body
+        name: annotation
+        required: true
+        schema:
+          $ref: '#/definitions/domain.QualityAnnotation'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.QualityAnnotation'
+      summary: Update a quality annotation
+      tags:
+      - quality
   /api/v1/databases/{databaseID}/studies/{studyID}/quality/scan:
     post:
       consumes:

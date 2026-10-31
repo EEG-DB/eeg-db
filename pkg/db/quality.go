@@ -25,6 +25,34 @@ func (s *Quality) AddQualityAnnotation(ctx context.Context, annotation domain.Qu
 	return stored, nil
 }
 
+func (s *Quality) UpdateQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error) {
+	s.operationMu.RLock()
+	defer s.operationMu.RUnlock()
+	stored, err := s.store.UpdateQualityAnnotation(ctx, annotation)
+	if err != nil {
+		return domain.QualityAnnotation{}, err
+	}
+	return stored, s.syncAutoQualityEvents(ctx, annotation.StudyID)
+}
+
+func (s *Quality) DeleteQualityAnnotation(ctx context.Context, studyID string, annotationID int64) error {
+	s.operationMu.RLock()
+	defer s.operationMu.RUnlock()
+	if err := s.store.DeleteQualityAnnotation(ctx, studyID, annotationID); err != nil {
+		return err
+	}
+	return s.syncAutoQualityEvents(ctx, studyID)
+}
+
+func (s *Quality) syncAutoQualityEvents(ctx context.Context, studyID string) error {
+	annotations, err := s.store.QueryQualityAnnotations(ctx, domain.QueryQualityFilter{StudyID: studyID, Source: domain.QualitySourceAuto})
+	if err != nil {
+		return err
+	}
+	events := mergeArtifactEvents(qualityAnnotationsToArtifactEvents(annotations), int64(100*1000))
+	return s.store.ReplaceEventsBySource(ctx, studyID, domain.EventSourceFromQuality, events)
+}
+
 // QueryQualityAnnotations returns quality annotations for a study/range.
 func (s *Quality) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
 	if err := ctx.Err(); err != nil {

@@ -76,6 +76,8 @@ func (s *eventService) QueryTrials(ctx context.Context, studyID string, filter d
 // QualityOperations is the database-facing quality capability.
 type QualityOperations interface {
 	AddQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error)
+	UpdateQualityAnnotation(ctx context.Context, annotation domain.QualityAnnotation) (domain.QualityAnnotation, error)
+	DeleteQualityAnnotation(ctx context.Context, studyID string, annotationID int64) error
 	QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
 	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
 	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
@@ -91,6 +93,8 @@ type QualityScoreService interface {
 // policy in addition to delegating quality persistence and scoring.
 type QualityService interface {
 	AddQualityAnnotationByOperator(ctx context.Context, annotation domain.QualityAnnotation, operator string) (domain.QualityAnnotation, error)
+	UpdateQualityAnnotationByOperator(ctx context.Context, annotation domain.QualityAnnotation, operator string) (domain.QualityAnnotation, error)
+	DeleteQualityAnnotation(ctx context.Context, studyID string, annotationID int64) error
 	QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error)
 	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
 	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
