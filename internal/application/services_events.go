@@ -12,6 +12,7 @@ import (
 // EventOperations is the persistence-facing event capability.
 type EventOperations interface {
 	AppendEvents(ctx context.Context, studyID string, events []domain.Event) error
+	ReplaceEvents(ctx context.Context, studyID string, events []domain.Event) error
 	QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
 	QueryTrials(ctx context.Context, studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error)
 }
@@ -19,6 +20,7 @@ type EventOperations interface {
 // EventService manages study events and derived trials.
 type EventService interface {
 	AppendEvents(ctx context.Context, studyID string, events []domain.Event) error
+	ReplaceEvents(ctx context.Context, studyID string, events []domain.Event) error
 	QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error)
 	QueryTrials(ctx context.Context, studyID string, filter domain.QueryTrialsFilter) ([]domain.Trial, error)
 }
@@ -46,6 +48,14 @@ func (s *eventService) AppendEvents(ctx context.Context, studyID string, events 
 		return errdefs.InvalidArgument(err.Error())
 	}
 	return s.operations.AppendEvents(ctx, studyID, normalized)
+}
+
+func (s *eventService) ReplaceEvents(ctx context.Context, studyID string, events []domain.Event) error {
+	normalized, err := domain.ValidateEvents(events)
+	if err != nil {
+		return errdefs.InvalidArgument(err.Error())
+	}
+	return s.operations.ReplaceEvents(ctx, studyID, normalized)
 }
 
 func (s *eventService) QueryEvents(ctx context.Context, studyID string, filter domain.QueryEventsFilter) ([]domain.Event, error) {

@@ -53,3 +53,25 @@ func TestStoreQueryEventsReflectsSourceReplacement(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, []string{"keep", "new"}, []string{got[0].Code, got[1].Code})
 }
+
+func TestStoreReplaceEventsIsAtomicAndCanClear(t *testing.T) {
+	store := openTestStore(t)
+	require.NoError(t, store.Create(context.Background(), makeTestStudy("s1")))
+	require.NoError(t, store.AppendEvents(context.Background(), "s1", []domain.Event{
+		{Type: domain.EventTypeMarker, Onset: 1, Code: "old-a"},
+		{Type: domain.EventTypeMarker, Onset: 2, Code: "old-b"},
+	}))
+	require.NoError(t, store.ReplaceEvents(context.Background(), "s1", []domain.Event{
+		{Type: domain.EventTypeStimulus, Onset: 3, Code: "new"},
+	}))
+
+	got, err := store.QueryEvents(context.Background(), "s1", domain.QueryEventsFilter{})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "new", got[0].Code)
+
+	require.NoError(t, store.ReplaceEvents(context.Background(), "s1", []domain.Event{}))
+	got, err = store.QueryEvents(context.Background(), "s1", domain.QueryEventsFilter{})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}

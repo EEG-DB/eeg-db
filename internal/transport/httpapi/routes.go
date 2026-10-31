@@ -60,6 +60,7 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	handle("POST "+prefix+"/studies/{studyID}/flush", auth.PermissionWrite, (*databaseScope).handleFlushMemTable)
 	handle("GET "+prefix+"/studies/{studyID}/events", auth.PermissionRead, (*databaseScope).handleReadEventsHTTP)
 	handle("POST "+prefix+"/studies/{studyID}/events", auth.PermissionWrite, (*databaseScope).handleWriteEventsHTTP)
+	handle("PUT "+prefix+"/studies/{studyID}/events", auth.PermissionWrite, (*databaseScope).handleReplaceEventsHTTP)
 	handle("GET "+prefix+"/studies/{studyID}/trials", auth.PermissionRead, (*databaseScope).handleQueryTrials)
 	handle("GET "+prefix+"/studies/{studyID}/epochs", auth.PermissionRead, (*databaseScope).handleQueryEpochs)
 	handle("GET "+prefix+"/studies/{studyID}/erp", auth.PermissionRead, (*databaseScope).handleQueryERP)

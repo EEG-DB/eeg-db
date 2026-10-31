@@ -51,6 +51,7 @@ const (
 	ActionQueryChannels      Action = "query_channels"
 	ActionQueryEvents        Action = "query_events"
 	ActionWriteEvents        Action = "write_events"
+	ActionReplaceEvents      Action = "replace_events"
 	ActionWriteSamples       Action = "write_samples"
 	ActionFlushStudy         Action = "flush_study"
 	ActionCompactStudy       Action = "compact_study"

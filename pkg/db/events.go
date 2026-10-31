@@ -14,6 +14,14 @@ func (s *Events) AppendEvents(ctx context.Context, studyID string, events []doma
 	return s.store.AppendEvents(ctx, studyID, events)
 }
 
+// ReplaceEvents atomically replaces all events for a study.
+func (s *Events) ReplaceEvents(ctx context.Context, studyID string, events []domain.Event) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.store.ReplaceEvents(ctx, studyID, events)
+}
+
 // ReplaceEventsBySource replaces events for a study that match an exact source.
 func (s *Events) ReplaceEventsBySource(ctx context.Context, studyID, source string, events []domain.Event) error {
 	if source == "" {

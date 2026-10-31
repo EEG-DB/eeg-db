@@ -146,6 +146,49 @@ func (s *databaseScope) handleWriteEventsHTTP(w http.ResponseWriter, r *http.Req
 	})
 }
 
+// handleReplaceEventsHTTP godoc
+// @Summary      Replace study events
+// @Description Atomically replace all normalized events attached to a study; an empty list clears them
+// @Tags         events
+// @Accept       json
+// @Produce      json
+// @Param        studyID    path  string              true  "Study ID"
+// @Param        databaseID path  string              true  "Database ID"
+// @Param        request    body  eventsWriteRequest  true  "Complete replacement event list"
+// @Success      200  {object}  map[string]interface{}
+// @Failure      400  {object}  map[string]string
+// @Router       /api/v1/databases/{databaseID}/studies/{studyID}/events [put]
+func (s *databaseScope) handleReplaceEventsHTTP(w http.ResponseWriter, r *http.Request) {
+	studyID := r.PathValue("studyID")
+	if studyID == "" {
+		writeError(w, http.StatusBadRequest, "study_id is required")
+		return
+	}
+	defer r.Body.Close()
+
+	var req eventsWriteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid events JSON")
+		return
+	}
+	if req.Events == nil {
+		writeError(w, http.StatusBadRequest, "events is required")
+		return
+	}
+	if err := s.services.ReplaceEvents(r.Context(), studyID, req.Events); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	s.auditRequest(r, audit.ActionReplaceEvents, studyID, map[string]interface{}{
+		"count": len(req.Events),
+	})
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status":   "ok",
+		"study_id": studyID,
+		"count":    len(req.Events),
+	})
+}
+
 // handleExportChannelArrow exports channel data as Apache Arrow IPC stream.
 // @Summary      Export channel as Arrow
 // @Description  Export a channel sample-index range as an Apache Arrow IPC stream

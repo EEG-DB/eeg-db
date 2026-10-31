@@ -13,6 +13,11 @@ func (s *Store) AppendEvents(ctx context.Context, studyID string, events []domai
 	return s.mutateEvents(ctx, studyID, "", nil, events)
 }
 
+// ReplaceEvents atomically replaces every event attached to a study.
+func (s *Store) ReplaceEvents(ctx context.Context, studyID string, events []domain.Event) error {
+	return s.mutateEvents(ctx, studyID, `1 = 1`, nil, events)
+}
+
 func (s *Store) ReplaceEventsBySource(ctx context.Context, studyID, source string, events []domain.Event) error {
 	if source == "" {
 		return errdefs.InvalidArgument("source is required")

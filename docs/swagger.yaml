@@ -1872,6 +1872,45 @@ paths:
       summary: Append study events
       tags:
       - events
+    put:
+      consumes:
+      - application/json
+      description: Atomically replace all normalized events attached to a study; an
+        empty list clears them
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Complete replacement event list
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.eventsWriteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Replace study events
+      tags:
+      - events
   /api/v1/databases/{databaseID}/studies/{studyID}/export:
     post:
       consumes:

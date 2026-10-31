@@ -13,11 +13,17 @@ import (
 type eventOperationsStub struct {
 	EventOperations
 	appended []domain.Event
+	replaced []domain.Event
 	filter   domain.QueryEventsFilter
 }
 
 func (s *eventOperationsStub) AppendEvents(_ context.Context, _ string, events []domain.Event) error {
 	s.appended = events
+	return nil
+}
+
+func (s *eventOperationsStub) ReplaceEvents(_ context.Context, _ string, events []domain.Event) error {
+	s.replaced = events
 	return nil
 }
 
@@ -39,6 +45,13 @@ func TestEventServiceOwnsValidationAndNormalization(t *testing.T) {
 	require.Len(t, operations.appended, 1)
 	assert.Equal(t, domain.EventTypeMarker, operations.appended[0].Type)
 	assert.Equal(t, "stimulus", operations.appended[0].Code)
+	require.NoError(t, service.ReplaceEvents(context.Background(), "study", []domain.Event{{
+		Type: domain.EventTypeMarker, Code: " replacement ",
+	}}))
+	require.Len(t, operations.replaced, 1)
+	assert.Equal(t, "replacement", operations.replaced[0].Code)
+	require.NoError(t, service.ReplaceEvents(context.Background(), "study", []domain.Event{}))
+	assert.Empty(t, operations.replaced)
 
 	_, err := service.QueryEvents(context.Background(), "study", domain.QueryEventsFilter{
 		Type: " STIMULUS ", TrialID: " trial ", Source: " device ",
