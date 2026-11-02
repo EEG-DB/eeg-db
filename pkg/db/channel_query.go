@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
+	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 )
 
 // ChunkIterator walks a channel in fixed-size overlapping windows for ML training.

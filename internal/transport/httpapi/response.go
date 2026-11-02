@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/eegdb/eegdb/pkg/errdefs"
+	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 )
 
 // response helpers

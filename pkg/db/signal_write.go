@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
+	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 )
 
 func (db *Database) validateWriteTarget(ctx context.Context, studyID string, channelID uint16, dataType uint8) error {

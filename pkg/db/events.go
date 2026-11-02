@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
+	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 )
 
 func (s *Events) AppendEvents(ctx context.Context, studyID string, events []domain.Event) error {
