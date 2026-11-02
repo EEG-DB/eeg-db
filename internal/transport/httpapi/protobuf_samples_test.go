@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 func TestDecodeHTTPProtobufSamples(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 )
 

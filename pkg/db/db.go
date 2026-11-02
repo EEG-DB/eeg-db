@@ -11,7 +11,7 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb/pkg/coldstorage"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/engine/ringbuf"
 	"github.com/eegdb/eegdb/pkg/ingest"

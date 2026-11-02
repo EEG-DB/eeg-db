@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/quality"
 )

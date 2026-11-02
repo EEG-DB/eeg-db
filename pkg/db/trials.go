@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // QueryTrials returns computed trials grouped by event trial_id.

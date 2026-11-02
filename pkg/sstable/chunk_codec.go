@@ -7,7 +7,7 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb-codec/pkg/wire"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 func encodeChunkPayload(chunk domain.ColumnChunk, codec eegcodec.BlockCodec, sampleRate, segmentDurationSec float64, unit string, lossy eegcodec.LossyCodec, lossyParams eegcodec.LossyParams) (compressed []byte, algo wire.Algo, numSamples uint32, uncompressedSize uint32, err error) {

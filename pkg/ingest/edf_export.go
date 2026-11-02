@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/eegdb/go-edflib"

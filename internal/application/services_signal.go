@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // SignalMetadataService resolves channel storage types.

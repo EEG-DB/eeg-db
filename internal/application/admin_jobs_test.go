@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/quality"
 	"github.com/stretchr/testify/assert"

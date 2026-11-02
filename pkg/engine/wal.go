@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 

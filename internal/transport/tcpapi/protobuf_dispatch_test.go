@@ -9,7 +9,7 @@ import (
 	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

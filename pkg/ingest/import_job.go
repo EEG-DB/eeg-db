@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // ImportJob tracks a resumable EDF import.

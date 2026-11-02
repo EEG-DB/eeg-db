@@ -9,7 +9,7 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/storage"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/require"

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // recoverAllStudies recovers WAL data for all existing studies.

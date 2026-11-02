@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/storage"

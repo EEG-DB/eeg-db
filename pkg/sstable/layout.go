@@ -7,7 +7,7 @@ import (
 	"math"
 	"unsafe"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // FileHeader is the 64-byte SSTable file header

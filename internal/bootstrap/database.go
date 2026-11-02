@@ -9,7 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/coldstorage"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // DBOptions converts validated configuration into database runtime options.

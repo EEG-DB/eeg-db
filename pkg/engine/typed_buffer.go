@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 const typedBatchSkipListMaxLevel = 16

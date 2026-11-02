@@ -3,7 +3,7 @@ package ingest
 import (
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // IncompleteError reports a resumable import failure.

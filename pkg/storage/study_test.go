@@ -3,7 +3,7 @@ package storage
 import (
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/stretchr/testify/assert"
 )
 

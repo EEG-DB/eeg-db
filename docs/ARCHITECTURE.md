@@ -142,7 +142,7 @@ The database package keeps configuration in `options.go`, operational statistics
 - `pkg/auth`: authentication and authorization.
 - `pkg/audit`: durable audit records.
 - `pkg/ipallow`: network allow-list parsing and matching.
-- `pkg/domain`: EEG domain models, storage data types, and value conversions.
+- `eegdb-storage/pkg/domain`: EEG domain models, storage data types, and value conversions.
 - `pkg/idgen`: process-wide study identifier generation.
 - `pkg/requestctx`: request correlation values carried by `context.Context`.
 
@@ -150,7 +150,7 @@ The database package keeps configuration in `options.go`, operational statistics
 - `pkg/auth`：认证和授权。
 - `pkg/audit`：持久化审计记录。
 - `pkg/ipallow`：网络允许列表解析和匹配。
-- `pkg/domain`：EEG 领域模型、存储数据类型和值转换。
+- `eegdb-storage/pkg/domain`：EEG 领域模型、存储数据类型和值转换。
 - `pkg/idgen`：进程级 Study ID 生成。
 - `pkg/requestctx`：通过 `context.Context` 传递请求关联值。
 

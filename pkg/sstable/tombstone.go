@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // IsTombstone reports whether the SSTable file header has the tombstone flag set.

@@ -3,7 +3,7 @@ package db
 import (
 	"context"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
 )
 

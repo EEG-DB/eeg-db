@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/stretchr/testify/require"
 	"github.com/xuri/excelize/v2"
 )

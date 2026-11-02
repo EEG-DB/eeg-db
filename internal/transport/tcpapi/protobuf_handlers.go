@@ -9,7 +9,7 @@ import (
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn net.Conn, request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {

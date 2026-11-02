@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // StudyService manages study metadata.

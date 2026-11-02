@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/engine/compaction"
 	"github.com/eegdb/eegdb/pkg/storage"
 )

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // handleQueryTrials godoc

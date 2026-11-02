@@ -3,7 +3,7 @@ package sstable
 import (
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 func (r *Reader) readAllChunks(channelID uint16) ([]domain.ColumnChunk, error) {
