@@ -11,7 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 
 // ImportEDF imports an EDF file as a new study.

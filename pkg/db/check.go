@@ -10,7 +10,7 @@ import (
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/maintenance"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 
 // Check validates metadata references and local SSTable readability.

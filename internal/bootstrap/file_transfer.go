@@ -11,7 +11,7 @@ import (
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/ingest"
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 
 type localFileTransferBackend struct {

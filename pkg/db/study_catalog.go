@@ -11,7 +11,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 
 // CreateStudy creates a study, assigning an ID when one is not supplied.

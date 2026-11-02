@@ -9,7 +9,7 @@ import (
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/errdefs"
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 
 type studyExecutor interface {

@@ -11,7 +11,7 @@ import (
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
 	"github.com/eegdb/eegdb-storage/pkg/sstable/blockseg"
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 
 type openFile struct {

@@ -9,7 +9,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
-	"github.com/eegdb/eegdb/pkg/storage"
+	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 
 // Events owns event persistence and derived trial queries.
