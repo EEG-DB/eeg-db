@@ -10,7 +10,7 @@ import (
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/sstable"
-	"github.com/eegdb/eegdb/pkg/sstable/blockseg"
+	"github.com/eegdb/eegdb-storage/pkg/sstable/blockseg"
 )
 
 var memtableLogger = logging.L("memtable")
