@@ -1,14 +1,18 @@
 package auth
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/eegdb/eegdb-storage/pkg/accountdata"
+)
 
 // Role defines API access level.
-type Role string
+type Role = accountdata.Role
 
 const (
-	RoleRead  Role = "read"
-	RoleWrite Role = "write"
-	RoleAdmin Role = "admin"
+	RoleRead  Role = accountdata.RoleRead
+	RoleWrite Role = accountdata.RoleWrite
+	RoleAdmin Role = accountdata.RoleAdmin
 )
 
 // Permission is a protocol-independent access requirement.
