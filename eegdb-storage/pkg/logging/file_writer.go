@@ -19,7 +19,7 @@ type FileWriter struct {
 	closed bool
 }
 
-func openFileWriter(path string, maxSizeMB int64, maxBackups int) (*FileWriter, error) {
+func OpenFileWriter(path string, maxSizeMB int64, maxBackups int) (*FileWriter, error) {
 	if path == "" {
 		return nil, fmt.Errorf("log file path is empty")
 	}
