@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/eegdb/eegdb-storage/pkg/engine"
-	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb-storage/pkg/ingest"
 	"github.com/eegdb/eegdb-storage/pkg/meta"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
 	"github.com/eegdb/eegdb-storage/pkg/storage"

@@ -7,7 +7,7 @@ import (
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb-storage/pkg/errdefs"
-	"github.com/eegdb/eegdb/pkg/query"
+	"github.com/eegdb/eegdb-storage/pkg/query"
 )
 
 type channelExportStudyStub struct {

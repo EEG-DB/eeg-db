@@ -5,7 +5,7 @@ import (
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb-storage/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/db"
 	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"

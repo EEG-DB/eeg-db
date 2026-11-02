@@ -7,7 +7,7 @@ import (
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb-storage/pkg/errdefs"
-	querymodel "github.com/eegdb/eegdb/pkg/query"
+	querymodel "github.com/eegdb/eegdb-storage/pkg/query"
 )
 
 // QueryLimitError reports that an analysis request exceeds its configured

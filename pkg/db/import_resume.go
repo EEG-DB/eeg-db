@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/idgen"
-	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb-storage/pkg/idgen"
+	"github.com/eegdb/eegdb-storage/pkg/ingest"
 	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 

@@ -8,7 +8,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/apache/arrow-go/v18/arrow/ipc"
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/query"
+	"github.com/eegdb/eegdb-storage/pkg/query"
 )
 
 func TestEncodeChannelArrowSupportsAllSignalTypes(t *testing.T) {

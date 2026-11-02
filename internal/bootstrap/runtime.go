@@ -2,7 +2,7 @@ package bootstrap
 
 import (
 	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/idgen"
+	"github.com/eegdb/eegdb-storage/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 

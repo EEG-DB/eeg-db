@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
+	edffixture "github.com/eegdb/eegdb-storage/pkg/testfixture/edf"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb-storage/pkg/ingest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

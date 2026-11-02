@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb-storage/pkg/audit"
 )
 
 // RunRetentionPolicy deletes studies older than RetentionDays.

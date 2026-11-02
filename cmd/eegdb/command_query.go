@@ -7,7 +7,7 @@ import (
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/query"
+	"github.com/eegdb/eegdb-storage/pkg/query"
 )
 
 type queryCommandService interface {

@@ -8,8 +8,8 @@ import (
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/maintenance"
-	"github.com/eegdb/eegdb/pkg/quality"
+	"github.com/eegdb/eegdb-storage/pkg/maintenance"
+	"github.com/eegdb/eegdb-storage/pkg/quality"
 	"github.com/eegdb/eegdb/pkg/server"
 )
 

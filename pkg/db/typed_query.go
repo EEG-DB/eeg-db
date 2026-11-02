@@ -3,7 +3,7 @@ package db
 import (
 	"context"
 
-	"github.com/eegdb/eegdb/pkg/query"
+	"github.com/eegdb/eegdb-storage/pkg/query"
 )
 
 func (db *Database) QueryChannelFloat32Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]float32, error) {

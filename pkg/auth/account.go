@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb-storage/pkg/accountdata"
-	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb-storage/pkg/audit"
 	"golang.org/x/crypto/argon2"
 )
 

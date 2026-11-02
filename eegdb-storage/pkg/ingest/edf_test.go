@@ -8,7 +8,7 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
+	edffixture "github.com/eegdb/eegdb-storage/pkg/testfixture/edf"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
 	"github.com/stretchr/testify/assert"

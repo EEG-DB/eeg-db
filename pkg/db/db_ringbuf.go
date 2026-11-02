@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/coldstorage"
+	"github.com/eegdb/eegdb-storage/pkg/coldstorage"
 )
 
 // ColdStorageOptions configures optional cold tier offload.

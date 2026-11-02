@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/ingest"
+	"github.com/eegdb/eegdb-storage/pkg/ingest"
 	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 

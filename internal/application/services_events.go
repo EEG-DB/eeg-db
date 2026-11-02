@@ -6,7 +6,7 @@ import (
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb-storage/pkg/errdefs"
-	"github.com/eegdb/eegdb/pkg/quality"
+	"github.com/eegdb/eegdb-storage/pkg/quality"
 )
 
 // EventOperations is the persistence-facing event capability.

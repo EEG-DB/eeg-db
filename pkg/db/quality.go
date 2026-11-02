@@ -8,7 +8,7 @@ import (
 	"strconv"
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/quality"
+	"github.com/eegdb/eegdb-storage/pkg/quality"
 )
 
 // AddQualityAnnotation stores a manual/imported quality annotation.

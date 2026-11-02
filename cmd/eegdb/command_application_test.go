@@ -9,7 +9,7 @@ import (
 
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/query"
+	"github.com/eegdb/eegdb-storage/pkg/query"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

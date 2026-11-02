@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/maintenance"
+	"github.com/eegdb/eegdb-storage/pkg/maintenance"
 )
 
 // handleAdminCheck runs a read-only integrity check.

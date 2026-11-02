@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/query"
+	"github.com/eegdb/eegdb-storage/pkg/query"
 )
 
 type ChannelExportQuery struct {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/maintenance"
+	"github.com/eegdb/eegdb-storage/pkg/maintenance"
 )
 
 type checkCommandService interface {

@@ -8,7 +8,7 @@ import (
 	"sort"
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/maintenance"
+	"github.com/eegdb/eegdb-storage/pkg/maintenance"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
 	"github.com/eegdb/eegdb-storage/pkg/storage"
 )

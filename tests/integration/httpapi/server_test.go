@@ -19,10 +19,10 @@ import (
 	"time"
 
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
+	edffixture "github.com/eegdb/eegdb-storage/pkg/testfixture/edf"
 	httpapitest "github.com/eegdb/eegdb/internal/testutil/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
-	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb-storage/pkg/audit"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"

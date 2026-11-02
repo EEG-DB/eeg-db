@@ -7,7 +7,7 @@ import (
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb-storage/pkg/errdefs"
-	"github.com/eegdb/eegdb/pkg/idgen"
+	"github.com/eegdb/eegdb-storage/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb-storage/pkg/meta"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb-storage/pkg/audit"
 )
 
 // handleQueryMultiChannel queries multiple channels: GET .../channels/data?ids=0,1,2
