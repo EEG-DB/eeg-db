@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb-storage/pkg/meta"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

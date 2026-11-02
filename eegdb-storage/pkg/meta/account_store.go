@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
+	sqliteinfra "github.com/eegdb/eegdb-storage/internal/sqlite"
 )
 
 // AccountStore owns global account persistence independently of database metadata.

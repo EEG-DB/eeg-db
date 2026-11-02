@@ -16,7 +16,7 @@ import (
 	"github.com/eegdb/eegdb-storage/pkg/engine/ringbuf"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb-storage/pkg/meta"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
 )
 

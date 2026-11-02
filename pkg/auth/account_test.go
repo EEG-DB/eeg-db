@@ -13,7 +13,7 @@ import (
 
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/meta"
+	"github.com/eegdb/eegdb-storage/pkg/meta"
 	"github.com/stretchr/testify/require"
 )
 

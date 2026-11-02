@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	sqliteinfra "github.com/eegdb/eegdb/internal/sqlite"
+	sqliteinfra "github.com/eegdb/eegdb-storage/internal/sqlite"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
