@@ -10,10 +10,8 @@ EEGDB 当前已具备单节点存储、HTTP/Protobuf TCP API、事件与 Trial �
 
 ### 中文说明
 
-近期重点是完善实时采样率漂移检测、补齐 Python 侧更多 EEG/BIDS 格式适配和可恢复导入导出，并继续增强基于统一 Event/Quality 模型的伪迹检测。
+近期重点是补齐 Python 侧更多 EEG/BIDS 格式适配和可恢复导入导出，并继续增强基于统一 Event/Quality 模型的伪迹检测。
 
-- Detect declared-versus-observed sample-rate drift during realtime uploads and
-  expose warnings through metrics and performance logs.
 - Extend artifact detection and quality summaries using the canonical event
   and quality models.
 
