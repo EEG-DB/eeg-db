@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb-storage/pkg/sstable"
 )
 
 func (db *Database) openSSTableReader(ctx context.Context, ref domain.SSTableRef) (*sstable.Reader, error) {

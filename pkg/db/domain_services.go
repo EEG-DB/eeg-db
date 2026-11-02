@@ -8,7 +8,7 @@ import (
 	"github.com/eegdb/eegdb/pkg/engine"
 	"github.com/eegdb/eegdb/pkg/ingest"
 	"github.com/eegdb/eegdb/pkg/meta"
-	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb-storage/pkg/sstable"
 	"github.com/eegdb/eegdb/pkg/storage"
 )
 

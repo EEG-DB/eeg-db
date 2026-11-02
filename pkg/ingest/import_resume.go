@@ -10,7 +10,7 @@ import (
 
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/sstable"
+	"github.com/eegdb/eegdb-storage/pkg/sstable"
 	"github.com/eegdb/go-edflib"
 )
 

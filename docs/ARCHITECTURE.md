@@ -76,7 +76,7 @@ Global accounts, per-database permissions, token versions, independently revocab
 - `pkg/storage`: database-internal records that connect public domain metadata to physical file state without exposing storage paths in API payloads.
 - `pkg/meta`: durable metadata and indexes.
 - `pkg/engine`: WAL, memtable, and hot-write machinery.
-- `pkg/sstable`: immutable storage format and readers/writers.
+- `eegdb-storage/pkg/sstable`: immutable storage format and readers/writers.
 - `pkg/ingest`: file import/export workflows.
 - `pkg/query`: reusable query algorithms.
 - `pkg/quality`: signal-quality analysis.
@@ -86,7 +86,7 @@ Global accounts, per-database permissions, token versions, independently revocab
 - `pkg/storage`：连接公共领域元数据与物理文件状态的数据库内部记录，避免在 API payload 中暴露存储路径。
 - `pkg/meta`：持久化元数据和索引。
 - `pkg/engine`：WAL、MemTable 和热写入机制。
-- `pkg/sstable`：不可变存储格式及其 reader/writer。
+- `eegdb-storage/pkg/sstable`：不可变存储格式及其 reader/writer。
 - `pkg/ingest`：文件导入和导出流程。
 - `pkg/query`：可复用查询算法。
 - `pkg/quality`：信号质量分析。
