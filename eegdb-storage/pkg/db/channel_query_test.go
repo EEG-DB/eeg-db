@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb-storage/pkg/audit"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,21 +100,16 @@ func TestEventIndexRebuildOnReopen(t *testing.T) {
 func TestRetentionPolicy(t *testing.T) {
 	dir := t.TempDir()
 	auditPath := filepath.Join(dir, "audit.log")
-	logFiles, err := logging.NewManager(logging.Config{
-		AuditEnabled:    true,
-		AuditPath:       auditPath,
-		AuditMaxSizeMB:  100,
-		AuditMaxBackups: 10,
-	})
+	logFile, err := os.Create(auditPath)
 	require.NoError(t, err)
-	defer logFiles.Close()
+	defer logFile.Close()
 
 	opts := DefaultOptions()
 	opts.DataDir = dir
 	opts.FlushInterval = 0
 	opts.GCInterval = 0
 	opts.RetentionDays = 7
-	opts.AuditLogger = logFiles.AuditLogger()
+	opts.AuditLogger = audit.NewLogger(logFile)
 
 	db, err := Open(opts)
 	require.NoError(t, err)
@@ -130,7 +125,7 @@ func TestRetentionPolicy(t *testing.T) {
 	_, err = db.GetStudy(context.Background(), "old-study")
 	assert.Error(t, err)
 
-	require.NoError(t, logFiles.Close())
+	require.NoError(t, logFile.Sync())
 	data, err := os.ReadFile(auditPath)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "retention_delete")

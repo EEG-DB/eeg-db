@@ -70,7 +70,7 @@ require_config() {
 # --- Commands -----------------------------------------------------------------
 
 SWAG_PKG="github.com/swaggo/swag/cmd/swag@v1.16.6"
-SWAG_DIRS="cmd/eegdb,internal/transport/httpapi,internal/application,eegdb-storage/pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query"
+SWAG_DIRS="cmd/eegdb,internal/transport/httpapi,internal/application,eegdb-storage/pkg/domain,eegdb-storage/pkg/db,eegdb-storage/pkg/maintenance,eegdb-storage/pkg/quality,eegdb-storage/pkg/query"
 
 cmd_swagger() {
   setup_go

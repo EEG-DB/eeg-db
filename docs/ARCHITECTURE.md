@@ -72,29 +72,29 @@ Global accounts, per-database permissions, token versions, independently revocab
 
 ## Storage and domain services / 存储与领域服务
 
-- `pkg/db`: current application-facing database facade.
+- `eegdb-storage/pkg/db`: current application-facing database facade.
 - `eegdb-storage/pkg/storage`: database-internal records that connect public domain metadata to physical file state without exposing storage paths in API payloads.
 - `eegdb-storage/pkg/meta`: durable metadata and indexes.
 - `eegdb-storage/pkg/engine`: WAL, memtable, and hot-write machinery.
 - `eegdb-storage/pkg/sstable`: immutable storage format and readers/writers.
-- `pkg/ingest`: file import/export workflows.
-- `pkg/query`: reusable query algorithms.
-- `pkg/quality`: signal-quality analysis.
-- `pkg/coldstorage`: cold-storage backends.
+- `eegdb-storage/pkg/ingest`: file import/export workflows.
+- `eegdb-storage/pkg/query`: reusable query algorithms.
+- `eegdb-storage/pkg/quality`: signal-quality analysis.
+- `eegdb-storage/pkg/coldstorage`: cold-storage backends.
 
-- `pkg/db`：面向当前应用层的数据库门面。
+- `eegdb-storage/pkg/db`：面向当前应用层的数据库门面。
 - `eegdb-storage/pkg/storage`：连接公共领域元数据与物理文件状态的数据库内部记录，避免在 API payload 中暴露存储路径。
 - `eegdb-storage/pkg/meta`：持久化元数据和索引。
 - `eegdb-storage/pkg/engine`：WAL、MemTable 和热写入机制。
 - `eegdb-storage/pkg/sstable`：不可变存储格式及其 reader/writer。
-- `pkg/ingest`：文件导入和导出流程。
-- `pkg/query`：可复用查询算法。
-- `pkg/quality`：信号质量分析。
-- `pkg/coldstorage`：冷存储后端。
+- `eegdb-storage/pkg/ingest`：文件导入和导出流程。
+- `eegdb-storage/pkg/query`：可复用查询算法。
+- `eegdb-storage/pkg/quality`：信号质量分析。
+- `eegdb-storage/pkg/coldstorage`：冷存储后端。
 
-`pkg/db.Database` owns storage resources and implements storage operations without importing the application package. Authentication, auditing, paths, and runtime statistics are exposed through `db.Runtime`, so those process-facing capabilities do not expand the storage facade. Open failures release every acquired resource, Close is idempotent and returns aggregated errors, and the codec's process-wide segment setting is initialized once. Background GC and compaction share a dedicated worker-lifecycle component.
+`eegdb-storage/pkg/db.Database` owns storage resources and implements storage operations without importing the application package. Authentication, auditing, paths, and runtime statistics are exposed through `db.Runtime`, so those process-facing capabilities do not expand the storage facade. Open failures release every acquired resource, Close is idempotent and returns aggregated errors, and the codec's process-wide segment setting is initialized once. Background GC and compaction share a dedicated worker-lifecycle component.
 
-`pkg/db.Database` 持有存储资源并实现存储操作，但不导入 application 包。认证、审计、路径和运行时统计通过 `db.Runtime` 暴露，避免这些进程相关能力扩大存储门面的职责。打开失败时会释放所有已获取资源；Close 可重复调用并返回聚合错误；codec 的进程级分段设置只初始化一次。后台 GC 和 compaction 共用专门的 worker 生命周期组件。
+`eegdb-storage/pkg/db.Database` 持有存储资源并实现存储操作，但不导入 application 包。认证、审计、路径和运行时统计通过 `db.Runtime` 暴露，避免这些进程相关能力扩大存储门面的职责。打开失败时会释放所有已获取资源；Close 可重复调用并返回聚合错误；codec 的进程级分段设置只初始化一次。后台 GC 和 compaction 共用专门的 worker 生命周期组件。
 
 At the composition root, storage operations and the runtime view are assigned to the narrow interfaces in `application.HTTPServices` and `application.TCPServices`. Transports receive these explicit service collections rather than a raw database handle.
 

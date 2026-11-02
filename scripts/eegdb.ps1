@@ -17,7 +17,7 @@ $MainPkg = "./cmd/eegdb"
 $ExeExt = if ($IsWindows -or $env:OS -eq "Windows_NT") { ".exe" } else { "" }
 $Binary = Join-Path $BuildDir ($BinaryName + $ExeExt)
 $SwagPkg = "github.com/swaggo/swag/cmd/swag@v1.16.6"
-$SwagDirs = "cmd/eegdb,internal/transport/httpapi,internal/application,eegdb-storage/pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query"
+$SwagDirs = "cmd/eegdb,internal/transport/httpapi,internal/application,eegdb-storage/pkg/domain,eegdb-storage/pkg/db,eegdb-storage/pkg/maintenance,eegdb-storage/pkg/quality,eegdb-storage/pkg/query"
 $PythonClientDir = if ($env:PYTHON_CLIENT_DIR) { $env:PYTHON_CLIENT_DIR } else { Join-Path $Root "..\eegdb_client_py" }
 
 function Require-Go {

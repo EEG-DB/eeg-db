@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/eegdb/eegdb-storage/pkg/logging"
 )
 
 // FlushMemTable flushes a study's memtable to SSTable.

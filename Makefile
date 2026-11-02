@@ -20,7 +20,7 @@ endif
 
 # swag version should match github.com/swaggo/swag in go.mod
 SWAG_PKG := github.com/swaggo/swag/cmd/swag@v1.16.6
-SWAG_DIRS := cmd/eegdb,internal/transport/httpapi,internal/application,eegdb-storage/pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query
+SWAG_DIRS := cmd/eegdb,internal/transport/httpapi,internal/application,eegdb-storage/pkg/domain,eegdb-storage/pkg/db,eegdb-storage/pkg/maintenance,eegdb-storage/pkg/quality,eegdb-storage/pkg/query
 SWAG_INIT := go run $(SWAG_PKG) init -g main.go -d $(SWAG_DIRS) -o docs --parseInternal
 
 # Default target
@@ -169,9 +169,9 @@ package-uploader-windows:
 # Run benchmarks
 bench:
 ifeq ($(OS),Windows_NT)
-	$(PS) -Command "$$env:CGO_ENABLED='1'; go test -bench=. -benchmem ./pkg/sstable ./pkg/db"
+	$(PS) -Command "$$env:CGO_ENABLED='1'; Push-Location eegdb-storage; try { go test -bench=. -benchmem ./pkg/sstable ./pkg/db } finally { Pop-Location }"
 else
-	CGO_ENABLED=1 go test -bench=. -benchmem ./pkg/sstable ./pkg/db
+	cd eegdb-storage && CGO_ENABLED=1 go test -bench=. -benchmem ./pkg/sstable ./pkg/db
 endif
 
 bench-compression:
@@ -179,7 +179,7 @@ bench-compression:
 
 # Run fuzzing (short)
 fuzz:
-	go test -fuzz=FuzzSSTable -fuzztime=1m ./pkg/sstable/
+	cd eegdb-storage && go test -fuzz=FuzzSSTable -fuzztime=1m ./pkg/sstable/
 
 # Clean build artifacts
 clean:

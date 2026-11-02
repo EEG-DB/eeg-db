@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb-storage/pkg/db"
 	"github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
 )

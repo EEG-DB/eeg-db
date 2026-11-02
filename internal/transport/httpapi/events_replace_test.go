@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb-storage/pkg/db"
 	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
 )

@@ -15,7 +15,7 @@ import (
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb-storage/pkg/db"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	dbserver "github.com/eegdb/eegdb/pkg/server"

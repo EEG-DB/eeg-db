@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
+	"github.com/eegdb/eegdb-storage/pkg/db"
 	"github.com/eegdb/eegdb-storage/pkg/meta"
 )
 
