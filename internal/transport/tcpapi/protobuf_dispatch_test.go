@@ -7,7 +7,6 @@ import (
 	"time"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -106,10 +105,10 @@ func TestProtobufServiceErrorClassification(t *testing.T) {
 		code      protocolv1.ErrorCode
 		retryable bool
 	}{
-		{errdefs.NotFound("study", "s1"), protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, false},
-		{errdefs.AlreadyExists("study", "s1"), protocolv1.ErrorCode_ERROR_CODE_CONFLICT, false},
-		{errdefs.LimitExceeded("sample limit exceeded"), protocolv1.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED, false},
-		{errdefs.InvalidArgument("channel out of range"), protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, false},
+		{domain.NotFound("study", "s1"), protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND, false},
+		{domain.AlreadyExists("study", "s1"), protocolv1.ErrorCode_ERROR_CODE_CONFLICT, false},
+		{domain.LimitExceeded("sample limit exceeded"), protocolv1.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED, false},
+		{domain.InvalidArgument("channel out of range"), protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, false},
 		{errors.New("disk temporarily unavailable"), protocolv1.ErrorCode_ERROR_CODE_INTERNAL, true},
 	}
 	for _, test := range tests {

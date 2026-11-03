@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/query"
 )
 
 type ChannelExportQuery struct {
@@ -22,7 +21,7 @@ type ChannelExportResult struct {
 	StartIndex uint64
 	EndIndex   uint64
 	DataType   string
-	Samples    query.SampleValues
+	Samples    domain.SampleValues
 	Count      int
 }
 

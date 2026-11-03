@@ -41,6 +41,14 @@ jobs:
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
 
+      - name: Enforce storage module-root dependency boundary
+        working-directory: eegdb
+        run: |
+          if rg -n 'github\.com/eegdb/eegdb-storage/pkg/' --glob '*.go' .; then
+            echo "EEGDB must consume eegdb-storage through its module-root API" >&2
+            exit 1
+          fi
+
       - name: Generate test fixtures
         working-directory: eegdb
         env:

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	domain "github.com/eegdb/eegdb-storage"
-	edffixture "github.com/eegdb/eegdb-storage/pkg/testfixture/edf"
+	edffixture "github.com/eegdb/eegdb/internal/testutil/edf"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

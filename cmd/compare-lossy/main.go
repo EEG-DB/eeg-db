@@ -9,8 +9,6 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/ingest"
-	"github.com/eegdb/eegdb-storage/pkg/sstable"
 	"github.com/eegdb/go-edflib"
 )
 
@@ -47,7 +45,7 @@ func main() {
 		if err := os.MkdirAll(outDir, 0755); err != nil {
 			panic(err)
 		}
-		imp := ingest.NewEDFImporter(outDir, 0, m.codec, m.lossy, eegcodec.DefaultLossyParams())
+		imp := domain.NewEDFImporter(outDir, 0, m.codec, m.lossy, eegcodec.DefaultLossyParams())
 		res, err := imp.Import(edfPath, "cmp", domain.StudyAttrs{})
 		if err != nil {
 			fmt.Printf("| %s | ERROR: %v |\n", m.name, err)
@@ -77,7 +75,7 @@ func inspectPayload(path string) (algoSummary string, payload, uncomp uint64) {
 	if err != nil {
 		return "?", 0, 0
 	}
-	r, err := sstable.NewReader(path)
+	r, err := domain.OpenSSTableReader(path)
 	if err != nil {
 		return "?", 0, 0
 	}
@@ -134,7 +132,7 @@ func snrChannel0(edfPath, edbPath string) float64 {
 	}
 	defer r.Close()
 
-	reader, err := sstable.NewReader(edbPath)
+	reader, err := domain.OpenSSTableReader(edbPath)
 	if err != nil {
 		return math.NaN()
 	}

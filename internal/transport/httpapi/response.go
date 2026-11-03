@@ -3,9 +3,8 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	storageapi "github.com/eegdb/eegdb-storage"
 	"net/http"
-
-	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 )
 
 // response helpers
@@ -23,15 +22,15 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 func writeServiceError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, errdefs.ErrInvalidArgument):
+	case errors.Is(err, storageapi.ErrInvalidArgument):
 		status = http.StatusBadRequest
-	case errors.Is(err, errdefs.ErrNotFound):
+	case errors.Is(err, storageapi.ErrNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, errdefs.ErrAlreadyExists), errors.Is(err, errdefs.ErrConflict):
+	case errors.Is(err, storageapi.ErrAlreadyExists), errors.Is(err, storageapi.ErrConflict):
 		status = http.StatusConflict
-	case errors.Is(err, errdefs.ErrBusy):
+	case errors.Is(err, storageapi.ErrBusy):
 		status = http.StatusServiceUnavailable
-	case errors.Is(err, errdefs.ErrLimitExceeded):
+	case errors.Is(err, storageapi.ErrLimitExceeded):
 		status = http.StatusRequestEntityTooLarge
 	}
 	writeError(w, status, err.Error())

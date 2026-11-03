@@ -6,7 +6,6 @@ import (
 	"os"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/sstable"
 )
 
 func main() {
@@ -24,7 +23,7 @@ func main() {
 		panic(err)
 	}
 
-	r, err := sstable.NewReader(path)
+	r, err := domain.OpenSSTableReader(path)
 	if err != nil {
 		panic(err)
 	}

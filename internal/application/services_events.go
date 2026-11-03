@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/errdefs"
-	"github.com/eegdb/eegdb-storage/pkg/quality"
 )
 
 // EventOperations is the persistence-facing event capability.
@@ -41,11 +39,11 @@ func NewEventService(operations EventOperations) EventService {
 
 func (s *eventService) AppendEvents(ctx context.Context, studyID string, events []domain.Event) error {
 	if len(events) == 0 {
-		return errdefs.InvalidArgument("events is required")
+		return domain.InvalidArgument("events is required")
 	}
 	normalized, err := domain.ValidateEvents(events)
 	if err != nil {
-		return errdefs.InvalidArgument(err.Error())
+		return domain.InvalidArgument(err.Error())
 	}
 	return s.operations.AppendEvents(ctx, studyID, normalized)
 }
@@ -53,7 +51,7 @@ func (s *eventService) AppendEvents(ctx context.Context, studyID string, events 
 func (s *eventService) ReplaceEvents(ctx context.Context, studyID string, events []domain.Event) error {
 	normalized, err := domain.ValidateEvents(events)
 	if err != nil {
-		return errdefs.InvalidArgument(err.Error())
+		return domain.InvalidArgument(err.Error())
 	}
 	return s.operations.ReplaceEvents(ctx, studyID, normalized)
 }
@@ -82,7 +80,7 @@ type QualityOperations interface {
 	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
 	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
 	QueryQualityOverview(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, []domain.QualitySummary, error)
-	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
+	ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error)
 }
 
 type QualityScoreService interface {
@@ -99,7 +97,7 @@ type QualityService interface {
 	QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error)
 	QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error)
 	QueryQualityOverview(ctx context.Context, filter domain.QueryQualityFilter) (QualityOverview, error)
-	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
+	ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error)
 	ReviewSignalQuality(ctx context.Context, request SignalQualityReview) (SignalQualityDecision, error)
 }
 

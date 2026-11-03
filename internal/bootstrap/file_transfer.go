@@ -9,18 +9,17 @@ import (
 	"path/filepath"
 	"strings"
 
+	storage "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb-storage/pkg/ingest"
-	"github.com/eegdb/eegdb-storage/pkg/storage"
 )
 
 type localFileTransferBackend struct {
 	dataDir  string
-	getStudy func(context.Context, string) (*storage.StudyRecord, error)
+	database *storage.Database
 }
 
-func newLocalFileTransferBackend(dataDir string, getStudy func(context.Context, string) (*storage.StudyRecord, error)) *localFileTransferBackend {
-	return &localFileTransferBackend{dataDir: dataDir, getStudy: getStudy}
+func newLocalFileTransferBackend(dataDir string, database *storage.Database) *localFileTransferBackend {
+	return &localFileTransferBackend{dataDir: dataDir, database: database}
 }
 
 func (b *localFileTransferBackend) SaveUpload(ctx context.Context, source io.Reader, originalName string) (string, error) {
@@ -60,15 +59,14 @@ func (b *localFileTransferBackend) ExportStudy(ctx context.Context, studyID stri
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	study, err := b.getStudy(ctx, studyID)
+	study, err := b.database.GetStudy(ctx, studyID)
 	if err != nil {
 		return nil, err
 	}
-	source, err := ingest.RequireSourceFileType(study.Study)
+	ext, err := storage.ExportFileExtensionForStudy(study)
 	if err != nil {
 		return nil, err
 	}
-	ext := ingest.ExportFileExtension(source)
 	tmpDir, err := b.ensureTempDir()
 	if err != nil {
 		return nil, err
@@ -82,7 +80,7 @@ func (b *localFileTransferBackend) ExportStudy(ctx context.Context, studyID stri
 		_ = os.Remove(outputPath)
 		return nil, fmt.Errorf("close export file: %w", err)
 	}
-	result, err := ingest.NewEDFExporter().Export(study, outputPath)
+	result, err := b.database.ExportEDF(ctx, studyID, outputPath)
 	if err != nil {
 		_ = os.Remove(outputPath)
 		return nil, err

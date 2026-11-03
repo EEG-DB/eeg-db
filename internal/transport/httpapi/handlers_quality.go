@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/quality"
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/audit"
 )
@@ -143,7 +142,7 @@ func (s *databaseScope) handleDeleteQualityAnnotation(w http.ResponseWriter, r *
 
 // handleQualityScan runs the built-in detector with optional JSON thresholds.
 //
-// Request body is decoded directly into quality.DetectorOptions, then normalized
+// Request body is decoded directly into domain.QualityDetectorOptions, then normalized
 // and validated before Database work starts. This makes the scan response reproducible:
 // report.detector_options is the exact option set used by db.ScanQuality.
 // @Summary      Scan study quality
@@ -153,7 +152,7 @@ func (s *databaseScope) handleDeleteQualityAnnotation(w http.ResponseWriter, r *
 // @Produce      json
 // @Param        studyID path   string                   true   "Study ID"
 // @Param        async   query  bool                     false  "Submit as an asynchronous job"
-// @Param        options body   quality.DetectorOptions  false  "Detector thresholds"
+// @Param        options body   domain.QualityDetectorOptions  false  "Detector thresholds"
 // @Success      200  {object}  domain.QualityScanReport
 // @Success      202  {object}  application.AdminJob
 // @Failure      400  {object}  map[string]string
@@ -165,7 +164,7 @@ func (s *databaseScope) handleQualityScan(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	var opts quality.DetectorOptions
+	var opts domain.QualityDetectorOptions
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())

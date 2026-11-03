@@ -1,39 +1,39 @@
 package logging
 
 import (
-	corelogging "github.com/eegdb/eegdb-storage/pkg/logging"
+	storage "github.com/eegdb/eegdb-storage"
 )
 
 // The server retains its logging API while storage owns shared settings,
 // timing, and metrics. Both layers therefore observe the same process state.
-type LogConfig = corelogging.LogConfig
-type LogSettings = corelogging.LogSettings
-type FileWriter = corelogging.FileWriter
+type LogConfig = storage.LogConfig
+type LogSettings = storage.LogSettings
+type FileWriter = storage.FileWriter
 
 var (
-	Init                 = corelogging.Init
-	NewLogger            = corelogging.NewLogger
-	ProcessLogID         = corelogging.ProcessLogID
-	NewTraceID           = corelogging.NewTraceID
-	ParseLevel           = corelogging.ParseLevel
-	LevelString          = corelogging.LevelString
-	ParseLevelString     = corelogging.ParseLevelString
-	L                    = corelogging.L
-	DefaultLogSettings   = corelogging.DefaultLogSettings
-	GetLogSettings       = corelogging.GetLogSettings
-	ApplyLogSettings     = corelogging.ApplyLogSettings
-	ApplyLogSettingsJSON = corelogging.ApplyLogSettingsJSON
-	SetSlowThreshold     = corelogging.SetSlowThreshold
-	SlowThreshold        = corelogging.SlowThreshold
-	Level                = corelogging.Level
-	SetLevel             = corelogging.SetLevel
-	DebugEnabled         = corelogging.DebugEnabled
-	PerfEnabled          = corelogging.PerfEnabled
-	PerfVerbose          = corelogging.PerfVerbose
-	SetPerfEnabled       = corelogging.SetPerfEnabled
-	SetPerfVerbose       = corelogging.SetPerfVerbose
-	StartTimer           = corelogging.StartTimer
-	Trace                = corelogging.Trace
-	ObserveOperation     = corelogging.ObserveOperation
-	OperationMetrics     = corelogging.OperationMetrics
+	Init                 = storage.InitLogging
+	NewLogger            = storage.NewLogger
+	ProcessLogID         = storage.ProcessLogID
+	NewTraceID           = storage.NewTraceID
+	ParseLevel           = storage.ParseLogLevel
+	LevelString          = storage.LogLevelString
+	ParseLevelString     = storage.ParseLogLevelString
+	L                    = storage.ComponentLogger
+	DefaultLogSettings   = storage.DefaultLogSettings
+	GetLogSettings       = storage.GetLogSettings
+	ApplyLogSettings     = storage.ApplyLogSettings
+	ApplyLogSettingsJSON = storage.ApplyLogSettingsJSON
+	SetSlowThreshold     = storage.SetSlowThreshold
+	SlowThreshold        = storage.SlowThreshold
+	Level                = storage.CurrentLogLevel
+	SetLevel             = storage.SetLogLevel
+	DebugEnabled         = storage.DebugEnabled
+	PerfEnabled          = storage.PerfEnabled
+	PerfVerbose          = storage.PerfVerbose
+	SetPerfEnabled       = storage.SetPerfEnabled
+	SetPerfVerbose       = storage.SetPerfVerbose
+	StartTimer           = storage.StartTimer
+	Trace                = storage.Trace
+	ObserveOperation     = storage.ObserveOperation
+	OperationMetrics     = storage.OperationMetrics
 )

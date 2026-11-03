@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	storageapi "github.com/eegdb/eegdb-storage"
 	"net"
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -46,19 +46,19 @@ func protobufServiceError(err error) error {
 	code := protocolv1.ErrorCode_ERROR_CODE_INTERNAL
 	retryable := true
 	switch {
-	case errors.Is(err, errdefs.ErrNotFound):
+	case errors.Is(err, storageapi.ErrNotFound):
 		code = protocolv1.ErrorCode_ERROR_CODE_NOT_FOUND
 		retryable = false
-	case errors.Is(err, errdefs.ErrAlreadyExists), errors.Is(err, errdefs.ErrConflict):
+	case errors.Is(err, storageapi.ErrAlreadyExists), errors.Is(err, storageapi.ErrConflict):
 		code = protocolv1.ErrorCode_ERROR_CODE_CONFLICT
 		retryable = false
-	case errors.Is(err, errdefs.ErrLimitExceeded):
+	case errors.Is(err, storageapi.ErrLimitExceeded):
 		code = protocolv1.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED
 		retryable = false
-	case errors.Is(err, errdefs.ErrInvalidArgument):
+	case errors.Is(err, storageapi.ErrInvalidArgument):
 		code = protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST
 		retryable = false
-	case errors.Is(err, errdefs.ErrBusy):
+	case errors.Is(err, storageapi.ErrBusy):
 		code = protocolv1.ErrorCode_ERROR_CODE_CONFLICT
 	}
 	return &protobufRequestError{

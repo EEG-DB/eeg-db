@@ -12,8 +12,6 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/ingest"
-	"github.com/eegdb/eegdb-storage/pkg/sstable"
 )
 
 type mode struct {
@@ -152,7 +150,7 @@ func runMode(input benchmarkInput, workDir string, blockMS uint32, m mode, autoB
 		result.Err = err
 		return result
 	}
-	imp := ingest.NewEDFImporter(outDir, blockMS, m.codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams()).WithAutoWindowDuration(autoBlock)
+	imp := domain.NewEDFImporter(outDir, blockMS, m.codec, eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams()).WithAutoWindowDuration(autoBlock)
 
 	start := time.Now()
 	res, err := imp.Import(input.Path, "compression-bench", domain.StudyAttrs{})
@@ -183,7 +181,7 @@ func inspectPayload(path string) (map[uint8]int, uint64, uint64) {
 	if err != nil {
 		return nil, 0, 0
 	}
-	r, err := sstable.NewReader(path)
+	r, err := domain.OpenSSTableReader(path)
 	if err != nil {
 		return nil, 0, 0
 	}
@@ -228,7 +226,7 @@ func scanChunks(data []byte, numBlocks int) (map[uint8]int, uint64, uint64) {
 }
 
 func decodeFirstChannel(path string) time.Duration {
-	r, err := sstable.NewReader(path)
+	r, err := domain.OpenSSTableReader(path)
 	if err != nil {
 		return 0
 	}

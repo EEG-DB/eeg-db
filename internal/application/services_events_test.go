@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,7 +35,7 @@ func TestEventServiceOwnsValidationAndNormalization(t *testing.T) {
 	operations := &eventOperationsStub{}
 	service := NewEventService(operations)
 
-	require.ErrorIs(t, service.AppendEvents(context.Background(), "study", nil), errdefs.ErrInvalidArgument)
+	require.ErrorIs(t, service.AppendEvents(context.Background(), "study", nil), domain.ErrInvalidArgument)
 	require.NoError(t, service.AppendEvents(context.Background(), "study", []domain.Event{{
 		Type:       " MARKER ",
 		Code:       " stimulus ",

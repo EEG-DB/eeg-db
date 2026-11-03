@@ -4,14 +4,13 @@ import (
 	"context"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/maintenance"
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
 // MaintenanceService provides administrative consistency and compaction tasks.
 type MaintenanceService interface {
-	CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error)
+	CheckWithOptions(ctx context.Context, opts domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error)
 	CompactStudy(ctx context.Context, studyID string) error
 }
 

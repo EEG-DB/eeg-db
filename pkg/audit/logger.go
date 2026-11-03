@@ -2,43 +2,43 @@
 // shared JSONL audit implementation exposed by eegdb-storage.
 package audit
 
-import storageaudit "github.com/eegdb/eegdb-storage/pkg/audit"
+import storage "github.com/eegdb/eegdb-storage"
 
-type Action = storageaudit.Action
-type Event = storageaudit.Event
-type Record = storageaudit.Record
-type Logger = storageaudit.Logger
+type Action = storage.AuditAction
+type Event = storage.AuditEvent
+type Record = storage.AuditRecord
+type Logger = storage.AuditLogger
 
 const (
-	ActionCreateStudy               = storageaudit.ActionCreateStudy
-	ActionUpdateStudy               = storageaudit.ActionUpdateStudy
-	ActionDeleteStudy               = storageaudit.ActionDeleteStudy
-	ActionListStudies               = storageaudit.ActionListStudies
-	ActionGetStudy                  = storageaudit.ActionGetStudy
-	ActionSearchStudies             = storageaudit.ActionSearchStudies
-	ActionQueryChannel              = storageaudit.ActionQueryChannel
-	ActionQueryChannels             = storageaudit.ActionQueryChannels
-	ActionQueryEvents               = storageaudit.ActionQueryEvents
-	ActionWriteEvents               = storageaudit.ActionWriteEvents
-	ActionReplaceEvents             = storageaudit.ActionReplaceEvents
-	ActionWriteSamples              = storageaudit.ActionWriteSamples
-	ActionFlushStudy                = storageaudit.ActionFlushStudy
-	ActionCompactStudy              = storageaudit.ActionCompactStudy
-	ActionQueryTrials               = storageaudit.ActionQueryTrials
-	ActionQueryEpochs               = storageaudit.ActionQueryEpochs
-	ActionQueryERP                  = storageaudit.ActionQueryERP
-	ActionQueryPSD                  = storageaudit.ActionQueryPSD
-	ActionQueryQuality              = storageaudit.ActionQueryQuality
-	ActionQueryQualityScore         = storageaudit.ActionQueryQualityScore
-	ActionQueryQualityScores        = storageaudit.ActionQueryQualityScores
-	ActionExportArrow               = storageaudit.ActionExportArrow
-	ActionExportEDF                 = storageaudit.ActionExportEDF
-	ActionImportEDF                 = storageaudit.ActionImportEDF
-	ActionAddQuality                = storageaudit.ActionAddQuality
-	ActionUpdateQuality             = storageaudit.ActionUpdateQuality
-	ActionDeleteQuality             = storageaudit.ActionDeleteQuality
-	ActionScanQuality               = storageaudit.ActionScanQuality
-	ActionRetentionDelete           = storageaudit.ActionRetentionDelete
+	ActionCreateStudy               = storage.AuditActionCreateStudy
+	ActionUpdateStudy               = storage.AuditActionUpdateStudy
+	ActionDeleteStudy               = storage.AuditActionDeleteStudy
+	ActionListStudies               = storage.AuditActionListStudies
+	ActionGetStudy                  = storage.AuditActionGetStudy
+	ActionSearchStudies             = storage.AuditActionSearchStudies
+	ActionQueryChannel              = storage.AuditActionQueryChannel
+	ActionQueryChannels             = storage.AuditActionQueryChannels
+	ActionQueryEvents               = storage.AuditActionQueryEvents
+	ActionWriteEvents               = storage.AuditActionWriteEvents
+	ActionReplaceEvents             = storage.AuditActionReplaceEvents
+	ActionWriteSamples              = storage.AuditActionWriteSamples
+	ActionFlushStudy                = storage.AuditActionFlushStudy
+	ActionCompactStudy              = storage.AuditActionCompactStudy
+	ActionQueryTrials               = storage.AuditActionQueryTrials
+	ActionQueryEpochs               = storage.AuditActionQueryEpochs
+	ActionQueryERP                  = storage.AuditActionQueryERP
+	ActionQueryPSD                  = storage.AuditActionQueryPSD
+	ActionQueryQuality              = storage.AuditActionQueryQuality
+	ActionQueryQualityScore         = storage.AuditActionQueryQualityScore
+	ActionQueryQualityScores        = storage.AuditActionQueryQualityScores
+	ActionExportArrow               = storage.AuditActionExportArrow
+	ActionExportEDF                 = storage.AuditActionExportEDF
+	ActionImportEDF                 = storage.AuditActionImportEDF
+	ActionAddQuality                = storage.AuditActionAddQuality
+	ActionUpdateQuality             = storage.AuditActionUpdateQuality
+	ActionDeleteQuality             = storage.AuditActionDeleteQuality
+	ActionScanQuality               = storage.AuditActionScanQuality
+	ActionRetentionDelete           = storage.AuditActionRetentionDelete
 	ActionLoginSuccess       Action = "account_login_success"
 	ActionLoginFailure       Action = "account_login_failure"
 	ActionCreateUser         Action = "account_create"
@@ -53,5 +53,5 @@ const (
 	ActionProcessAdminAccess Action = "process_admin_access"
 )
 
-var NewLogger = storageaudit.NewLogger
-var NewLoggerWithLogID = storageaudit.NewLoggerWithLogID
+var NewLogger = storage.NewAuditLogger
+var NewLoggerWithLogID = storage.NewAuditLoggerWithLogID

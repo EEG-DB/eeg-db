@@ -7,7 +7,6 @@ import (
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	db "github.com/eegdb/eegdb-storage"
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/coldstorage"
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/config"
 	"github.com/eegdb/eegdb/pkg/server"
@@ -89,7 +88,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 			Provider:     cfg.ColdStorage.Provider,
 			LocalDir:     localDir,
 			OffloadLevel: offloadLevel,
-			S3: coldstorage.S3Config{
+			S3: domain.S3Config{
 				Bucket: cfg.ColdStorage.S3.Bucket, Region: cfg.ColdStorage.S3.Region,
 				Prefix: cfg.ColdStorage.S3.Prefix, Endpoint: cfg.ColdStorage.S3.Endpoint,
 				AccessKey: cfg.ColdStorage.S3.AccessKey, SecretKey: cfg.ColdStorage.S3.SecretKey,
@@ -118,7 +117,7 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 	return application.HTTPServices{
 		StudyService: database,
 		FileTransferService: application.NewFileTransferService(
-			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database.GetStudyRecord),
+			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database),
 		),
 		SignalQueryService:      signalQueries,
 		MultiSignalQueryService: multiSignalQueries,
@@ -136,7 +135,7 @@ func CommandServices(database *db.Database) application.CommandServices {
 	return application.CommandServices{
 		StudyMetadataReader: database,
 		EDFImportService: application.NewFileTransferService(
-			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database.GetStudyRecord),
+			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database),
 		),
 		SignalQueryService: application.NewSignalQueryService(database, database),
 	}

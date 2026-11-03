@@ -6,7 +6,6 @@ import (
 	"time"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/query"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,7 +15,7 @@ type analysisOperationsStub struct {
 	MultiSignalQueryService
 	study   *domain.StudyMetadata
 	events  []domain.Event
-	reads   [][]query.ChannelResult
+	reads   [][]domain.ChannelResult
 	readIdx int
 }
 
@@ -99,9 +98,9 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 	operations := &analysisOperationsStub{
 		study:  study.Metadata(),
 		events: []domain.Event{{Onset: 1000}, {Onset: 2000}},
-		reads: [][]query.ChannelResult{
-			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: query.Float64Values([]float64{1, 3})}},
-			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: query.Float64Values([]float64{3, 5})}},
+		reads: [][]domain.ChannelResult{
+			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: domain.Float64Values([]float64{1, 3})}},
+			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: domain.Float64Values([]float64{3, 5})}},
 		},
 	}
 	service := NewAnalysisService(operations, operations, operations, nil)

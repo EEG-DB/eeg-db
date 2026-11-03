@@ -9,8 +9,6 @@ import (
 	"time"
 
 	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/maintenance"
-	"github.com/eegdb/eegdb-storage/pkg/quality"
 )
 
 const (
@@ -32,14 +30,14 @@ const (
 )
 
 type AdminJobParams struct {
-	Quick           *bool                    `json:"quick,omitempty"`
-	StudyID         string                   `json:"study_id,omitempty"`
-	DetectorOptions *quality.DetectorOptions `json:"detector_options,omitempty"`
+	Quick           *bool                          `json:"quick,omitempty"`
+	StudyID         string                         `json:"study_id,omitempty"`
+	DetectorOptions *domain.QualityDetectorOptions `json:"detector_options,omitempty"`
 }
 
 type AdminJobResult struct {
-	Check       *maintenance.CheckResult  `json:"check,omitempty"`
-	QualityScan *domain.QualityScanReport `json:"quality_scan,omitempty"`
+	Check       *domain.IntegrityCheckResult `json:"check,omitempty"`
+	QualityScan *domain.QualityScanReport    `json:"quality_scan,omitempty"`
 }
 
 // AdminJob describes one asynchronous administrative operation.
@@ -60,15 +58,15 @@ type AdminJob struct {
 
 // AdminJobOperations is the application subset used by background admin jobs.
 type AdminJobOperations interface {
-	CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error)
-	ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error)
+	CheckWithOptions(ctx context.Context, opts domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error)
+	ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error)
 }
 
 // AdminJobController is the transport-facing lifecycle for asynchronous
 // administrative work. Shutdown remains owned by the bootstrap registry.
 type AdminJobController interface {
 	SubmitCheck(quick bool) *AdminJob
-	SubmitQualityScan(studyID string, opts quality.DetectorOptions) *AdminJob
+	SubmitQualityScan(studyID string, opts domain.QualityDetectorOptions) *AdminJob
 	Get(id string) (*AdminJob, bool)
 	List() []*AdminJob
 	Cancel(id string) (*AdminJob, bool)
@@ -101,12 +99,12 @@ func NewAdminJobService(operations AdminJobOperations) *AdminJobService {
 
 func (s *AdminJobService) SubmitCheck(quick bool) *AdminJob {
 	return s.submit(AdminJobTypeCheck, AdminJobParams{Quick: &quick}, func(ctx context.Context) (AdminJobResult, error) {
-		result, err := s.operations.CheckWithOptions(ctx, maintenance.CheckOptions{Quick: quick})
+		result, err := s.operations.CheckWithOptions(ctx, domain.IntegrityCheckOptions{Quick: quick})
 		return AdminJobResult{Check: result}, err
 	})
 }
 
-func (s *AdminJobService) SubmitQualityScan(studyID string, opts quality.DetectorOptions) *AdminJob {
+func (s *AdminJobService) SubmitQualityScan(studyID string, opts domain.QualityDetectorOptions) *AdminJob {
 	normalized := opts.Normalize()
 	return s.submit(AdminJobTypeQualityScan, AdminJobParams{
 		StudyID: studyID, DetectorOptions: &normalized,

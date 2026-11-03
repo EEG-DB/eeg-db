@@ -19,8 +19,8 @@ import (
 	"time"
 
 	domain "github.com/eegdb/eegdb-storage"
-	edffixture "github.com/eegdb/eegdb-storage/pkg/testfixture/edf"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	edffixture "github.com/eegdb/eegdb/internal/testutil/edf"
 	httpapitest "github.com/eegdb/eegdb/internal/testutil/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/audit"

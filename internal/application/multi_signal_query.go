@@ -3,9 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
-
-	"github.com/eegdb/eegdb-storage/pkg/errdefs"
-	"github.com/eegdb/eegdb-storage/pkg/query"
+	storageapi "github.com/eegdb/eegdb-storage"
 )
 
 type MultiSignalQuery struct {
@@ -19,11 +17,11 @@ type MultiSignalQuery struct {
 }
 
 type MultiSignalQueryResult struct {
-	StudyID     string                `json:"study_id"`
-	StartIndex  uint64                `json:"idx_start"`
-	EndIndex    uint64                `json:"idx_end"`
-	SampleCount int                   `json:"sample_count"`
-	Channels    []query.ChannelResult `json:"channels"`
+	StudyID     string                     `json:"study_id"`
+	StartIndex  uint64                     `json:"idx_start"`
+	EndIndex    uint64                     `json:"idx_end"`
+	SampleCount int                        `json:"sample_count"`
+	Channels    []storageapi.ChannelResult `json:"channels"`
 }
 
 type MultiSignalQueryService interface {
@@ -41,15 +39,15 @@ func NewMultiSignalQueryService(studies StudyMetadataReader, signals SignalQuery
 
 func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request MultiSignalQuery) (MultiSignalQueryResult, error) {
 	if request.StudyID == "" {
-		return MultiSignalQueryResult{}, errdefs.InvalidArgument("study_id is required")
+		return MultiSignalQueryResult{}, storageapi.InvalidArgument("study_id is required")
 	}
 	if len(request.ChannelIDs) == 0 {
-		return MultiSignalQueryResult{}, errdefs.InvalidArgument("at least one channel_id is required")
+		return MultiSignalQueryResult{}, storageapi.InvalidArgument("at least one channel_id is required")
 	}
 	seen := make(map[uint16]struct{}, len(request.ChannelIDs))
 	for _, channelID := range request.ChannelIDs {
 		if _, exists := seen[channelID]; exists {
-			return MultiSignalQueryResult{}, errdefs.InvalidArgument(fmt.Sprintf("duplicate channel_id %d", channelID))
+			return MultiSignalQueryResult{}, storageapi.InvalidArgument(fmt.Sprintf("duplicate channel_id %d", channelID))
 		}
 		seen[channelID] = struct{}{}
 	}
@@ -63,13 +61,13 @@ func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request Mult
 	}
 	result := MultiSignalQueryResult{
 		StudyID: request.StudyID, StartIndex: request.StartIndex, EndIndex: end,
-		Channels: make([]query.ChannelResult, 0, len(request.ChannelIDs)),
+		Channels: make([]storageapi.ChannelResult, 0, len(request.ChannelIDs)),
 	}
 	if end == 0 && request.StartIndex == 0 {
 		return result, nil
 	}
 	if end != ^uint64(0) && end <= request.StartIndex {
-		return MultiSignalQueryResult{}, errdefs.InvalidArgument("idx_end must be greater than idx_start")
+		return MultiSignalQueryResult{}, storageapi.InvalidArgument("idx_end must be greater than idx_start")
 	}
 	if end != ^uint64(0) {
 		if err := enforceSampleLimit(end-request.StartIndex, len(request.ChannelIDs), request.MaxSamples); err != nil {

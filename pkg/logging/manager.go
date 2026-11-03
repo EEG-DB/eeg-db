@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 
-	corelogging "github.com/eegdb/eegdb-storage/pkg/logging"
+	storage "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/audit"
 )
 
@@ -49,7 +49,7 @@ func NewManager(cfg Config) (*Manager, error) {
 	if cfg.AccessEnabled {
 		manager.accessBase = slog.Default()
 		if cfg.AccessPath != "" {
-			output, err := corelogging.OpenFileWriter(cfg.AccessPath, 0, 0)
+			output, err := storage.OpenLogFileWriter(cfg.AccessPath, 0, 0)
 			if err != nil {
 				return nil, fmt.Errorf("initialize access log: %w", err)
 			}
@@ -63,7 +63,7 @@ func NewManager(cfg Config) (*Manager, error) {
 	}
 
 	if cfg.AuditEnabled {
-		output, err := corelogging.OpenFileWriter(cfg.AuditPath, cfg.AuditMaxSizeMB, cfg.AuditMaxBackups)
+		output, err := storage.OpenLogFileWriter(cfg.AuditPath, cfg.AuditMaxSizeMB, cfg.AuditMaxBackups)
 		if err != nil {
 			_ = manager.Close()
 			return nil, fmt.Errorf("initialize audit log: %w", err)
