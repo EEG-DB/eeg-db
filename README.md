@@ -449,30 +449,30 @@ storage and pulled back on read.
 ## Repository Layout
 
 ```text
-cmd/eegdb/                 CLI and server entry point
-cmd/compare-compression/   EDF compression comparison tool
-cmd/inspect-edb/           SSTable inspection tool
-docs/                      generated Swagger/OpenAPI docs
-internal/application/      transport-neutral use-case interfaces and DTOs
-internal/transport/httpapi/           HTTP API, middleware, metrics, auth handlers
-internal/transport/tcpapi/            TCP binary protocol server
-pkg/auth/                  accounts, password hashing, sessions, permissions
-pkg/coldstorage/           local/S3 cold-tier backends
-pkg/domain/                shared EEG domain types and conversions
-pkg/idgen/                 process-wide study ID generation
-pkg/requestctx/            request correlation context helpers
-pkg/logging/               logging runtime, performance metrics, and file outputs
-github.com/eegdb/eegdb-codec
-                           signal, event, block, lossy, FLAC/WavPack codecs
-pkg/db/                    storage lifecycle and database operations
-pkg/engine/                WAL, MemTable, ring buffer, compaction engine
-pkg/ingest/                EDF/BDF import/export and validation
-pkg/meta/                  SQLite metadata, indexes, event index, schema initialization
-pkg/query/                 downsampling and query helpers
-pkg/sstable/               SSTable reader/writer, bloom, bundle decoding
-../eegdb_client_py/        Python GUI/CLI client, HTTP demo, PyTorch example
-scripts/                   build, packaging, vendor, and E2E scripts
-testdata/                  generated and sample test fixtures
+cmd/eegdb/                      CLI and server entry point
+cmd/compare-compression/        EDF compression comparison tool
+cmd/compare-lossy/              lossy-compression comparison tool
+cmd/inspect-edb/                read-only EDB inspection tool
+cmd/gentestfixtures/            generated EDF/BDF test data
+docs/                           Swagger/OpenAPI and architecture docs
+internal/application/           transport-neutral use cases and DTOs
+internal/bootstrap/             server dependency composition
+internal/transport/httpapi/     HTTP API, middleware, metrics, auth handlers
+internal/transport/tcpapi/      TCP binary protocol server
+internal/testutil/              server-side test helpers and fixtures
+pkg/accountstore/               global account persistence
+pkg/audit/                      server and account audit vocabulary
+pkg/auth/                       accounts, password hashing, sessions, permissions
+pkg/config/                     server configuration and validation
+pkg/ipallow/                    network allow-list parsing
+pkg/logging/                    process logging and output lifecycle
+pkg/requestctx/                 request correlation context helpers
+pkg/server/                     database catalog and server lifecycle
+github.com/eegdb/eegdb-storage  embedded Store API and server integration facade
+github.com/eegdb/eegdb-codec    signal, event, block, lossy, FLAC/WavPack codecs
+../eegdb_client_py/             Python GUI/CLI client, HTTP demo, PyTorch example
+scripts/                        build, packaging, vendor, and E2E scripts
+testdata/                       generated and sample test fixtures
 ```
 
 ## Development

@@ -363,28 +363,30 @@ Study metadata + attributes + channel definitions
 ## 仓库结构
 
 ```text
-cmd/eegdb/                 CLI 和服务端入口
-cmd/compare-compression/   EDF 压缩对比工具
-cmd/inspect-edb/           SSTable 检查工具
-docs/                      生成的 Swagger/OpenAPI 文档
-internal/application/      transport-neutral use-case interfaces and DTOs
-internal/transport/httpapi/           HTTP API handlers and middleware
-internal/transport/tcpapi/            TCP 二进制协议服务端
-pkg/auth/                  账户、密码哈希、短期会话与权限
-pkg/coldstorage/           local/S3 冷分层后端
-pkg/domain/                共享领域类型、ID、转换 helper
-pkg/logging/               日志运行时、性能指标和文件输出
-github.com/eegdb/eegdb-codec
-                           信号、事件、block、有损、FLAC/WavPack codec
-pkg/db/                    public DB API、导入导出、compaction、GC
-pkg/engine/                WAL、MemTable、ring buffer、compaction engine
-pkg/ingest/                EDF/BDF 导入导出和校验
-pkg/meta/                  SQLite 元数据、索引、事件索引、Schema 初始化
-pkg/query/                 降采样和查询 helper
-pkg/sstable/               SSTable reader/writer、bloom、bundle decoding
-../eegdb_client_py/        Python GUI/CLI client、HTTP demo、PyTorch 示例
-scripts/                   构建、打包、vendor、E2E 脚本
-testdata/                  生成或示例测试 fixture
+cmd/eegdb/                      CLI 和服务端入口
+cmd/compare-compression/        EDF 压缩对比工具
+cmd/compare-lossy/              有损压缩对比工具
+cmd/inspect-edb/                只读 EDB 检查工具
+cmd/gentestfixtures/            EDF/BDF 测试数据生成器
+docs/                           Swagger/OpenAPI 与架构文档
+internal/application/           与传输协议无关的用例和 DTO
+internal/bootstrap/             服务端依赖组装
+internal/transport/httpapi/     HTTP API、中间件、指标和鉴权 handler
+internal/transport/tcpapi/      TCP 二进制协议服务端
+internal/testutil/              服务端测试辅助工具和 fixture
+pkg/accountstore/               全局账户持久化
+pkg/audit/                      服务端与账户审计词汇
+pkg/auth/                       账户、密码哈希、会话和权限
+pkg/config/                     服务端配置与校验
+pkg/ipallow/                    网络允许列表解析
+pkg/logging/                    进程日志和输出生命周期
+pkg/requestctx/                 请求关联信息
+pkg/server/                     数据库目录和服务端生命周期
+github.com/eegdb/eegdb-storage  嵌入式 Store API 和服务端集成 facade
+github.com/eegdb/eegdb-codec    信号、事件、block、有损、FLAC/WavPack codec
+../eegdb_client_py/             Python GUI/CLI、HTTP 示例和 PyTorch 示例
+scripts/                        构建、打包、vendor 和 E2E 脚本
+testdata/                       生成或示例测试 fixture
 ```
 
 ## 开发
