@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	corelogging "github.com/eegdb/eegdb-storage/pkg/logging"
-	"github.com/eegdb/eegdb-storage/pkg/audit"
+	"github.com/eegdb/eegdb/pkg/audit"
 )
 
 // Config describes every log file owned by the process.

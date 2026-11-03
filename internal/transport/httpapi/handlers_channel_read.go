@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb-storage/pkg/audit"
+	"github.com/eegdb/eegdb/pkg/audit"
 )
 
 // ChannelDataResponse represents channel query response.

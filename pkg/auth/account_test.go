@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb-storage/pkg/audit"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/accountstore"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/stretchr/testify/require"
