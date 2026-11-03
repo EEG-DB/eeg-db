@@ -12,23 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb-storage/pkg/accountdata"
 	"github.com/eegdb/eegdb-storage/pkg/audit"
 	"golang.org/x/crypto/argon2"
 )
 
-type UserRecord = accountdata.UserRecord
-type DatabasePermission = accountdata.DatabasePermission
-type SessionRecord = accountdata.SessionRecord
-
 var (
-	ErrUserNotFound               = accountdata.ErrUserNotFound
-	ErrDatabasePermissionNotFound = accountdata.ErrDatabasePermissionNotFound
-	ErrSessionNotFound            = accountdata.ErrSessionNotFound
-	ErrLastAdministrator          = accountdata.ErrLastAdministrator
-	ErrAlreadyExists              = accountdata.ErrAlreadyExists
-	ErrInvalidInput               = accountdata.ErrInvalidInput
-	dummyPasswordHash             = encodedPasswordHash("invalid-password-placeholder", make([]byte, 16))
+	dummyPasswordHash = encodedPasswordHash("invalid-password-placeholder", make([]byte, 16))
 )
 
 // UserRepository persists global user accounts and the signing key for

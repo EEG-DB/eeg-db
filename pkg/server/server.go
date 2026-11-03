@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb-storage/pkg/db"
-	"github.com/eegdb/eegdb-storage/pkg/meta"
+	"github.com/eegdb/eegdb/pkg/accountstore"
+	"github.com/eegdb/eegdb/pkg/auth"
 )
 
 const (
@@ -60,7 +60,7 @@ type Server struct {
 	defaultName string
 	catalog     *catalog
 	accountAuth *auth.AccountService
-	accountMeta *meta.AccountStore
+	accountMeta *accountstore.AccountStore
 
 	mu        sync.Mutex
 	cond      *sync.Cond
@@ -89,7 +89,7 @@ func Open(opts db.Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	accountMeta, err := meta.NewAccountStore(accountDir)
+	accountMeta, err := accountstore.NewAccountStore(accountDir)
 	if err != nil {
 		return nil, fmt.Errorf("open global account metadata: %w", err)
 	}

@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eegdb/eegdb/pkg/accountstore"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb-storage/pkg/meta"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func openTestAccountService(t *testing.T, enabled bool) *auth.AccountService {
 	t.Helper()
-	store, err := meta.NewAccountStore(t.TempDir())
+	store, err := accountstore.NewAccountStore(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	return auth.NewAccountService(store.UserRepository(), enabled, time.Minute)

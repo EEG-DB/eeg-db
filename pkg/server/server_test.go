@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/eegdb/eegdb-storage/pkg/db"
-	"github.com/eegdb/eegdb-storage/pkg/meta"
+	"github.com/eegdb/eegdb/pkg/accountstore"
+	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -138,7 +138,7 @@ func TestGlobalAccountsArePersistentAcrossDatabases(t *testing.T) {
 
 func TestOpenMigratesLegacyProcessAccountsToGlobalStore(t *testing.T) {
 	root := t.TempDir()
-	legacyStore, err := meta.NewAccountStore(filepath.Join(root, "process"))
+	legacyStore, err := accountstore.NewAccountStore(filepath.Join(root, "process"))
 	require.NoError(t, err)
 	legacyAuth := auth.NewAccountService(legacyStore.UserRepository(), true, time.Minute)
 	_, err = legacyAuth.CreateUser(context.Background(), "legacy-admin", "legacy-admin-password", true)
