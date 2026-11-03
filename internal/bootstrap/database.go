@@ -10,14 +10,11 @@ import (
 	"github.com/eegdb/eegdb-storage/pkg/coldstorage"
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/config"
+	"github.com/eegdb/eegdb/pkg/server"
 )
 
 // DBOptions converts validated configuration into database runtime options.
 func DBOptions(cfg config.Config) (db.Options, error) {
-	authTokenTTL, err := time.ParseDuration(cfg.Auth.AccessTokenTTL)
-	if err != nil || authTokenTTL <= 0 || authTokenTTL > config.MaxAccessTokenTTL {
-		return db.Options{}, fmt.Errorf("auth.access_token_ttl must be a positive duration no greater than %s", config.MaxAccessTokenTTL)
-	}
 	flush, err := nonNegativeDuration(cfg.Storage.FlushInterval, "storage.flush_interval")
 	if err != nil {
 		return db.Options{}, err
@@ -98,9 +95,17 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 				AccessKey: cfg.ColdStorage.S3.AccessKey, SecretKey: cfg.ColdStorage.S3.SecretKey,
 			},
 		},
-		AuthEnabled:  cfg.Auth.Enabled,
-		AuthTokenTTL: authTokenTTL,
 	}, nil
+}
+
+// ServerOptions converts the authentication settings that belong to the EEGDB
+// service layer, separately from the reusable storage options.
+func ServerOptions(cfg config.Config) (server.ServerOptions, error) {
+	authTokenTTL, err := time.ParseDuration(cfg.Auth.AccessTokenTTL)
+	if err != nil || authTokenTTL <= 0 || authTokenTTL > config.MaxAccessTokenTTL {
+		return server.ServerOptions{}, fmt.Errorf("auth.access_token_ttl must be a positive duration no greater than %s", config.MaxAccessTokenTTL)
+	}
+	return server.ServerOptions{AuthEnabled: cfg.Auth.Enabled, AuthTokenTTL: authTokenTTL}, nil
 }
 
 // HTTPServices composes the dependencies consumed by the HTTP transport.

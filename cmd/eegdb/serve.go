@@ -41,7 +41,12 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		return err
 	}
 	dbOpts.AuditLogger = logFiles.AuditLogger()
-	serverInstance, err := server.Open(dbOpts)
+	serverOpts, err := bootstrap.ServerOptions(cfg)
+	if err != nil {
+		return err
+	}
+	serverOpts.AuditLogger = logFiles.AuditLogger()
+	serverInstance, err := server.OpenWithOptions(dbOpts, serverOpts)
 	if err != nil {
 		return fmt.Errorf("open server: %w", err)
 	}

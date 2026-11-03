@@ -73,13 +73,11 @@ func newHTTPHarness(t testing.TB, cfg httpapi.HTTPServerConfig, accessLogger *sl
 	})
 	require.NoError(t, err)
 
-	databaseServer, err := server.Open(db.Options{
+	databaseServer, err := server.OpenWithOptions(db.Options{
 		DataDir:      dataDir,
 		MemTableSize: 64 * 1024 * 1024,
 		AuditLogger:  logFiles.AuditLogger(),
-		AuthEnabled:  authEnabled,
-		AuthTokenTTL: time.Minute,
-	})
+	}, server.ServerOptions{AuthEnabled: authEnabled, AuthTokenTTL: time.Minute, AuditLogger: logFiles.AuditLogger()})
 	require.NoError(t, err)
 	adminToken := ""
 	if authEnabled {

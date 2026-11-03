@@ -9,9 +9,11 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	db "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/accountstore"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
 
@@ -75,8 +77,20 @@ type Server struct {
 	nextLifecycleListener uint64
 }
 
+// ServerOptions configures account authentication and its server-owned audit sink.
+type ServerOptions struct {
+	AuthEnabled  bool
+	AuthTokenTTL time.Duration
+	AuditLogger  *audit.Logger
+}
+
 // Open opens the server catalog and the default database instance.
 func Open(opts db.Options) (*Server, error) {
+	return OpenWithOptions(opts, ServerOptions{AuditLogger: opts.AuditLogger})
+}
+
+// OpenWithOptions opens the server with database and server-specific options.
+func OpenWithOptions(opts db.Options, serverOpts ServerOptions) (*Server, error) {
 	rootDir := strings.TrimSpace(opts.DataDir)
 	if rootDir == "" {
 		rootDir = db.DefaultDatabaseOptions().DataDir
@@ -98,13 +112,13 @@ func Open(opts db.Options) (*Server, error) {
 		template:           opts,
 		defaultName:        defaultDatabaseName,
 		catalog:            catalog,
-		accountAuth:        auth.NewAccountService(accountMeta.UserRepository(), opts.AuthEnabled, opts.AuthTokenTTL),
+		accountAuth:        auth.NewAccountService(accountMeta.UserRepository(), serverOpts.AuthEnabled, serverOpts.AuthTokenTTL),
 		accountMeta:        accountMeta,
 		registry:           make(map[string]*registryEntry),
 		closeDone:          make(chan struct{}),
 		lifecycleListeners: make(map[uint64]func(DatabaseLifecycleEvent)),
 	}
-	s.accountAuth.SetAuditLogger(opts.AuditLogger)
+	s.accountAuth.SetAuditLogger(serverOpts.AuditLogger)
 	s.cond = sync.NewCond(&s.mu)
 	exists, err := catalog.Exists(defaultDatabaseName)
 	if err != nil {

@@ -312,9 +312,9 @@ func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) 
 
 func startAuthenticatedProtobufServer(t *testing.T) (*db.Database, net.Conn, *tcpapi.ProtobufFrameReader) {
 	t.Helper()
-	databaseServer, err := dbserver.Open(db.Options{
-		DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024, AuthEnabled: true,
-	})
+	databaseServer, err := dbserver.OpenWithOptions(db.Options{
+		DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024,
+	}, dbserver.ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = databaseServer.Close() })
 	lease, err := databaseServer.AcquireDatabase("default")

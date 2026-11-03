@@ -27,8 +27,8 @@ import (
 
 func TestTLSTCPGlobalAccountAuthorization(t *testing.T) {
 	certFile, keyFile, roots := writeTestCertificate(t)
-	databaseServer, err := dbserver.Open(db.Options{
-		DataDir: t.TempDir(), AuthEnabled: true, AuthTokenTTL: time.Minute,
+	databaseServer, err := dbserver.OpenWithOptions(db.Options{DataDir: t.TempDir()}, dbserver.ServerOptions{
+		AuthEnabled: true, AuthTokenTTL: time.Minute,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })

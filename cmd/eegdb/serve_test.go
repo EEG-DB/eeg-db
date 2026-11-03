@@ -11,10 +11,7 @@ import (
 )
 
 func TestEnsureServerAuthReadyAcceptsAnyAdministratorAccount(t *testing.T) {
-	databaseServer, err := server.Open(db.Options{
-		DataDir:     t.TempDir(),
-		AuthEnabled: true,
-	})
+	databaseServer, err := server.OpenWithOptions(db.Options{DataDir: t.TempDir()}, server.ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	err = ensureServerAuthReady(context.Background(), databaseServer, nil)
@@ -29,7 +26,7 @@ func TestEnsureServerAuthReadyAcceptsAnyAdministratorAccount(t *testing.T) {
 }
 
 func TestPromptInitialAdminCreatesRequestedAdministrator(t *testing.T) {
-	databaseServer, err := server.Open(db.Options{DataDir: t.TempDir(), AuthEnabled: true})
+	databaseServer, err := server.OpenWithOptions(db.Options{DataDir: t.TempDir()}, server.ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	accountAuth, err := databaseServer.AccountAuth()
@@ -48,7 +45,7 @@ func TestPromptInitialAdminCreatesRequestedAdministrator(t *testing.T) {
 }
 
 func TestPromptInitialAdminRejectsPasswordMismatch(t *testing.T) {
-	databaseServer, err := server.Open(db.Options{DataDir: t.TempDir(), AuthEnabled: true})
+	databaseServer, err := server.OpenWithOptions(db.Options{DataDir: t.TempDir()}, server.ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	accountAuth, err := databaseServer.AccountAuth()
