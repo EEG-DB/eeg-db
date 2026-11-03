@@ -122,7 +122,7 @@ EDF/BDF 导入从“按时间块编码”处接入：它直接生成 L0 SSTable�
 
 ### 3.1 写入入口与校验
 
-主要入口位于 `pkg/db/signal_write.go`：
+主要入口位于 `eegdb-storage/internal/db/signal_write.go`：
 
 - `WriteSample`：写一个 `int16` 样本；
 - `WriteSampleBatch`：写带显式索引的 `int16` 批次；
@@ -528,15 +528,15 @@ WAL 每次写入或批量写入完成后会 flush 并同步文件；当前 segme
 
 | 主题 | 实现位置 |
 | --- | --- |
-| 实时写入口 | `pkg/db/signal_write.go` |
-| Ring Buffer | `pkg/engine/ringbuf/manager.go`、`pkg/db/db_ringbuf.go` |
-| WAL 和恢复 | `pkg/engine/wal.go`、`pkg/db/recovery.go` |
-| MemTable 和 Flush | `pkg/engine/memtable.go`、`pkg/db/flush.go` |
-| SSTable 布局与写入 | `pkg/sstable/layout.go`、`pkg/sstable/writer.go` |
-| Chunk 与 Bundle 压缩 | `pkg/sstable/chunk_codec.go`、`pkg/sstable/bundle.go` |
+| 实时写入口 | `eegdb-storage/internal/db/signal_write.go` |
+| Ring Buffer | `eegdb-storage/internal/engine/ringbuf/manager.go`、`eegdb-storage/internal/db/db_ringbuf.go` |
+| WAL 和恢复 | `eegdb-storage/internal/engine/wal.go`、`eegdb-storage/internal/db/recovery.go` |
+| MemTable 和 Flush | `eegdb-storage/internal/engine/memtable.go`、`eegdb-storage/internal/db/flush.go` |
+| SSTable 布局与写入 | `eegdb-storage/internal/sstable/layout.go`、`eegdb-storage/internal/sstable/writer.go` |
+| Chunk 与 Bundle 压缩 | `eegdb-storage/internal/sstable/chunk_codec.go`、`eegdb-storage/internal/sstable/bundle.go` |
 | Segment 配置与 EDBS | `../eegdb-codec/internal/codec/segment/`、`../eegdb-codec/internal/codec/signal/deltabp/segmented.go` |
 | Rice Partition | `../eegdb-codec/internal/codec/signal/rice/rice.go` |
-| 分层合并 | `pkg/engine/compaction/compact.go`、`pkg/db/compaction.go` |
-| 元数据原子发布 | `pkg/meta/storage.go`、`pkg/meta/migrate.go` |
-| EDF/BDF 直接导入 | `pkg/ingest/edf.go`、`pkg/ingest/import_resume.go` |
-| 冷存储 | `pkg/db/db_cold.go`、`pkg/coldstorage/` |
+| 分层合并 | `eegdb-storage/internal/engine/compaction/compact.go`、`eegdb-storage/internal/db/compaction.go` |
+| 元数据原子发布 | `eegdb-storage/internal/meta/storage.go`、`eegdb-storage/internal/meta/migrate.go` |
+| EDF/BDF 直接导入 | `eegdb-storage/internal/ingest/edf.go`、`eegdb-storage/internal/ingest/import_resume.go` |
+| 冷存储 | `eegdb-storage/internal/db/db_cold.go`、`eegdb-storage/internal/coldstorage/` |

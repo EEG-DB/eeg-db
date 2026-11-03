@@ -81,30 +81,30 @@ Storage 由独立的
 依赖其版本化 module，本仓库不再保留 storage 源码副本。
 
 - `eegdb-storage` module root: supported embedded `Store` API and the aliases used by EEGDB's server integration.
-- `eegdb-storage/pkg/db`: storage implementation behind that module-root facade.
-- `eegdb-storage/pkg/storage`: database-internal records that connect public domain metadata to physical file state without exposing storage paths in API payloads.
-- `eegdb-storage/pkg/meta`: durable metadata and indexes.
-- `eegdb-storage/pkg/engine`: WAL, memtable, and hot-write machinery.
-- `eegdb-storage/pkg/sstable`: immutable storage format and readers/writers.
-- `eegdb-storage/pkg/ingest`: file import/export workflows.
-- `eegdb-storage/pkg/query`: reusable query algorithms.
-- `eegdb-storage/pkg/quality`: signal-quality analysis.
-- `eegdb-storage/pkg/coldstorage`: cold-storage backends.
+- `eegdb-storage/internal/db`: storage implementation behind that module-root facade.
+- `eegdb-storage/internal/storage`: database-internal records that connect public domain metadata to physical file state without exposing storage paths in API payloads.
+- `eegdb-storage/internal/meta`: durable metadata and indexes.
+- `eegdb-storage/internal/engine`: WAL, memtable, and hot-write machinery.
+- `eegdb-storage/internal/sstable`: immutable storage format and readers/writers.
+- `eegdb-storage/internal/ingest`: file import/export workflows.
+- `eegdb-storage/internal/query`: reusable query algorithms.
+- `eegdb-storage/internal/quality`: signal-quality analysis.
+- `eegdb-storage/internal/coldstorage`: cold-storage backends.
 
 - `eegdb-storage` 模块根：面向嵌入式使用的 `Store` API，以及 EEGDB 服务端集成使用的类型别名。
-- `eegdb-storage/pkg/db`：模块根门面背后的存储实现。
-- `eegdb-storage/pkg/storage`：连接公共领域元数据与物理文件状态的数据库内部记录，避免在 API payload 中暴露存储路径。
-- `eegdb-storage/pkg/meta`：持久化元数据和索引。
-- `eegdb-storage/pkg/engine`：WAL、MemTable 和热写入机制。
-- `eegdb-storage/pkg/sstable`：不可变存储格式及其 reader/writer。
-- `eegdb-storage/pkg/ingest`：文件导入和导出流程。
-- `eegdb-storage/pkg/query`：可复用查询算法。
-- `eegdb-storage/pkg/quality`：信号质量分析。
-- `eegdb-storage/pkg/coldstorage`：冷存储后端。
+- `eegdb-storage/internal/db`：模块根门面背后的存储实现。
+- `eegdb-storage/internal/storage`：连接公共领域元数据与物理文件状态的数据库内部记录，避免在 API payload 中暴露存储路径。
+- `eegdb-storage/internal/meta`：持久化元数据和索引。
+- `eegdb-storage/internal/engine`：WAL、MemTable 和热写入机制。
+- `eegdb-storage/internal/sstable`：不可变存储格式及其 reader/writer。
+- `eegdb-storage/internal/ingest`：文件导入和导出流程。
+- `eegdb-storage/internal/query`：可复用查询算法。
+- `eegdb-storage/internal/quality`：信号质量分析。
+- `eegdb-storage/internal/coldstorage`：冷存储后端。
 
-The storage `Database` owns storage resources and implements storage operations without importing the application package. Authentication options live in EEGDB's `server.ServerOptions`; the storage options only configure persistence and storage-operation auditing. The module root exposes the embeddable `Store` API and the types needed by server integration, while implementation packages remain available for internal composition. Open failures release every acquired resource, Close is idempotent and returns aggregated errors, and the codec's process-wide segment setting is initialized once. Background GC and compaction share a dedicated worker-lifecycle component.
+The storage `Database` owns storage resources and implements storage operations without importing the application package. Authentication options live in EEGDB's `server.ServerOptions`; the storage options only configure persistence and storage-operation auditing. The module root exposes the embeddable `Store` API and the types needed by server integration, and implementation packages under Go's `internal/` directory are importable only within the storage module. Open failures release every acquired resource, Close is idempotent and returns aggregated errors, and the codec's process-wide segment setting is initialized once. Background GC and compaction share a dedicated worker-lifecycle component.
 
-存储 `Database` 持有存储资源并实现存储操作，但不导入 application 包。认证选项属于 EEGDB 的 `server.ServerOptions`；存储选项只配置持久化和存储操作审计。模块根公开嵌入式 `Store` API 及服务端集成所需类型，实现包仍供内部组合使用。打开失败时会释放所有已获取资源；Close 可重复调用并返回聚合错误；codec 的进程级分段设置只初始化一次。后台 GC 和 compaction 共用专门的 worker 生命周期组件。
+存储 `Database` 持有存储资源并实现存储操作，但不导入 application 包。认证选项属于 EEGDB 的 `server.ServerOptions`；存储选项只配置持久化和存储操作审计。模块根公开嵌入式 `Store` API 及服务端集成所需类型，实现包位于 Go `internal/` 边界内，只能由 storage 模块自身导入。打开失败时会释放所有已获取资源；Close 可重复调用并返回聚合错误；codec 的进程级分段设置只初始化一次。后台 GC 和 compaction 共用专门的 worker 生命周期组件。
 
 At the composition root, storage operations and the runtime view are assigned to the narrow interfaces in `application.HTTPServices` and `application.TCPServices`. Transports receive these explicit service collections rather than a raw database handle.
 
@@ -142,7 +142,7 @@ PSD and quality helpers live in `internal/application/analysis.go`; complete epo
 
 PSD 和质量辅助逻辑位于 `internal/application/analysis.go`；完整的 Epoch 和 ERP 用例位于 `analysis_queries.go`。HTTP handler 只保留传输参数校验、审计、错误映射和响应序列化。
 
-The database package keeps configuration in `options.go`, operational statistics in `runtime.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery coordination in `recovery.go`, and explicit flush orchestration in `flush.go`. Study catalog operations live in `study_catalog.go`. `db.go` owns the database lifecycle and the compact set of core signal reads. EDF import orchestration lives in `edf_import.go`, and streaming/batch writes live in `signal_write.go`. Typed queries, events, import resume, compaction, retention, and storage GC have their own focused files.
+The storage implementation package `eegdb-storage/internal/db` keeps configuration in `options.go`, operational statistics in `runtime.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery coordination in `recovery.go`, and explicit flush orchestration in `flush.go`. Study catalog operations live in `study_catalog.go`. `db.go` owns the database lifecycle and the compact set of core signal reads. EDF import orchestration lives in `edf_import.go`, and streaming/batch writes live in `signal_write.go`. Typed queries, events, import resume, compaction, retention, and storage GC have their own focused files.
 
 数据库包将配置放在 `options.go`，运行统计放在 `runtime.go`，通道目录辅助逻辑放在 `channel_metadata.go`，WAL 恢复协调放在 `recovery.go`，显式 flush 编排放在 `flush.go`。Study catalog 操作位于 `study_catalog.go`；`db.go` 负责数据库生命周期和精简的核心信号读取；EDF 导入编排位于 `edf_import.go`；流式和批量写入位于 `signal_write.go`。类型化查询、事件、导入恢复、compaction、保留策略和存储 GC 分别使用独立文件。
 
@@ -152,16 +152,16 @@ The database package keeps configuration in `options.go`, operational statistics
 - `pkg/auth`: authentication and authorization.
 - `pkg/audit`: durable audit records.
 - `pkg/ipallow`: network allow-list parsing and matching.
-- `eegdb-storage` module root: supported public EEG domain types and value conversions; `pkg/domain` contains their implementation.
-- `pkg/idgen`: process-wide study identifier generation.
+- `eegdb-storage` module root: supported public EEG domain types and value conversions; `internal/domain` contains their implementation.
+- `eegdb-storage/internal/idgen`: storage-side study identifier generation.
 - `pkg/requestctx`: request correlation values carried by `context.Context`.
 
 - `pkg/logging`：进程 logger 创建、运行时级别、性能指标、日志文件所有权、路由和轮转。
 - `pkg/auth`：认证和授权。
 - `pkg/audit`：持久化审计记录。
 - `pkg/ipallow`：网络允许列表解析和匹配。
-- `eegdb-storage` 模块根：受支持的 EEG 公共领域类型和值转换；`pkg/domain` 保存其实现。
-- `pkg/idgen`：进程级 Study ID 生成。
+- `eegdb-storage` 模块根：受支持的 EEG 公共领域类型和值转换；`internal/domain` 保存其实现。
+- `eegdb-storage/internal/idgen`：存储侧 Study ID 生成。
 - `pkg/requestctx`：通过 `context.Context` 传递请求关联值。
 
 Database identity is carried through request context and `db.Options`. Authentication uses the global account store and resolves the selected database's current grant, audit records always include `database_id`, and Prometheus storage/catalog metrics are emitted for every persisted Database with a `database_id` label.

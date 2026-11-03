@@ -168,14 +168,14 @@ package-uploader-windows:
 
 # Storage benchmarks belong to the standalone eegdb-storage repository.
 bench:
-	@echo "run storage benchmarks from the eegdb-storage checkout: go test -bench=. -benchmem ./pkg/sstable ./pkg/db"
+	@echo "run storage benchmarks from the eegdb-storage checkout: go test -bench=. -benchmem ./internal/sstable ./internal/db"
 
 bench-compression:
 	@echo "usage: go run ./cmd/compare-compression /path/to/recording.edf"
 
 # Run fuzzing (short)
 fuzz:
-	@echo "run SSTable fuzzing from the eegdb-storage checkout: go test -fuzz=FuzzSSTable -fuzztime=1m ./pkg/sstable/"
+	@echo "run SSTable fuzzing from the eegdb-storage checkout: go test -fuzz=FuzzSSTable -fuzztime=1m ./internal/sstable/"
 
 # Clean build artifacts
 clean:

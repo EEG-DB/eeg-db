@@ -211,6 +211,6 @@ handleQualityScan / AdminJobService
 1. 看 `cmd/eegdb/main.go` 理解进程如何组装。
 2. 看 `internal/transport/httpapi/http_server.go` 理解 HTTP 路由。
 3. 看 `internal/transport/tcpapi/tcp_server.go`、`protobuf_session.go`、`protobuf_frame.go`、`protobuf_dispatch.go` 和 `protobuf_handlers.go` 理解 TCP 协议。
-4. 看 `pkg/db/db.go` 理解 DB 门面和组件组合。
-5. 看 `pkg/sstable/writer.go` / `reader.go` 理解物理文件。
-6. 看 `pkg/quality/detector.go`、`pkg/query/psd.go`、`internal/transport/httpapi/handlers_erp.go` 理解分析功能。
+4. 看 `eegdb-storage/internal/db/db.go` 理解 DB 门面和组件组合。
+5. 看 `eegdb-storage/internal/sstable/writer.go` / `reader.go` 理解物理文件。
+6. 看 `eegdb-storage/internal/quality/detector.go`、`eegdb-storage/internal/query/psd.go`、`internal/transport/httpapi/handlers_erp.go` 理解分析功能。

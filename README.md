@@ -49,7 +49,6 @@ The single-node research database path is implemented. Event, trial, epoch,
 ERP, PSD / band-power, and quality-analysis APIs are available. Remaining
 tracked work lives in [docs/ROADMAP.md](docs/ROADMAP.md):
 
-- Sampling-rate drift detection for live uploads
 - Python EEG format and BIDS dataset adapters
 - Longer-term distributed / enterprise work
 
@@ -398,33 +397,31 @@ resolve the Database from `--database`, then `EEGDB_DATABASE`, then `default`.
 package main
 
 import (
-	"log"
+    "context"
+    "log"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/db"
+    storage "github.com/eegdb/eegdb-storage"
 )
 
 func main() {
-	d, err := db.Open(db.DefaultOptions())
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer d.Close()
+    ctx := context.Background()
+    store, err := storage.Open("./recording-db")
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer store.Close()
 
-	study, err := d.ImportEDF("/path/to/recording.edf", domain.StudyAttrs{
-		Lab:      "NeuroLab",
-		Paradigm: "RestingState",
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	samples, err := d.QueryChannelByIndex(study.StudyID, 0, 0, 1024)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	log.Printf("read %d samples", len(samples))
+    study, err := store.ImportEDF(ctx, "/path/to/recording.edf", storage.StudyAttrs{
+        Lab: "NeuroLab", Paradigm: "RestingState",
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
+    samples, err := store.ReadInt16ByIndex(ctx, study.StudyID, 0, 0, 1024)
+    if err != nil {
+        log.Fatal(err)
+    }
+    log.Printf("read %d samples", len(samples))
 }
 ```
 

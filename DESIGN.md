@@ -4,6 +4,8 @@
 > 
 > 存储引擎参考 InfluxDB TSM，SSTable 采用 EDF 强时间对齐语义，Go 语言实现。
 
+> **文档状态：设计提案，不是当前实现规格。** 本文保留早期的架构设想和路线讨论；其中的模块、格式、阶段和功能不保证与现有代码一致。当前实现以 README、API.md、docs/ARCHITECTURE.md、协议文档及 eegdb-storage 仓库为准。
+
 ---
 
 ## 目录

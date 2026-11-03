@@ -27,7 +27,6 @@ EEGDB 使用 [Apache License 2.0](LICENSE)（SPDX：`Apache-2.0`）。这是 OSI
 单机科研数据库主路径已经实现，事件、Trial、Epoch、ERP、PSD / 频段能量和质量分析 API
 均已提供。剩余路线图见 [docs/ROADMAP.md](docs/ROADMAP.md)：
 
-- 实时上传采样率漂移检测
 - Python EEG 格式与 BIDS 数据集适配器
 - 更长期的分布式 / 企业级能力
 
@@ -313,33 +312,31 @@ curl --cacert ./tls.crt -X POST "https://localhost:8080/api/v1/databases/default
 package main
 
 import (
-	"log"
+    "context"
+    "log"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/db"
+    storage "github.com/eegdb/eegdb-storage"
 )
 
 func main() {
-	d, err := db.Open(db.DefaultOptions())
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer d.Close()
+    ctx := context.Background()
+    store, err := storage.Open("./recording-db")
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer store.Close()
 
-	study, err := d.ImportEDF("/path/to/recording.edf", domain.StudyAttrs{
-		Lab:      "NeuroLab",
-		Paradigm: "RestingState",
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	samples, err := d.QueryChannelByIndex(study.StudyID, 0, 0, 1024)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	log.Printf("read %d samples", len(samples))
+    study, err := store.ImportEDF(ctx, "/path/to/recording.edf", storage.StudyAttrs{
+        Lab: "NeuroLab", Paradigm: "RestingState",
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
+    samples, err := store.ReadInt16ByIndex(ctx, study.StudyID, 0, 0, 1024)
+    if err != nil {
+        log.Fatal(err)
+    }
+    log.Printf("read %d samples", len(samples))
 }
 ```
 
