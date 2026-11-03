@@ -2,6 +2,8 @@
 
 > 按模块划分的测试方法、测试用例设计、工具链与验收标准
 
+> 当前存储引擎代码和 `pkg/db`、`pkg/meta`、`pkg/engine`、`pkg/ingest` 等测试位于独立的 `eegdb-storage` 仓库。本文提到这些包时，指的是该仓库；EEGDB 服务端测试仍在本仓库运行。
+
 ---
 
 ## 目录
@@ -63,7 +65,7 @@ Phase 1 起，Study 元数据与属性索引持久化在 **`{dataDir}/meta/meta.
 - 启动时扫描目录、自动 JSON 导入
 - 基于 JSON 文件 + 内存倒排索引的测试夹具
 
-`pkg/meta` 测试统一用 **`t.TempDir()`** 建库，`initializeSchema()` 在单个事务中创建当前完整元数据 Schema，并通过 SQLite `user_version` 标记当前版本。参见 `pkg/meta/migrate_test.go`、`store_test.go`。
+`eegdb-storage/pkg/meta` 测试统一用 **`t.TempDir()`** 建库，`initializeSchema()` 在单个事务中创建当前完整元数据 Schema，并通过 SQLite `user_version` 标记当前版本。参见 `eegdb-storage/pkg/meta/migrate_test.go`、`store_test.go`。
 
 #### 单测数据目录布局
 
@@ -76,11 +78,11 @@ Phase 1 起，Study 元数据与属性索引持久化在 **`{dataDir}/meta/meta.
 └── sstables/*.edb       # MemTable flush 或 EDF 导入产物
 ```
 
-`pkg/db` 使用 `openTestDB(t)` 或显式 `db.Open(db.Options{DataDir: t.TempDir(), ...})`。需要验证 **WAL 重开恢复** 时，设置 `SkipFlushOnClose: true`（仅测试钩子），避免 `Close()` 时 flush 清空 WAL 场景。
+`eegdb-storage/pkg/db` 测试使用 `openTestDB(t)` 或显式 `db.Open(db.Options{DataDir: t.TempDir(), ...})`。验证 **WAL 重开恢复** 时，测试文件通过包内辅助函数 `openWithoutFlushOnClose(opts)` 设置未导出的关闭行为；`SkipFlushOnClose` 不属于公开数据库选项。
 
 #### EDF 与二进制向量（可选，当前未入库）
 
-仓库 **尚未** 提交根目录 `testdata/`。EDF 相关用例在 `pkg/db/db_test.go`、`pkg/ingest/edf_test.go` 中通过 **helper 动态生成** 最小合法 EDF（如 `createEDFFile`），不依赖外部大文件。
+存储仓库 **尚未** 提交根目录 `testdata/`。EDF 相关用例在 `eegdb-storage/pkg/db/db_test.go`、`eegdb-storage/pkg/ingest/edf_test.go` 中通过 **helper 动态生成** 最小合法 EDF（如 `createEDFFile`），不依赖外部大文件。
 
 后续若做大规模/损坏文件压测，可再引入（建议 `git-lfs` 管理大 EDF）：
 
@@ -115,6 +117,13 @@ export GOROOT="$HOME/go" GOPATH="$HOME/gopath"
 export PATH="$GOROOT/bin:$GOPATH/bin:$PATH"
 
 cd /path/to/EEGDB
+go test ./... -count=1
+```
+
+存储模块测试需要在其独立仓库执行：
+
+```bash
+cd /path/to/eegdb-storage
 go test ./... -count=1
 ```
 
@@ -816,7 +825,7 @@ func TestWALRecovery(t *testing.T) {
 | 层级 | 测试 | 说明 |
 |------|------|------|
 | `pkg/engine` | `TestWALWriteAndRecover`, `TestWALCheckpointAfterFlush`, `TestCheckpointAllowsNewWritesAfterFlush` | WAL 恢复与 checkpoint 后仍可写、序列号不重复 |
-| `pkg/db` | `TestDBWALRecoveryOnReopen` | 关库不 flush（`SkipFlushOnClose`）→ 重开从 WAL 恢复到 MemTable 并可查询 |
+| `eegdb-storage/pkg/db` | `TestDBWALRecoveryOnReopen` | 用包内测试辅助跳过关闭 flush → 重开后从 WAL 恢复到 MemTable 并可查询 |
 | `pkg/db` | `TestDBWriteSampleAndFlush`, `TestDBWriteSampleBatchAndFlush` | 单点/批量写入 → flush → 查询 |
 
 以下为规划用示例（接口名可能与实现略有差异）：
