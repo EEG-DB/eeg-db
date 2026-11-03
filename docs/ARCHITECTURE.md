@@ -80,7 +80,8 @@ Storage 由独立的
 [`eegdb-storage`](https://github.com/eegdb/eegdb-storage) 仓库维护。EEGDB
 依赖其版本化 module，本仓库不再保留 storage 源码副本。
 
-- `eegdb-storage/pkg/db`: current application-facing database facade.
+- `eegdb-storage` module root: supported embedded `Store` API and the aliases used by EEGDB's server integration.
+- `eegdb-storage/pkg/db`: storage implementation behind that module-root facade.
 - `eegdb-storage/pkg/storage`: database-internal records that connect public domain metadata to physical file state without exposing storage paths in API payloads.
 - `eegdb-storage/pkg/meta`: durable metadata and indexes.
 - `eegdb-storage/pkg/engine`: WAL, memtable, and hot-write machinery.
@@ -90,7 +91,8 @@ Storage 由独立的
 - `eegdb-storage/pkg/quality`: signal-quality analysis.
 - `eegdb-storage/pkg/coldstorage`: cold-storage backends.
 
-- `eegdb-storage/pkg/db`：面向当前应用层的数据库门面。
+- `eegdb-storage` 模块根：面向嵌入式使用的 `Store` API，以及 EEGDB 服务端集成使用的类型别名。
+- `eegdb-storage/pkg/db`：模块根门面背后的存储实现。
 - `eegdb-storage/pkg/storage`：连接公共领域元数据与物理文件状态的数据库内部记录，避免在 API payload 中暴露存储路径。
 - `eegdb-storage/pkg/meta`：持久化元数据和索引。
 - `eegdb-storage/pkg/engine`：WAL、MemTable 和热写入机制。
@@ -100,9 +102,9 @@ Storage 由独立的
 - `eegdb-storage/pkg/quality`：信号质量分析。
 - `eegdb-storage/pkg/coldstorage`：冷存储后端。
 
-`eegdb-storage/pkg/db.Database` owns storage resources and implements storage operations without importing the application package. Authentication, auditing, paths, and runtime statistics are exposed through `db.Runtime`, so those process-facing capabilities do not expand the storage facade. Open failures release every acquired resource, Close is idempotent and returns aggregated errors, and the codec's process-wide segment setting is initialized once. Background GC and compaction share a dedicated worker-lifecycle component.
+The storage `Database` owns storage resources and implements storage operations without importing the application package. Authentication options live in EEGDB's `server.ServerOptions`; the storage options only configure persistence and storage-operation auditing. The module root exposes the embeddable `Store` API and the types needed by server integration, while implementation packages remain available for internal composition. Open failures release every acquired resource, Close is idempotent and returns aggregated errors, and the codec's process-wide segment setting is initialized once. Background GC and compaction share a dedicated worker-lifecycle component.
 
-`eegdb-storage/pkg/db.Database` 持有存储资源并实现存储操作，但不导入 application 包。认证、审计、路径和运行时统计通过 `db.Runtime` 暴露，避免这些进程相关能力扩大存储门面的职责。打开失败时会释放所有已获取资源；Close 可重复调用并返回聚合错误；codec 的进程级分段设置只初始化一次。后台 GC 和 compaction 共用专门的 worker 生命周期组件。
+存储 `Database` 持有存储资源并实现存储操作，但不导入 application 包。认证选项属于 EEGDB 的 `server.ServerOptions`；存储选项只配置持久化和存储操作审计。模块根公开嵌入式 `Store` API 及服务端集成所需类型，实现包仍供内部组合使用。打开失败时会释放所有已获取资源；Close 可重复调用并返回聚合错误；codec 的进程级分段设置只初始化一次。后台 GC 和 compaction 共用专门的 worker 生命周期组件。
 
 At the composition root, storage operations and the runtime view are assigned to the narrow interfaces in `application.HTTPServices` and `application.TCPServices`. Transports receive these explicit service collections rather than a raw database handle.
 
@@ -150,7 +152,7 @@ The database package keeps configuration in `options.go`, operational statistics
 - `pkg/auth`: authentication and authorization.
 - `pkg/audit`: durable audit records.
 - `pkg/ipallow`: network allow-list parsing and matching.
-- `eegdb-storage/pkg/domain`: EEG domain models, storage data types, and value conversions.
+- `eegdb-storage` module root: supported public EEG domain types and value conversions; `pkg/domain` contains their implementation.
 - `pkg/idgen`: process-wide study identifier generation.
 - `pkg/requestctx`: request correlation values carried by `context.Context`.
 
@@ -158,7 +160,7 @@ The database package keeps configuration in `options.go`, operational statistics
 - `pkg/auth`：认证和授权。
 - `pkg/audit`：持久化审计记录。
 - `pkg/ipallow`：网络允许列表解析和匹配。
-- `eegdb-storage/pkg/domain`：EEG 领域模型、存储数据类型和值转换。
+- `eegdb-storage` 模块根：受支持的 EEG 公共领域类型和值转换；`pkg/domain` 保存其实现。
 - `pkg/idgen`：进程级 Study ID 生成。
 - `pkg/requestctx`：通过 `context.Context` 传递请求关联值。
 
