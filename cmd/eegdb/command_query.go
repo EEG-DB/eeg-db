@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/logging"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb-storage/pkg/query"
+	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 type queryCommandService interface {

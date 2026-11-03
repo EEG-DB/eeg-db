@@ -7,8 +7,8 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	domain "github.com/eegdb/eegdb-storage"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 func channelToProto(channel domain.ChannelDef) *protocolv1.ChannelDefinition {

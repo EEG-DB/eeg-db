@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb-storage/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 	"github.com/eegdb/eegdb-storage/pkg/query"
 )

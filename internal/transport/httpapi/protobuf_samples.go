@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"math"
 
+	domain "github.com/eegdb/eegdb-storage"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 func decodeHTTPProtobufSamples(request *protocolv1.WriteBatchRequest) (uint8, any, error) {

@@ -8,10 +8,10 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	"github.com/eegdb/eegdb-codec/pkg/wire"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 const maxReadBatchSamples = 65536

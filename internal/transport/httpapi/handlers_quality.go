@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
+	domain "github.com/eegdb/eegdb-storage"
+	"github.com/eegdb/eegdb-storage/pkg/quality"
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
-	"github.com/eegdb/eegdb-storage/pkg/quality"
 )
 
 const maxQualityScoreRanges = 10000

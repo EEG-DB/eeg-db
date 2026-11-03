@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eegdb/eegdb-storage/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

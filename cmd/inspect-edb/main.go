@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eegdb/eegdb-storage/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb-storage/pkg/sstable"
 )
 

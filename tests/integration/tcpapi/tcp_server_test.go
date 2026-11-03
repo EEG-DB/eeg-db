@@ -12,7 +12,7 @@ import (
 	"time"
 
 	db "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"

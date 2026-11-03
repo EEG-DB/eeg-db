@@ -6,8 +6,8 @@ import (
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
 	db "github.com/eegdb/eegdb-storage"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb-storage/pkg/coldstorage"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/config"
 )

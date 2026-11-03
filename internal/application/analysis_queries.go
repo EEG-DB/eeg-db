@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/eegdb/eegdb-storage/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb-storage/pkg/errdefs"
 	querymodel "github.com/eegdb/eegdb-storage/pkg/query"
 )

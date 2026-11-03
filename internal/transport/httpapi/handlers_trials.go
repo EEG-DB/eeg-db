@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
 )
 
 // handleQueryTrials godoc
