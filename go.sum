@@ -69,6 +69,8 @@ github.com/eegdb/eegdb-storage v0.0.0-20261103074552-179e9924d9d3 h1:Zmk9qFSTz6N
 github.com/eegdb/eegdb-storage v0.0.0-20261103074552-179e9924d9d3/go.mod h1:K3Iko8aiPqcnI0jywAJzcx93OGrJpFoIXCdzPWJ2QYQ=
 github.com/eegdb/eegdb-storage v0.0.0-20261103074839-026104ffcc5f h1:1KyLFxXlNPaB6eiZVeUGYhdT7Njtifa8hWrhgUpC710=
 github.com/eegdb/eegdb-storage v0.0.0-20261103074839-026104ffcc5f/go.mod h1:K3Iko8aiPqcnI0jywAJzcx93OGrJpFoIXCdzPWJ2QYQ=
+github.com/eegdb/eegdb-storage v0.0.0-20261103093953-e5e490368b98 h1:/DKExKhw8KZu8Vd3DRM7fhK508TSI46Rnui1Chb3ldE=
+github.com/eegdb/eegdb-storage v0.0.0-20261103093953-e5e490368b98/go.mod h1:K3Iko8aiPqcnI0jywAJzcx93OGrJpFoIXCdzPWJ2QYQ=
 github.com/eegdb/go-edflib v0.1.0 h1:KucJzAwMgD1bvvGiDZPwp9WYcseRFmelf0PFtlE7FG0=
 github.com/eegdb/go-edflib v0.1.0/go.mod h1:KwkHteT/+sccYf7pWBrt7YuKCS+xIeUCom+L0KOAJT0=
 github.com/go-openapi/jsonpointer v0.19.3/go.mod h1:Pl9vOtqEWErmShwVjC8pYs9cog34VGT37dQOVbmoatg=
