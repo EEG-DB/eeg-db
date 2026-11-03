@@ -10,7 +10,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.103.3
 	github.com/bwmarrin/snowflake v0.3.0
 	github.com/eegdb/eegdb-codec v0.1.1-0.20260912075206-d4c5a94649c1
-	github.com/eegdb/eegdb-storage v0.0.0-20261103030434-477425f7b353
+	github.com/eegdb/eegdb-storage v0.0.0-20261103042906-db3660063c7d
 	github.com/eegdb/go-edflib v0.1.0
 	github.com/stretchr/testify v1.11.1
 	github.com/swaggo/http-swagger v1.3.4
