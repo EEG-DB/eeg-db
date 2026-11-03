@@ -40,7 +40,7 @@ EEGDB 使用 [Apache License 2.0](LICENSE)（SPDX：`Apache-2.0`）。这是 OSI
 
 WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源码提供。
 
-项目由三个独立仓库组成：[服务端](https://github.com/eegdb/eegdb)、[编解码库](https://github.com/eegdb/eegdb-codec)和 [Python 客户端](https://github.com/eegdb/eegdb_client_py)。运行服务端只需克隆服务端仓库；Python 客户端和本地解码 codec 均为可选组件。
+项目由四个独立仓库组成：[服务端](https://github.com/eegdb/eegdb)、[嵌入式存储库](https://github.com/eegdb/eegdb-storage)、[编解码库](https://github.com/eegdb/eegdb-codec)和 [Python 网络客户端](https://github.com/eegdb/eegdb_client_py)。服务端以版本化 Go module 使用 storage 和 codec；Python、.NET 开发者可以独立使用 storage，无需运行 EEGDB 服务。
 
 ## 快速开始
 

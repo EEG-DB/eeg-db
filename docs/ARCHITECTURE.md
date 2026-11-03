@@ -72,6 +72,14 @@ Global accounts, per-database permissions, token versions, independently revocab
 
 ## Storage and domain services / 存储与领域服务
 
+Storage is maintained in the independent
+[`eegdb-storage`](https://github.com/eegdb/eegdb-storage) repository. EEGDB
+consumes a versioned module and does not keep a source copy in this repository.
+
+Storage 由独立的
+[`eegdb-storage`](https://github.com/eegdb/eegdb-storage) 仓库维护。EEGDB
+依赖其版本化 module，本仓库不再保留 storage 源码副本。
+
 - `eegdb-storage/pkg/db`: current application-facing database facade.
 - `eegdb-storage/pkg/storage`: database-internal records that connect public domain metadata to physical file state without exposing storage paths in API payloads.
 - `eegdb-storage/pkg/meta`: durable metadata and indexes.

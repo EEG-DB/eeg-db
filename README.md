@@ -63,10 +63,13 @@ tracked work lives in [docs/ROADMAP.md](docs/ROADMAP.md):
 Fresh clones also need WavPack C headers under
 the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C headers.
 
-The project is split across three repositories: the
-[server](https://github.com/eegdb/eegdb), [codec library](https://github.com/eegdb/eegdb-codec),
-and [Python client](https://github.com/eegdb/eegdb_client_py). Clone this
-repository to run the server; the Python client and local read codec are optional.
+The project is split across four repositories: the
+[server](https://github.com/eegdb/eegdb),
+[embedded storage library](https://github.com/eegdb/eegdb-storage),
+[codec library](https://github.com/eegdb/eegdb-codec), and
+[Python network client](https://github.com/eegdb/eegdb_client_py). The server
+resolves storage and codec as versioned Go modules. Python and .NET developers
+can use the embedded storage project without running this server.
 
 ## Quick Start
 
