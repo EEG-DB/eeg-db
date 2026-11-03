@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
+	db "github.com/eegdb/eegdb-storage"
+	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
-	"github.com/eegdb/eegdb-storage/pkg/db"
-	"github.com/eegdb/eegdb-storage/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"

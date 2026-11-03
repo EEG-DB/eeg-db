@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eegdb/eegdb-storage/pkg/db"
+	db "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/accountstore"
 	"github.com/eegdb/eegdb/pkg/auth"
 )
@@ -79,7 +79,7 @@ type Server struct {
 func Open(opts db.Options) (*Server, error) {
 	rootDir := strings.TrimSpace(opts.DataDir)
 	if rootDir == "" {
-		rootDir = db.DefaultOptions().DataDir
+		rootDir = db.DefaultDatabaseOptions().DataDir
 	}
 	catalog, err := openCatalog(rootDir)
 	if err != nil {
@@ -448,7 +448,7 @@ func (s *Server) openDatabaseAt(name, dbDir string) (*db.Database, error) {
 			opts.ColdStorage.LocalDir = filepath.Join(dbDir, "cold")
 		}
 	}
-	database, err := db.Open(opts)
+	database, err := db.OpenDatabase(opts)
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", name, err)
 	}

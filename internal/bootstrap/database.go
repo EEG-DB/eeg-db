@@ -5,11 +5,11 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb/internal/application"
+	db "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb-storage/pkg/coldstorage"
-	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb-storage/pkg/db"
 	"github.com/eegdb/eegdb-storage/pkg/domain"
+	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/pkg/config"
 )
 
 // DBOptions converts validated configuration into database runtime options.

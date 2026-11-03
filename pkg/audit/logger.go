@@ -1,47 +1,44 @@
+// Package audit keeps the EEGDB server audit vocabulary compatible with the
+// shared JSONL audit implementation exposed by eegdb-storage.
 package audit
 
-import (
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"io"
-	"sync"
-	"time"
-)
+import storageaudit "github.com/eegdb/eegdb-storage/pkg/audit"
 
-type Action string
+type Action = storageaudit.Action
+type Event = storageaudit.Event
+type Record = storageaudit.Record
+type Logger = storageaudit.Logger
 
 const (
-	ActionCreateStudy        Action = "create_study"
-	ActionUpdateStudy        Action = "update_study"
-	ActionDeleteStudy        Action = "delete_study"
-	ActionListStudies        Action = "list_studies"
-	ActionGetStudy           Action = "get_study"
-	ActionSearchStudies      Action = "search_studies"
-	ActionQueryChannel       Action = "query_channel"
-	ActionQueryChannels      Action = "query_channels"
-	ActionQueryEvents        Action = "query_events"
-	ActionWriteEvents        Action = "write_events"
-	ActionReplaceEvents      Action = "replace_events"
-	ActionWriteSamples       Action = "write_samples"
-	ActionFlushStudy         Action = "flush_study"
-	ActionCompactStudy       Action = "compact_study"
-	ActionQueryTrials        Action = "query_trials"
-	ActionQueryEpochs        Action = "query_epochs"
-	ActionQueryERP           Action = "query_erp"
-	ActionQueryPSD           Action = "query_psd"
-	ActionQueryQuality       Action = "query_quality"
-	ActionQueryQualityScore  Action = "query_quality_score"
-	ActionQueryQualityScores Action = "query_quality_scores"
-	ActionExportArrow        Action = "export_arrow"
-	ActionExportEDF          Action = "export_edf"
-	ActionImportEDF          Action = "import_edf"
-	ActionAddQuality         Action = "quality_annotation_add"
-	ActionUpdateQuality      Action = "quality_annotation_update"
-	ActionDeleteQuality      Action = "quality_annotation_delete"
-	ActionScanQuality        Action = "quality_scan"
-	ActionRetentionDelete    Action = "retention_delete"
+	ActionCreateStudy               = storageaudit.ActionCreateStudy
+	ActionUpdateStudy               = storageaudit.ActionUpdateStudy
+	ActionDeleteStudy               = storageaudit.ActionDeleteStudy
+	ActionListStudies               = storageaudit.ActionListStudies
+	ActionGetStudy                  = storageaudit.ActionGetStudy
+	ActionSearchStudies             = storageaudit.ActionSearchStudies
+	ActionQueryChannel              = storageaudit.ActionQueryChannel
+	ActionQueryChannels             = storageaudit.ActionQueryChannels
+	ActionQueryEvents               = storageaudit.ActionQueryEvents
+	ActionWriteEvents               = storageaudit.ActionWriteEvents
+	ActionReplaceEvents             = storageaudit.ActionReplaceEvents
+	ActionWriteSamples              = storageaudit.ActionWriteSamples
+	ActionFlushStudy                = storageaudit.ActionFlushStudy
+	ActionCompactStudy              = storageaudit.ActionCompactStudy
+	ActionQueryTrials               = storageaudit.ActionQueryTrials
+	ActionQueryEpochs               = storageaudit.ActionQueryEpochs
+	ActionQueryERP                  = storageaudit.ActionQueryERP
+	ActionQueryPSD                  = storageaudit.ActionQueryPSD
+	ActionQueryQuality              = storageaudit.ActionQueryQuality
+	ActionQueryQualityScore         = storageaudit.ActionQueryQualityScore
+	ActionQueryQualityScores        = storageaudit.ActionQueryQualityScores
+	ActionExportArrow               = storageaudit.ActionExportArrow
+	ActionExportEDF                 = storageaudit.ActionExportEDF
+	ActionImportEDF                 = storageaudit.ActionImportEDF
+	ActionAddQuality                = storageaudit.ActionAddQuality
+	ActionUpdateQuality             = storageaudit.ActionUpdateQuality
+	ActionDeleteQuality             = storageaudit.ActionDeleteQuality
+	ActionScanQuality               = storageaudit.ActionScanQuality
+	ActionRetentionDelete           = storageaudit.ActionRetentionDelete
 	ActionLoginSuccess       Action = "account_login_success"
 	ActionLoginFailure       Action = "account_login_failure"
 	ActionCreateUser         Action = "account_create"
@@ -56,63 +53,5 @@ const (
 	ActionProcessAdminAccess Action = "process_admin_access"
 )
 
-type Event struct {
-	Action  Action
-	StudyID string
-	Detail  map[string]interface{}
-}
-
-type Record struct {
-	Time   time.Time              `json:"time"`
-	LogID  string                 `json:"log_id"`
-	Action Action                 `json:"action"`
-	Study  string                 `json:"study_id,omitempty"`
-	Detail map[string]interface{} `json:"detail,omitempty"`
-}
-
-type Logger struct {
-	output       io.Writer
-	logID        string
-	errorHandler func(error)
-	mu           sync.Mutex
-}
-
-func NewLogger(output io.Writer) *Logger { return NewLoggerWithLogID(output, newLogID()) }
-func NewLoggerWithLogID(output io.Writer, logID string) *Logger {
-	return &Logger{output: output, logID: logID}
-}
-func (l *Logger) SetErrorHandler(handler func(error)) {
-	if l == nil {
-		return
-	}
-	l.mu.Lock()
-	l.errorHandler = handler
-	l.mu.Unlock()
-}
-func (l *Logger) Log(event Event) {
-	if l == nil || l.output == nil {
-		return
-	}
-	rec := Record{Time: time.Now().UTC(), LogID: l.logID, Action: event.Action, Study: event.StudyID, Detail: event.Detail}
-	data, err := json.Marshal(rec)
-	if err == nil {
-		l.mu.Lock()
-		_, err = l.output.Write(append(data, '\n'))
-		l.mu.Unlock()
-	}
-	if err != nil {
-		l.mu.Lock()
-		handler := l.errorHandler
-		l.mu.Unlock()
-		if handler != nil {
-			handler(fmt.Errorf("write audit record: %w", err))
-		}
-	}
-}
-func newLogID() string {
-	var data [8]byte
-	if _, err := rand.Read(data[:]); err != nil {
-		return fmt.Sprintf("%x", time.Now().UnixNano())
-	}
-	return hex.EncodeToString(data[:])
-}
+var NewLogger = storageaudit.NewLogger
+var NewLoggerWithLogID = storageaudit.NewLoggerWithLogID

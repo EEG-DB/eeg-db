@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb-storage/pkg/db"
+	db "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/accountstore"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/stretchr/testify/assert"
