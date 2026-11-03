@@ -166,20 +166,16 @@ package-uploader: $(PACKAGE_UPLOADER_TARGET)
 package-uploader-windows:
 	$(PS) -File ../eegdb_client_py/scripts/build_windows.ps1
 
-# Run benchmarks
+# Storage benchmarks belong to the standalone eegdb-storage repository.
 bench:
-ifeq ($(OS),Windows_NT)
-	$(PS) -Command "$$env:CGO_ENABLED='1'; Push-Location eegdb-storage; try { go test -bench=. -benchmem ./pkg/sstable ./pkg/db } finally { Pop-Location }"
-else
-	cd eegdb-storage && CGO_ENABLED=1 go test -bench=. -benchmem ./pkg/sstable ./pkg/db
-endif
+	@echo "run storage benchmarks from the eegdb-storage checkout: go test -bench=. -benchmem ./pkg/sstable ./pkg/db"
 
 bench-compression:
 	@echo "usage: go run ./cmd/compare-compression /path/to/recording.edf"
 
 # Run fuzzing (short)
 fuzz:
-	cd eegdb-storage && go test -fuzz=FuzzSSTable -fuzztime=1m ./pkg/sstable/
+	@echo "run SSTable fuzzing from the eegdb-storage checkout: go test -fuzz=FuzzSSTable -fuzztime=1m ./pkg/sstable/"
 
 # Clean build artifacts
 clean:
