@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
 )
 
 type PSDQuery struct {

@@ -4,10 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/query"
 )
 
 type queryCommandService interface {
@@ -54,7 +53,7 @@ func runQuery(ctx context.Context, service queryCommandService, studyID, channel
 	return nil
 }
 
-func sampleWindow(values query.SampleValues, start, end int) any {
+func sampleWindow(values domain.SampleValues, start, end int) any {
 	switch {
 	case values.Int16 != nil:
 		return values.Int16[start:end]

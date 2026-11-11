@@ -7,7 +7,7 @@ import (
 	"io"
 	"path/filepath"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
 )
 
 type ExportArtifact struct {

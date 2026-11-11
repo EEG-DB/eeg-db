@@ -122,7 +122,7 @@ EDF/BDF 导入从“按时间块编码”处接入：它直接生成 L0 SSTable�
 
 ### 3.1 写入入口与校验
 
-主要入口位于 `pkg/db/signal_write.go`：
+主要入口位于 `eegdb-storage/internal/db/signal_write.go`：
 
 - `WriteSample`：写一个 `int16` 样本；
 - `WriteSampleBatch`：写带显式索引的 `int16` 批次；
@@ -255,12 +255,12 @@ typed samples
 | --- | --- | --- |
 | ADC `int16` | 分段 Delta+BitPack | LZ4、Zstd；`best` 还比较 Predictive Rice、AdaptivePCM、FLAC、WavPack |
 | ADC RAW `int24` | 在 `int32` 宿主中编码，落盘未压缩大小按 3 B/样本计算；分段 Delta+BitPack | 与 `int16` 相同，并额外比较 FrameBitPack |
-| `float32` | Gorilla XOR | LZ4 或 Zstd；可选固定 µV 步长量化 |
-| `float64` | Gorilla XOR | LZ4 或 Zstd；可选固定 µV 步长量化 |
+| `float32` | 优先按通道 `ScaleFactor/Offset` 做逐位可逆仿射整数化；不成立时回退 Gorilla XOR | 整数化后复用 PCM Best；Gorilla 可用 LZ4 或 Zstd；可选误差约束 µV 量化 |
+| `float64` | 优先按通道 `ScaleFactor/Offset` 做逐位可逆仿射整数化；不成立时回退 Gorilla XOR | 整数化后复用 PCM Best；Gorilla 可用 LZ4 或 Zstd；可选误差约束 µV 量化 |
 | `int64` | Delta-of-Delta + Simple8b | LZ4 或 Zstd |
 | Event Chunk | 字典/RLE | LZ4 或 Zstd；但当前业务事件实际写入 SQLite |
 
-`BlockCodecBest` 不是固定算法名，而是尝试多个候选并选择 payload 最短者。LZ4/Zstd 包装只有在“压缩结果 + 4 字节内层长度”仍比原信号 payload 更小时才会保留，否则继续使用内层编码。
+`BlockCodecFast`、`BlockCodecBalanced`、`BlockCodecSmallest` 是三档自适应模式：分别偏向编码速度、综合收益和最小 payload。LZ4/Zstd 包装只有在“压缩结果 + 4 字节内层长度”仍比原信号 payload 更小时才会保留，否则继续使用内层编码。
 
 Best 选择器支持两种确定性策略：`smallest` 始终选择最短 payload，适合 L2 归档；`balanced` 只有在较慢候选同时节省至少 5% 和 256 bytes 时才升级，适合导入路径。稳定流会复用上次胜者，并根据胜者与次优候选的差距按 16/64/256/1024 块动态安排完整审计；画像漂移、块形状变化或安全基线失败会立即重新评估。候选探索使用有界 worker，避免并发导入时为每个块同时启动全部编码器。
 
@@ -428,9 +428,11 @@ Writer 会比较独立 Chunk 总大小与候选 bundle 总大小：
 
 - `dwt`：Haar DWT、阈值和量化，适用于 `int16/int24`；
 - `dct`：DCT-II 后保留部分系数，适用于 `int16/int24`；
-- `uv1`、`uv0.1`、`uv0.01`、`uv0.001`：按指定 µV 步长量化 `float32`。
+- `uv1`、`uv0.1`、`uv0.01`、`uv0.001`：把指定值作为 µV 量化精度，自动以其一半作为最大绝对误差，确定居中偏移、量化步长和 INT16/INT24 表示，支持 `float32` 与 `float64`。
 
 启用有损模式会关闭跨通道 bundle。UV 量化只接受 `FLOAT32/FLOAT64` 导联；整数 ADC 导联不能使用 UV 模式。默认是 `none`，即全链路无损。
+
+未启用有损模式时，Best 仍会优先尝试无损浮点整数化。只有当 `ScaleFactor/Offset` 映射对本 Chunk 的每个样本都能逐位还原且整数载荷小于原始浮点载荷时才采用；否则自动回退 Gorilla/raw，不改变数据精度。
 
 ## 7. LSM 各层如何存储
 
@@ -526,15 +528,15 @@ WAL 每次写入或批量写入完成后会 flush 并同步文件；当前 segme
 
 | 主题 | 实现位置 |
 | --- | --- |
-| 实时写入口 | `pkg/db/signal_write.go` |
-| Ring Buffer | `pkg/engine/ringbuf/manager.go`、`pkg/db/db_ringbuf.go` |
-| WAL 和恢复 | `pkg/engine/wal.go`、`pkg/db/recovery.go` |
-| MemTable 和 Flush | `pkg/engine/memtable.go`、`pkg/db/flush.go` |
-| SSTable 布局与写入 | `pkg/sstable/layout.go`、`pkg/sstable/writer.go` |
-| Chunk 与 Bundle 压缩 | `pkg/sstable/chunk_codec.go`、`pkg/sstable/bundle.go` |
+| 实时写入口 | `eegdb-storage/internal/db/signal_write.go` |
+| Ring Buffer | `eegdb-storage/internal/engine/ringbuf/manager.go`、`eegdb-storage/internal/db/db_ringbuf.go` |
+| WAL 和恢复 | `eegdb-storage/internal/engine/wal.go`、`eegdb-storage/internal/db/recovery.go` |
+| MemTable 和 Flush | `eegdb-storage/internal/engine/memtable.go`、`eegdb-storage/internal/db/flush.go` |
+| SSTable 布局与写入 | `eegdb-storage/internal/sstable/layout.go`、`eegdb-storage/internal/sstable/writer.go` |
+| Chunk 与 Bundle 压缩 | `eegdb-storage/internal/sstable/chunk_codec.go`、`eegdb-storage/internal/sstable/bundle.go` |
 | Segment 配置与 EDBS | `../eegdb-codec/internal/codec/segment/`、`../eegdb-codec/internal/codec/signal/deltabp/segmented.go` |
 | Rice Partition | `../eegdb-codec/internal/codec/signal/rice/rice.go` |
-| 分层合并 | `pkg/engine/compaction/compact.go`、`pkg/db/compaction.go` |
-| 元数据原子发布 | `pkg/meta/storage.go`、`pkg/meta/migrate.go` |
-| EDF/BDF 直接导入 | `pkg/ingest/edf.go`、`pkg/ingest/import_resume.go` |
-| 冷存储 | `pkg/db/db_cold.go`、`pkg/coldstorage/` |
+| 分层合并 | `eegdb-storage/internal/engine/compaction/compact.go`、`eegdb-storage/internal/db/compaction.go` |
+| 元数据原子发布 | `eegdb-storage/internal/meta/storage.go`、`eegdb-storage/internal/meta/migrate.go` |
+| EDF/BDF 直接导入 | `eegdb-storage/internal/ingest/edf.go`、`eegdb-storage/internal/ingest/import_resume.go` |
+| 冷存储 | `eegdb-storage/internal/db/db_cold.go`、`eegdb-storage/internal/coldstorage/` |

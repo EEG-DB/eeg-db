@@ -9,8 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/ingest"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -75,7 +74,7 @@ func (f *transferImportBackend) ImportUploadedEDF(
 	}
 	study := &domain.Study{StudyID: "study"}
 	if f.incomplete {
-		return study, &ingest.IncompleteError{Study: study, JobID: "resume", Cause: errors.New("paused")}
+		return study, &domain.IncompleteImportError{Study: study, JobID: "resume", Cause: errors.New("paused")}
 	}
 	return study, nil
 }
@@ -117,7 +116,7 @@ func TestFileTransferRetainsOnlyResumableUpload(t *testing.T) {
 		domain.StudyAttrs{},
 		&domain.SourceFileMetadata{},
 	)
-	var incomplete *ingest.IncompleteError
+	var incomplete *domain.IncompleteImportError
 	require.ErrorAs(t, err, &incomplete)
 	require.Len(t, backend.paths, 1)
 	_, statErr := os.Stat(backend.paths[0])

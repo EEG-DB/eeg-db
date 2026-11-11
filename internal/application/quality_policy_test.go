@@ -5,8 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
+	domain "github.com/eegdb/eegdb-storage"
 )
 
 type qualityOperationsStub struct {
@@ -60,7 +59,7 @@ func TestQualityServiceAttributesAndValidatesManualAnnotation(t *testing.T) {
 		StartIndex: 10, EndIndex: 20,
 		Type: domain.QualityTypeFlatline,
 	}, "reviewer")
-	if !errors.Is(err, errdefs.ErrNotFound) {
+	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("error = %v, want not found", err)
 	}
 	if len(operations.added) != 1 {
@@ -97,7 +96,7 @@ func TestQualityServiceOwnsSignalFilterPolicy(t *testing.T) {
 	_, err = service.ReviewSignalQuality(context.Background(), SignalQualityReview{
 		Filter: domain.QueryQualityFilter{StudyID: "study"}, FilterMode: "unknown",
 	})
-	if !errors.Is(err, errdefs.ErrInvalidArgument) {
+	if !errors.Is(err, domain.ErrInvalidArgument) {
 		t.Fatalf("error = %v, want invalid argument", err)
 	}
 }

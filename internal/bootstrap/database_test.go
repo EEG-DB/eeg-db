@@ -5,8 +5,8 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,8 +21,9 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	assert.Equal(t, 5*time.Minute, options.FlushInterval)
 	assert.Equal(t, time.Hour, options.GCInterval)
 	assert.Equal(t, 24*time.Hour, options.GCGracePeriod)
-	assert.Equal(t, 15*time.Minute, options.AuthTokenTTL)
-	assert.Equal(t, eegcodec.BestPolicyBalanced, options.ImportBestPolicy)
-	assert.Equal(t, eegcodec.BestPolicySmallest, options.CompactL2BestPolicy)
-	assert.Equal(t, 3, options.CompressionCandidateConcurrency)
+	serverOptions, err := ServerOptions(config.Default())
+	require.NoError(t, err)
+	assert.Equal(t, 15*time.Minute, serverOptions.AuthTokenTTL)
+	assert.Equal(t, eegcodec.BlockCodecBalanced, options.ImportBlockCodec)
+	assert.Equal(t, eegcodec.BlockCodecSmallest, options.CompactL2BlockCodec)
 }

@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
-	"github.com/eegdb/eegdb/pkg/quality"
+	domain "github.com/eegdb/eegdb-storage"
 )
 
 const (
@@ -41,7 +39,7 @@ func NewQualityService(studies StudyMetadataReader, operations QualityOperations
 func (s *qualityService) AddQualityAnnotationByOperator(ctx context.Context, annotation domain.QualityAnnotation, operator string) (domain.QualityAnnotation, error) {
 	annotation = domain.NormalizeQualityAnnotation(annotation)
 	if annotation.Source == domain.QualitySourceAuto {
-		return domain.QualityAnnotation{}, errdefs.InvalidArgument("automatic quality annotations are owned by detector scans")
+		return domain.QualityAnnotation{}, domain.InvalidArgument("automatic quality annotations are owned by detector scans")
 	}
 	if annotation.ReviewedBy == "" {
 		annotation.ReviewedBy = operator
@@ -50,6 +48,28 @@ func (s *qualityService) AddQualityAnnotationByOperator(ctx context.Context, ann
 		return domain.QualityAnnotation{}, err
 	}
 	return s.operations.AddQualityAnnotation(ctx, annotation)
+}
+
+func (s *qualityService) UpdateQualityAnnotationByOperator(ctx context.Context, annotation domain.QualityAnnotation, operator string) (domain.QualityAnnotation, error) {
+	annotation = domain.NormalizeQualityAnnotation(annotation)
+	annotation.ReviewedBy = operator
+	if annotation.ID <= 0 {
+		return domain.QualityAnnotation{}, domain.InvalidArgument("annotation ID is required")
+	}
+	if err := s.validateAnnotation(ctx, annotation); err != nil {
+		return domain.QualityAnnotation{}, err
+	}
+	return s.operations.UpdateQualityAnnotation(ctx, annotation)
+}
+
+func (s *qualityService) DeleteQualityAnnotation(ctx context.Context, studyID string, annotationID int64) error {
+	if annotationID <= 0 {
+		return domain.InvalidArgument("annotation ID is required")
+	}
+	if _, err := s.studies.GetStudyMetadata(ctx, studyID); err != nil {
+		return err
+	}
+	return s.operations.DeleteQualityAnnotation(ctx, studyID, annotationID)
 }
 
 func (s *qualityService) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
@@ -87,13 +107,13 @@ func (s *qualityService) QueryQualityOverview(ctx context.Context, filter domain
 	}, nil
 }
 
-func (s *qualityService) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+func (s *qualityService) ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
 	if _, err := s.studies.GetStudyMetadata(ctx, studyID); err != nil {
 		return domain.QualityScanReport{}, err
 	}
 	opts = opts.Normalize()
 	if err := opts.Validate(); err != nil {
-		return domain.QualityScanReport{}, errdefs.InvalidArgument(err.Error())
+		return domain.QualityScanReport{}, domain.InvalidArgument(err.Error())
 	}
 	return s.operations.ScanQuality(ctx, studyID, opts)
 }
@@ -104,7 +124,7 @@ func (s *qualityService) ReviewSignalQuality(ctx context.Context, request Signal
 		mode = QualityFilterAll
 	}
 	if !validQualityFilterMode(mode) {
-		return SignalQualityDecision{}, errdefs.InvalidArgument(
+		return SignalQualityDecision{}, domain.InvalidArgument(
 			"quality_filter must be one of: all, clean, exclude_bad, exclude_unusable",
 		)
 	}
@@ -125,7 +145,7 @@ func (s *qualityService) ReviewSignalQuality(ctx context.Context, request Signal
 
 func (s *qualityService) validateAnnotation(ctx context.Context, annotation domain.QualityAnnotation) error {
 	if err := domain.ValidateQualityAnnotation(annotation); err != nil {
-		return errdefs.InvalidArgument(err.Error())
+		return domain.InvalidArgument(err.Error())
 	}
 	study, err := s.studies.GetStudyMetadata(ctx, annotation.StudyID)
 	if err != nil {
@@ -133,18 +153,18 @@ func (s *qualityService) validateAnnotation(ctx context.Context, annotation doma
 	}
 	if annotation.ChannelID != nil {
 		if _, ok := FindChannel(study, *annotation.ChannelID); !ok {
-			return errdefs.NotFound("channel", fmt.Sprintf("%s/%d", annotation.StudyID, *annotation.ChannelID))
+			return domain.NotFound("channel", fmt.Sprintf("%s/%d", annotation.StudyID, *annotation.ChannelID))
 		}
 	}
 	if annotation.EndIndex != 0 && study.EndIndex != 0 && annotation.EndIndex > study.EndIndex {
-		return errdefs.InvalidArgument(fmt.Sprintf("quality end_index %d exceeds study end_index %d", annotation.EndIndex, study.EndIndex))
+		return domain.InvalidArgument(fmt.Sprintf("quality end_index %d exceeds study end_index %d", annotation.EndIndex, study.EndIndex))
 	}
 	return nil
 }
 
 func (s *qualityService) validateFilter(ctx context.Context, filter domain.QueryQualityFilter) error {
 	if err := domain.ValidateQualityFilter(filter); err != nil {
-		return errdefs.InvalidArgument(err.Error())
+		return domain.InvalidArgument(err.Error())
 	}
 	study, err := s.studies.GetStudyMetadata(ctx, filter.StudyID)
 	if err != nil {
@@ -152,7 +172,7 @@ func (s *qualityService) validateFilter(ctx context.Context, filter domain.Query
 	}
 	if filter.ChannelID != nil {
 		if _, ok := FindChannel(study, *filter.ChannelID); !ok {
-			return errdefs.NotFound("channel", fmt.Sprintf("%s/%d", filter.StudyID, *filter.ChannelID))
+			return domain.NotFound("channel", fmt.Sprintf("%s/%d", filter.StudyID, *filter.ChannelID))
 		}
 	}
 	return nil

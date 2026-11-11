@@ -12,14 +12,14 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/eegdb/eegdb/pkg/accountstore"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/stretchr/testify/require"
 )
 
 func newAccountService(t *testing.T, ttl time.Duration) *auth.AccountService {
 	t.Helper()
-	store, err := meta.NewAccountStore(t.TempDir())
+	store, err := accountstore.NewAccountStore(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	return auth.NewAccountService(store.UserRepository(), true, ttl)
@@ -41,7 +41,7 @@ func TestBootstrapAdminCreatesNamedAccountOnlyOnce(t *testing.T) {
 
 func TestGlobalAccountLoginAndDisable(t *testing.T) {
 	ctx := context.Background()
-	store, err := meta.NewAccountStore(t.TempDir())
+	store, err := accountstore.NewAccountStore(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	service := auth.NewAccountService(store.UserRepository(), true, time.Minute)
@@ -181,7 +181,7 @@ func TestDisabledAccountCanBeResetAndEnabled(t *testing.T) {
 
 func TestAccountSecurityOperationsAreAudited(t *testing.T) {
 	ctx := context.Background()
-	store, err := meta.NewAccountStore(t.TempDir())
+	store, err := accountstore.NewAccountStore(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	var output bytes.Buffer

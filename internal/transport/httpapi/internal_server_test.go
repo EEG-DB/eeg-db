@@ -8,12 +8,10 @@ import (
 	"testing"
 	"time"
 
+	db "github.com/eegdb/eegdb-storage"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/maintenance"
-	"github.com/eegdb/eegdb/pkg/quality"
 	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,12 +19,12 @@ import (
 
 type blockingAdminJobOperations struct{}
 
-func (blockingAdminJobOperations) CheckWithOptions(ctx context.Context, _ maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+func (blockingAdminJobOperations) CheckWithOptions(ctx context.Context, _ domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
 
-func (blockingAdminJobOperations) ScanQuality(ctx context.Context, _ string, _ quality.DetectorOptions) (domain.QualityScanReport, error) {
+func (blockingAdminJobOperations) ScanQuality(ctx context.Context, _ string, _ domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
 	<-ctx.Done()
 	return domain.QualityScanReport{}, ctx.Err()
 }

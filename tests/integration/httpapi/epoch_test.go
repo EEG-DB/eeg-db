@@ -6,8 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/quality"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -99,7 +98,7 @@ func TestAPIQueryEpochsRejectQualityArtifact(t *testing.T) {
 	require.NoError(t, server.Database.Events().AppendEvents(context.Background(), study.StudyID, []domain.Event{
 		{Type: domain.EventTypeStimulus, Onset: 100000, ChannelID: 0xFFFF, Code: "target", TrialID: "t1"},
 	}))
-	opts := quality.DefaultDetectorOptions()
+	opts := domain.DefaultQualityDetectorOptions()
 	opts.WindowSamples = 128
 	opts.FlatlineMinSamples = 64
 	_, err = server.Database.Quality().ScanQuality(context.Background(), study.StudyID, opts)

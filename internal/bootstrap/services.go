@@ -6,10 +6,8 @@ import (
 	"sync"
 	"time"
 
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/maintenance"
-	"github.com/eegdb/eegdb/pkg/quality"
 	"github.com/eegdb/eegdb/pkg/server"
 )
 
@@ -178,7 +176,7 @@ type databaseAdminOperations struct {
 	databaseID string
 }
 
-func (o *databaseAdminOperations) CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+func (o *databaseAdminOperations) CheckWithOptions(ctx context.Context, opts domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 	lease, err := o.databases.AcquireDatabase(o.databaseID)
 	if err != nil {
 		return nil, err
@@ -187,7 +185,7 @@ func (o *databaseAdminOperations) CheckWithOptions(ctx context.Context, opts mai
 	return lease.Database.Maintenance().CheckWithOptions(ctx, opts)
 }
 
-func (o *databaseAdminOperations) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+func (o *databaseAdminOperations) ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
 	lease, err := o.databases.AcquireDatabase(o.databaseID)
 	if err != nil {
 		return domain.QualityScanReport{}, err

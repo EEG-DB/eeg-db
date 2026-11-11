@@ -2,11 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	storageapi "github.com/eegdb/eegdb-storage"
 	"net/http"
 	"strings"
 
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/quality"
 )
 
 // listAdminJobs godoc
@@ -38,10 +38,10 @@ func (s *databaseScope) listAdminJobs(w http.ResponseWriter, _ *http.Request) {
 // @Router       /api/v1/databases/{databaseID}/admin/jobs [post]
 func (s *databaseScope) createAdminJob(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Type            string                  `json:"type"`
-		Quick           bool                    `json:"quick"`
-		StudyID         string                  `json:"study_id"`
-		DetectorOptions quality.DetectorOptions `json:"detector_options"`
+		Type            string                            `json:"type"`
+		Quick           bool                              `json:"quick"`
+		StudyID         string                            `json:"study_id"`
+		DetectorOptions storageapi.QualityDetectorOptions `json:"detector_options"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())

@@ -1,8 +1,8 @@
 package bootstrap
 
 import (
+	storageapi "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/idgen"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
@@ -30,5 +30,5 @@ func ApplyLogging(cfg config.Config) {
 // InitCluster configures process-wide identifiers that must be initialized
 // before opening the database.
 func InitCluster(cfg config.Config) error {
-	return idgen.InitIDGenerator(cfg.Cluster.SnowflakeNodeID)
+	return storageapi.InitStudyIDGenerator(cfg.Cluster.SnowflakeNodeID)
 }

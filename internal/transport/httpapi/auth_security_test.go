@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
+	db "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
 	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 
 func TestHTTPSGlobalAccountLoginAndPermissions(t *testing.T) {
 	var auditOutput bytes.Buffer
-	databaseServer, err := dbserver.Open(db.Options{
-		DataDir: t.TempDir(), AuthEnabled: true, AuthTokenTTL: time.Minute, AuditLogger: audit.NewLogger(&auditOutput),
+	databaseServer, err := dbserver.OpenWithOptions(db.Options{DataDir: t.TempDir()}, dbserver.ServerOptions{
+		AuthEnabled: true, AuthTokenTTL: time.Minute, AuditLogger: audit.NewLogger(&auditOutput),
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
@@ -197,7 +197,7 @@ func TestHTTPSGlobalAccountLoginAndPermissions(t *testing.T) {
 }
 
 func TestAccountManagementUnavailableWhenAuthenticationDisabled(t *testing.T) {
-	databaseServer, err := dbserver.Open(db.Options{DataDir: t.TempDir(), AuthEnabled: false})
+	databaseServer, err := dbserver.OpenWithOptions(db.Options{DataDir: t.TempDir()}, dbserver.ServerOptions{AuthEnabled: false})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })
 	server := NewHTTPServer(bootstrap.NewDatabaseServiceResolver(databaseServer), HTTPServerConfig{PprofEnabled: true}, nil)

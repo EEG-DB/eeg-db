@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	db "github.com/eegdb/eegdb-storage"
+	"github.com/eegdb/eegdb/pkg/accountstore"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/meta"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -109,7 +109,7 @@ func TestDatabaseLifecycleNotifications(t *testing.T) {
 
 func TestGlobalAccountsArePersistentAcrossDatabases(t *testing.T) {
 	root := t.TempDir()
-	srv, err := Open(db.Options{DataDir: root, AuthEnabled: true})
+	srv, err := OpenWithOptions(db.Options{DataDir: root}, ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 
 	accountAuth, err := srv.AccountAuth()
@@ -121,7 +121,7 @@ func TestGlobalAccountsArePersistentAcrossDatabases(t *testing.T) {
 	require.NotEqual(t, accountUser.ID, int64(0))
 	require.NoError(t, srv.Close())
 
-	reopened, err := Open(db.Options{DataDir: root, AuthEnabled: true})
+	reopened, err := OpenWithOptions(db.Options{DataDir: root}, ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, reopened.Close()) })
 	accountAuth, err = reopened.AccountAuth()
@@ -138,14 +138,14 @@ func TestGlobalAccountsArePersistentAcrossDatabases(t *testing.T) {
 
 func TestOpenMigratesLegacyProcessAccountsToGlobalStore(t *testing.T) {
 	root := t.TempDir()
-	legacyStore, err := meta.NewAccountStore(filepath.Join(root, "process"))
+	legacyStore, err := accountstore.NewAccountStore(filepath.Join(root, "process"))
 	require.NoError(t, err)
 	legacyAuth := auth.NewAccountService(legacyStore.UserRepository(), true, time.Minute)
 	_, err = legacyAuth.CreateUser(context.Background(), "legacy-admin", "legacy-admin-password", true)
 	require.NoError(t, err)
 	require.NoError(t, legacyStore.Close())
 
-	srv, err := Open(db.Options{DataDir: root, AuthEnabled: true})
+	srv, err := OpenWithOptions(db.Options{DataDir: root}, ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
 	accountAuth, err := srv.AccountAuth()
@@ -159,7 +159,7 @@ func TestOpenMigratesLegacyProcessAccountsToGlobalStore(t *testing.T) {
 }
 
 func TestDeleteDatabaseRemovesUserPermissions(t *testing.T) {
-	srv, err := Open(db.Options{DataDir: t.TempDir(), AuthEnabled: true})
+	srv, err := OpenWithOptions(db.Options{DataDir: t.TempDir()}, ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, srv.Close()) })
 	require.NoError(t, srv.CreateDatabase("lab"))

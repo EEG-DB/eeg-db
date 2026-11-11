@@ -81,7 +81,7 @@ not contain hand-written Protobuf wire encoders.
 `eegdb-codec` remains transport-neutral and does not contain this schema.
 Protobuf `BlockCodec` reserves zero for `UNSPECIFIED`; explicit enum values
 `1..5` map to the codec library's stable IDs `0..4`. `UNSPECIFIED` selects
-`BlockCodecBest`.
+`BlockCodecBalanced`.
 
 The generated Python binding is vendored at
 `eegdb_client/protocol/v1/protocol_pb2.py` in the sibling Python client

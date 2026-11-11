@@ -10,16 +10,10 @@ EEGDB 当前已具备单节点存储、HTTP/Protobuf TCP API、事件与 Trial �
 
 ### 中文说明
 
-近期重点是完善实时采样率漂移检测、补齐 Python 侧更多 EEG/BIDS 格式适配和可恢复导入导出，并继续增强基于统一 Event/Quality 模型的伪迹检测。
+近期重点是补齐 Python 侧更多 EEG/BIDS 格式适配和可恢复导入导出，并在有标注的真实数据集上继续验证伪迹检测阈值。
 
-- Detect declared-versus-observed sample-rate drift during realtime uploads and
-  expose warnings through metrics and performance logs.
-- Add Python reader adapters for BrainVision, XDF/LSL, EEGLAB, and BIDS EEG;
-  EDF/BDF, FIF/MNE, and Curry/CDT uploads are already supported.
-- Add resumable BIDS dataset import and selected-study export in the Python
-  client. Keep directory parsing outside the Go server.
-- Extend artifact detection and quality summaries using the canonical event
-  and quality models.
+- Validate and tune the int16 artifact detector against labeled recordings;
+  extend supported sample types when their thresholds are validated.
 
 ## Later
 

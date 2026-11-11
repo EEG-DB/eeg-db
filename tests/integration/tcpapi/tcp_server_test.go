@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
+	db "github.com/eegdb/eegdb-storage"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/assert"
@@ -312,9 +312,9 @@ func startProtobufServerWithConfig(t *testing.T, config tcpapi.TCPServerConfig) 
 
 func startAuthenticatedProtobufServer(t *testing.T) (*db.Database, net.Conn, *tcpapi.ProtobufFrameReader) {
 	t.Helper()
-	databaseServer, err := dbserver.Open(db.Options{
-		DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024, AuthEnabled: true,
-	})
+	databaseServer, err := dbserver.OpenWithOptions(db.Options{
+		DataDir: t.TempDir(), MemTableSize: 64 * 1024 * 1024,
+	}, dbserver.ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = databaseServer.Close() })
 	lease, err := databaseServer.AcquireDatabase("default")

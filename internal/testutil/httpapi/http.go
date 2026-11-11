@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
+	db "github.com/eegdb/eegdb-storage"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
-	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
@@ -73,13 +73,11 @@ func newHTTPHarness(t testing.TB, cfg httpapi.HTTPServerConfig, accessLogger *sl
 	})
 	require.NoError(t, err)
 
-	databaseServer, err := server.Open(db.Options{
+	databaseServer, err := server.OpenWithOptions(db.Options{
 		DataDir:      dataDir,
 		MemTableSize: 64 * 1024 * 1024,
 		AuditLogger:  logFiles.AuditLogger(),
-		AuthEnabled:  authEnabled,
-		AuthTokenTTL: time.Minute,
-	})
+	}, server.ServerOptions{AuthEnabled: authEnabled, AuthTokenTTL: time.Minute, AuditLogger: logFiles.AuditLogger()})
 	require.NoError(t, err)
 	adminToken := ""
 	if authEnabled {

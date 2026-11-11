@@ -3,12 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
-
-	"github.com/eegdb/eegdb/pkg/maintenance"
+	storageapi "github.com/eegdb/eegdb-storage"
 )
 
 type checkCommandService interface {
-	Check(ctx context.Context) (*maintenance.CheckResult, error)
+	Check(ctx context.Context) (*storageapi.IntegrityCheckResult, error)
 }
 
 func runCheck(ctx context.Context, service checkCommandService) (bool, error) {

@@ -7,10 +7,9 @@ import (
 	"strconv"
 	"strings"
 
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/quality"
 )
 
 const maxQualityScoreRanges = 10000
@@ -88,9 +87,62 @@ func (s *databaseScope) handleAddQualityAnnotation(w http.ResponseWriter, r *htt
 	writeJSON(w, http.StatusCreated, stored)
 }
 
+// @Summary Update a quality annotation
+// @Tags quality
+// @Accept json
+// @Produce json
+// @Param databaseID path string true "Database ID"
+// @Param studyID path string true "Study ID"
+// @Param annotationID path int true "Annotation ID"
+// @Param annotation body domain.QualityAnnotation true "Updated annotation"
+// @Success 200 {object} domain.QualityAnnotation
+// @Router /api/v1/databases/{databaseID}/studies/{studyID}/quality/{annotationID} [patch]
+func (s *databaseScope) handleUpdateQualityAnnotation(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("annotationID"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid annotation ID")
+		return
+	}
+	var annotation domain.QualityAnnotation
+	if err := json.NewDecoder(r.Body).Decode(&annotation); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		return
+	}
+	annotation.ID, annotation.StudyID = id, r.PathValue("studyID")
+	stored, err := s.services.UpdateQualityAnnotationByOperator(r.Context(), annotation, requestOperator(r))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	s.auditRequest(r, audit.ActionUpdateQuality, annotation.StudyID, map[string]interface{}{"id": id})
+	writeJSON(w, http.StatusOK, stored)
+}
+
+// @Summary Delete a quality annotation
+// @Tags quality
+// @Param databaseID path string true "Database ID"
+// @Param studyID path string true "Study ID"
+// @Param annotationID path int true "Annotation ID"
+// @Success 200 {object} map[string]interface{}
+// @Router /api/v1/databases/{databaseID}/studies/{studyID}/quality/{annotationID} [delete]
+func (s *databaseScope) handleDeleteQualityAnnotation(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("annotationID"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid annotation ID")
+		return
+	}
+	studyID := r.PathValue("studyID")
+	if err := s.services.DeleteQualityAnnotation(r.Context(), studyID, id); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	s.auditRequest(r, audit.ActionDeleteQuality, studyID, map[string]interface{}{"id": id})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"status": "deleted", "id": id})
+}
+
 // handleQualityScan runs the built-in detector with optional JSON thresholds.
 //
-// Request body is decoded directly into quality.DetectorOptions, then normalized
+// Request body is decoded directly into domain.QualityDetectorOptions, then normalized
 // and validated before Database work starts. This makes the scan response reproducible:
 // report.detector_options is the exact option set used by db.ScanQuality.
 // @Summary      Scan study quality
@@ -100,7 +152,7 @@ func (s *databaseScope) handleAddQualityAnnotation(w http.ResponseWriter, r *htt
 // @Produce      json
 // @Param        studyID path   string                   true   "Study ID"
 // @Param        async   query  bool                     false  "Submit as an asynchronous job"
-// @Param        options body   quality.DetectorOptions  false  "Detector thresholds"
+// @Param        options body   domain.QualityDetectorOptions  false  "Detector thresholds"
 // @Success      200  {object}  domain.QualityScanReport
 // @Success      202  {object}  application.AdminJob
 // @Failure      400  {object}  map[string]string
@@ -112,7 +164,7 @@ func (s *databaseScope) handleQualityScan(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "study_id is required")
 		return
 	}
-	var opts quality.DetectorOptions
+	var opts domain.QualityDetectorOptions
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())

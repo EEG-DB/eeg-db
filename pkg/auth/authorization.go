@@ -1,14 +1,7 @@
 package auth
 
-import "fmt"
-
-// Role defines API access level.
-type Role string
-
-const (
-	RoleRead  Role = "read"
-	RoleWrite Role = "write"
-	RoleAdmin Role = "admin"
+import (
+	"fmt"
 )
 
 // Permission is a protocol-independent access requirement.

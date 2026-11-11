@@ -1,10 +1,9 @@
 package httpapi
 
 import (
+	storageapi "github.com/eegdb/eegdb-storage"
 	"net/http"
 	"strings"
-
-	"github.com/eegdb/eegdb/pkg/maintenance"
 )
 
 // handleAdminCheck runs a read-only integrity check.
@@ -14,9 +13,9 @@ import (
 // @Produce      json
 // @Param        quick  query  bool  false  "Skip expensive checksum verification"
 // @Param        async  query  bool  false  "Submit as an asynchronous job"
-// @Success      200  {object}  maintenance.CheckResult
+// @Success      200  {object}  storageapi.IntegrityCheckResult
 // @Success      202  {object}  application.AdminJob
-// @Failure      409  {object}  maintenance.CheckResult
+// @Failure      409  {object}  storageapi.IntegrityCheckResult
 // @Param        databaseID  path  string  true  "Database ID"
 // @Router       /api/v1/databases/{databaseID}/admin/check [get]
 func (s *databaseScope) handleAdminCheck(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +27,7 @@ func (s *databaseScope) handleAdminCheck(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	result, err := s.services.CheckWithOptions(r.Context(), maintenance.CheckOptions{Quick: quickMode})
+	result, err := s.services.CheckWithOptions(r.Context(), storageapi.IntegrityCheckOptions{Quick: quickMode})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

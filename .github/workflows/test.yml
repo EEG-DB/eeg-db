@@ -2,9 +2,15 @@ name: Test
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "feature/**"
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -41,6 +47,14 @@ jobs:
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
 
+      - name: Enforce storage module-root dependency boundary
+        working-directory: eegdb
+        run: |
+          if rg -n 'github\.com/eegdb/eegdb-storage/pkg/' --glob '*.go' .; then
+            echo "EEGDB must consume eegdb-storage through its module-root API" >&2
+            exit 1
+          fi
+
       - name: Generate test fixtures
         working-directory: eegdb
         env:
@@ -74,8 +88,8 @@ jobs:
       - name: Python protocol interoperability tests
         working-directory: eegdb_client_py
         run: |
-          python -m pip install numpy protobuf pytest
-          python -m pytest -q tests/test_tcp_protobuf.py tests/test_codec_local.py
+          python -m pip install -e '.[dev]'
+          python -m pytest -q
 
       - name: Verify Swagger output is current
         working-directory: eegdb
@@ -100,6 +114,10 @@ jobs:
         env:
           CGO_ENABLED: '1'
         run: go build ./cmd/eegdb
+
+      - name: Python client end-to-end workflows
+        working-directory: eegdb
+        run: ./scripts/e2e_uploader.sh all
 
       - name: Coverage summary and threshold
         working-directory: eegdb

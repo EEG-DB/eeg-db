@@ -87,7 +87,9 @@ const (
 	BlockCodec_BLOCK_CODEC_ZSTD        BlockCodec = 2
 	BlockCodec_BLOCK_CODEC_FLAC        BlockCodec = 3
 	BlockCodec_BLOCK_CODEC_WAVPACK     BlockCodec = 4
-	BlockCodec_BLOCK_CODEC_BEST        BlockCodec = 5
+	BlockCodec_BLOCK_CODEC_FAST        BlockCodec = 5
+	BlockCodec_BLOCK_CODEC_BALANCED    BlockCodec = 6
+	BlockCodec_BLOCK_CODEC_SMALLEST    BlockCodec = 7
 )
 
 // Enum value maps for BlockCodec.
@@ -98,7 +100,9 @@ var (
 		2: "BLOCK_CODEC_ZSTD",
 		3: "BLOCK_CODEC_FLAC",
 		4: "BLOCK_CODEC_WAVPACK",
-		5: "BLOCK_CODEC_BEST",
+		5: "BLOCK_CODEC_FAST",
+		6: "BLOCK_CODEC_BALANCED",
+		7: "BLOCK_CODEC_SMALLEST",
 	}
 	BlockCodec_value = map[string]int32{
 		"BLOCK_CODEC_UNSPECIFIED": 0,
@@ -106,7 +110,9 @@ var (
 		"BLOCK_CODEC_ZSTD":        2,
 		"BLOCK_CODEC_FLAC":        3,
 		"BLOCK_CODEC_WAVPACK":     4,
-		"BLOCK_CODEC_BEST":        5,
+		"BLOCK_CODEC_FAST":        5,
+		"BLOCK_CODEC_BALANCED":    6,
+		"BLOCK_CODEC_SMALLEST":    7,
 	}
 )
 
@@ -4133,7 +4139,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x0fDATA_TYPE_INT24\x10\x02\x12\x15\n" +
 	"\x11DATA_TYPE_FLOAT32\x10\x03\x12\x15\n" +
 	"\x11DATA_TYPE_FLOAT64\x10\x04\x12\x13\n" +
-	"\x0fDATA_TYPE_INT64\x10\x05*\x99\x01\n" +
+	"\x0fDATA_TYPE_INT64\x10\x05*\xcd\x01\n" +
 	"\n" +
 	"BlockCodec\x12\x1b\n" +
 	"\x17BLOCK_CODEC_UNSPECIFIED\x10\x00\x12\x13\n" +
@@ -4141,7 +4147,9 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x10BLOCK_CODEC_ZSTD\x10\x02\x12\x14\n" +
 	"\x10BLOCK_CODEC_FLAC\x10\x03\x12\x17\n" +
 	"\x13BLOCK_CODEC_WAVPACK\x10\x04\x12\x14\n" +
-	"\x10BLOCK_CODEC_BEST\x10\x05*\xae\x02\n" +
+	"\x10BLOCK_CODEC_FAST\x10\x05\x12\x18\n" +
+	"\x14BLOCK_CODEC_BALANCED\x10\x06\x12\x18\n" +
+	"\x14BLOCK_CODEC_SMALLEST\x10\a*\xae\x02\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18ERROR_CODE_INVALID_FRAME\x10\x01\x12\x1e\n" +

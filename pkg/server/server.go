@@ -9,10 +9,12 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
+	db "github.com/eegdb/eegdb-storage"
+	"github.com/eegdb/eegdb/pkg/accountstore"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
-	"github.com/eegdb/eegdb/pkg/meta"
 )
 
 const (
@@ -60,7 +62,7 @@ type Server struct {
 	defaultName string
 	catalog     *catalog
 	accountAuth *auth.AccountService
-	accountMeta *meta.AccountStore
+	accountMeta *accountstore.AccountStore
 
 	mu        sync.Mutex
 	cond      *sync.Cond
@@ -75,11 +77,23 @@ type Server struct {
 	nextLifecycleListener uint64
 }
 
+// ServerOptions configures account authentication and its server-owned audit sink.
+type ServerOptions struct {
+	AuthEnabled  bool
+	AuthTokenTTL time.Duration
+	AuditLogger  *audit.Logger
+}
+
 // Open opens the server catalog and the default database instance.
 func Open(opts db.Options) (*Server, error) {
+	return OpenWithOptions(opts, ServerOptions{AuditLogger: opts.AuditLogger})
+}
+
+// OpenWithOptions opens the server with database and server-specific options.
+func OpenWithOptions(opts db.Options, serverOpts ServerOptions) (*Server, error) {
 	rootDir := strings.TrimSpace(opts.DataDir)
 	if rootDir == "" {
-		rootDir = db.DefaultOptions().DataDir
+		rootDir = db.DefaultDatabaseOptions().DataDir
 	}
 	catalog, err := openCatalog(rootDir)
 	if err != nil {
@@ -89,7 +103,7 @@ func Open(opts db.Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	accountMeta, err := meta.NewAccountStore(accountDir)
+	accountMeta, err := accountstore.NewAccountStore(accountDir)
 	if err != nil {
 		return nil, fmt.Errorf("open global account metadata: %w", err)
 	}
@@ -98,13 +112,13 @@ func Open(opts db.Options) (*Server, error) {
 		template:           opts,
 		defaultName:        defaultDatabaseName,
 		catalog:            catalog,
-		accountAuth:        auth.NewAccountService(accountMeta.UserRepository(), opts.AuthEnabled, opts.AuthTokenTTL),
+		accountAuth:        auth.NewAccountService(accountMeta.UserRepository(), serverOpts.AuthEnabled, serverOpts.AuthTokenTTL),
 		accountMeta:        accountMeta,
 		registry:           make(map[string]*registryEntry),
 		closeDone:          make(chan struct{}),
 		lifecycleListeners: make(map[uint64]func(DatabaseLifecycleEvent)),
 	}
-	s.accountAuth.SetAuditLogger(opts.AuditLogger)
+	s.accountAuth.SetAuditLogger(serverOpts.AuditLogger)
 	s.cond = sync.NewCond(&s.mu)
 	exists, err := catalog.Exists(defaultDatabaseName)
 	if err != nil {
@@ -448,7 +462,7 @@ func (s *Server) openDatabaseAt(name, dbDir string) (*db.Database, error) {
 			opts.ColdStorage.LocalDir = filepath.Join(dbDir, "cold")
 		}
 	}
-	database, err := db.Open(opts)
+	database, err := db.OpenDatabase(opts)
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", name, err)
 	}

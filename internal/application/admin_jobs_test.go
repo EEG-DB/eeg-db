@@ -7,31 +7,29 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/maintenance"
-	"github.com/eegdb/eegdb/pkg/quality"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type adminJobOperationsStub struct {
-	check func(context.Context, maintenance.CheckOptions) (*maintenance.CheckResult, error)
-	scan  func(context.Context, string, quality.DetectorOptions) (domain.QualityScanReport, error)
+	check func(context.Context, domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error)
+	scan  func(context.Context, string, domain.QualityDetectorOptions) (domain.QualityScanReport, error)
 }
 
-func (s adminJobOperationsStub) CheckWithOptions(ctx context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+func (s adminJobOperationsStub) CheckWithOptions(ctx context.Context, opts domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 	return s.check(ctx, opts)
 }
 
-func (s adminJobOperationsStub) ScanQuality(ctx context.Context, studyID string, opts quality.DetectorOptions) (domain.QualityScanReport, error) {
+func (s adminJobOperationsStub) ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
 	return s.scan(ctx, studyID, opts)
 }
 
 func TestAdminJobServiceCompletesCheck(t *testing.T) {
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(_ context.Context, opts maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+		check: func(_ context.Context, opts domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 			assert.True(t, opts.Quick)
-			return &maintenance.CheckResult{OK: true}, nil
+			return &domain.IntegrityCheckResult{OK: true}, nil
 		},
 		scan: unexpectedQualityScan(t),
 	})
@@ -47,13 +45,13 @@ func TestAdminJobServiceCompletesCheck(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, float64(1), job.Progress)
 	require.NotNil(t, job.Result)
-	assert.Equal(t, &maintenance.CheckResult{OK: true}, job.Result.Check)
+	assert.Equal(t, &domain.IntegrityCheckResult{OK: true}, job.Result.Check)
 }
 
 func TestAdminJobServiceCancelsRunningWork(t *testing.T) {
 	started := make(chan struct{})
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(ctx context.Context, _ maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+		check: func(ctx context.Context, _ domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 			close(started)
 			<-ctx.Done()
 			return nil, ctx.Err()
@@ -75,7 +73,7 @@ func TestAdminJobServiceCancelsRunningWork(t *testing.T) {
 
 func TestAdminJobServiceReportsFailureAndCloses(t *testing.T) {
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(context.Context, maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+		check: func(context.Context, domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 			return nil, errors.New("check failed")
 		},
 		scan: unexpectedQualityScan(t),
@@ -101,7 +99,7 @@ func TestAdminJobServiceBoundsConcurrentWork(t *testing.T) {
 	var running atomic.Int32
 	var maximum atomic.Int32
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(context.Context, maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+		check: func(context.Context, domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 			current := running.Add(1)
 			defer running.Add(-1)
 			for {
@@ -112,7 +110,7 @@ func TestAdminJobServiceBoundsConcurrentWork(t *testing.T) {
 			}
 			started <- struct{}{}
 			<-release
-			return &maintenance.CheckResult{OK: true}, nil
+			return &domain.IntegrityCheckResult{OK: true}, nil
 		},
 		scan: unexpectedQualityScan(t),
 	})
@@ -146,7 +144,7 @@ func TestAdminJobServiceCloseWaitsForCanceledWorker(t *testing.T) {
 	started := make(chan struct{})
 	stopped := make(chan struct{})
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(ctx context.Context, _ maintenance.CheckOptions) (*maintenance.CheckResult, error) {
+		check: func(ctx context.Context, _ domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 			close(started)
 			<-ctx.Done()
 			close(stopped)
@@ -167,8 +165,8 @@ func TestAdminJobServiceCloseWaitsForCanceledWorker(t *testing.T) {
 
 func TestAdminJobServicePrunesOldTerminalJobs(t *testing.T) {
 	service := NewAdminJobService(adminJobOperationsStub{
-		check: func(context.Context, maintenance.CheckOptions) (*maintenance.CheckResult, error) {
-			return &maintenance.CheckResult{OK: true}, nil
+		check: func(context.Context, domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
+			return &domain.IntegrityCheckResult{OK: true}, nil
 		},
 		scan: unexpectedQualityScan(t),
 	})
@@ -196,9 +194,9 @@ func TestAdminJobServicePrunesOldTerminalJobs(t *testing.T) {
 	assert.Len(t, service.List(), 2)
 }
 
-func unexpectedQualityScan(t *testing.T) func(context.Context, string, quality.DetectorOptions) (domain.QualityScanReport, error) {
+func unexpectedQualityScan(t *testing.T) func(context.Context, string, domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
 	t.Helper()
-	return func(context.Context, string, quality.DetectorOptions) (domain.QualityScanReport, error) {
+	return func(context.Context, string, domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
 		t.Fatal("unexpected quality scan")
 		return domain.QualityScanReport{}, nil
 	}

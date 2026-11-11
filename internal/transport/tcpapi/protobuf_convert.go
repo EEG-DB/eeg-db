@@ -7,8 +7,8 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	domain "github.com/eegdb/eegdb-storage"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 func channelToProto(channel domain.ChannelDef) *protocolv1.ChannelDefinition {
@@ -249,7 +249,7 @@ func dataTypeFromProto(dataType protocolv1.DataType) (uint8, error) {
 
 func blockCodecFromProto(codec protocolv1.BlockCodec) (eegcodec.BlockCodec, error) {
 	if codec == protocolv1.BlockCodec_BLOCK_CODEC_UNSPECIFIED {
-		return eegcodec.BlockCodecBest, nil
+		return eegcodec.BlockCodecBalanced, nil
 	}
 	value := eegcodec.BlockCodec(int(codec) - 1)
 	if !eegcodec.ValidBlockCodec(value) {

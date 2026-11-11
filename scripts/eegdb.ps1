@@ -17,7 +17,7 @@ $MainPkg = "./cmd/eegdb"
 $ExeExt = if ($IsWindows -or $env:OS -eq "Windows_NT") { ".exe" } else { "" }
 $Binary = Join-Path $BuildDir ($BinaryName + $ExeExt)
 $SwagPkg = "github.com/swaggo/swag/cmd/swag@v1.16.6"
-$SwagDirs = "cmd/eegdb,internal/transport/httpapi,internal/application,pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query"
+$SwagDirs = "cmd/eegdb,internal/transport/httpapi,internal/application"
 $PythonClientDir = if ($env:PYTHON_CLIENT_DIR) { $env:PYTHON_CLIENT_DIR } else { Join-Path $Root "..\eegdb_client_py" }
 
 function Require-Go {
@@ -37,7 +37,7 @@ function Get-VersionString {
 function Invoke-Swagger {
     Require-Go
     Write-Host ">> swag init (docs/)"
-    & go run $SwagPkg init -g main.go -d $SwagDirs -o docs --parseInternal
+    & go run $SwagPkg init -g main.go -d $SwagDirs -o docs --parseInternal --parseDependency
     if ($LASTEXITCODE -ne 0) {
         throw "Swagger generation failed"
     }
@@ -117,13 +117,16 @@ function Invoke-Package {
     $name = "eegdb-$ver-$goos-$goarch"
     $pkgDir = Join-Path $DistDir $name
     New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+    $thirdPartyDir = Join-Path $pkgDir "THIRD_PARTY_LICENSES"
+    New-Item -ItemType Directory -Force -Path $thirdPartyDir | Out-Null
 
     Copy-Item -Force $Binary $pkgDir
-    foreach ($file in @("README.md", "API.md", "config.example.yaml")) {
+    foreach ($file in @("README.md", "API.md", "config.example.yaml", "LICENSE", "NOTICE")) {
         if (Test-Path $file) {
             Copy-Item -Force $file $pkgDir
         }
     }
+    Copy-Item -Force "THIRD_PARTY_LICENSES/WAVPACK-LICENSE" $thirdPartyDir
 
     $runPs1 = Join-Path $pkgDir "run-server.ps1"
     $exeName = Split-Path -Leaf $Binary

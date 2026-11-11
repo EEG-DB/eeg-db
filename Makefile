@@ -20,8 +20,8 @@ endif
 
 # swag version should match github.com/swaggo/swag in go.mod
 SWAG_PKG := github.com/swaggo/swag/cmd/swag@v1.16.6
-SWAG_DIRS := cmd/eegdb,internal/transport/httpapi,internal/application,pkg/domain,pkg/db,pkg/maintenance,pkg/quality,pkg/query
-SWAG_INIT := go run $(SWAG_PKG) init -g main.go -d $(SWAG_DIRS) -o docs --parseInternal
+SWAG_DIRS := cmd/eegdb,internal/transport/httpapi,internal/application
+SWAG_INIT := go run $(SWAG_PKG) init -g main.go -d $(SWAG_DIRS) -o docs --parseInternal --parseDependency
 
 # Default target
 all: build
@@ -166,20 +166,16 @@ package-uploader: $(PACKAGE_UPLOADER_TARGET)
 package-uploader-windows:
 	$(PS) -File ../eegdb_client_py/scripts/build_windows.ps1
 
-# Run benchmarks
+# Storage benchmarks belong to the standalone eegdb-storage repository.
 bench:
-ifeq ($(OS),Windows_NT)
-	$(PS) -Command "$$env:CGO_ENABLED='1'; go test -bench=. -benchmem ./pkg/sstable ./pkg/db"
-else
-	CGO_ENABLED=1 go test -bench=. -benchmem ./pkg/sstable ./pkg/db
-endif
+	@echo "run storage benchmarks from the eegdb-storage checkout: go test -bench=. -benchmem ./internal/sstable ./internal/db"
 
 bench-compression:
 	@echo "usage: go run ./cmd/compare-compression /path/to/recording.edf"
 
 # Run fuzzing (short)
 fuzz:
-	go test -fuzz=FuzzSSTable -fuzztime=1m ./pkg/sstable/
+	@echo "run SSTable fuzzing from the eegdb-storage checkout: go test -fuzz=FuzzSSTable -fuzztime=1m ./internal/sstable/"
 
 # Clean build artifacts
 clean:

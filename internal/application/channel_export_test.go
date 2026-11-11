@@ -5,9 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
-	"github.com/eegdb/eegdb/pkg/query"
+	domain "github.com/eegdb/eegdb-storage"
 )
 
 type channelExportStudyStub struct {
@@ -29,8 +27,8 @@ func (s *channelExportSignalStub) QuerySignal(_ context.Context, request SignalQ
 }
 
 func TestChannelExportDefaultsToStudyEndAndDelegatesTypedQuery(t *testing.T) {
-	signals := &channelExportSignalStub{result: SignalQueryResult{ChannelResult: query.ChannelResult{
-		ChannelID: 2, SampleCount: 2, DataType: "float64", Samples: query.Float64Values([]float64{1.5, 2.5}),
+	signals := &channelExportSignalStub{result: SignalQueryResult{ChannelResult: domain.ChannelResult{
+		ChannelID: 2, SampleCount: 2, DataType: "float64", Samples: domain.Float64Values([]float64{1.5, 2.5}),
 	}}}
 	service := NewChannelExportService(
 		channelExportStudyStub{study: &domain.StudyMetadata{StudyID: "study-1", EndIndex: 12}},
@@ -65,7 +63,7 @@ func TestChannelExportRejectsLimitBeforeReadingSamples(t *testing.T) {
 	_, err := service.QueryChannelExport(context.Background(), ChannelExportQuery{
 		StudyID: "study-1", ChannelID: 2, MaxSamples: 10,
 	})
-	if !errors.Is(err, errdefs.ErrLimitExceeded) {
+	if !errors.Is(err, domain.ErrLimitExceeded) {
 		t.Fatalf("error = %v, want limit exceeded", err)
 	}
 	if len(signals.requests) != 0 {

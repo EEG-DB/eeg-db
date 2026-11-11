@@ -773,8 +773,8 @@ info:
   description: EEG Database HTTP REST API - Specialized time-series database for EEG
     data
   license:
-    name: PolyForm Noncommercial License 1.0.0
-    url: https://polyformproject.org/licenses/noncommercial/1.0.0/
+    name: Apache License 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
   termsOfService: http://swagger.io/terms/
   title: EEGDB API
   version: v1
@@ -1872,6 +1872,45 @@ paths:
       summary: Append study events
       tags:
       - events
+    put:
+      consumes:
+      - application/json
+      description: Atomically replace all normalized events attached to a study; an
+        empty list clears them
+      parameters:
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Complete replacement event list
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.eventsWriteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Replace study events
+      tags:
+      - events
   /api/v1/databases/{databaseID}/studies/{studyID}/export:
     post:
       consumes:
@@ -2116,6 +2155,68 @@ paths:
               type: string
             type: object
       summary: Add a quality annotation
+      tags:
+      - quality
+  /api/v1/databases/{databaseID}/studies/{studyID}/quality/{annotationID}:
+    delete:
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation ID
+        in: path
+        name: annotationID
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: Delete a quality annotation
+      tags:
+      - quality
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation ID
+        in: path
+        name: annotationID
+        required: true
+        type: integer
+      - description: Updated annotation
+        in: body
+        name: annotation
+        required: true
+        schema:
+          $ref: '#/definitions/domain.QualityAnnotation'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.QualityAnnotation'
+      summary: Update a quality annotation
       tags:
       - quality
   /api/v1/databases/{databaseID}/studies/{studyID}/quality/scan:

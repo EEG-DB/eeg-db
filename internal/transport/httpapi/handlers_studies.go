@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 // CreateStudyRequest represents the request body for creating a study.

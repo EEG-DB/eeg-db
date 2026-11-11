@@ -4,13 +4,11 @@
 
 EEGDB 是一个面向 EEG 脑电数据的专用时序数据库。它以 Study 为中心组织元数据、密集多通道信号、事件和 EDF/BDF 导入数据，并使用针对科研工作负载设计的 SSTable 存储引擎。
 
-本项目目前以“源码可见、非商业使用”的方式发布，适合科研、教育、个人学习和其他非商业场景。
+它适合需要集中管理多通道记录、事件和实验元数据，并通过 API 或 Python 工具进行查询与分析的科研团队。当前版本以单机部署为主；如果需要多节点高可用或分布式扩展，请先查看[路线图](docs/ROADMAP.md)，确认能力符合需求。
 
-## 授权
+## 许可证
 
-EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版权持有人另行授予商业许可，不允许商业使用。
-
-注意：这是一个非商业 source-available 许可证，不是 OSI 认可的开源许可证。
+EEGDB 使用 [Apache License 2.0](LICENSE)（SPDX：`Apache-2.0`）。这是 OSI 认可的开源许可证。再分发时请保留许可证和适用的版权声明；修改过的文件应注明变更。
 
 ## 功能概览
 
@@ -29,7 +27,6 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 单机科研数据库主路径已经实现，事件、Trial、Epoch、ERP、PSD / 频段能量和质量分析 API
 均已提供。剩余路线图见 [docs/ROADMAP.md](docs/ROADMAP.md)：
 
-- 实时上传采样率漂移检测
 - Python EEG 格式与 BIDS 数据集适配器
 - 更长期的分布式 / 企业级能力
 
@@ -42,13 +39,18 @@ EEGDB 使用 [PolyForm Noncommercial License 1.0.0](LICENSE) 授权。未经版�
 
 WavPack C headers 现在由 `github.com/eegdb/eegdb-codec` 模块随 codec 源码提供。
 
+项目由四个独立仓库组成：[服务端](https://github.com/eegdb/eegdb)、[嵌入式存储库](https://github.com/eegdb/eegdb-storage)、[编解码库](https://github.com/eegdb/eegdb-codec)和 [Python 网络客户端](https://github.com/eegdb/eegdb_client_py)。服务端以版本化 Go module 使用 storage 和 codec；Python、.NET 开发者可以独立使用 storage，无需运行 EEGDB 服务。
+
 ## 快速开始
 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
+openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 365 -subj /CN=localhost
 ./bin/eegdb serve --config eegdb.yaml
 ```
+
+此证书仅用于本机试用。访问本机 HTTPS API 时，可在 `curl` 命令中添加 `--cacert ./tls.crt`；部署到其他机器时应配置受客户端信任的证书，并相应设置 `server.tls_cert_file` 和 `server.tls_key_file`。
 
 首次在交互式终端启动时，EEGDB 会在监听端口前主动提示设置全局管理员用户名、密码和确认密码，密码不会回显。
 
@@ -73,7 +75,7 @@ cp config.example.yaml eegdb.yaml
 从 codec 仓库构建可选的 Python read codec，用于本地解压：
 
 ```bash
-git clone git@github.com:eegdb/eegdb-codec.git
+git clone https://github.com/eegdb/eegdb-codec.git
 cd eegdb-codec
 make codec-wheel
 python -m pip install dist/python/eegdb_codec-*.whl
@@ -193,21 +195,25 @@ curl -X POST https://localhost:8080/api/v1/databases/default/studies/STUDY_ID/fl
 ## Python 工具
 
 Python 客户端现在收敛到了同级仓库
-[`../eegdb_client_py`](../eegdb_client_py)，其中包含：
+[eegdb_client_py](https://github.com/eegdb/eegdb_client_py)，其中包含：
 
 - `eegdb_client/`：桌面 GUI 和 TCP 上传/下载 CLI
 - `examples/http_api_demo.py`：HTTP client helper，支持上传、查询、下载、NumPy 转换和 EDF 重建
 - `examples/pytorch_chunk_dataset.py`：PyTorch 滑窗数据集示例
 
-安装可选 Python 依赖：
+克隆 Python 客户端仓库并按其 README 安装可选依赖：
 
 ```bash
-pip install -r ../eegdb_client_py/requirements.txt
+git clone https://github.com/eegdb/eegdb_client_py.git
+cd eegdb_client_py
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-PyTorch 用户可以参考 [../eegdb_client_py/examples/pytorch_chunk_dataset.py](../eegdb_client_py/examples/pytorch_chunk_dataset.py)。
+PyTorch 用户可以参考 [pytorch_chunk_dataset.py](https://github.com/eegdb/eegdb_client_py/blob/main/examples/pytorch_chunk_dataset.py)。
 
-通过 TCP 下载并写出本地科研格式：
+单独克隆 Python 客户端仓库并按其 README 安装依赖后，可通过 TCP 下载并写出本地科研格式：
 
 ```bash
 python -m eegdb_client --host 127.0.0.1 download STUDY_ID \
@@ -279,8 +285,8 @@ ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/auth
 curl https://localhost:8080/health
 curl --cacert ./tls.crt https://localhost:8080/metrics -H "Authorization: Bearer $ACCESS_TOKEN"
 ./bin/eegdb check --config eegdb.yaml
-curl "https://localhost:8080/api/v1/admin/check?async=1&quick=1"
-curl -X POST "https://localhost:8080/api/v1/admin/jobs" \
+curl --cacert ./tls.crt "https://localhost:8080/api/v1/databases/default/admin/check?async=1&quick=1"
+curl --cacert ./tls.crt -X POST "https://localhost:8080/api/v1/databases/default/admin/jobs" \
   -H "Content-Type: application/json" \
   -d '{"type":"quality_scan","study_id":"STUDY_ID","detector_options":{"window_samples":512}}'
 ```
@@ -288,7 +294,7 @@ curl -X POST "https://localhost:8080/api/v1/admin/jobs" \
 手动 compaction：
 
 ```bash
-curl -X POST "https://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
+curl --cacert ./tls.crt -X POST "https://localhost:8080/api/v1/databases/default/admin/compact?study_id=STUDY_ID"
 ```
 
 备份与恢复：
@@ -306,33 +312,31 @@ curl -X POST "https://localhost:8080/api/v1/admin/compact?study_id=STUDY_ID"
 package main
 
 import (
-	"log"
+    "context"
+    "log"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/db"
+    storage "github.com/eegdb/eegdb-storage"
 )
 
 func main() {
-	d, err := db.Open(db.DefaultOptions())
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer d.Close()
+    ctx := context.Background()
+    store, err := storage.Open("./recording-db")
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer store.Close()
 
-	study, err := d.ImportEDF("/path/to/recording.edf", domain.StudyAttrs{
-		Lab:      "NeuroLab",
-		Paradigm: "RestingState",
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	samples, err := d.QueryChannelByIndex(study.StudyID, 0, 0, 1024)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	log.Printf("read %d samples", len(samples))
+    study, err := store.ImportEDF(ctx, "/path/to/recording.edf", storage.StudyAttrs{
+        Lab: "NeuroLab", Paradigm: "RestingState",
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
+    samples, err := store.ReadInt16ByIndex(ctx, study.StudyID, 0, 0, 1024)
+    if err != nil {
+        log.Fatal(err)
+    }
+    log.Printf("read %d samples", len(samples))
 }
 ```
 
@@ -356,28 +360,30 @@ Study metadata + attributes + channel definitions
 ## 仓库结构
 
 ```text
-cmd/eegdb/                 CLI 和服务端入口
-cmd/compare-compression/   EDF 压缩对比工具
-cmd/inspect-edb/           SSTable 检查工具
-docs/                      生成的 Swagger/OpenAPI 文档
-internal/application/      transport-neutral use-case interfaces and DTOs
-internal/transport/httpapi/           HTTP API handlers and middleware
-internal/transport/tcpapi/            TCP 二进制协议服务端
-pkg/auth/                  账户、密码哈希、短期会话与权限
-pkg/coldstorage/           local/S3 冷分层后端
-pkg/domain/                共享领域类型、ID、转换 helper
-pkg/logging/               日志运行时、性能指标和文件输出
-github.com/eegdb/eegdb-codec
-                           信号、事件、block、有损、FLAC/WavPack codec
-pkg/db/                    public DB API、导入导出、compaction、GC
-pkg/engine/                WAL、MemTable、ring buffer、compaction engine
-pkg/ingest/                EDF/BDF 导入导出和校验
-pkg/meta/                  SQLite 元数据、索引、事件索引、Schema 初始化
-pkg/query/                 降采样和查询 helper
-pkg/sstable/               SSTable reader/writer、bloom、bundle decoding
-../eegdb_client_py/        Python GUI/CLI client、HTTP demo、PyTorch 示例
-scripts/                   构建、打包、vendor、E2E 脚本
-testdata/                  生成或示例测试 fixture
+cmd/eegdb/                      CLI 和服务端入口
+cmd/compare-compression/        EDF 压缩对比工具
+cmd/compare-lossy/              有损压缩对比工具
+cmd/inspect-edb/                只读 EDB 检查工具
+cmd/gentestfixtures/            EDF/BDF 测试数据生成器
+docs/                           Swagger/OpenAPI 与架构文档
+internal/application/           与传输协议无关的用例和 DTO
+internal/bootstrap/             服务端依赖组装
+internal/transport/httpapi/     HTTP API、中间件、指标和鉴权 handler
+internal/transport/tcpapi/      TCP 二进制协议服务端
+internal/testutil/              服务端测试辅助工具和 fixture
+pkg/accountstore/               全局账户持久化
+pkg/audit/                      服务端与账户审计词汇
+pkg/auth/                       账户、密码哈希、会话和权限
+pkg/config/                     服务端配置与校验
+pkg/ipallow/                    网络允许列表解析
+pkg/logging/                    进程日志和输出生命周期
+pkg/requestctx/                 请求关联信息
+pkg/server/                     数据库目录和服务端生命周期
+github.com/eegdb/eegdb-storage  嵌入式 Store API 和服务端集成 facade
+github.com/eegdb/eegdb-codec    信号、事件、block、有损、FLAC/WavPack codec
+../eegdb_client_py/             Python GUI/CLI、HTTP 示例和 PyTorch 示例
+scripts/                        构建、打包、vendor 和 E2E 脚本
+testdata/                       生成或示例测试 fixture
 ```
 
 ## 开发

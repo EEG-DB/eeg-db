@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
-	edffixture "github.com/eegdb/eegdb/internal/testfixture/edf"
-	"github.com/eegdb/eegdb/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
+	edffixture "github.com/eegdb/eegdb/internal/testutil/edf"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

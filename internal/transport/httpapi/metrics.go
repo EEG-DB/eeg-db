@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/domain"
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 

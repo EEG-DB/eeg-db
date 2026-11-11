@@ -10,10 +10,10 @@ import (
 	"strings"
 	"syscall"
 
+	db "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/server"
 
@@ -29,8 +29,8 @@ import (
 // @contact.url    https://github.com/eegdb/eegdb
 // @contact.email  support@eegdb.dev
 
-// @license.name  PolyForm Noncommercial License 1.0.0
-// @license.url   https://polyformproject.org/licenses/noncommercial/1.0.0/
+// @license.name  Apache License 2.0
+// @license.url   https://www.apache.org/licenses/LICENSE-2.0.html
 
 // @host      localhost:8080
 // @BasePath  /

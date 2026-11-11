@@ -7,9 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/query"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,8 +60,8 @@ func (s *queryCommandStub) GetStudyMetadata(context.Context, string) (*domain.St
 
 func (s *queryCommandStub) QuerySignal(_ context.Context, request application.SignalQuery) (application.SignalQueryResult, error) {
 	s.request = request
-	return application.SignalQueryResult{ChannelResult: query.ChannelResult{
-		ChannelID: 7, SampleCount: 3, DataType: "int24", Samples: query.Int24Values([]int32{1, 2, 3}),
+	return application.SignalQueryResult{ChannelResult: domain.ChannelResult{
+		ChannelID: 7, SampleCount: 3, DataType: "int24", Samples: domain.Int24Values([]int32{1, 2, 3}),
 	}}, nil
 }
 

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	domain "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/domain"
 )
 
 const maxImportEDFUploadBytes int64 = 2 << 30 // 2 GiB

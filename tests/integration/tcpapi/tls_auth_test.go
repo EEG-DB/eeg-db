@@ -16,19 +16,19 @@ import (
 	"testing"
 	"time"
 
+	db "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/db"
 	dbserver "github.com/eegdb/eegdb/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 
 func TestTLSTCPGlobalAccountAuthorization(t *testing.T) {
 	certFile, keyFile, roots := writeTestCertificate(t)
-	databaseServer, err := dbserver.Open(db.Options{
-		DataDir: t.TempDir(), AuthEnabled: true, AuthTokenTTL: time.Minute,
+	databaseServer, err := dbserver.OpenWithOptions(db.Options{DataDir: t.TempDir()}, dbserver.ServerOptions{
+		AuthEnabled: true, AuthTokenTTL: time.Minute,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, databaseServer.Close()) })

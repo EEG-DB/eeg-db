@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/query"
+	domain "github.com/eegdb/eegdb-storage"
 )
 
 // PSDParams contains transport-independent Welch PSD options.
@@ -22,11 +21,11 @@ type PSDParams struct {
 
 // PSDChannel contains the analysis result for one channel.
 type PSDChannel struct {
-	ChannelID   uint16          `json:"channel_id"`
-	SampleCount int             `json:"sample_count"`
-	Unit        string          `json:"unit"`
-	DataType    string          `json:"data_type"`
-	PSD         query.PSDResult `json:"psd"`
+	ChannelID   uint16           `json:"channel_id"`
+	SampleCount int              `json:"sample_count"`
+	Unit        string           `json:"unit"`
+	DataType    string           `json:"data_type"`
+	PSD         domain.PSDResult `json:"psd"`
 }
 
 // ComputePSDChannels loads aligned samples and computes one Welch result per channel.
@@ -59,7 +58,7 @@ func ComputePSDChannels(ctx context.Context, signals MultiSignalQueryService, st
 			return nil, fmt.Errorf("at least two samples are required")
 		}
 		ch, _ := FindChannel(study, result.ChannelID)
-		psd, err := query.WelchPSD(values, ch.SampleRate, params.WindowSec, params.Overlap, params.FMin, params.FMax)
+		psd, err := domain.WelchPSD(values, ch.SampleRate, params.WindowSec, params.Overlap, params.FMin, params.FMax)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +125,7 @@ func OverlappingArtifacts(artifacts []domain.Event, startUS, endUS int64) []doma
 }
 
 // ChannelSamplesAsFloat64 copies supported sample representations to float64.
-func ChannelSamplesAsFloat64(result query.ChannelResult) ([]float64, error) {
+func ChannelSamplesAsFloat64(result domain.ChannelResult) ([]float64, error) {
 	switch {
 	case result.Samples.Float64 != nil:
 		return append([]float64(nil), result.Samples.Float64...), nil

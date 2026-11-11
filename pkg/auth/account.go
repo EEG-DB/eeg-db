@@ -16,42 +16,8 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// UserRecord is a human account. PasswordHash is deliberately never exposed.
-type UserRecord struct {
-	ID           int64                `json:"id"`
-	Username     string               `json:"username"`
-	IsAdmin      bool                 `json:"is_admin"`
-	Permissions  []DatabasePermission `json:"permissions,omitempty"`
-	CreatedAt    time.Time            `json:"created_at"`
-	DisabledAt   *time.Time           `json:"disabled_at,omitempty"`
-	Role         Role                 `json:"-"`
-	TokenVersion int                  `json:"-"`
-	SessionID    string               `json:"-"`
-}
-
-// DatabasePermission grants one global user read or write access to a database.
-type DatabasePermission struct {
-	DatabaseID string `json:"database_id"`
-	Permission Role   `json:"permission"`
-}
-
-// SessionRecord describes one independently revocable login session.
-type SessionRecord struct {
-	ID        string     `json:"id"`
-	UserID    int64      `json:"user_id"`
-	CreatedAt time.Time  `json:"created_at"`
-	ExpiresAt time.Time  `json:"expires_at"`
-	RevokedAt *time.Time `json:"revoked_at,omitempty"`
-}
-
 var (
-	ErrUserNotFound               = errors.New("user not found")
-	ErrDatabasePermissionNotFound = errors.New("database permission not found")
-	ErrSessionNotFound            = errors.New("session not found")
-	ErrLastAdministrator          = errors.New("cannot remove the last administrator")
-	ErrAlreadyExists              = errors.New("already exists")
-	ErrInvalidInput               = errors.New("invalid account input")
-	dummyPasswordHash             = encodedPasswordHash("invalid-password-placeholder", make([]byte, 16))
+	dummyPasswordHash = encodedPasswordHash("invalid-password-placeholder", make([]byte, 16))
 )
 
 // UserRepository persists global user accounts and the signing key for

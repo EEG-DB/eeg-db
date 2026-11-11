@@ -6,9 +6,9 @@ import (
 	"io"
 	"path/filepath"
 
+	db "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/bootstrap"
 	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/db"
 	"github.com/eegdb/eegdb/pkg/logging"
 	"github.com/eegdb/eegdb/pkg/server"
 )
@@ -36,8 +36,12 @@ func withCommandServer(cfg config.Config, logFiles *logging.Manager, action func
 	opts.GCInterval = 0
 	opts.CompactionInterval = 0
 	opts.AuditLogger = logFiles.AuditLogger()
-
-	serverInstance, err := server.Open(opts)
+	serverOpts, err := bootstrap.ServerOptions(cfg)
+	if err != nil {
+		return err
+	}
+	serverOpts.AuditLogger = logFiles.AuditLogger()
+	serverInstance, err := server.OpenWithOptions(opts, serverOpts)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}

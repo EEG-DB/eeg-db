@@ -9,17 +9,17 @@ study-centered metadata, dense multi-channel signal data, events, and EDF/BDF
 imports in an SSTable-based storage engine designed for neuroscience research
 workloads.
 
-The project is currently source-available for research, education, personal,
-and other non-commercial use.
+EEGDB is intended for research teams that need to organize multi-channel
+recordings, events, and study metadata, then query them through APIs or Python
+tools. The current release focuses on single-node deployments. Check the
+[roadmap](docs/ROADMAP.md) if you need multi-node high availability or
+distributed scaling.
 
 ## License
 
-EEGDB is licensed under the
-[PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use is not
-permitted without a separate commercial license from the copyright holder.
-
-This is a non-commercial source-available license, not an OSI-approved open
-source license.
+EEGDB uses [Apache License 2.0](LICENSE) (SPDX: `Apache-2.0`), an OSI-approved
+open-source license. Redistributions must retain the license and applicable
+copyright notices; modified files must carry notices describing the changes.
 
 ## What It Does
 
@@ -49,7 +49,6 @@ The single-node research database path is implemented. Event, trial, epoch,
 ERP, PSD / band-power, and quality-analysis APIs are available. Remaining
 tracked work lives in [docs/ROADMAP.md](docs/ROADMAP.md):
 
-- Sampling-rate drift detection for live uploads
 - Python EEG format and BIDS dataset adapters
 - Longer-term distributed / enterprise work
 
@@ -63,13 +62,27 @@ tracked work lives in [docs/ROADMAP.md](docs/ROADMAP.md):
 Fresh clones also need WavPack C headers under
 the `github.com/eegdb/eegdb-codec` module, which vendors the required WavPack C headers.
 
+The project is split across four repositories: the
+[server](https://github.com/eegdb/eegdb),
+[embedded storage library](https://github.com/eegdb/eegdb-storage),
+[codec library](https://github.com/eegdb/eegdb-codec), and
+[Python network client](https://github.com/eegdb/eegdb_client_py). The server
+resolves storage and codec as versioned Go modules. Python and .NET developers
+can use the embedded storage project without running this server.
+
 ## Quick Start
 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
+openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 365 -subj /CN=localhost
 ./bin/eegdb serve --config eegdb.yaml
 ```
+
+This certificate is for local evaluation only. Add `--cacert ./tls.crt` to
+`curl` commands when calling the local HTTPS API. For other machines, configure
+a certificate trusted by clients and set `server.tls_cert_file` and
+`server.tls_key_file` accordingly.
 
 On the first interactive start, EEGDB prompts for the initial global
 administrator username and a non-echoed password before opening any listener.
@@ -111,7 +124,7 @@ The helper script exposes the same workflow:
 Build the optional Python read codec from the codec repository for local decode:
 
 ```bash
-git clone git@github.com:eegdb/eegdb-codec.git
+git clone https://github.com/eegdb/eegdb-codec.git
 cd eegdb-codec
 make codec-wheel
 python -m pip install dist/python/eegdb_codec-*.whl
@@ -232,24 +245,31 @@ locally and stream converted channel data to the server.
 
 ## Python Tools
 
-The Python client now lives in the sibling repository
-[`../eegdb_client_py`](../eegdb_client_py), which includes:
+The Python client lives in the separate
+[eegdb_client_py repository](https://github.com/eegdb/eegdb_client_py), which includes:
 
 - `eegdb_client/`: desktop GUI plus TCP upload/download CLI
 - `examples/http_api_demo.py`: HTTP client helpers for upload, query, download,
   NumPy conversion, and EDF reconstruction
 - `examples/pytorch_chunk_dataset.py`: PyTorch sliding-window dataset example
 
-Install optional Python dependencies from:
+Clone the client repository and install its optional dependencies as described
+in its README:
 
 ```bash
-pip install -r ../eegdb_client_py/requirements.txt
+git clone https://github.com/eegdb/eegdb_client_py.git
+cd eegdb_client_py
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
 PyTorch users can start from
-[../eegdb_client_py/examples/pytorch_chunk_dataset.py](../eegdb_client_py/examples/pytorch_chunk_dataset.py).
+[pytorch_chunk_dataset.py](https://github.com/eegdb/eegdb_client_py/blob/main/examples/pytorch_chunk_dataset.py).
 
-Download over TCP and write local research formats:
+After cloning the Python client repository separately and installing its
+dependencies as described in its README, download over TCP and write local
+research formats:
 
 ```bash
 python -m eegdb_client --host 127.0.0.1 download STUDY_ID \
@@ -377,33 +397,31 @@ resolve the Database from `--database`, then `EEGDB_DATABASE`, then `default`.
 package main
 
 import (
-	"log"
+    "context"
+    "log"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/db"
+    storage "github.com/eegdb/eegdb-storage"
 )
 
 func main() {
-	d, err := db.Open(db.DefaultOptions())
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer d.Close()
+    ctx := context.Background()
+    store, err := storage.Open("./recording-db")
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer store.Close()
 
-	study, err := d.ImportEDF("/path/to/recording.edf", domain.StudyAttrs{
-		Lab:      "NeuroLab",
-		Paradigm: "RestingState",
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	samples, err := d.QueryChannelByIndex(study.StudyID, 0, 0, 1024)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	log.Printf("read %d samples", len(samples))
+    study, err := store.ImportEDF(ctx, "/path/to/recording.edf", storage.StudyAttrs{
+        Lab: "NeuroLab", Paradigm: "RestingState",
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
+    samples, err := store.ReadInt16ByIndex(ctx, study.StudyID, 0, 0, 1024)
+    if err != nil {
+        log.Fatal(err)
+    }
+    log.Printf("read %d samples", len(samples))
 }
 ```
 
@@ -428,30 +446,30 @@ storage and pulled back on read.
 ## Repository Layout
 
 ```text
-cmd/eegdb/                 CLI and server entry point
-cmd/compare-compression/   EDF compression comparison tool
-cmd/inspect-edb/           SSTable inspection tool
-docs/                      generated Swagger/OpenAPI docs
-internal/application/      transport-neutral use-case interfaces and DTOs
-internal/transport/httpapi/           HTTP API, middleware, metrics, auth handlers
-internal/transport/tcpapi/            TCP binary protocol server
-pkg/auth/                  accounts, password hashing, sessions, permissions
-pkg/coldstorage/           local/S3 cold-tier backends
-pkg/domain/                shared EEG domain types and conversions
-pkg/idgen/                 process-wide study ID generation
-pkg/requestctx/            request correlation context helpers
-pkg/logging/               logging runtime, performance metrics, and file outputs
-github.com/eegdb/eegdb-codec
-                           signal, event, block, lossy, FLAC/WavPack codecs
-pkg/db/                    storage lifecycle and database operations
-pkg/engine/                WAL, MemTable, ring buffer, compaction engine
-pkg/ingest/                EDF/BDF import/export and validation
-pkg/meta/                  SQLite metadata, indexes, event index, schema initialization
-pkg/query/                 downsampling and query helpers
-pkg/sstable/               SSTable reader/writer, bloom, bundle decoding
-../eegdb_client_py/        Python GUI/CLI client, HTTP demo, PyTorch example
-scripts/                   build, packaging, vendor, and E2E scripts
-testdata/                  generated and sample test fixtures
+cmd/eegdb/                      CLI and server entry point
+cmd/compare-compression/        EDF compression comparison tool
+cmd/compare-lossy/              lossy-compression comparison tool
+cmd/inspect-edb/                read-only EDB inspection tool
+cmd/gentestfixtures/            generated EDF/BDF test data
+docs/                           Swagger/OpenAPI and architecture docs
+internal/application/           transport-neutral use cases and DTOs
+internal/bootstrap/             server dependency composition
+internal/transport/httpapi/     HTTP API, middleware, metrics, auth handlers
+internal/transport/tcpapi/      TCP binary protocol server
+internal/testutil/              server-side test helpers and fixtures
+pkg/accountstore/               global account persistence
+pkg/audit/                      server and account audit vocabulary
+pkg/auth/                       accounts, password hashing, sessions, permissions
+pkg/config/                     server configuration and validation
+pkg/ipallow/                    network allow-list parsing
+pkg/logging/                    process logging and output lifecycle
+pkg/requestctx/                 request correlation context helpers
+pkg/server/                     database catalog and server lifecycle
+github.com/eegdb/eegdb-storage  embedded Store API and server integration facade
+github.com/eegdb/eegdb-codec    signal, event, block, lossy, FLAC/WavPack codecs
+../eegdb_client_py/             Python GUI/CLI client, HTTP demo, PyTorch example
+scripts/                        build, packaging, vendor, and E2E scripts
+testdata/                       generated and sample test fixtures
 ```
 
 ## Development
@@ -464,6 +482,18 @@ make coverage      # coverage.out and coverage.html
 make fmt
 make vet
 ```
+
+Run an EDF/BDF compression comparison:
+
+```bash
+go run ./cmd/compare-compression -auto-block recording-1.edf recording-2.edf
+```
+
+Every completed run writes a timestamped Excel workbook under
+`benchmark-results/`. Use `-report path/to/result.xlsx` to choose the output
+path. One invocation produces one workbook for all supplied files. It contains
+numeric compression and timing metrics, an input manifest, and a normalized
+per-file, per-mode algorithm distribution.
 
 End-to-end uploader tests:
 

@@ -6,8 +6,8 @@ import (
 	"time"
 
 	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
+	domain "github.com/eegdb/eegdb-storage"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -89,8 +89,10 @@ func TestProtobufBlockCodecMapping(t *testing.T) {
 		{protocolv1.BlockCodec_BLOCK_CODEC_ZSTD, eegcodec.BlockCodecZstd},
 		{protocolv1.BlockCodec_BLOCK_CODEC_FLAC, eegcodec.BlockCodecFLAC},
 		{protocolv1.BlockCodec_BLOCK_CODEC_WAVPACK, eegcodec.BlockCodecWavPack},
-		{protocolv1.BlockCodec_BLOCK_CODEC_BEST, eegcodec.BlockCodecBest},
-		{protocolv1.BlockCodec_BLOCK_CODEC_UNSPECIFIED, eegcodec.BlockCodecBest},
+		{protocolv1.BlockCodec_BLOCK_CODEC_FAST, eegcodec.BlockCodecFast},
+		{protocolv1.BlockCodec_BLOCK_CODEC_BALANCED, eegcodec.BlockCodecBalanced},
+		{protocolv1.BlockCodec_BLOCK_CODEC_SMALLEST, eegcodec.BlockCodecSmallest},
+		{protocolv1.BlockCodec_BLOCK_CODEC_UNSPECIFIED, eegcodec.BlockCodecBalanced},
 	}
 	for _, test := range tests {
 		got, err := blockCodecFromProto(test.wire)

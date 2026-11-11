@@ -25,7 +25,11 @@ print(free(), free())
 SERVER_PID=""
 PY="${ROOT}/../eegdb_client_py"
 export PYTHONPATH="${PY}"
-PYTHON=python3
+if [[ -x "${PY}/.venv/bin/python" ]]; then
+  PYTHON="${PY}/.venv/bin/python"
+else
+  PYTHON=python3
+fi
 
 cleanup() {
   if [[ -n "${SERVER_PID}" ]] && kill -0 "${SERVER_PID}" 2>/dev/null; then
@@ -53,6 +57,9 @@ fi
 
 echo "Starting EEGDB server (HTTP ${HTTP_PORT}, TCP ${TCP_PORT})..."
 CONFIG_YAML="${DATA_DIR}/eegdb.yaml"
+openssl req -x509 -newkey rsa:2048 -nodes \
+  -keyout "${DATA_DIR}/tls.key" -out "${DATA_DIR}/tls.crt" \
+  -days 1 -subj /CN=localhost >/dev/null 2>&1
 cat >"${CONFIG_YAML}" <<EOF
 server:
   http_enabled: true
@@ -61,6 +68,8 @@ server:
   tcp_port: ${TCP_PORT}
   read_timeout: 30s
   write_timeout: 30s
+  tls_cert_file: ${DATA_DIR}/tls.crt
+  tls_key_file: ${DATA_DIR}/tls.key
 storage:
   data_dir: ${DATA_DIR}/db
   flush_interval: 0
@@ -68,6 +77,10 @@ storage:
 gc:
   interval: 0
   grace_period: 24h
+auth:
+  enabled: false
+query:
+  max_samples: 1000000
 cluster:
   snowflake_node_id: 1
 logging:
@@ -80,7 +93,7 @@ SERVER_PID=$!
 
 ready=0
 for _ in $(seq 1 60); do
-  if curl -sf "http://127.0.0.1:${HTTP_PORT}/health" >/dev/null 2>&1 \
+  if curl -skf "https://127.0.0.1:${HTTP_PORT}/health" >/dev/null 2>&1 \
      && ${PYTHON} -c "import socket; socket.create_connection(('127.0.0.1',${TCP_PORT}),1).close()" 2>/dev/null; then
     ready=1
     break
@@ -99,11 +112,13 @@ run_edf_e2e() {
   echo "=== EDF round-trip ==="
   echo "Uploading ${src}..."
   local study_id
-  study_id=$(${PYTHON} -m eegdb_client --host 127.0.0.1 --tcp-port "${TCP_PORT}" upload \
+  study_id=$(${PYTHON} -m eegdb_client --host 127.0.0.1 --port "${TCP_PORT}" \
+    --http-url "https://127.0.0.1:${HTTP_PORT}" --insecure-skip-tls-verify upload \
     --lab e2e --paradigm edf-roundtrip --device test-edf \
     "${src}")
   echo "Study ID: ${study_id}"
-  ${PYTHON} -m eegdb_client --host 127.0.0.1 --tcp-port "${TCP_PORT}" download \
+  ${PYTHON} -m eegdb_client --host 127.0.0.1 --port "${TCP_PORT}" \
+    --http-url "https://127.0.0.1:${HTTP_PORT}" --insecure-skip-tls-verify download \
     "${study_id}" -o "${out}" -f edf
   ${PYTHON} - <<PY
 import pyedflib
@@ -120,19 +135,132 @@ finally:
     src.close()
     dst.close()
 PY
+  run_analysis_e2e "${study_id}"
+  run_resume_e2e "${src}"
+}
+
+run_analysis_e2e() {
+  local study_id="$1"
+  echo "=== HTTP analysis and quality ==="
+  ${PYTHON} - "${HTTP_PORT}" "${study_id}" <<'PY'
+import sys
+from eegdb_client import EEGDBQueryClient
+from eegdb_client.analysis import EEGDBTrials
+
+port, study_id = int(sys.argv[1]), sys.argv[2]
+client = EEGDBQueryClient(
+    f"https://127.0.0.1:{port}", database="default", tls_verify=False
+)
+study_ids = client.list_studies().get("study_ids", [])
+assert study_id in study_ids
+study = client.get_study(study_id)
+channel_id = int(study["channels"][0]["channel_id"])
+end = min(512, int(study.get("num_samples") or study.get("end_index") or 512))
+signal = client.query_channel(study_id, channel_id, idx_start=0, idx_end=end)
+assert signal["sample_count"] == end
+chunks = list(client.iter_signal_chunks(
+    study_id, [channel_id], start=0, end=end, chunk_samples=127, physical=False
+))
+assert sum(chunk.data.shape[1] for chunk in chunks) == end
+
+annotation = client.add_quality_annotation(study_id, {
+    "channel_id": channel_id,
+    "start_index": 10,
+    "end_index": 20,
+    "type": "unknown_artifact",
+    "severity": "warning",
+    "source": "manual",
+    "confidence": 1.0,
+})
+assert annotation["type"] == "unknown_artifact"
+quality = client.query_quality(study_id, channel=channel_id)
+assert quality["count"] >= 1
+scores = client.quality_scores(study_id, channels=[channel_id], range_samples=128)
+assert scores["study"]["score"] >= 0
+psd = client.query_psd(
+    study_id, channels=[channel_id], idx_start=0, idx_end=end
+)
+assert psd["channels"][0]["psd"]["freqs"]
+events = client.query_events(study_id).get("events", [])
+if events:
+    trials = EEGDBTrials.from_server(client, study_id)
+    assert len(trials) >= 0
+print("OK: HTTP query, chunks, PSD, and quality annotation")
+PY
+}
+
+run_resume_e2e() {
+  local src="$1"
+  echo "=== Interrupted upload resume ==="
+  ${PYTHON} - "${TCP_PORT}" "${HTTP_PORT}" "${src}" "${DATA_DIR}/resume.json" <<'PY'
+import sys
+from eegdb_client.readers import load_source_file
+from eegdb_client.transport.tcp_client import EEGDBTCPClient
+from eegdb_client.upload import upload_source_file
+
+tcp_port, http_port = int(sys.argv[1]), int(sys.argv[2])
+source_path, checkpoint = sys.argv[3], sys.argv[4]
+
+def client():
+    return EEGDBTCPClient(
+        "127.0.0.1", tcp_port, database="default",
+        http_url=f"https://127.0.0.1:{http_port}", tls_verify=False,
+    )
+
+class Interrupted:
+    def __init__(self, inner):
+        self.inner = inner
+        self.writes = 0
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+    def write_batch(self, *args, **kwargs):
+        self.writes += 1
+        if self.writes == 3:
+            raise ConnectionError("intentional e2e interruption")
+        return self.inner.write_batch(*args, **kwargs)
+
+first = client()
+first.connect()
+try:
+    upload_source_file(
+        Interrupted(first), load_source_file(source_path), batch_seconds=0.25,
+        checkpoint_path=checkpoint,
+    )
+except ConnectionError:
+    pass
+else:
+    raise AssertionError("upload did not reach the interruption")
+finally:
+    first.close()
+
+second = client()
+second.connect()
+try:
+    study_id = upload_source_file(
+        second, load_source_file(source_path), batch_seconds=0.25,
+        checkpoint_path=checkpoint,
+    )
+    study = second.get_study(study_id)
+    assert int(study["num_samples"]) > 0
+finally:
+    second.close()
+print("OK: interrupted upload resumed into the same Study")
+PY
 }
 
 run_fif_e2e() {
   local src="${ROOT}/testdata/sample_eeg.fif"
-  local out="${DATA_DIR}/roundtrip.fif"
+  local out="${DATA_DIR}/roundtrip_eeg.fif"
   echo "=== FIF round-trip ==="
   echo "Uploading ${src}..."
   local study_id
-  study_id=$(${PYTHON} -m eegdb_client --host 127.0.0.1 --tcp-port "${TCP_PORT}" upload \
+  study_id=$(${PYTHON} -m eegdb_client --host 127.0.0.1 --port "${TCP_PORT}" \
+    --http-url "https://127.0.0.1:${HTTP_PORT}" --insecure-skip-tls-verify upload \
     --lab e2e --paradigm fif-roundtrip --device test-fif \
     "${src}")
   echo "Study ID: ${study_id}"
-  ${PYTHON} -m eegdb_client --host 127.0.0.1 --tcp-port "${TCP_PORT}" download \
+  ${PYTHON} -m eegdb_client --host 127.0.0.1 --port "${TCP_PORT}" \
+    --http-url "https://127.0.0.1:${HTTP_PORT}" --insecure-skip-tls-verify download \
     "${study_id}" -o "${out}" -f fif
   ${PYTHON} - <<PY
 import mne

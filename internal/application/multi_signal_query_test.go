@@ -5,9 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/domain"
-	"github.com/eegdb/eegdb/pkg/errdefs"
-	"github.com/eegdb/eegdb/pkg/query"
+	domain "github.com/eegdb/eegdb-storage"
 )
 
 type multiSignalQueryStub struct {
@@ -22,8 +20,8 @@ func (s *multiSignalQueryStub) QuerySignal(_ context.Context, request SignalQuer
 
 func TestMultiSignalQueryUsesSingleChannelPolicyForEveryType(t *testing.T) {
 	signals := &multiSignalQueryStub{results: map[uint16]SignalQueryResult{
-		1: {ChannelResult: query.ChannelResult{ChannelID: 1, DataType: "float32", SampleCount: 2, Samples: query.Float32Values([]float32{1, 2})}},
-		2: {ChannelResult: query.ChannelResult{ChannelID: 2, DataType: "int64", SampleCount: 2, Samples: query.Int64Values([]int64{3, 4})}},
+		1: {ChannelResult: domain.ChannelResult{ChannelID: 1, DataType: "float32", SampleCount: 2, Samples: domain.Float32Values([]float32{1, 2})}},
+		2: {ChannelResult: domain.ChannelResult{ChannelID: 2, DataType: "int64", SampleCount: 2, Samples: domain.Int64Values([]int64{3, 4})}},
 	}}
 	service := NewMultiSignalQueryService(
 		channelExportStudyStub{study: &domain.StudyMetadata{StudyID: "study", EndIndex: 12}},
@@ -56,7 +54,7 @@ func TestMultiSignalQueryEnforcesLimitBeforeReads(t *testing.T) {
 	_, err := service.QuerySignals(context.Background(), MultiSignalQuery{
 		StudyID: "study", ChannelIDs: []uint16{1, 2}, MaxSamples: 10,
 	})
-	if !errors.Is(err, errdefs.ErrLimitExceeded) {
+	if !errors.Is(err, domain.ErrLimitExceeded) {
 		t.Fatalf("error = %v, want limit exceeded", err)
 	}
 	if len(signals.requests) != 0 {
