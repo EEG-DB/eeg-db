@@ -89,10 +89,7 @@ Study (study_id)
 ```mermaid
 flowchart TD
     A[实时/API/TCP 连续样本] --> V[校验 Study、Channel 和 DataType]
-    V --> R{启用 int16 Ring Buffer?}
-    R -- 是 --> RB[按固定窗口对齐多通道]
-    R -- 否 --> W[先追加 WAL]
-    RB --> W
+    V --> W[先追加 WAL]
     W --> M[写入 active MemTable]
     M --> Q{容量、定时、显式 Flush 或关闭?}
     Q -- 否 --> M
@@ -130,18 +127,7 @@ EDF/BDF 导入从“按时间块编码”处接入：它直接生成 L0 SSTable�
 
 写入前会读取 Study 的通道定义，检查通道是否存在，并保证写入 `DataType` 与 `ChannelDef.DataType` 一致。连续 typed batch 还会校验切片类型和长度。
 
-### 3.2 可选 Ring Buffer
-
-`ring_buffer_window_ms > 0` 时，`int16` 连续数据先进入按 Study 管理的 ring buffer：
-
-- 窗口样本数由时间窗口和 512 Hz 基准换算；
-- 如果已登记 Study 通道，只有所有预期通道都覆盖完整窗口时才向下游释放；
-- 释放顺序按 `channel_id` 排序，所有通道使用相同窗口起点；
-- 显式 Flush 时会排空未满窗口。
-
-它的作用是把多通道实时到达的数据整理为对齐窗口，从而提高后续跨通道 bundle 压缩的机会。Ring Buffer 自身不持久化；数据只有被释放到下游后才写 WAL。因此启用后，尚未形成完整窗口的数据仍只在内存中。
-
-### 3.3 WAL：先记录，再修改 MemTable
+### 3.2 WAL：先记录，再修改 MemTable
 
 下游按以下顺序执行：
 
@@ -161,7 +147,7 @@ WAL 目录和文件形态为：
 
 数据库启动时读取所有 Study 的 WAL，只回放 `Sequence > checkpoint` 的合法记录；CRC 错误记录会被跳过。回放数据重新进入 MemTable，达到容量阈值时可以再次 Flush。
 
-### 3.4 MemTable：按 Study、通道和类型组织
+### 3.3 MemTable：按 Study、通道和类型组织
 
 每个 Study 默认维护 2 个 MemTable：1 个 active MemTable 接收写入，最多 1 个 immutable MemTable 等待或正在刷盘。`memtable_count` 可以增加总数，但不得小于 2。单个 MemTable 内部有两类容器：
 
@@ -190,14 +176,13 @@ Flush 可由以下条件触发：
 
 处理次序刻意保证可恢复性：
 
-1. 若启用了 Ring Buffer，先将其待处理数据排入 WAL 和 MemTable；
-2. 获取 Study 的 Channel Manifest；
-3. 按通道采样率把连续数据切成不超过配置时长的 Span，索引缺口会产生新 Span；
-4. 相同 `blockStart` 的不同通道组成一个 Block，Chunk 按 `channel_id` 排序；
-5. Writer 对 Chunk 编码，写完 Header、数据块、索引、Bloom 和 Footer，并 `fsync` 文件；
-6. 构造 `SSTableRef{Level: 0}`，在 SQLite 事务中发布文件引用并推进 Study 高水位；
-7. 发布成功后从 immutable 队列移除这一代 MemTable；
-8. 最后把 WAL checkpoint 精确推进到该代 MemTable 的最大 Sequence，只删除完全被覆盖的 `.wal` 文件；新 active 对应的 WAL 仍保留。
+1. 获取 Study 的 Channel Manifest；
+2. 按通道采样率把连续数据切成不超过配置时长的 Span，索引缺口会产生新 Span；
+3. 相同 `blockStart` 的不同通道组成一个 Block，Chunk 按 `channel_id` 排序；
+4. Writer 对 Chunk 编码，写完 Header、数据块、索引、Bloom 和 Footer，并 `fsync` 文件；
+5. 构造 `SSTableRef{Level: 0}`，在 SQLite 事务中发布文件引用并推进 Study 高水位；
+6. 发布成功后从 immutable 队列移除这一代 MemTable；
+7. 最后把 WAL checkpoint 精确推进到该代 MemTable 的最大 Sequence，只删除完全被覆盖的 `.wal` 文件；新 active 对应的 WAL 仍保留。
 
 如果第 6 步发布失败，新 `.edb` 会被删除，MemTable 和 WAL 保留。若在发布前崩溃，WAL 可回放；若在发布后、Checkpoint 前崩溃，查询侧和 compaction 的高水位逻辑负责处理可能的重叠数据。
 
@@ -529,7 +514,6 @@ WAL 每次写入或批量写入完成后会 flush 并同步文件；当前 segme
 | 主题 | 实现位置 |
 | --- | --- |
 | 实时写入口 | `eegdb-storage/internal/db/signal_write.go` |
-| Ring Buffer | `eegdb-storage/internal/engine/ringbuf/manager.go`、`eegdb-storage/internal/db/db_ringbuf.go` |
 | WAL 和恢复 | `eegdb-storage/internal/engine/wal.go`、`eegdb-storage/internal/db/recovery.go` |
 | MemTable 和 Flush | `eegdb-storage/internal/engine/memtable.go`、`eegdb-storage/internal/db/flush.go` |
 | SSTable 布局与写入 | `eegdb-storage/internal/sstable/layout.go`、`eegdb-storage/internal/sstable/writer.go` |

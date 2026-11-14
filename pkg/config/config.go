@@ -55,9 +55,8 @@ type StorageConfig struct {
 	ImportBlockCodec    string  `yaml:"import_block_codec"`
 	CompactBlockCodec   string  `yaml:"compact_block_codec"`
 	CompactL2BlockCodec string  `yaml:"compact_l2_block_codec"`
-	ImportLossyCodec    string  `yaml:"import_lossy_codec"`    // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
-	SegmentDurationSec  float64 `yaml:"segment_duration_sec"`  // delta+bitpack window (seconds)
-	RingBufferWindowMs  int     `yaml:"ring_buffer_window_ms"` // 0 = disabled
+	ImportLossyCodec    string  `yaml:"import_lossy_codec"`   // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
+	SegmentDurationSec  float64 `yaml:"segment_duration_sec"` // delta+bitpack window (seconds)
 }
 
 type QueryConfig struct {

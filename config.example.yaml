@@ -27,8 +27,6 @@ storage:
   import_auto_block_duration: true     # choose 10s/30s/60s from EDF characteristics
   segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
   flush_interval: 5m
-  # Multi-channel TCP align window (ms); 0 disables ring buffer
-  ring_buffer_window_ms: 0
   # Background L0→L1 compaction (0 disables)
   compaction_interval: 1h
   compaction_target_file_size: 268435456 # 256 MiB per compacted SSTable

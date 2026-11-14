@@ -82,7 +82,6 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		ImportLossyCodec:         lossyCodec,
 		ImportLossyParams:        lossyParams,
 		SegmentDurationSec:       segmentDuration,
-		RingBufferWindowMs:       cfg.Storage.RingBufferWindowMs,
 		ColdStorage: db.ColdStorageOptions{
 			Enabled:      cfg.ColdStorage.Enabled,
 			Provider:     cfg.ColdStorage.Provider,
