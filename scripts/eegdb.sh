@@ -119,7 +119,9 @@ cmd_package() {
   mkdir -p "$DIST_DIR/$name/THIRD_PARTY_LICENSES"
 
   cp "$BINARY" "$DIST_DIR/$name/"
-  cp README.md API.md config.example.yaml LICENSE NOTICE "$DIST_DIR/$name/" 2>/dev/null || true
+  cp README.md config.example.yaml LICENSE NOTICE "$DIST_DIR/$name/" 2>/dev/null || true
+  cp docs/API.md "$DIST_DIR/$name/API.md"
+  cp -R docs "$DIST_DIR/$name/docs"
   cp THIRD_PARTY_LICENSES/WAVPACK-LICENSE "$DIST_DIR/$name/THIRD_PARTY_LICENSES/"
   cat >"$DIST_DIR/$name/run-server.sh" <<'EOF'
 #!/usr/bin/env bash
