@@ -2,12 +2,7 @@ package application
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"io"
-	"path/filepath"
-
-	domain "github.com/eegdb/eegdb-storage"
 )
 
 type ExportArtifact struct {
@@ -30,72 +25,13 @@ func NewExportArtifact(content io.ReadSeekCloser, filename, sourceFileFormat str
 	}
 }
 
-type incompleteImport interface {
-	error
-	PartialStudy() *domain.Study
-	ResumeJobID() string
-}
-
-// IncompleteImportDetails extracts transport-safe resume details.
-func IncompleteImportDetails(err error) (*domain.Study, string, bool) {
-	var incomplete incompleteImport
-	if !errors.As(err, &incomplete) {
-		return nil, "", false
-	}
-	return incomplete.PartialStudy(), incomplete.ResumeJobID(), true
-}
-
 type fileTransferService struct {
-	studies  StudyService
-	importer ImportBackend
-	files    FileTransferBackend
+	studies StudyService
+	files   FileTransferBackend
 }
 
-func NewFileTransferService(studies StudyService, importer ImportBackend, files FileTransferBackend) FileTransferService {
-	return &fileTransferService{studies: studies, importer: importer, files: files}
-}
-
-func (s *fileTransferService) ImportEDF(
-	ctx context.Context,
-	source io.Reader,
-	originalName string,
-	attrs domain.StudyAttrs,
-	metadata *domain.SourceFileMetadata,
-) (*domain.StudyMetadata, error) {
-	if source == nil {
-		return nil, fmt.Errorf("uploaded file is required")
-	}
-	tmpPath, err := s.files.SaveUpload(ctx, source, originalName)
-	if err != nil {
-		return nil, err
-	}
-	keep := false
-	defer func() {
-		if !keep {
-			_ = s.files.Remove(tmpPath)
-		}
-	}()
-	if metadata == nil {
-		metadata = &domain.SourceFileMetadata{}
-	} else {
-		copy := *metadata
-		metadata = &copy
-	}
-	metadata.OriginalName = filepath.Base(originalName)
-
-	study, err := s.importer.ImportUploadedEDF(ctx, tmpPath, attrs, metadata)
-	if err != nil {
-		if _, _, incomplete := IncompleteImportDetails(err); incomplete {
-			keep = true
-		}
-		return study.Metadata(), err
-	}
-	return study.Metadata(), nil
-}
-
-func (s *fileTransferService) ImportEDFResume(ctx context.Context, jobID string) (*domain.StudyMetadata, error) {
-	study, err := s.importer.ImportEDFResume(ctx, jobID)
-	return study.Metadata(), err
+func NewFileTransferService(studies StudyService, files FileTransferBackend) FileTransferService {
+	return &fileTransferService{studies: studies, files: files}
 }
 
 func (s *fileTransferService) ExportEDF(ctx context.Context, studyID string) (*ExportArtifact, error) {

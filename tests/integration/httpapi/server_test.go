@@ -3,13 +3,9 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"io"
-	"math"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,7 +20,6 @@ import (
 	httpapitest "github.com/eegdb/eegdb/internal/testutil/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/go-edflib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -581,99 +576,6 @@ func createTestEDFFile(t *testing.T, dir string, numSignals, numRecords, samples
 	return path
 }
 
-func postEDFImport(t *testing.T, server *testServer, url string) domain.Study {
-	t.Helper()
-	edfPath := createTestEDFFile(t, t.TempDir(), 2, 3, 10)
-
-	var b bytes.Buffer
-	writer := multipart.NewWriter(&b)
-	fileWriter, err := writer.CreateFormFile("file", "test.edf")
-	require.NoError(t, err)
-	data, err := os.ReadFile(edfPath)
-	require.NoError(t, err)
-	_, err = fileWriter.Write(data)
-	require.NoError(t, err)
-	require.NoError(t, writer.Close())
-
-	req := httptest.NewRequest(http.MethodPost, url, &b)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	rr := httptest.NewRecorder()
-	server.Server.Handler().ServeHTTP(rr, req)
-	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
-
-	var study domain.Study
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &study))
-	return study
-}
-
-func TestAPIImportEDF(t *testing.T) {
-	server, _ := setupTestServer(t)
-	study := postEDFImport(t, server, "/api/v1/import/edf")
-	assert.NotEmpty(t, study.StudyID)
-	assert.Regexp(t, `^\d+$`, study.StudyID)
-	assert.Len(t, study.Channels, 2)
-	require.NotNil(t, study.SourceFile)
-	assert.NotEmpty(t, study.SourceFile.SHA256)
-	assert.Equal(t, "test.edf", study.SourceFile.OriginalName)
-	assert.Equal(t, domain.EEGDBVersion, study.SourceFile.SoftwareVersion)
-
-	got, err := server.Database.GetStudy(context.Background(), study.StudyID)
-	require.NoError(t, err)
-	assert.Equal(t, study.StudyID, got.StudyID)
-	require.NotNil(t, got.SourceFile)
-	assert.Equal(t, study.SourceFile.SHA256, got.SourceFile.SHA256)
-}
-
-func TestAPIImportStoresSourceHashAndAuditsOperations(t *testing.T) {
-	server, dataDir := setupTestServer(t)
-	edfPath := createTestEDFFile(t, t.TempDir(), 2, 10, 100)
-	data, err := os.ReadFile(edfPath)
-	require.NoError(t, err)
-	wantHash := fmt.Sprintf("%x", sha256.Sum256(data))
-
-	var b bytes.Buffer
-	writer := multipart.NewWriter(&b)
-	fw, err := writer.CreateFormFile("file", "source-name.edf")
-	require.NoError(t, err)
-	_, err = fw.Write(data)
-	require.NoError(t, err)
-	require.NoError(t, writer.WriteField("source_uri", "device://lab-a/session-1/source-name.edf"))
-	require.NoError(t, writer.Close())
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/import/edf", &b)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("X-EEGDB-Operator", "tech-a")
-	rr := httptest.NewRecorder()
-	server.Server.Handler().ServeHTTP(rr, req)
-	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
-
-	var importResp httpapi.ImportEDFResponse
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &importResp))
-	require.NotNil(t, importResp.SourceFile)
-	assert.Equal(t, wantHash, importResp.SourceFile.SHA256)
-	assert.Equal(t, "source-name.edf", importResp.SourceFile.OriginalName)
-	assert.Equal(t, "device://lab-a/session-1/source-name.edf", importResp.SourceFile.SourceURI)
-	assert.Equal(t, "tech-a", importResp.SourceFile.ImportedBy)
-
-	rr = makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+importResp.StudyID+"/channels/0/data?idx_start=0&idx_end=1", nil)
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	rr = makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+importResp.StudyID+"/export", nil)
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	rr = makeRequest(t, server, http.MethodDelete, "/api/v1/studies/"+importResp.StudyID, nil)
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-
-	auditData, err := os.ReadFile(filepath.Join(dataDir, "audit.log"))
-	require.NoError(t, err)
-	audit := string(auditData)
-	assert.Contains(t, audit, `"action":"import_edf"`)
-	assert.Contains(t, audit, wantHash)
-	assert.Contains(t, audit, `"action":"query_channel"`)
-	assert.Contains(t, audit, `"action":"export_edf"`)
-	assert.Contains(t, audit, `"action":"delete_study"`)
-	assert.Equal(t, 1, strings.Count(audit, `"action":"import_edf"`))
-	assert.Equal(t, 1, strings.Count(audit, `"action":"delete_study"`))
-}
-
 func TestAPIStudyMutationProducesOneCallerAuditRecord(t *testing.T) {
 	server, dataDir := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{
@@ -727,120 +629,22 @@ func TestAPIMutationsHaveRequestAuditCoverage(t *testing.T) {
 	}
 }
 
-func TestAPIImportEDFRejectsClientStudyID(t *testing.T) {
-	server, _ := setupTestServer(t)
-	edfPath := createTestEDFFile(t, t.TempDir(), 1, 2, 5)
-
-	var b bytes.Buffer
-	writer := multipart.NewWriter(&b)
-	fw, _ := writer.CreateFormFile("file", "test.edf")
-	data, _ := os.ReadFile(edfPath)
-	_, _ = fw.Write(data)
-	_ = writer.WriteField("study_id", "client-id")
-	writer.Close()
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/import/edf", &b)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	rr := httptest.NewRecorder()
-	server.Server.Handler().ServeHTTP(rr, req)
-	assert.Equal(t, http.StatusBadRequest, rr.Code)
-}
-
-func TestAPIImportEDFPathRouteRemoved(t *testing.T) {
-	server, _ := setupTestServer(t)
-	edfPath := createTestEDFFile(t, t.TempDir(), 1, 2, 5)
-
-	var b bytes.Buffer
-	writer := multipart.NewWriter(&b)
-	fw, _ := writer.CreateFormFile("file", "test.edf")
-	data, _ := os.ReadFile(edfPath)
-	_, _ = fw.Write(data)
-	writer.Close()
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/studies/removed-route/import", &b)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	rr := httptest.NewRecorder()
-	server.Server.Handler().ServeHTTP(rr, req)
-	assert.Equal(t, http.StatusNotFound, rr.Code)
-}
-
 func TestAPIExportEDF(t *testing.T) {
 	server, _ := setupTestServer(t)
-	study := postEDFImport(t, server, "/api/v1/import/edf")
-
-	// Now export
+	path := createTestEDFFile(t, t.TempDir(), 1, 2, 256)
+	study, err := server.Database.Imports().ImportEDF(context.Background(), path, domain.StudyAttrs{})
+	require.NoError(t, err)
 	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/export", nil)
-	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 	assert.Equal(t, "application/octet-stream", rr.Header().Get("Content-Type"))
-	assert.True(t, strings.Contains(rr.Header().Get("Content-Disposition"), study.StudyID+".edf"))
-	assert.Greater(t, rr.Body.Len(), 256+256) // At least header + 1 signal header
+	assert.Contains(t, rr.Header().Get("Content-Disposition"), study.StudyID+".edf")
+	assert.Greater(t, rr.Body.Len(), 256+256)
 }
 
-// TestAPIBDFImportExportRoundtrip uploads sample.bdf via the HTTP API, exports
-// it, and verifies the peak physical amplitude is still ~100 µV.
-func TestAPIBDFImportExportRoundtrip(t *testing.T) {
+func TestAPIImportRouteRemoved(t *testing.T) {
 	server, _ := setupTestServer(t)
-
-	// Build a multipart upload from a generated BDF fixture.
-	bdfPath, err := edffixture.CreateSampleBDF(t.TempDir())
-	require.NoError(t, err)
-	bdfData, err := os.ReadFile(bdfPath)
-	require.NoError(t, err)
-
-	var body bytes.Buffer
-	mpw := multipart.NewWriter(&body)
-	fw, err := mpw.CreateFormFile("file", "sample.bdf")
-	require.NoError(t, err)
-	_, err = fw.Write(bdfData)
-	require.NoError(t, err)
-	require.NoError(t, mpw.Close())
-
-	// POST /api/v1/import/edf
-	importReq := httptest.NewRequest(http.MethodPost, "/api/v1/import/edf", &body)
-	importReq.Header.Set("Content-Type", mpw.FormDataContentType())
-	importRR := httptest.NewRecorder()
-	server.Server.Handler().ServeHTTP(importRR, importReq)
-	require.Equal(t, http.StatusCreated, importRR.Code, importRR.Body.String())
-
-	var importResp httpapi.ImportEDFResponse
-	require.NoError(t, json.Unmarshal(importRR.Body.Bytes(), &importResp))
-	require.NotEmpty(t, importResp.StudyID)
-	require.NotEmpty(t, importResp.Channels)
-	assert.EqualValues(t, domain.DataTypeADC_RAW_INT24, importResp.Channels[0].DataType,
-		"channel DataType in import response should be INT24 for BDF")
-
-	// POST /api/v1/studies/{id}/export
-	exportRR := makeRequest(t, server, http.MethodPost,
-		"/api/v1/studies/"+importResp.StudyID+"/export", nil)
-	require.Equal(t, http.StatusOK, exportRR.Code, exportRR.Body.String())
-	assert.Contains(t, exportRR.Header().Get("Content-Disposition"), ".bdf",
-		"exported file should have .bdf extension")
-
-	// Write exported bytes to a temp file and re-read with go-edflib
-	exportedBytes := exportRR.Body.Bytes()
-	require.NotEmpty(t, exportedBytes)
-
-	tmpFile, err := os.CreateTemp(t.TempDir(), "exported-*.bdf")
-	require.NoError(t, err)
-	_, err = tmpFile.Write(exportedBytes)
-	require.NoError(t, err)
-	require.NoError(t, tmpFile.Close())
-
-	r, err := edflib.OpenRead(tmpFile.Name(), false)
-	require.NoError(t, err)
-	defer r.Close()
-
-	phys, err := r.ReadPhysical(0, 2000)
-	require.NoError(t, err)
-
-	var peak float64
-	for _, v := range phys {
-		if a := math.Abs(v); a > peak {
-			peak = a
-		}
-	}
-	require.InDelta(t, 100.0, peak, 5.0,
-		"exported BDF peak amplitude should be ~100 µV (got %.2f µV)", peak)
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/import/edf", nil)
+	assert.Equal(t, http.StatusNotFound, rr.Code)
 }
 
 // --- Method Not Allowed Tests ---

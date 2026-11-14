@@ -178,16 +178,11 @@ AnalysisService.QueryQualityScores
 
 这些链在应用层结束于注入的存储接口。
 
-## 6. 文件导入与导出
+## 6. 客户端上传与文件导出
+
+EDF/BDF 等文件由 Python client 解析，经过 TCP CreateStudy、WriteBatch、WriteEvents 和 Flush 进入常规写入链路。服务端不再提供原始文件导入路由。
 
 ```text
-HTTP multipart import
-  -> handleImportEDF
-  -> FileTransferService.ImportEDF
-      -> FileTransferBackend.SaveUpload
-      -> ImportBackend.ImportUploadedEDF
-      -> 成功后清理临时文件；可恢复失败返回 job 信息
-
 HTTP export
   -> handleExportEDF
   -> FileTransferService.ExportEDF

@@ -25,15 +25,7 @@ CGO_ENABLED=1 go run ./cmd/gentestfixtures
 
 ## 导入
 
-```bash
-curl -X POST http://localhost:8080/api/v1/import/edf \
-  -F "file=@testdata/sample.edf" \
-  -F "lab=demo"
-
-curl -X POST http://localhost:8080/api/v1/import/edf \
-  -F "file=@testdata/sample.bdf" \
-  -F "lab=demo"
-```
+使用 `eegdb-client upload <file>` 解析并上传 EDF/BDF。
 
 ## 导出
 

@@ -454,18 +454,9 @@ L0 是所有新 SSTable 的入口层：实时 Flush 明确写 `Level=0`；EDF/BD
 
 启用冷存储且新文件 Level 达到 `offload_level`（默认 2）时，compaction 在提交元数据前先把 `.edb` 上传/复制到 local 或 S3 后端并写入 `RemoteKey`。当前实现不会在上传成功后立即删除本地热副本；“远端拉回”仅在本地文件已经不存在时发生。
 
-## 8. EDF/BDF 批量导入的旁路流程
+## 8. 客户端文件上传
 
-EDF/BDF 是已经排好序的大文件，不需要实时写路径的随机写缓冲，因此直接构建 SSTable：
-
-1. 解析 EDF/BDF Header，将每个 Signal 映射为 `ChannelDef`；
-2. EDF 数字值保存为 `int16`，BDF 24 位数字值以 `int32` 承载并按 int24 编码；
-3. 顺序读取 Data Record，按 `import_max_block_duration_ms` 聚合；
-4. 每个时间块为所有通道生成对齐 ColumnChunk；
-5. 直接压缩并写 L0 `.edb`；
-6. 完成后将 Study、Channel、Event 和 SSTableRef 原子写入 SQLite。
-
-默认导入块上限是 10 秒，实时块设计默认值是 1 秒。导入可保存部分 SSTable 和 resume job，恢复时从记录边界继续写新的 L0 文件。
+EDF/BDF 等源文件由 Python client 解析。客户端通过 TCP 创建 Study、按时间顺序上传各通道样本和事件，最后触发 Flush。服务端写入按 WAL、MemTable、L0 SSTable 路径执行，不再提供原始 EDF/BDF 文件导入接口。`eegdb-storage` 独立库仍保留其本地文件导入 API。
 
 ## 9. 崩溃一致性与删除语义
 
@@ -522,5 +513,4 @@ WAL 每次写入或批量写入完成后会 flush 并同步文件；当前 segme
 | Rice Partition | `../eegdb-codec/internal/codec/signal/rice/rice.go` |
 | 分层合并 | `eegdb-storage/internal/engine/compaction/compact.go`、`eegdb-storage/internal/db/compaction.go` |
 | 元数据原子发布 | `eegdb-storage/internal/meta/storage.go`、`eegdb-storage/internal/meta/migrate.go` |
-| EDF/BDF 直接导入 | `eegdb-storage/internal/ingest/edf.go`、`eegdb-storage/internal/ingest/import_resume.go` |
 | 冷存储 | `eegdb-storage/internal/db/db_cold.go`、`eegdb-storage/internal/coldstorage/` |

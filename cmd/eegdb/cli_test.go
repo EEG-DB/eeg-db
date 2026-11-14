@@ -56,11 +56,6 @@ func TestParseCLICommands(t *testing.T) {
 		want cliCommand
 	}{
 		{
-			name: "import",
-			args: []string{"import", "recording.edf"},
-			want: cliCommand{kind: commandImport, path: "recording.edf"},
-		},
-		{
 			name: "query",
 			args: []string{"query", "--channel", "EEG F3", "--study=study-1"},
 			want: cliCommand{kind: commandQuery, studyID: "study-1", channel: "EEG F3"},

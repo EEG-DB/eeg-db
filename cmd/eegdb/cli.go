@@ -11,7 +11,6 @@ type commandKind string
 const (
 	commandHelp     commandKind = "help"
 	commandServe    commandKind = "serve"
-	commandImport   commandKind = "import"
 	commandQuery    commandKind = "query"
 	commandCheck    commandKind = "check"
 	commandBackup   commandKind = "backup"
@@ -102,9 +101,6 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 		if err := requireNoArgs("serve", args[1:]); err != nil {
 			return cliCommand{}, err
 		}
-	case "import":
-		cmd.kind = commandImport
-		cmd.path, err = requireOneArg("import", "EDF file", args[1:])
 	case "query":
 		cmd.kind = commandQuery
 		cmd.studyID, cmd.channel, err = parseQueryArgs(args[1:])
@@ -328,7 +324,6 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [serve]")
-	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] import EDF_FILE")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] query --study ID --channel LABEL")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] check")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] backup DEST")

@@ -474,46 +474,17 @@ GET /api/v1/studies/search?lab=NeuroLab&paradigm=Resting%20State
 
 ---
 
-### 7. EDF 导入导出
+### 7. EDF/BDF 导出
 
-#### 7.1 导入 EDF 文件
+文件解析和上传由 Python client 完成：客户端读取 EDF/BDF 等源文件，通过 TCP 创建 Study、写入样本批次和事件，最后 Flush。服务端不提供原始 EDF/BDF 文件导入接口。
 
-```
-POST /api/v1/import/edf
-Content-Type: multipart/form-data
-```
+服务端保留导出接口：
 
-**表单字段：**
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `file` | File | 是 | EDF 文件 |
-| `lab` | string | 否 | 实验室名称 |
-| `device_type` | string | 否 | 设备类型 |
-| `paradigm` | string | 否 | 实验范式 |
-
-不要传 `study_id`（请求里传会 `400`）；ID 仅在**响应**中返回。
-
-**cURL 示例：**
-```bash
-curl -X POST https://localhost:8080/api/v1/import/edf \
-  -F "file=@/path/to/data.edf" \
-  -F "lab=NeuroLab"
+```text
+POST /api/v1/databases/{databaseID}/studies/{id}/export
 ```
 
-**响应：** `201 Created`，JSON 含服务端分配的 `study_id`、`channels`、`num_samples` 等
-
----
-
-#### 7.2 导出 EDF 文件
-
-```
-POST /api/v1/studies/{id}/export
-```
-
-**响应：** `application/octet-stream`，EDF 文件下载
-
-**Content-Disposition:** `attachment; filename="{id}.edf"`
+响应为 `application/octet-stream`，下载 EDF/BDF 文件。
 
 ---
 
@@ -730,14 +701,11 @@ arrayType 对应 DataType：
 
 ## 完整使用示例
 
-### 场景：导入 EDF 并查询数据
+### 场景：上传 EDF 并查询数据
 
 ```bash
-# 1. 导入 EDF（从响应 JSON 读取 study_id）
-curl -X POST https://localhost:8080/api/v1/import/edf \
-  -F "file=@recording.edf" \
-  -F "lab=MyLab" \
-  -F "paradigm=RestingState"
+# 1. 使用 Python client 解析并上传 EDF/BDF，记录输出的 study_id
+eegdb-client upload recording.edf
 
 # 2. 获取研究详情（将 STUDY_ID 替换为响应中的 study_id）
 curl https://localhost:8080/api/v1/studies/STUDY_ID

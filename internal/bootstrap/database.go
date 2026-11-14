@@ -116,7 +116,7 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 	return application.HTTPServices{
 		StudyService: database,
 		FileTransferService: application.NewFileTransferService(
-			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database),
+			database, newLocalFileTransferBackend(runtime.DataDir(), database),
 		),
 		SignalQueryService:      signalQueries,
 		MultiSignalQueryService: multiSignalQueries,
@@ -130,13 +130,9 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 
 // CommandServices composes the use cases consumed by one-shot CLI commands.
 func CommandServices(database *db.Database) application.CommandServices {
-	runtime := database.Runtime()
 	return application.CommandServices{
 		StudyMetadataReader: database,
-		EDFImportService: application.NewFileTransferService(
-			database, database.Imports(), newLocalFileTransferBackend(runtime.DataDir(), database),
-		),
-		SignalQueryService: application.NewSignalQueryService(database, database),
+		SignalQueryService:  application.NewSignalQueryService(database, database),
 	}
 }
 

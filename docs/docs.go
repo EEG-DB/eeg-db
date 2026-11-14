@@ -282,7 +282,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/maintenance.CheckResult"
+                            "$ref": "#/definitions/storage.IntegrityCheckResult"
                         }
                     },
                     "202": {
@@ -294,7 +294,7 @@ const docTemplate = `{
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/maintenance.CheckResult"
+                            "$ref": "#/definitions/storage.IntegrityCheckResult"
                         }
                     }
                 }
@@ -550,81 +550,6 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/databases/{databaseID}/import/edf": {
-            "post": {
-                "description": "Upload an EDF file. Study ID is auto-generated (snowflake) and returned in the response body. Only file is required.",
-                "consumes": [
-                    "multipart/form-data"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "studies"
-                ],
-                "summary": "Import EDF file",
-                "parameters": [
-                    {
-                        "type": "file",
-                        "description": "EDF file to import",
-                        "name": "file",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Lab name",
-                        "name": "lab",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Device type",
-                        "name": "device_type",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Paradigm",
-                        "name": "paradigm",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/httpapi.ImportEDFResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -2202,7 +2127,7 @@ const docTemplate = `{
                         "name": "options",
                         "in": "body",
                         "schema": {
-                            "$ref": "#/definitions/quality.DetectorOptions"
+                            "$ref": "#/definitions/storage.QualityDetectorOptions"
                         }
                     },
                     {
@@ -2777,7 +2702,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "detector_options": {
-                    "$ref": "#/definitions/quality.DetectorOptions"
+                    "$ref": "#/definitions/storage.QualityDetectorOptions"
                 },
                 "quick": {
                     "type": "boolean"
@@ -2791,7 +2716,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "check": {
-                    "$ref": "#/definitions/maintenance.CheckResult"
+                    "$ref": "#/definitions/storage.IntegrityCheckResult"
                 },
                 "quality_scan": {
                     "$ref": "#/definitions/domain.QualityScanReport"
@@ -2970,7 +2895,7 @@ const docTemplate = `{
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/query.ChannelResult"
+                        "$ref": "#/definitions/storage.ChannelResult"
                     }
                 },
                 "end_us": {
@@ -3405,53 +3330,6 @@ const docTemplate = `{
                 }
             }
         },
-        "httpapi.ImportEDFResponse": {
-            "description": "Import result; study_id is always server-generated and returned in the response.",
-            "type": "object",
-            "properties": {
-                "attributes": {
-                    "$ref": "#/definitions/domain.StudyAttrs"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.ChannelDef"
-                    }
-                },
-                "end_index": {
-                    "type": "integer"
-                },
-                "name": {
-                    "type": "string",
-                    "example": "1792181234567892992"
-                },
-                "num_samples": {
-                    "type": "integer",
-                    "example": 153600
-                },
-                "resume_job_id": {
-                    "type": "string"
-                },
-                "source_file": {
-                    "$ref": "#/definitions/httpapi.SourceFileMetadataResponse"
-                },
-                "source_file_format": {
-                    "description": "from EDFlib content, not filename",
-                    "type": "string",
-                    "example": "bdfplus"
-                },
-                "source_format_warning": {
-                    "type": "string"
-                },
-                "start_index": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string",
-                    "example": "1792181234567892992"
-                }
-            }
-        },
         "httpapi.SourceFileMetadataRequest": {
             "type": "object",
             "properties": {
@@ -3685,7 +3563,73 @@ const docTemplate = `{
                 }
             }
         },
-        "maintenance.CheckResult": {
+        "query.SampleValues": {
+            "type": "object",
+            "properties": {
+                "float32": {
+                    "type": "array",
+                    "items": {
+                        "type": "number",
+                        "format": "float32"
+                    }
+                },
+                "float64": {
+                    "type": "array",
+                    "items": {
+                        "type": "number",
+                        "format": "float64"
+                    }
+                },
+                "int16": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "int24": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "int64": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            }
+        },
+        "storage.ChannelResult": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "integer"
+                },
+                "data_type": {
+                    "type": "string"
+                },
+                "references": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "sample_count": {
+                    "type": "integer"
+                },
+                "samples": {
+                    "$ref": "#/definitions/query.SampleValues"
+                },
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "storage.IntegrityCheckResult": {
             "type": "object",
             "properties": {
                 "block_index_gaps": {
@@ -3741,7 +3685,7 @@ const docTemplate = `{
                 }
             }
         },
-        "quality.DetectorOptions": {
+        "storage.QualityDetectorOptions": {
             "type": "object",
             "properties": {
                 "bad_channel_ratio": {
@@ -3803,72 +3747,6 @@ const docTemplate = `{
                 },
                 "window_samples": {
                     "type": "integer"
-                }
-            }
-        },
-        "query.ChannelResult": {
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "type": "integer"
-                },
-                "data_type": {
-                    "type": "string"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "sample_count": {
-                    "type": "integer"
-                },
-                "samples": {
-                    "$ref": "#/definitions/query.SampleValues"
-                },
-                "unit": {
-                    "type": "string"
-                }
-            }
-        },
-        "query.SampleValues": {
-            "type": "object",
-            "properties": {
-                "float32": {
-                    "type": "array",
-                    "items": {
-                        "type": "number",
-                        "format": "float32"
-                    }
-                },
-                "float64": {
-                    "type": "array",
-                    "items": {
-                        "type": "number",
-                        "format": "float64"
-                    }
-                },
-                "int16": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer",
-                        "format": "int32"
-                    }
-                },
-                "int24": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer",
-                        "format": "int32"
-                    }
-                },
-                "int64": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer",
-                        "format": "int64"
-                    }
                 }
             }
         }

@@ -345,9 +345,3 @@ func (s *databaseScope) handleSearchStudies(w http.ResponseWriter, r *http.Reque
 		"count":   len(results),
 	})
 }
-
-// --- Import / Export handlers ---
-
-// ImportEDFResponse is returned after a successful EDF import.
-// study_id is assigned by the server in the response body (not a required upload field).
-// @Description Import result; study_id is always server-generated and returned in the response.

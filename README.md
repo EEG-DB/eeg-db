@@ -18,7 +18,7 @@ openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 365
 ```bash
 ./bin/eegdb database create research --config eegdb.yaml
 ./bin/eegdb database list --config eegdb.yaml
-./bin/eegdb import /path/to/recording.edf --database research --config eegdb.yaml
+eegdb-client upload /path/to/recording.edf  # 连接参数见客户端帮助
 ./bin/eegdb check --config eegdb.yaml
 ```
 

@@ -26,7 +26,7 @@ definitions:
   application.AdminJobParams:
     properties:
       detector_options:
-        $ref: '#/definitions/quality.DetectorOptions'
+        $ref: '#/definitions/storage.QualityDetectorOptions'
       quick:
         type: boolean
       study_id:
@@ -35,7 +35,7 @@ definitions:
   application.AdminJobResult:
     properties:
       check:
-        $ref: '#/definitions/maintenance.CheckResult'
+        $ref: '#/definitions/storage.IntegrityCheckResult'
       quality_scan:
         $ref: '#/definitions/domain.QualityScanReport'
     type: object
@@ -156,7 +156,7 @@ definitions:
         type: array
       channels:
         items:
-          $ref: '#/definitions/query.ChannelResult'
+          $ref: '#/definitions/storage.ChannelResult'
         type: array
       end_us:
         type: integer
@@ -450,40 +450,6 @@ definitions:
       source_file:
         $ref: '#/definitions/httpapi.SourceFileMetadataRequest'
     type: object
-  httpapi.ImportEDFResponse:
-    description: Import result; study_id is always server-generated and returned in
-      the response.
-    properties:
-      attributes:
-        $ref: '#/definitions/domain.StudyAttrs'
-      channels:
-        items:
-          $ref: '#/definitions/domain.ChannelDef'
-        type: array
-      end_index:
-        type: integer
-      name:
-        example: "1792181234567892992"
-        type: string
-      num_samples:
-        example: 153600
-        type: integer
-      resume_job_id:
-        type: string
-      source_file:
-        $ref: '#/definitions/httpapi.SourceFileMetadataResponse'
-      source_file_format:
-        description: from EDFlib content, not filename
-        example: bdfplus
-        type: string
-      source_format_warning:
-        type: string
-      start_index:
-        type: integer
-      study_id:
-        example: "1792181234567892992"
-        type: string
-    type: object
   httpapi.SourceFileMetadataRequest:
     properties:
       format:
@@ -639,7 +605,52 @@ definitions:
       study_id:
         type: string
     type: object
-  maintenance.CheckResult:
+  query.SampleValues:
+    properties:
+      float32:
+        items:
+          format: float32
+          type: number
+        type: array
+      float64:
+        items:
+          format: float64
+          type: number
+        type: array
+      int16:
+        items:
+          format: int32
+          type: integer
+        type: array
+      int24:
+        items:
+          format: int32
+          type: integer
+        type: array
+      int64:
+        items:
+          format: int64
+          type: integer
+        type: array
+    type: object
+  storage.ChannelResult:
+    properties:
+      channel_id:
+        type: integer
+      data_type:
+        type: string
+      references:
+        items:
+          type: integer
+        type: array
+      sample_count:
+        type: integer
+      samples:
+        $ref: '#/definitions/query.SampleValues'
+      unit:
+        type: string
+    type: object
+  storage.IntegrityCheckResult:
     properties:
       block_index_gaps:
         type: integer
@@ -676,7 +687,7 @@ definitions:
       verified_checksum_blocks:
         type: integer
     type: object
-  quality.DetectorOptions:
+  storage.QualityDetectorOptions:
     properties:
       bad_channel_ratio:
         type: number
@@ -718,51 +729,6 @@ definitions:
         type: integer
       window_samples:
         type: integer
-    type: object
-  query.ChannelResult:
-    properties:
-      channel_id:
-        type: integer
-      data_type:
-        type: string
-      references:
-        items:
-          type: integer
-        type: array
-      sample_count:
-        type: integer
-      samples:
-        $ref: '#/definitions/query.SampleValues'
-      unit:
-        type: string
-    type: object
-  query.SampleValues:
-    properties:
-      float32:
-        items:
-          format: float32
-          type: number
-        type: array
-      float64:
-        items:
-          format: float64
-          type: number
-        type: array
-      int16:
-        items:
-          format: int32
-          type: integer
-        type: array
-      int24:
-        items:
-          format: int32
-          type: integer
-        type: array
-      int64:
-        items:
-          format: int64
-          type: integer
-        type: array
     type: object
 host: localhost:8080
 info:
@@ -934,7 +900,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/maintenance.CheckResult'
+            $ref: '#/definitions/storage.IntegrityCheckResult'
         "202":
           description: Accepted
           schema:
@@ -942,7 +908,7 @@ paths:
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/maintenance.CheckResult'
+            $ref: '#/definitions/storage.IntegrityCheckResult'
       summary: Check database integrity
       tags:
       - admin
@@ -1120,57 +1086,6 @@ paths:
       summary: Get an admin job
       tags:
       - admin
-  /api/v1/databases/{databaseID}/import/edf:
-    post:
-      consumes:
-      - multipart/form-data
-      description: Upload an EDF file. Study ID is auto-generated (snowflake) and
-        returned in the response body. Only file is required.
-      parameters:
-      - description: EDF file to import
-        in: formData
-        name: file
-        required: true
-        type: file
-      - description: Lab name
-        in: formData
-        name: lab
-        type: string
-      - description: Device type
-        in: formData
-        name: device_type
-        type: string
-      - description: Paradigm
-        in: formData
-        name: paradigm
-        type: string
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/httpapi.ImportEDFResponse'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "409":
-          description: Conflict
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Import EDF file
-      tags:
-      - studies
   /api/v1/databases/{databaseID}/stats:
     get:
       consumes:
@@ -2238,7 +2153,7 @@ paths:
         in: body
         name: options
         schema:
-          $ref: '#/definitions/quality.DetectorOptions'
+          $ref: '#/definitions/storage.QualityDetectorOptions'
       - description: Database ID
         in: path
         name: databaseID

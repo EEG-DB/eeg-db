@@ -47,8 +47,6 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 		mux.HandleFunc(pattern, s.databaseHandler(permission, handler))
 	}
 
-	handle("POST "+prefix+"/import/edf", auth.PermissionWrite, (*databaseScope).handleImportEDF)
-
 	handle("GET "+prefix+"/studies/search", auth.PermissionRead, (*databaseScope).handleSearchStudies)
 	handle("GET "+prefix+"/studies", auth.PermissionRead, (*databaseScope).handleListStudies)
 	handle("POST "+prefix+"/studies", auth.PermissionWrite, (*databaseScope).handleCreateStudy)

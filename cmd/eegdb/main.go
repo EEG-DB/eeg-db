@@ -122,21 +122,6 @@ func main() {
 		fmt.Printf("  Database: %s\n", cmd.databaseName)
 		fmt.Printf("  Data dir: %s\n", restoreDir)
 		fmt.Printf("  Files: %d\n", len(manifest.Files))
-	case commandImport:
-		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
-			study, importErr := runImport(ctx, bootstrap.CommandServices(database), cmd.path)
-			if importErr == nil {
-				database.Runtime().Audit(audit.Event{Action: audit.ActionImportEDF, StudyID: study.StudyID, Detail: map[string]interface{}{
-					"file": cmd.path, "channels": len(study.Channels), "samples": study.NumSamples,
-				}})
-			}
-			return importErr
-		})
-		if err != nil {
-			log.Error("import failed", "err", err)
-			exit(1)
-		}
-		log.Info("import completed successfully")
 	case commandQuery:
 		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {
 			queryErr := runQuery(ctx, bootstrap.CommandServices(database), cmd.studyID, cmd.channel)

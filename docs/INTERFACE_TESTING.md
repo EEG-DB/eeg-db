@@ -67,7 +67,7 @@ Linux 上将动态库名换为 `.so`。真实样本建议选 `真实脑电/close
 | 登录与账户 | `/api/v1/auth/*`、`/account/password` | 登录、登出、密码修改、过期/撤销 token、登录限流 |
 | 用户和授权 | `/api/v1/admin/users/*`、`/admin/sessions/*`、permissions | 建用户、角色/密码、禁用/启用、会话撤销、database grant/revoke |
 | study | `/studies*`、`/studies/{studyID}`、search | CRUD、过滤分页、重复 ID、无效 metadata |
-| 导入导出 | `/import/edf`、`/studies/{studyID}/export` | 小文件和真实文件、异步状态/取消、格式识别、导出可再导入 |
+| 导入导出 | Python client TCP 上传、`/studies/{studyID}/export` | 小文件和真实文件、异步状态/取消、格式识别、导出可再导入 |
 | 信号读写 | `/channels/{channelID}/data`、`/channels/data`、`/batch`、`/flush` | 五种 datatype、区间、物理单位、稀疏多通道、快照一致性、并发写 |
 | Arrow | `/channels/{channelID}/arrow` | schema、datatype、行数、范围和 Arrow 客户端可读 |
 | 事件/分析 | events、trials、epochs、ERP、PSD、quality | 查询过滤、边界、空数据、非法参数、数值与响应 schema |
@@ -127,7 +127,7 @@ Python test 发现方式需留意：现有测试类按 `EEGDB_STORAGE_LIB` 环�
 
 使用相同 EDF 输入分别从 HTTP、C、Python、C# 导入独立副本，比较这些规范化字段：通道数/顺序/label/type/unit、采样率、每记录样本数、记录时长、索引范围、sample count、源格式、hash、events。对五种数据类型执行固定窗口读回；不同接口返回 JSON 的字段名可以不同，但语义值必须一致。
 
-从一个接口写入后关闭，再由另一个接口读取，以验证磁盘格式、WAL 恢复、metadata 与 ABI 兼容。例如 Python 写数据、C# 读取，C 写事件、服务端查询，HTTP 导入后通过 C EDB reader 读取导出的 `.edb`。每项互操作使用独立数据目录，失败时保存请求、响应、接口版本、Go/runtime 版本和数据库副本。
+从一个接口写入后关闭，再由另一个接口读取，以验证磁盘格式、WAL 恢复、metadata 与 ABI 兼容。例如 Python 写数据、C# 读取，C 写事件、服务端查询，Python client 上传后通过 C EDB reader 读取导出的 `.edb`。每项互操作使用独立数据目录，失败时保存请求、响应、接口版本、Go/runtime 版本和数据库副本。
 
 ## 7. 失败用例与边界值
 

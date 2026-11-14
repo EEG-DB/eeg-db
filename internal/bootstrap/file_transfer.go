@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	storage "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/application"
@@ -20,39 +18,6 @@ type localFileTransferBackend struct {
 
 func newLocalFileTransferBackend(dataDir string, database *storage.Database) *localFileTransferBackend {
 	return &localFileTransferBackend{dataDir: dataDir, database: database}
-}
-
-func (b *localFileTransferBackend) SaveUpload(ctx context.Context, source io.Reader, originalName string) (string, error) {
-	tmpDir, err := b.ensureTempDir()
-	if err != nil {
-		return "", err
-	}
-	ext := filepath.Ext(filepath.Base(originalName))
-	if len(ext) > 16 || strings.ContainsAny(ext, `/\`) {
-		ext = ""
-	}
-	file, err := os.CreateTemp(tmpDir, "upload-*"+ext)
-	if err != nil {
-		return "", fmt.Errorf("create upload file: %w", err)
-	}
-	path := file.Name()
-	defer file.Close()
-	if _, err := io.Copy(file, &contextReader{ctx: ctx, reader: source}); err != nil {
-		_ = os.Remove(path)
-		return "", fmt.Errorf("save upload: %w", err)
-	}
-	if err := file.Close(); err != nil {
-		_ = os.Remove(path)
-		return "", fmt.Errorf("close upload: %w", err)
-	}
-	return path, nil
-}
-
-func (b *localFileTransferBackend) Remove(path string) error {
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
 }
 
 func (b *localFileTransferBackend) ExportStudy(ctx context.Context, studyID string) (*application.ExportArtifact, error) {
@@ -105,11 +70,6 @@ func (b *localFileTransferBackend) ensureTempDir() (string, error) {
 	return tmpDir, nil
 }
 
-type contextReader struct {
-	ctx    context.Context
-	reader io.Reader
-}
-
 type removingFile struct {
 	*os.File
 	path string
@@ -124,11 +84,4 @@ func removeIfExists(path string) error {
 		return err
 	}
 	return nil
-}
-
-func (r *contextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.reader.Read(p)
 }

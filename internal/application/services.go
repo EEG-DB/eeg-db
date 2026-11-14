@@ -23,7 +23,6 @@ type HTTPServices struct {
 // commands. CLI adapters never depend on database implementation methods.
 type CommandServices struct {
 	StudyMetadataReader
-	EDFImportService
 	SignalQueryService
 }
 
