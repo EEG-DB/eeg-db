@@ -76,9 +76,7 @@ cd /path/to/eegdb-storage
 go test -bench=. -benchmem ./internal/db
 ```
 
-The server repository's `cmd/compare-compression` and `cmd/compare-lossy`
-commands compare compression behavior on supplied recordings; they are not
-substitutes for storage package benchmarks.
+The compression comparison utility lives in `eegdb-storage/cmd/compare-compression`; run it from the storage module to exercise its public import and EDB reader APIs.
 
 ## Test ownership
 

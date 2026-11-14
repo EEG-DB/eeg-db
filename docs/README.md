@@ -10,7 +10,6 @@
 - [TCP Envelope field registry / 消息字段表](TCP_MESSAGE_TYPES.md)
 - [Quality layer / 质量层](QUALITY.md)
 - [日志与可观测性](OBSERVABILITY.zh-CN.md)
-- [EDF compression benchmark / 压缩基准](EDF_COMPRESSION_BENCHMARK.md)
 - [项目 README](../README.md)
 - [HTTP API reference](API.md)
 - [Testing guide](TESTING.md)
