@@ -1,9 +1,8 @@
 # EEGDB TCP Protobuf v1
 
-本协议替代 EEGDB 早期所有 TCP 线协议，并且不提供旧格式兼容模式。客户端和服务端必须使用当前 Protobuf v1 Envelope。
+客户端与服务端使用 Protobuf v1 Envelope，通过 TLS TCP 交换请求和响应。
 
-This protocol replaces every earlier EEGDB TCP wire format. It intentionally
-does not provide a compatibility mode.
+Clients and servers exchange Protobuf v1 Envelopes over TLS TCP.
 
 ## Frame
 
@@ -244,9 +243,9 @@ The client downloads the default decoded service-end. `--local-decode` requires 
 
 ## Envelope 字段表 / Envelope field table
 
-EEGDB 当前只支持 Protobuf TCP v1。协议不再使用独立的 `uint8 msg_type`；消息类型由 `Envelope.body` 的 Protobuf `oneof` 字段决定。本表记录 `proto/eegdb/v1/protocol.proto` 中冻结的字段号，而不是帧内额外字节。
+消息类型由 `Envelope.body` 的 Protobuf `oneof` 字段决定。下表列出 `proto/eegdb/v1/protocol.proto` 中的字段号，帧中不需要额外的消息类型字节。
 
-EEGDB Only Protobuf TCP v1 is currently supported. The protocol is no longer independent `uint8 msg_type` ;message type by `Envelope.body` Protobuf `oneof` field. This table is recorded. `proto/eegdb/v1/protocol.proto` , instead of adding bytes to the frame.
+The Protobuf `oneof` field in `Envelope.body` identifies the message type. The table lists field numbers from `proto/eegdb/v1/protocol.proto`; frames contain no separate message-type byte.
 
 已有字段号不能改名复用或重新分配。新增消息时必须同时更新 schema、Go/Python 生成代码、golden frames 和协议测试。
 

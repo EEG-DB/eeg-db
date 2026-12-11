@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/accountstore"
+	"github.com/eegdb/eegdb/pkg/audit"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/stretchr/testify/require"
 )
@@ -73,17 +73,17 @@ func TestGlobalAccountLoginAndDisable(t *testing.T) {
 	_, _, err = service.Login(ctx, "lab-user", "wrong-password")
 	require.Error(t, err)
 
-	legacyPayload, err := json.Marshal(map[string]any{
+	unsignedSessionPayload, err := json.Marshal(map[string]any{
 		"sub": "lab-user", "role": "write", "db": "lab-a", "exp": time.Now().Add(time.Minute).Unix(),
 	})
 	require.NoError(t, err)
-	encoded := base64.RawURLEncoding.EncodeToString(legacyPayload)
+	encoded := base64.RawURLEncoding.EncodeToString(unsignedSessionPayload)
 	key, err := store.UserRepository().SessionSigningKey(ctx)
 	require.NoError(t, err)
 	mac := hmac.New(sha256.New, key)
 	_, _ = mac.Write([]byte(encoded))
-	legacyToken := encoded + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-	_, err = service.ValidateAccessToken(ctx, legacyToken)
+	sessionlessToken := encoded + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	_, err = service.ValidateAccessToken(ctx, sessionlessToken)
 	require.ErrorContains(t, err, "invalid or expired")
 
 	require.NoError(t, service.DisableUser(ctx, user.ID))

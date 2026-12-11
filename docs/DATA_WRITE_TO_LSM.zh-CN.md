@@ -342,10 +342,10 @@ typed samples
 
 | 数据类型<br>Data Type | 单通道编码<br>Single channel encoding | 可选二级/候选策略<br>Optional Level II/Possibility Strategy |
 | --- | --- | --- |
-| ADC `int16` | 分段 Delta+BitPack<br>Delta+BitPack | LZ4、Zstd；`best` 还比较 Predictive Rice、AdaptivePCM、FLAC、WavPack<br>LZ4, Zstd; `best` also compares Predictive Rice, Adaptive PM, FLAC, WavPack |
+| ADC `int16` | 分段 Delta+BitPack<br>Delta+BitPack | LZ4、Zstd；`smallest` 还比较 Predictive Rice、AdaptivePCM、FLAC、WavPack<br>LZ4, Zstd; `smallest` also compares Predictive Rice, Adaptive PM, FLAC, WavPack |
 | ADC RAW `int24` | 在 `int32` 宿主中编码，落盘未压缩大小按 3 B/样本计算；分段 Delta+BitPack<br>Encoding in `int32` host, the uncompressed size of the pallet is calculated at 3B/samples; subsection Delta+BitPack | 与 `int16` 相同，并额外比较 FrameBitPack<br>Same as `int16` and extra-comparison |
-| `float32` | 优先按通道 `ScaleFactor/Offset` 做逐位可逆仿射整数化；不成立时回退 Gorilla XOR<br>Prioritize reversible integers by channel `ScaleFactor/Offset`; back if not valid Gorilla XOR | 整数化后复用 PCM Best；Gorilla 可用 LZ4 或 Zstd；可选误差约束 µV 量化<br>Renumber PCM Best after integer; Gorilla can be quantified by LZ4 or Zstd; optional error limit μV |
-| `float64` | 优先按通道 `ScaleFactor/Offset` 做逐位可逆仿射整数化；不成立时回退 Gorilla XOR<br>Prioritize reversible integers by channel `ScaleFactor/Offset`; back if not valid Gorilla XOR | 整数化后复用 PCM Best；Gorilla 可用 LZ4 或 Zstd；可选误差约束 µV 量化<br>Renumber PCM Best after integer; Gorilla can be quantified by LZ4 or Zstd; optional error limit μV |
+| `float32` | 优先按通道 `ScaleFactor/Offset` 做逐位可逆仿射整数化；不成立时回退 Gorilla XOR<br>Prioritize reversible integers by channel `ScaleFactor/Offset`; back if not valid Gorilla XOR | 整数化后复用 PCM Smallest；Gorilla 可用 LZ4 或 Zstd；可选误差约束 µV 量化<br>Renumber PCM Smallest after integer; Gorilla can be quantified by LZ4 or Zstd; optional error limit μV |
+| `float64` | 优先按通道 `ScaleFactor/Offset` 做逐位可逆仿射整数化；不成立时回退 Gorilla XOR<br>Prioritize reversible integers by channel `ScaleFactor/Offset`; back if not valid Gorilla XOR | 整数化后复用 PCM Smallest；Gorilla 可用 LZ4 或 Zstd；可选误差约束 µV 量化<br>Renumber PCM Smallest after integer; Gorilla can be quantified by LZ4 or Zstd; optional error limit μV |
 | `int64` | Delta + 简单8b<br>Delta-of-Delta + Simple8b | LZ4 或 Zstd<br>LZ4 or Zstd |
 | Event Chunk | 字典/RLE<br>Dictionary/RLE | LZ4 或 Zstd；但当前业务事件实际写入 SQLite<br>LZ4 or Zstd; but current business events are actually written to SQLite |
 
@@ -353,9 +353,9 @@ typed samples
 
 `BlockCodecFast`, `BlockCodecBalanced`, `BlockCodecSmallest` is the third set of self-adaptation models: preference is given to coding speeds, combined benefits and minimum payload. LZ4/Zstd packaging will only be retained for more than an hour if the "compressed result + 4 byte inner layer" is not retained than the original signal payload, otherwise the inner layer code will continue to be used.
 
-Best 选择器支持两种确定性策略：`smallest` 始终选择最短 payload，适合 L2 归档；`balanced` 只有在较慢候选同时节省至少 5% 和 256 bytes 时才升级，适合导入路径。稳定流会复用上次胜者，并根据胜者与次优候选的差距按 16/64/256/1024 块动态安排完整审计；画像漂移、块形状变化或安全基线失败会立即重新评估。候选探索使用有界 worker，避免并发导入时为每个块同时启动全部编码器。
+Smallest 选择器支持两种确定性策略：`smallest` 始终选择最短 payload，适合 L2 归档；`balanced` 只有在较慢候选同时节省至少 5% 和 256 bytes 时才升级，适合导入路径。稳定流会复用上次胜者，并根据胜者与次优候选的差距按 16/64/256/1024 块动态安排完整审计；画像漂移、块形状变化或安全基线失败会立即重新评估。候选探索使用有界 worker，避免并发导入时为每个块同时启动全部编码器。
 
-Best Selector supports two certainty strategies: `smallest` always chooses the shortest payload for the L2 archive; `balanced` only upgrades when a slower candidate saves at least 5% and 256 bytes, which is suitable for the import path. The stabilization stream will revert to the previous winner and set a full audit of 16/64/256/1024 according to the difference between the winner and the sub-optimal candidate; image drifting, block shape change or security baseline failure will be reassessed immediately. Candidate explores using a wide field worker to avoid and import all encoders at the same time.
+Smallest Selector supports two certainty strategies: `smallest` always chooses the shortest payload for the L2 archive; `balanced` only upgrades when a slower candidate saves at least 5% and 256 bytes, which is suitable for the import path. The stabilization stream will revert to the previous winner and set a full audit of 16/64/256/1024 according to the difference between the winner and the sub-optimal candidate; image drifting, block shape change or security baseline failure will be reassessed immediately. Candidate explores using a wide field worker to avoid and import all encoders at the same time.
 
 <a id="62-compression-segmentchunk-内部为什么还要分段"></a>
 
@@ -379,7 +379,7 @@ SSTable File
 
 | 名称<br>Name | 决定参数<br>Decision parameters | 典型默认值<br>Typical Defaults | 主要目的<br>Main purpose |
 | --- | --- | --- | --- |
-| SSTable Block | `max_block_duration_ms` 或 `import_max_block_duration_ms`（兼容保留的 YAML 键名）<br>`max_block_duration_ms` or `import_max_block_duration_ms` (retainable YAML keyname) | 代码默认实时 1 秒、导入 10 秒<br>Code default in real time 1 second, import 10 seconds | 文件索引、按存储时间窗口定位、多通道对齐<br>File index, location by storage time window, multi-channel alignment |
+| SSTable Block | `max_window_duration_ms` 或 `import_max_window_duration_ms`<br>`max_window_duration_ms` or `import_max_window_duration_ms` | 代码默认实时 1 秒、导入 10 秒<br>Code default in real time 1 second, import 10 seconds | 文件索引、按存储时间窗口定位、多通道对齐<br>File index, location by storage time window, multi-channel alignment |
 | ColumnChunk | Block、通道采样率、索引连续性<br>Block, channel sampling rate, index continuity | 一个 Block 内每通道一个或多个 Chunk<br>One or more Chunk per channel in a Block | 保存通道类型、起点、样本数和最终 codec<br>Save channel type, starting point, sample number and final codec |
 | Codec Segment | `segment_duration_sec × sample_rate` | 1 秒对应的样本数<br>Number of samples in 1 second | 限制局部统计范围，避免一个异常跳变影响整个 Chunk，并支持范围解码<br>Limit the range of local statistics to avoid an abnormal jump affecting the whole of Chunk and support the decodement of ranges |
 | Rice Partition | codec 内固定值<br>Fixed value within codec | 256 样本<br>256 Samples | 独立选择 predictor 和 Rice 参数，独立解码<br>Independent selection of predictor and Rice parameters, independent decode |
@@ -526,7 +526,7 @@ The Partition of Predictive Rice is similar to the EDBS Segment objectives, but 
 
 <a id="626-segment-与二级压缩best-策略的关系"></a>
 
-#### 6.2.6 Segment 与二级压缩、Best 策略的关系 / 6.2.6 Relationship of Segment to Secondary Compression, Best Policy
+#### 6.2.6 Segment 与二级压缩、Smallest 策略的关系 / 6.2.6 Relationship of Segment to Secondary Compression, Smallest Policy
 
 Segment 是信号编码的一部分，候选选择在它之后进行：
 
@@ -540,9 +540,9 @@ int16/int24 samples
   -> 按完整 payload 字节数选择最小者
 ```
 
-所以 `CompressAlgo=DeltaBitPack` 表示 Chunk 保存 EDBS 或兼容的单段裸 Delta blob；`CompressAlgo=LZ4/Zstd` 在整数 PCM 路径表示内层仍是 EDBS/Delta+BitPack。最终如果 Best 选择了 Rice、FLAC、WavPack 或跨通道 Bundle，EDBS 候选不会写入文件，但 `segment_duration_sec` 仍可能影响 FLAC frame 大小。
+所以 `CompressAlgo=DeltaBitPack` 表示 Chunk 保存 EDBS 或短窗口使用的单段裸 Delta blob；`CompressAlgo=LZ4/Zstd` 在整数 PCM 路径表示内层仍是 EDBS/Delta+BitPack。最终如果 Smallest 选择了 Rice、FLAC、WavPack 或跨通道 Bundle，EDBS 候选不会写入文件，但 `segment_duration_sec` 仍可能影响 FLAC frame 大小。
 
-Thus `CompressAlgo=DeltaBitPack` means that the Chunk saves EDBS or compatible single nud part of a nudity Delta blob; `CompressAlgo=LZ4/Zstd` indicates in an integer PCM path that the inner layer is still EDBS/ Delta+BitPack. Ultimately, if Best selects Rice, FLAC, WavPack or Cross-channel Bundle, EDBS does not write files but `segment_duration_sec` may still affect the size of FLAC Africa.
+Thus `CompressAlgo=DeltaBitPack` means that the Chunk saves EDBS or a single raw Delta blob for short windows; `CompressAlgo=LZ4/Zstd` indicates in an integer PCM path that the inner layer is still EDBS/ Delta+BitPack. Ultimately, if Smallest selects Rice, FLAC, WavPack or Cross-channel Bundle, EDBS does not write files but `segment_duration_sec` may still affect the size of FLAC Africa.
 
 <a id="63-跨通道-bundle"></a>
 
@@ -555,14 +555,14 @@ If at least two of the same Block Chunk fulfils the following conditions, you ca
 - 都是 `int16` 或 `int24`，且类型相同；<br>Both `int16` or `int24`, and of the same type;
 - 样本数、`StartIndex` 和采样率相同；<br>The number of samples, `StartIndex` and the sampling rate are the same;
 - 未启用有损编码；<br>Failure to enable impairment codes;
-- Block codec 为 `best` 或 `flac`。<br>Block codec is `best` or `flac`.
+- Block codec 为 `smallest` 或 `flac`。<br>Block codec is `smallest` or `flac`.
 
 Writer 会比较独立 Chunk 总大小与候选 bundle 总大小：
 
 Writer compares the total size of Chunk with the total size of the candidate bookle:
 
 - 多渠道法律援助;<br>Multi-Channel FLAC；
-- Graph Rice，即自适应选择父通道后编码残差（`best`）。<br>Multi-Channel Predictive Rice（`best`）；
+- Graph Rice，即自适应选择父通道后编码残差（`smallest`）。<br>Multi-Channel Predictive Rice（`smallest`）；
 
 只有 bundle 加上每通道引用描述仍然更小时才采用。每个 Chunk 保留自己的 Channel Header，但数据区改为指向共享 Bundle Payload，因此仍能按单通道范围读取。
 
@@ -584,9 +584,9 @@ Only the bundle plus each channel reference description is used more hourly. Eac
 
 Enables damage mode to close cross-channel bundle. The UV quantification accepts only `FLOAT32/FLOAT64`; the integer ADC link cannot use UV mode. Default is `none`, which means that the whole chain is intact.
 
-未启用有损模式时，Best 仍会优先尝试无损浮点整数化。只有当 `ScaleFactor/Offset` 映射对本 Chunk 的每个样本都能逐位还原且整数载荷小于原始浮点载荷时才采用；否则自动回退 Gorilla/raw，不改变数据精度。
+未启用有损模式时，Smallest 仍会优先尝试无损浮点整数化。只有当 `ScaleFactor/Offset` 映射对本 Chunk 的每个样本都能逐位还原且整数载荷小于原始浮点载荷时才采用；否则自动回退 Gorilla/raw，不改变数据精度。
 
-Best will still try no-loss integer if the impaired mode is not enabled. Only when `ScaleFactor/Offset` maps each sample of this Chunk can be reset by place and the whole load is smaller than the original floating point payload; otherwise, it will return to Gorilla/raw without changing data accuracy.
+Smallest will still try no-loss integer if the impaired mode is not enabled. Only when `ScaleFactor/Offset` maps each sample of this Chunk can be reset by place and the whole load is smaller than the original floating point payload; otherwise, it will return to Gorilla/raw without changing data accuracy.
 
 <a id="7-lsm-各层如何存储"></a>
 
@@ -643,7 +643,7 @@ Enables cold storage and new file Level to `offload_level` (default 2), command 
 
 ## 8. 客户端文件上传 / 8. Upload of client files
 
-EDF/BDF 等源文件由 Python client 解析。客户端通过 TCP 创建 Study、按时间顺序上传各通道样本和事件，最后触发 Flush。服务端写入按 WAL、MemTable、L0 SSTable 路径执行，不再提供原始 EDF/BDF 文件导入接口。`eegdb-storage` 独立库仍保留其本地文件导入 API。
+EDF/BDF 等源文件由 Python client 解析。客户端通过 TCP 创建 Study、按时间顺序上传各通道样本和事件，最后触发 Flush。服务端写入按 WAL、MemTable、L0 SSTable 路径执行，接收客户端解析后的数据。`eegdb-storage` 独立库提供本地文件导入 API。
 
 Source files such as EDF/ BDF are sorted by Python client. The client creates Study through TCP, uploads each channel samples and events in chronological order, and finally triggers Flush. The service writes on the WAL, Memtable, L0 SSTable path without providing an original EDF/BDF file import interface. `eegdb-storage` maintains its local file to import API.
 
@@ -721,5 +721,5 @@ The WAL closes and rotates to the next numbered file after each writing or batch
 | Segment 配置与 EDBS<br>Segment Configuration and EDBS | `../eegdb-codec/internal/codec/segment/`、`../eegdb-codec/internal/codec/signal/deltabp/segmented.go` |
 | Rice Partition | `../eegdb-codec/internal/codec/signal/rice/rice.go` |
 | 分层合并<br>Layer Merge | `eegdb-storage/internal/engine/compaction/compact.go`、`eegdb-storage/internal/db/compaction.go` |
-| 元数据原子发布<br>Metadata Atom Release | `eegdb-storage/internal/meta/storage.go`、`eegdb-storage/internal/meta/migrate.go` |
+| 元数据原子发布<br>Metadata Atom Release | `eegdb-storage/internal/meta/storage.go`、`eegdb-storage/internal/meta/schema.go` |
 | 冷存储<br>Cold storage | `eegdb-storage/internal/db/db_cold.go`、`eegdb-storage/internal/coldstorage/` |

@@ -53,64 +53,27 @@ const maxSessionsPerUser = 100
 
 func initializeAccountSchema(ctx context.Context, db *sqliteHandle) error {
 	return db.Update(ctx, func(tx *sql.Tx) error {
-		var schemaVersion int
-		if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&schemaVersion); err != nil {
+		var version int
+		if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 			return err
 		}
-		if schemaVersion > accountSchemaVersion {
-			return fmt.Errorf("unsupported account schema version %d", schemaVersion)
+		if version == accountSchemaVersion {
+			return nil
 		}
-		rows, err := tx.QueryContext(ctx, `PRAGMA table_info(users)`)
-		if err != nil {
+		if version != 0 {
+			return fmt.Errorf("unsupported account schema version %d; expected %d", version, accountSchemaVersion)
+		}
+		var tables int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).Scan(&tables); err != nil {
 			return err
 		}
-		columns := make(map[string]bool)
-		for rows.Next() {
-			var cid int
-			var name, columnType string
-			var notNull, primaryKey int
-			var defaultValue sql.NullString
-			if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			columns[name] = true
-		}
-		if err := rows.Close(); err != nil {
-			return err
-		}
-		if len(columns) == 0 || columns["is_admin"] {
-			if _, err = tx.ExecContext(ctx, userSchema); err != nil {
-				return err
-			}
-			if len(columns) != 0 && !columns["token_version"] {
-				if _, err = tx.ExecContext(ctx, `ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1 CHECK (token_version > 0)`); err != nil {
-					return err
-				}
-			}
-			_, err = tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, accountSchemaVersion))
-			return err
-		}
-		if !columns["role"] {
-			return fmt.Errorf("unsupported users table schema")
-		}
-		if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS database_permissions; DROP INDEX IF EXISTS idx_users_active; ALTER TABLE users RENAME TO users_legacy_role;`); err != nil {
-			return err
+		if tables != 0 {
+			return fmt.Errorf("cannot initialize a nonempty unversioned database")
 		}
 		if _, err := tx.ExecContext(ctx, userSchema); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `
-INSERT INTO users(id, username, password_hash, is_admin, created_at, disabled_at)
-SELECT id, username, password_hash, CASE WHEN role = 'admin' THEN 1 ELSE 0 END, created_at, disabled_at
-FROM users_legacy_role;
-DROP TABLE users_legacy_role;`); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, userSchema); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, accountSchemaVersion))
+		_, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, accountSchemaVersion))
 		return err
 	})
 }

@@ -43,10 +43,10 @@ type StorageConfig struct {
 	DataDir       string `yaml:"data_dir"`
 	MemTableSize  int64  `yaml:"memtable_size"`
 	MemTableCount int    `yaml:"memtable_count"`
-	// YAML keys retain their legacy spelling for configuration compatibility.
-	MaxWindowDurationMs       uint32 `yaml:"max_block_duration_ms"`        // max realtime storage-window span (ms)
-	ImportMaxWindowDurationMs uint32 `yaml:"import_max_block_duration_ms"` // max import storage-window span (ms)
-	ImportAutoWindowDuration  bool   `yaml:"import_auto_block_duration"`   // auto-select 10/30/60-second EDF windows
+	// Storage windows bound the realtime and import write batches.
+	MaxWindowDurationMs       uint32 `yaml:"max_window_duration_ms"`        // max realtime storage-window span (ms)
+	ImportMaxWindowDurationMs uint32 `yaml:"import_max_window_duration_ms"` // max import storage-window span (ms)
+	ImportAutoWindowDuration  bool   `yaml:"import_auto_window_duration"`   // auto-select 10/30/60-second EDF windows
 	FlushInterval             string `yaml:"flush_interval"`
 	CompactionInterval        string `yaml:"compaction_interval"`
 	CompactionTargetFileSize  int64  `yaml:"compaction_target_file_size"`

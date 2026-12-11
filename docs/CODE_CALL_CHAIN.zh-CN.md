@@ -222,7 +222,7 @@ These chains end in the application layer with an injection storage interface.
 
 ## 6. 客户端上传与文件导出 / Client upload and export of files
 
-EDF/BDF 等文件由 Python client 解析，经过 TCP CreateStudy、WriteBatch、WriteEvents 和 Flush 进入常规写入链路。服务端不再提供原始文件导入路由。
+EDF/BDF 等文件由 Python client 解析，经过 TCP CreateStudy、WriteBatch、WriteEvents 和 Flush 进入常规写入链路。服务端接收结构化样本和事件。
 
 EDF/ BDF files are analysed by Python channel, via TCP CreateStudy, WriterBatch, WriterEvents and Flush. The service no longer provides the original file import route.
 

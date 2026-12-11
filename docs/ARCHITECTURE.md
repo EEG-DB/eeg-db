@@ -60,11 +60,11 @@ Global accounts, per-database permissions, token versions, independently revocab
 
 Storage 由独立的
 [`eegdb-storage`](https://github.com/eegdb/eegdb-storage) 仓库维护。EEGDB
-依赖其版本化 module，本仓库不再保留 storage 源码副本。
+通过版本化 Go module 使用其公共 API。
 
 Storage is maintained in the independent
 [`eegdb-storage`](https://github.com/eegdb/eegdb-storage) repository. EEGDB
-consumes a versioned module and does not keep a source copy in this repository.
+consumes its public API through a versioned Go module.
 
 - `eegdb-storage` 模块根：面向嵌入式使用的 `Store` API，以及 EEGDB 服务端集成使用的类型别名。<br>`eegdb-storage` module root: supported embedded `Store` API and the aliases used by EEGDB's server integration.
 - `eegdb-storage/internal/db`：模块根门面背后的存储实现。<br>`eegdb-storage/internal/db`: storage implementation behind that module-root facade.

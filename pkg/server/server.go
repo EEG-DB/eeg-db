@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -99,10 +98,7 @@ func OpenWithOptions(opts db.Options, serverOpts ServerOptions) (*Server, error)
 	if err != nil {
 		return nil, err
 	}
-	accountDir, err := globalAccountDir(rootDir)
-	if err != nil {
-		return nil, err
-	}
+	accountDir := filepath.Join(rootDir, "accounts")
 	accountMeta, err := accountstore.NewAccountStore(accountDir)
 	if err != nil {
 		return nil, fmt.Errorf("open global account metadata: %w", err)
@@ -135,25 +131,6 @@ func OpenWithOptions(opts db.Options, serverOpts ServerOptions) (*Server, error)
 		return nil, err
 	}
 	return s, nil
-}
-
-func globalAccountDir(rootDir string) (string, error) {
-	accountDir := filepath.Join(rootDir, "accounts")
-	if _, err := os.Stat(accountDir); err == nil {
-		return accountDir, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("inspect global account store: %w", err)
-	}
-	legacyDir := filepath.Join(rootDir, "process")
-	if _, err := os.Stat(legacyDir); errors.Is(err, os.ErrNotExist) {
-		return accountDir, nil
-	} else if err != nil {
-		return "", fmt.Errorf("inspect legacy account store: %w", err)
-	}
-	if err := os.Rename(legacyDir, accountDir); err != nil {
-		return "", fmt.Errorf("migrate global account store: %w", err)
-	}
-	return accountDir, nil
 }
 
 func (s *Server) CreateDatabase(name string) error {

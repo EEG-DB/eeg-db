@@ -10,7 +10,6 @@ import (
 	"time"
 
 	db "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/pkg/accountstore"
 	"github.com/eegdb/eegdb/pkg/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -134,28 +133,6 @@ func TestGlobalAccountsArePersistentAcrossDatabases(t *testing.T) {
 	lease, err := reopened.AcquireDatabase("lab")
 	require.NoError(t, err)
 	lease.Release()
-}
-
-func TestOpenMigratesLegacyProcessAccountsToGlobalStore(t *testing.T) {
-	root := t.TempDir()
-	legacyStore, err := accountstore.NewAccountStore(filepath.Join(root, "process"))
-	require.NoError(t, err)
-	legacyAuth := auth.NewAccountService(legacyStore.UserRepository(), true, time.Minute)
-	_, err = legacyAuth.CreateUser(context.Background(), "legacy-admin", "legacy-admin-password", true)
-	require.NoError(t, err)
-	require.NoError(t, legacyStore.Close())
-
-	srv, err := OpenWithOptions(db.Options{DataDir: root}, ServerOptions{AuthEnabled: true})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Close()) })
-	accountAuth, err := srv.AccountAuth()
-	require.NoError(t, err)
-	users, err := accountAuth.ListUsers(context.Background())
-	require.NoError(t, err)
-	require.Len(t, users, 1)
-	require.Equal(t, "legacy-admin", users[0].Username)
-	require.NoDirExists(t, filepath.Join(root, "process"))
-	require.DirExists(t, filepath.Join(root, "accounts"))
 }
 
 func TestDeleteDatabaseRemovesUserPermissions(t *testing.T) {

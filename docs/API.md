@@ -183,21 +183,11 @@ The protocol is `proto/eegdb/v1/protocol.proto`. Magic, Length, CRC or Protobuf 
 
 ---
 
-<a id="旧账户升级"></a>
+### 账户存储 / Account storage
 
-### 旧账户升级 / Upgrade old accounts
+全局账户位于 `storage.data_dir/accounts/`，数据库权限按数据库 ID 管理。账户目录权限为 `0700`，SQLite 主文件、WAL 和共享内存文件权限为 `0600`；账户库启用外键校验。
 
-旧 API token、HTTP nonce/proof、TCP challenge-response 和 `eegdb token` 命令已移除。升级前停止旧服务并备份整个 `storage.data_dir`，配置 TLS，然后按上文初始化管理员。使用管理员账户 API 重建所需的全局账户，并恢复每个数据库的 read/write 授权。客户端通过全局 HTTPS 登录重新取得 token，再连接 TLS TCP。
-
-Old API token, HTTP nonce/proof, TCP challenge-response and `eegdb token` Command removed. Stop the old service and back up the entire service before it is upgraded `storage.data_dir` , configure TLS, and then initialize the administrator above. Use the administrator account API to rebuild the global account required and restore the read/write authorization for each database. Client retakes token through the global HTTPS login and then connects to TLS TCP.
-
-原 `process/` 账户目录会迁移到 `accounts/`。原管理员继续作为全局管理员，原 read/write 账户转为尚无数据库授权的普通用户。旧数据库中的 `users`、`auth_settings`、`api_tokens` 表停止使用，其中的账户需由管理员通过 API 重建。完成备份并确认迁移后，可在维护窗口清理这些历史表。
-
-The former `process/` account directory will be moved to `accounts/`. The former administrator continues as a global administrator, and the old read/write account is converted into an unauthorised common user of the database. The `users`, `auth_settings`, `api_tokens` tables in the old database are discontinued and the accounts in it will have to be reconstructed by the administrator through API. Upon completion of the backup and confirmation of migration, these historical forms can be cleaned from the maintenance window.
-
-升级前签发的 token 失效。账户库目录权限为 `0700`，SQLite 主文件、WAL 和共享内存文件权限为 `0600`，账户库启用外键校验。当前会话、密码和授权管理见上文认证接口。
-
-The token issued before the upgrade is invalid. The account library directory has `0700`, SQLite master file, WAL and shared memory file permissions are `0600`, with external key validation enabled in the accounts. For current sessions, passwords and authorization administration see authentication interface above.
+Global accounts reside in `storage.data_dir/accounts/`. Permissions are assigned by database ID. The account directory uses mode `0700`; the SQLite database, WAL and shared-memory files use mode `0600`. Foreign-key checks are enabled.
 
 <a id="数据类型定义"></a>
 

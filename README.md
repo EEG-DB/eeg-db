@@ -2,9 +2,9 @@
 
 # EEGDB 服务端 / EEGDB Server
 
-本仓库提供 EEG 数据库服务进程、命令行、HTTP/TCP 接口、多数据库管理、身份认证和后台任务。采样持久化通过版本化 Go 模块 `github.com/eegdb/eegdb-storage` 完成；本仓库只使用其公共 API。许可证：[Apache-2.0](LICENSE)。
+本仓库提供 EEG/MEG 数据库服务进程、命令行、HTTP/TCP 接口、多数据库管理、身份认证和后台任务。采样持久化通过版本化 Go 模块 `github.com/eegdb/eegdb-storage` 完成；本仓库只使用其公共 API。许可证：[Apache-2.0](LICENSE)。
 
-This repository provides the EEG database server, command-line tools, HTTP/TCP interfaces, multi-database management, authentication, and background jobs. Sample persistence uses the versioned Go module `github.com/eegdb/eegdb-storage` through its public API. License: [Apache-2.0](LICENSE).
+This repository provides the EEG/MEG database server, command-line tools, HTTP/TCP interfaces, multi-database management, authentication, and background jobs. Sample persistence uses the versioned Go module `github.com/eegdb/eegdb-storage` through its public API. License: [Apache-2.0](LICENSE).
 
 <a id="快速开始"></a>
 
