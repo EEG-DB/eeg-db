@@ -47,7 +47,7 @@ curl --fail --cacert ./tls.crt -H "Authorization: Bearer $ACCESS_TOKEN" \
   "$HTTP_URL/api/v1/databases/default/studies"
 ```
 
-更多查询、写入和导出示例见 [HTTP API](docs/API.md)，TCP 格式见 [TCP 上传与下载](docs/TCP_UPLOAD.md)，开发和运维资料见 [文档索引](docs/README.md)。
+更多查询、写入和导出示例见 [HTTP API](docs/API.md)，TCP 格式见 [TCP 上传与下载](docs/TCP_PROTOBUF_V1.md)，开发和运维资料见 [文档索引](docs/README.md)。
 
 ## 架构设计
 

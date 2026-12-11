@@ -87,3 +87,28 @@ The compression comparison utility lives in `eegdb-storage/cmd/compare-compressi
 | Application use cases and bootstrap | EEGDB `internal/application`, `internal/bootstrap` | Service composition and transport-independent behavior |
 | Storage API and persistence internals | `eegdb-storage` root and `internal/` | Store behavior, WAL recovery, concurrency, file formats, imports, maintenance |
 | Wire schema and shared TCP fixtures | EEGDB `proto/eegdb/v1` plus Python client generated files | Protobuf compatibility and golden frames |
+
+## 接口与绑定验证
+
+HTTP 路由以 `internal/transport/httpapi/routes.go` 和生成的 OpenAPI 为准，TCP 消息以 `proto/eegdb/v1/protocol.proto` 为准。接口测试同时检查响应字段、样本数量、数值和持久化结果。每个场景使用独立临时数据库目录。
+
+- 基础流程覆盖创建 Study、写入各类型样本、flush、关闭重开、按 `[start,end)` 读取，以及事件和元数据读回。
+- HTTP/TCP 用例覆盖认证、逐库授权、IP allowlist、超时、查询上限、非法帧与错误字段。拒绝请求后核对既有数据。
+- 边界用例覆盖空区间、首尾范围、稀疏数据、INT24 值域、无效句柄、重复关闭、任务取消和并发读取。并发变更运行 race suite。
+- EDF/BDF 用例使用生成的 fixture。可选真实录音需记录来源、输入哈希和固定抽样索引。服务端使用 Python TCP 上传，storage 绑定调用本地导入 API。跨接口验证在关闭原句柄后进行。
+
+在 storage 仓库根目录运行绑定检查。C SDK 脚本默认生成合成 BDF+，Python 和 .NET 用例可共用同一份 fixture。
+
+```bash
+EEGDB_BINDING_TMP="$(mktemp -d)"
+export EEGDB_REAL_EDF="$(go run ./cmd/gentestbindingfixture "$EEGDB_BINDING_TMP/fixture")"
+./scripts/test_c_sdk.sh
+./scripts/build_c_sdk.sh "$EEGDB_BINDING_TMP/c-sdk"
+export EEGDB_STORAGE_LIB="$EEGDB_BINDING_TMP/c-sdk/libeegdb-storage.so"
+PYTHONPATH=bindings/python python3 -m unittest discover -s bindings/python/tests -v
+LD_LIBRARY_PATH="$EEGDB_BINDING_TMP/c-sdk" dotnet run --project bindings/dotnet/SmokeTest/SmokeTest.csproj
+```
+
+以上库路径适用于 Linux。macOS 使用 `.dylib` 和 `DYLD_LIBRARY_PATH`。准备项目要求的 .NET runtime、CMake 和 pkg-config。运行 Python 测试时检查实际执行数和 skip 原因。
+
+构建 wheel 后在新环境安装，并在未设置 `EEGDB_STORAGE_LIB` 的进程中实例化 `Storage`，验证原生库自动加载。具体构建步骤见 storage 的 [Python 文档](https://github.com/eegdb/eegdb-storage/tree/main/bindings/python)。跨仓库开发可显式指定包含相关模块的 `GOWORK` 路径。验证已声明的依赖版本时使用 `GOWORK=off`。

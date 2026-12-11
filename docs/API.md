@@ -144,6 +144,14 @@ TCP 仅支持 Protobuf v1，完整帧为：
 
 ---
 
+### 旧账户升级
+
+旧 API token、HTTP nonce/proof、TCP challenge-response 和 `eegdb token` 命令已移除。升级前停止旧服务并备份整个 `storage.data_dir`，配置 TLS，然后按上文初始化管理员。使用管理员账户 API 重建所需的全局账户，并恢复每个数据库的 read/write 授权。客户端通过全局 HTTPS 登录重新取得 token，再连接 TLS TCP。
+
+原 `process/` 账户目录会迁移到 `accounts/`。原管理员继续作为全局管理员，原 read/write 账户转为尚无数据库授权的普通用户。旧数据库中的 `users`、`auth_settings`、`api_tokens` 表停止使用，其中的账户需由管理员通过 API 重建。完成备份并确认迁移后，可在维护窗口清理这些历史表。
+
+升级前签发的 token 失效。账户库目录权限为 `0700`，SQLite 主文件、WAL 和共享内存文件权限为 `0600`，账户库启用外键校验。当前会话、密码和授权管理见上文认证接口。
+
 ## 数据类型定义
 
 ### DataType 编码
