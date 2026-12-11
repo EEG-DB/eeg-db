@@ -20,6 +20,8 @@ profile.out
 
 # Dependency directories
 vendor/
+/.venv/
+.~*.docx
 
 # Go workspace file
 go.work

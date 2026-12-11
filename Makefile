@@ -7,11 +7,13 @@ DATA_DIR=data
 PYTHON_CLIENT_DIR?=../eegdb_client_py
 
 ifeq ($(OS),Windows_NT)
+PYTHON?=python
 BINARY_EXT=.exe
 PS=powershell -NoProfile -ExecutionPolicy Bypass
 CLEAN_CMD=$(PS) -Command "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue '$(BUILD_DIR)','$(DATA_DIR)','coverage.out'"
 PACKAGE_UPLOADER_TARGET=package-uploader-windows
 else
+PYTHON?=python3
 BINARY_EXT=
 PS=pwsh -NoProfile
 CLEAN_CMD=rm -rf $(BUILD_DIR) $(DATA_DIR) coverage.out
@@ -40,11 +42,11 @@ proto-fixtures:
 
 # Copy the generated Python binding and golden TCP frames to eegdb_client_py.
 sync-python-protocol: proto-generate proto-fixtures
-	python scripts/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)"
+	$(PYTHON) scripts/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)"
 
 # Verify that the sibling Python client has the same committed artifacts.
 check-python-protocol:
-	python scripts/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)" --check
+	$(PYTHON) scripts/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)" --check
 
 # Regenerate docs/docs.go, docs/swagger.json, docs/swagger.yaml from handler annotations.
 swagger:
@@ -171,7 +173,7 @@ bench:
 	@echo "run storage benchmarks from the eegdb-storage checkout: go test -bench=. -benchmem ./internal/sstable ./internal/db"
 
 bench-compression:
-	@echo "usage: go run ./cmd/compare-compression /path/to/recording.edf"
+	@echo "from the eegdb-storage checkout: go run ./cmd/compare-compression /path/to/recording.edf"
 
 # Run fuzzing (short)
 fuzz:

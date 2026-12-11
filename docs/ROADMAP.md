@@ -10,7 +10,7 @@ EEGDB 当前已具备单节点存储、HTTP/Protobuf TCP API、事件与 Trial �
 
 ### 中文说明
 
-近期重点是补齐 Python 侧更多 EEG/BIDS 格式适配和可恢复导入导出，并在有标注的真实数据集上继续验证伪迹检测阈值。
+Python 客户端目前已支持 BIDS 目录发现和断点续传上传。近期重点是在有标注的真实数据集上验证伪迹检测阈值，并评估更多数据格式的适配。
 
 - Validate and tune the int16 artifact detector against labeled recordings;
   extend supported sample types when their thresholds are validated.

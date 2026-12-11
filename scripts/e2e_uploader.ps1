@@ -65,7 +65,7 @@ try {
 
     if (-not (Test-PythonImport "numpy, pyedflib, mne")) {
         Write-Host "Installing Python dependencies..."
-        & $Python -m pip install -q -r (Join-Path $PyRoot "requirements.txt")
+        & $Python -m pip install -q $PyRoot
     }
 
     $env:CGO_ENABLED = "1"

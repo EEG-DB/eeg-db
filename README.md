@@ -2,27 +2,52 @@
 
 本仓库提供 EEG 数据库服务进程、命令行、HTTP/TCP 接口、多数据库管理、身份认证和后台任务。采样持久化通过版本化 Go 模块 `github.com/eegdb/eegdb-storage` 完成；本仓库只使用其公共 API。许可证：[Apache-2.0](LICENSE)。
 
-## 启动
+## 快速开始
 
-需要 Go 1.25、C 编译器及 CGO（EDF/WavPack 相关原生依赖）。
+以下命令在 Bash 中运行。需要 Go 1.25、C 编译器、Make、OpenSSL、curl 和 jq。构建使用 `go.mod` 中的版本化依赖。
 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 365 -subj /CN=localhost
+openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt \
+  -days 30 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
-证书示例只用于本地。配置路径依次取 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml`。首次交互启动会要求创建全局管理员。示例配置启用 HTTPS 8080 和 TLS TCP 8081，实际地址由配置决定。
+首次交互启动会提示创建全局管理员，并创建 `default` 数据库。示例配置允许本机通过 HTTPS 8080 和 TLS TCP 8081 访问。此自签名证书用于本地开发。配置路径依次取 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml`。无交互部署的账号初始化见 [API 认证说明](docs/API.md#认证默认开启)。
+
+在另一个终端中，从服务端仓库根目录生成合成 EDF、安装客户端并上传。示例假定 `eegdb_client_py` 与服务端仓库同级。将 `admin` 换成启动时创建的用户名。
 
 ```bash
-./bin/eegdb database create research --config eegdb.yaml
-./bin/eegdb database list --config eegdb.yaml
-eegdb-client upload /path/to/recording.edf  # 连接参数见客户端帮助
-./bin/eegdb check --config eegdb.yaml
+CGO_ENABLED=1 go run ./cmd/gentestfixtures
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install ../eegdb_client_py
+
+EEGDB_USER=admin
+read -rsp 'EEGDB password: ' EEGDB_PASSWORD; printf '\n'
+export SSL_CERT_FILE="$PWD/tls.crt"
+eegdb-client --database default --username "$EEGDB_USER" \
+  --password "$EEGDB_PASSWORD" upload testdata/sample.edf --lab demo
 ```
 
-HTTP/TCP 接口与认证示例见 [API.md](docs/API.md)，TCP 上传格式见 [docs/TCP_UPLOAD.md](docs/TCP_UPLOAD.md)。
+用同一账户通过 HTTP 登录并查询刚上传的记录。返回的 `study_ids` 列表包含后续查询所需的 Study ID。
+
+```bash
+HTTP_URL=https://localhost:8080
+ACCESS_TOKEN=$(
+  jq -n --arg username "$EEGDB_USER" --arg password "$EEGDB_PASSWORD" \
+    '{username: $username, password: $password}' |
+  curl --fail --silent --show-error --cacert ./tls.crt \
+    -H 'Content-Type: application/json' --data-binary @- "$HTTP_URL/api/v1/auth/login" |
+  jq -er .access_token
+)
+unset EEGDB_PASSWORD
+curl --fail --cacert ./tls.crt -H "Authorization: Bearer $ACCESS_TOKEN" \
+  "$HTTP_URL/api/v1/databases/default/studies"
+```
+
+更多查询、写入和导出示例见 [HTTP API](docs/API.md)，TCP 格式见 [TCP 上传与下载](docs/TCP_UPLOAD.md)，开发和运维资料见 [文档索引](docs/README.md)。
 
 ## 架构设计
 

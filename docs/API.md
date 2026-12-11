@@ -6,13 +6,7 @@ EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF
 
 默认 HTTPS 服务地址：`https://localhost:8080`
 
-启动服务器（配置见 `eegdb.yaml` 中 `server` 段）：
-```bash
-cp config.example.yaml eegdb.yaml
-eegdb serve --config eegdb.yaml
-```
-
-首次交互式启动会先提示设置全局管理员用户名、密码和确认密码，密码不回显，然后才开始监听端口。
+从 [服务端快速开始](../README.md#快速开始) 构建服务器、生成 TLS 证书并创建全局管理员。下文示例使用该证书、端口和默认数据库。
 
 `server.allowed_ips` 可限制允许访问的客户端 IP（CIDR 或单 IP）；留空表示不限制，对 HTTP 与 TCP 均生效。
 
@@ -141,7 +135,7 @@ TCP 仅支持 Protobuf v1，完整帧为：
 
 1. 客户端发送 `Envelope.handshake_request`。
 2. 服务端返回包含 `auth_required` 的 `handshake_response`。
-3. 客户端先通过对应数据库的 HTTPS 登录取得 token，再在 TLS TCP 连接中发送 `AuthRequest.access_token`。
+3. 客户端通过全局 HTTPS 登录取得 token，再在 TLS TCP 连接中发送 `AuthRequest.access_token`。
 4. 服务端返回 `auth_response`，之后所有请求和响应通过 `request_id` 关联。
 
 协议源为 `proto/eegdb/v1/protocol.proto`。Magic、Length、CRC 或 Protobuf
@@ -226,6 +220,8 @@ TCP 仅支持 Protobuf v1，完整帧为：
 
 ## API 接口列表
 
+逐库接口的路径参数 `{databaseID}` 必须替换为实际数据库名，例如 `default`。
+
 ### 1. 健康检查
 
 ```
@@ -242,7 +238,7 @@ GET /health
 ### 2. 数据库统计
 
 ```
-GET /api/v1/stats
+GET /api/v1/databases/{databaseID}/stats
 ```
 
 **响应：**
@@ -318,17 +314,20 @@ PATCH /api/v1/process/admin/logging
 **典型线上排查：**
 ```bash
 # 只看慢请求 / 慢操作
-curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
+curl --fail --cacert ./tls.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"perf_enabled":true,"perf_verbose":false,"slow_threshold_ms":200}'
 
 # 打开完整 Debug + 全量性能日志
-curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
+curl --fail --cacert ./tls.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 
 # 恢复安静模式
-curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
+curl --fail --cacert ./tls.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"level":"info","perf_enabled":true,"perf_verbose":false}'
 ```
@@ -338,7 +337,7 @@ curl -X PUT https://localhost:8080/api/v1/process/admin/logging \
 ### 5. 数据完整性检查
 
 ```
-GET /api/v1/admin/check
+GET /api/v1/databases/{databaseID}/admin/check
 ```
 
 执行只读巡检：检查 Study 元数据引用的 SSTable 是否存在且可打开，报告本地缺失、不可读、remote-only 和孤儿 `.edb` 文件。可加 `?quick=1` 只做元数据/文件存在性检查，不打开 SSTable。正常返回 `200`；发现 error 级问题时返回 `409`，响应体仍包含完整检查结果。
@@ -346,8 +345,8 @@ GET /api/v1/admin/check
 大库建议使用异步模式：
 
 ```
-GET /api/v1/admin/check?async=1&quick=1
-GET /api/v1/admin/check/jobs/{job_id}
+GET /api/v1/databases/{databaseID}/admin/check?async=1&quick=1
+GET /api/v1/databases/{databaseID}/admin/check/jobs/{job_id}
 ```
 
 ---
@@ -357,7 +356,7 @@ GET /api/v1/admin/check/jobs/{job_id}
 #### 6.1 创建研究
 
 ```
-POST /api/v1/studies
+POST /api/v1/databases/{databaseID}/studies
 Content-Type: application/json
 ```
 
@@ -398,7 +397,7 @@ Content-Type: application/json
 #### 6.2 列出所有研究
 
 ```
-GET /api/v1/studies
+GET /api/v1/databases/{databaseID}/studies
 ```
 
 **响应：**
@@ -414,7 +413,7 @@ GET /api/v1/studies
 #### 6.3 获取研究详情
 
 ```
-GET /api/v1/studies/{id}
+GET /api/v1/databases/{databaseID}/studies/{id}
 ```
 
 **响应：** `200 OK`，返回完整 Study 对象
@@ -424,18 +423,18 @@ GET /api/v1/studies/{id}
 #### 6.4 更新研究
 
 ```
-PUT /api/v1/studies/{id}
+PATCH /api/v1/databases/{databaseID}/studies/{id}
 Content-Type: application/json
 ```
 
-**请求体：**
+**请求体：** 可更新名称和属性。通道定义在创建时确定。
+
 ```json
 {
   "name": "Updated Name",
   "attributes": {
     "lab": "New Lab"
-  },
-  "channels": [ ... ]
+  }
 }
 ```
 
@@ -446,7 +445,7 @@ Content-Type: application/json
 #### 6.5 删除研究
 
 ```
-DELETE /api/v1/studies/{id}
+DELETE /api/v1/databases/{databaseID}/studies/{id}
 ```
 
 **响应：**
@@ -459,7 +458,7 @@ DELETE /api/v1/studies/{id}
 #### 6.6 搜索研究
 
 ```
-GET /api/v1/studies/search?lab=NeuroLab&paradigm=Resting%20State
+GET /api/v1/databases/{databaseID}/studies/search?lab=NeuroLab&paradigm=Resting%20State
 ```
 
 **查询参数：** 任意属性键值对（至少提供一个）
@@ -484,7 +483,7 @@ GET /api/v1/studies/search?lab=NeuroLab&paradigm=Resting%20State
 POST /api/v1/databases/{databaseID}/studies/{id}/export
 ```
 
-响应为 `application/octet-stream`，下载 EDF/BDF 文件。
+响应为 `application/octet-stream`，下载 EDF/BDF 文件。该接口要求 Study 带有存储层记录的 `source_file_format`，例如通过 `eegdb-storage` 的 EDF/BDF 导入创建的 Study。对由客户端上传的 Study，使用 `eegdb-client download` 按通道读取并生成目标文件。
 
 ---
 
@@ -493,7 +492,7 @@ POST /api/v1/databases/{databaseID}/studies/{id}/export
 #### 8.1 查询通道数据
 
 ```
-GET /api/v1/studies/{id}/channels/{ch}/data
+GET /api/v1/databases/{databaseID}/studies/{id}/channels/{ch}/data
 ```
 
 **查询参数（三选一）：**
@@ -535,7 +534,7 @@ GET /api/v1/studies/{id}/channels/{ch}/data
 #### 8.2 写入单个采样点
 
 ```
-POST /api/v1/studies/{id}/channels/{ch}/data
+POST /api/v1/databases/{databaseID}/studies/{id}/channels/{ch}/data
 Content-Type: application/json
 ```
 
@@ -567,7 +566,7 @@ Protobuf 请求对应 `WriteSampleResponse`；JSON 请求对应：
 #### 8.3 批量写入采样点
 
 ```
-POST /api/v1/studies/{id}/batch?channel={ch_id}
+POST /api/v1/databases/{databaseID}/studies/{id}/batch?channel={ch_id}
 Content-Type: application/json
 ```
 
@@ -608,7 +607,7 @@ Protobuf 请求对应 `WriteBatchResponse`；JSON 请求对应：
 #### 8.4 刷新 MemTable
 
 ```
-POST /api/v1/studies/{id}/flush
+POST /api/v1/databases/{databaseID}/studies/{id}/flush
 ```
 
 将内存中的数据刷新到 SSTable 持久化存储。
@@ -701,35 +700,32 @@ arrayType 对应 DataType：
 
 ## 完整使用示例
 
-### 场景：上传 EDF 并查询数据
+以下示例使用 [快速开始](../README.md#快速开始) 取得的 `ACCESS_TOKEN` 和本地证书。查询需要逐库读权限，创建、写入和 flush 需要逐库写权限。
 
 ```bash
-# 1. 使用 Python client 解析并上传 EDF/BDF，记录输出的 study_id
-eegdb-client upload recording.edf
-
-# 2. 获取研究详情（将 STUDY_ID 替换为响应中的 study_id）
-curl https://localhost:8080/api/v1/studies/STUDY_ID
-
-# 3. 查询通道 0 的全部数据
-curl https://localhost:8080/api/v1/studies/my-study/channels/0/data
-
-# 4. 查询通道 0 的索引 100~200 的数据
-curl "https://localhost:8080/api/v1/studies/my-study/channels/0/data?idx_start=100&idx_end=200"
-
-# 5. 导出为 EDF
-curl -X POST https://localhost:8080/api/v1/studies/my-study/export \
-  -o exported.edf
-
-# 6. 删除研究
-curl -X DELETE https://localhost:8080/api/v1/studies/my-study
+DB_API=https://localhost:8080/api/v1/databases/default
+eegdb_api() {
+  curl --fail --silent --show-error --cacert ./tls.crt \
+    -H "Authorization: Bearer $ACCESS_TOKEN" "$@"
+}
 ```
 
-### 场景：手动创建研究并写入数据
+### 查询已上传的 EDF
+
+把 `STUDY_ID` 设为上传输出的 Study ID。索引查询使用半开区间 `[100, 200)`。
 
 ```bash
-# 1. 创建研究（从响应 JSON 读取 study_id）
-curl -X POST https://localhost:8080/api/v1/studies \
-  -H "Content-Type: application/json" \
+eegdb_api "$DB_API/studies/$STUDY_ID"
+eegdb_api "$DB_API/studies/$STUDY_ID/channels/0/data?idx_start=100&idx_end=200"
+```
+
+使用 [Python 客户端 CLI](https://github.com/eegdb/eegdb_client_py#cli) 的 `download "$STUDY_ID" -o exported.edf` 导出此流程上传的记录。服务端直接导出适用的记录见 [EDF/BDF 导出](#7-edfbdf-导出)。
+
+### 创建 Study 并写入样本
+
+```bash
+STUDY_ID=$(eegdb_api -X POST "$DB_API/studies" \
+  -H 'Content-Type: application/json' \
   -d '{
     "name": "Real-time Recording",
     "channels": [
@@ -748,16 +744,17 @@ curl -X POST https://localhost:8080/api/v1/studies \
         "offset": 0.0
       }
     ]
-  }'
+  }' | jq -er .study_id)
 
-# 2. 批量写入数据
-curl -X POST "https://localhost:8080/api/v1/studies/${STUDY_ID}/batch?channel=0" \
+# 批量写入数据
+eegdb_api -X POST "$DB_API/studies/$STUDY_ID/batch?channel=0" \
   -H "Content-Type: application/json" \
   -d '{
     "start_index": 0,
     "values": [100, 101, 102, 103, 104]
   }'
 
-# 3. 刷新到磁盘
-curl -X POST https://localhost:8080/api/v1/studies/realtime-001/flush
+# 刷新到磁盘并读取刚写入的样本
+eegdb_api -X POST "$DB_API/studies/$STUDY_ID/flush"
+eegdb_api "$DB_API/studies/$STUDY_ID/channels/0/data?idx_start=0&idx_end=5"
 ```

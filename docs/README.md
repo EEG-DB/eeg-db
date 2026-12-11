@@ -13,6 +13,7 @@
 - [项目 README](../README.md)
 - [HTTP API reference](API.md)
 - [Testing guide](TESTING.md)
+- [四个仓库的发布流程](RELEASING.md)
 - [接口测试方法](INTERFACE_TESTING.md)
 - [OpenAPI JSON](swagger.json)
 - [OpenAPI YAML](swagger.yaml)

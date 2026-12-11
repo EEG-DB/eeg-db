@@ -43,7 +43,7 @@ trap cleanup EXIT
 if ! ${PYTHON} -c "import numpy, pyedflib, mne" 2>/dev/null; then
   echo "Installing Python dependencies..."
   ${PYTHON} -m pip install -q --break-system-packages \
-    -r "${PY}/requirements.txt"
+    "${PY}"
 fi
 
 if [[ ! -f "${ROOT}/testdata/sample.edf" ]]; then

@@ -10,7 +10,7 @@ external modules. Run those tests from the storage checkout.
 
 - Go 1.25 or newer.
 - `gcc` and `CGO_ENABLED=1` for native EDF/WavPack dependencies.
-- The sibling `eegdb_client_py` checkout for Python protocol synchronization
+- Python 3 and the sibling `eegdb_client_py` checkout for Python protocol synchronization
   and uploader end-to-end tests.
 
 ## Run EEGDB tests
@@ -64,7 +64,7 @@ make e2e-uploader-edf
 
 Use `make sync-python-protocol` only when intentionally regenerating and
 synchronizing those artifacts. The end-to-end target requires the sibling
-Python client environment and generated fixtures.
+Python client environment and generated fixtures. Set `PYTHON` for the protocol targets if Python 3 uses a different executable name.
 
 ## Benchmarks
 

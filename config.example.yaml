@@ -6,14 +6,13 @@ server:
   tcp_port: 8081
   read_timeout: 30s
   write_timeout: 30s
-  # Generate a development certificate with: openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 365 -subj /CN=localhost
+  # Generate a development certificate with: openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 30 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
   tls_cert_file: ./tls.crt
   tls_key_file: ./tls.key
-  # Client IP allowlist (empty = allow all). Applies to HTTP and TCP.
-  # allowed_ips:
-  #   - 127.0.0.1
-  #   - ::1
-  #   - 192.168.0.0/16
+  # Local quickstart. Applies to HTTP and TCP; an empty list allows all IPs.
+  allowed_ips:
+    - 127.0.0.1
+    - ::1
 
 storage:
   data_dir: ./data

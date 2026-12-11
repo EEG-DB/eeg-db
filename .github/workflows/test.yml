@@ -15,16 +15,13 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      GOWORK: "off"
+      GOPROXY: https://proxy.golang.org
     steps:
       - uses: actions/checkout@v4
         with:
           path: eegdb
-
-      - uses: actions/checkout@v4
-        with:
-          repository: eegdb/eegdb-codec
-          fetch-depth: 0
-          path: eegdb-codec
 
       - uses: actions/checkout@v4
         with:
@@ -34,15 +31,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25'
-
-      - name: Use codec version declared by EEGDB
-        working-directory: eegdb
-        run: |
-          codec_version="$(awk '$1 == "github.com/eegdb/eegdb-codec" { print $2 }' go.mod)"
-          codec_commit="${codec_version##*-}"
-          test -n "$codec_commit"
-          git -C ../eegdb-codec checkout "$codec_commit"
-          go work init . ../eegdb-codec
 
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
@@ -88,7 +76,7 @@ jobs:
       - name: Python protocol interoperability tests
         working-directory: eegdb_client_py
         run: |
-          python -m pip install -e '.[dev]'
+          python -m pip install -e '.[gui,dev]'
           python -m pytest -q
 
       - name: Verify Swagger output is current

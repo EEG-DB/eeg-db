@@ -9,7 +9,7 @@
 至少覆盖两类数据：
 
 - 小型确定性 fixture：快速覆盖边界值、错误路径和精确读写断言。
-- `../真实脑电/` 中的真实 EDF/BDF 文件：覆盖真实 header、通道布局、记录时长、事件/注释和较大导入。该目录只读，所有数据库和导出产物写入临时目录。
+- `$EEGDB_REAL_EDF_DIR` 中具有使用授权的 EDF/BDF 文件：覆盖真实 header、通道布局、记录时长、事件/注释和较大导入。该目录只读，所有数据库和导出产物写入临时目录。
 
 不得仅以 HTTP 200、函数返回 nil 或进程退出码作为通过条件。成功路径应核对字段、样本数量及查询值；错误路径应核对稳定错误码/结构和无意外副作用。
 
@@ -37,7 +37,7 @@ GOWORK="$EEGDB_TEST_TMP/go.work" ./scripts/build_c_sdk.sh "$EEGDB_TEST_TMP/c-sdk
 export EEGDB_STORAGE_LIB="$EEGDB_TEST_TMP/c-sdk/libeegdb-storage.dylib" # macOS
 ```
 
-Linux 上将动态库名换为 `.so`。真实样本建议选 `真实脑电/close_eyes_ch8_1000hz_ND8_1.edf`（内容为 BDF+，文件扩展名为 `.edf`）和 `真实脑电/S001_merged.edf`（64 通道 EDF）。验证扩展名与文件内容不一致时，接口应保留检测出的格式并返回提示，不应静默误判。
+Linux 上将动态库名换为 `.so`。可使用 `go run ./cmd/gentestfixtures` 生成的 `testdata/sample_misnamed.edf` 验证 BDF+ 格式探测。真实数据测试可选含多通道和事件注释的授权样本。验证扩展名与文件内容不一致时，接口应保留检测出的格式并返回提示，不应静默误判。
 
 ## 3. 公共测试数据与业务流程
 
