@@ -1,8 +1,14 @@
-# eeg-db 代码调用链
+<a id="eeg-db-代码调用链"></a>
+
+# eeg-db 代码调用链 / Eeg-db code call chain
 
 本文只描述 `eeg-db` 仓库内的进程编排、服务端目录、应用服务、HTTP/TCP 传输、认证和命令行调用链。调用到存储模块的公开接口后即停止，不展开其他仓库的内部实现。
 
-## 1. 代码边界
+This document only describes the process organization, service-end directory, application services, HTTP/TCP transmissions, authentication and command line call chains in `eeg-db` repository. It stops when you are called to an open interface of the storage module and does not allow for internal realization in other warehouses.
+
+<a id="1-代码边界"></a>
+
+## 1. 代码边界 / 1. Code boundary
 
 ```text
 cmd/eegdb                  命令解析和进程生命周期
@@ -19,9 +25,15 @@ pkg/logging / audit        日志、指标和审计
 
 `internal/application` 通过窄接口调用存储能力；HTTP/TCP handler 不直接持有底层数据库句柄。
 
-## 2. 进程启动与命令分发
+`internal/application` calls storage capacity through a narrow interface; HTTP/TCP handler does not directly hold the bottom database handle.
+
+<a id="2-进程启动与命令分发"></a>
+
+## 2. 进程启动与命令分发 / 2. Process start-up and issuance of orders
 
 入口在 `cmd/eegdb/main.go`：
+
+The entrance is at `cmd/eegdb/main.go`:
 
 ```text
 main
@@ -35,6 +47,8 @@ main
 
 一次性命令：
 
+One-time orders:
+
 ```text
 import   -> withCommandDatabase -> runImport  -> CommandServices.ImportEDF
 query    -> withCommandDatabase -> runQuery   -> CommandServices.QueryChannelByIndex
@@ -47,9 +61,15 @@ database -> withCommandServer   -> runDatabaseCLI -> Server Create/List/Delete
 
 `main` 只负责进程级资源和退出码，不承载 handler 或数据算法。
 
-## 3. 服务端组装与关闭
+`main` is responsible only for process-level resources and exit codes, without carrying handler or data algorithms.
+
+<a id="3-服务端组装与关闭"></a>
+
+## 3. 服务端组装与关闭 / 3. Service-end assembly and closure
 
 `cmd/eegdb/serve.go` 的 `runServers` 是常驻进程组合根：
+
+`runServers` of `cmd/eegdb/serve.go` is the root of a resident process:
 
 ```text
 runServers
@@ -65,6 +85,8 @@ runServers
 ```
 
 `pkg/server.Server` 管理持久化数据库目录和进程内句柄：
+
+`pkg/server.Server` Manages the contents of the Durable Database Directory and Process:
 
 ```text
 server.OpenWithOptions
@@ -86,6 +108,8 @@ CloseContext  -> 等待 opening 和 lease 清空 -> 关闭运行时句柄和账�
 
 `bootstrap.DatabaseServiceResolver` 将租约转换成传输层服务：
 
+`bootstrap.DatabaseServiceResolver` converts the lease into a transmission layer service:
+
 ```text
 AcquireHTTP(databaseID)
   -> Server.AcquireDatabase
@@ -99,9 +123,13 @@ AcquireTCP(databaseID)
   -> TCPServiceLease{Services, Release}
 ```
 
-## 4. HTTP 请求链
+<a id="4-http-请求链"></a>
+
+## 4. HTTP 请求链 / 4. HTTP Request Chain
 
 `http_server.go` 创建服务器，`routes.go` 注册 `/api/v1`：
+
+`http_server.go` Creates a server, `routes.go` Registered `/api/v1`:
 
 ```text
 HTTP request
@@ -121,6 +149,8 @@ HTTP request
 
 主要 handler 到应用服务：
 
+Main handler to app service:
+
 ```text
 studies CRUD   -> StudyService
 channel write  -> SignalWriteService
@@ -135,9 +165,15 @@ check/scan job -> AdminJobService
 
 handler 只负责参数、限制、权限、审计、错误映射和响应格式。
 
-## 5. 应用服务组合链
+Handler is responsible only for parameters, limits, authority, audit, error mapping and response formats.
 
-### 单通道与多通道查询
+<a id="5-应用服务组合链"></a>
+
+## 5. 应用服务组合链 / 5. Application of service combination chains
+
+<a id="单通道与多通道查询"></a>
+
+### 单通道与多通道查询 / Single- and multi-channel queries
 
 ```text
 handleQueryChannel / handleExportChannelArrow
@@ -155,7 +191,9 @@ handleQueryMultiChannel
       -> 对齐结果、单位、采样率和返回范围
 ```
 
-### Epoch、ERP、PSD 和质量分数
+<a id="epocherppsd-和质量分数"></a>
+
+### Epoch、ERP、PSD 和质量分数 / Epoch, ERP, PSD and quality scores
 
 ```text
 AnalysisService.QueryEpochs
@@ -178,9 +216,15 @@ AnalysisService.QueryQualityScores
 
 这些链在应用层结束于注入的存储接口。
 
-## 6. 客户端上传与文件导出
+These chains end in the application layer with an injection storage interface.
+
+<a id="6-客户端上传与文件导出"></a>
+
+## 6. 客户端上传与文件导出 / Client upload and export of files
 
 EDF/BDF 等文件由 Python client 解析，经过 TCP CreateStudy、WriteBatch、WriteEvents 和 Flush 进入常规写入链路。服务端不再提供原始文件导入路由。
+
+EDF/ BDF files are analysed by Python channel, via TCP CreateStudy, WriterBatch, WriterEvents and Flush. The service no longer provides the original file import route.
 
 ```text
 HTTP export
@@ -194,7 +238,11 @@ HTTP export
 
 临时文件的创建、唯一命名和清理由 `application/file_transfer.go` 与 `bootstrap/file_transfer.go` 负责。
 
-## 7. 后台管理任务
+The creation, sole name and clean-up of temporary files is the responsibility of `application/file_transfer.go` and `bootstrap/file_transfer.go`.
+
+<a id="7-后台管理任务"></a>
+
+## 7. 后台管理任务 / Back-office management tasks
 
 ```text
 HTTP start job
@@ -209,7 +257,11 @@ HTTP status/cancel -> AdminJobService.Get / Cancel
 
 `DatabaseServiceResolver` 为每个活动数据库维护一个 `AdminJobService`；数据库删除或 resolver 关闭时取消并等待相关任务。
 
-## 8. TCP Protobuf 会话链
+`DatabaseServiceResolver` maintains a `AdminJobService` for each active database; the database is deleted or closed and cancelled while waiting for related tasks.
+
+<a id="8-tcp-protobuf-会话链"></a>
+
+## 8. TCP Protobuf 会话链 / 8. TCP Protobuf session chain
 
 ```text
 TCPServer.Start
@@ -232,6 +284,8 @@ TCPServer.Start
 
 消息到服务：
 
+Message to service:
+
 ```text
 study CRUD/search          -> TCPServices 的 StudyService
 write_sample / write_batch -> TCPSignalWriteService
@@ -244,7 +298,11 @@ stats                      -> RuntimeView
 
 类型由 `proto/eegdb/v1/protocol.proto` 的 `Envelope.body` oneof 决定。
 
-## 9. 认证与逐库授权
+The type is determined by `Envelope.body` oneof `proto/eegdb/v1/protocol.proto`.
+
+<a id="9-认证与逐库授权"></a>
+
+## 9. 认证与逐库授权 / 9. Certification and per-database authorization
 
 ```text
 login
@@ -260,11 +318,15 @@ login
 
 授权在每次请求时解析，权限不固化在 token 中。持久化调用链位于 `pkg/accountstore`。
 
-## 10. 阅读顺序
+Allows you to decipher each request, and the permissions are not fixed in token. The lasting call chain is at `pkg/accountstore`.
+
+<a id="10-阅读顺序"></a>
+
+## 10. 阅读顺序 / 10. Reading order
 
 1. `cmd/eegdb/main.go`、`cli.go`、`serve.go`
 2. `pkg/server/server.go`、`internal/bootstrap/services.go`
-3. `internal/application/services.go` 和各用例文件
-4. `internal/transport/httpapi/routes.go` 与目标 handler
+3. `internal/application/services.go` 和各用例文件<br>`internal/application/services.go` and used case files
+4. `internal/transport/httpapi/routes.go` 与目标 handler<br>`internal/transport/httpapi/routes.go` and target handler
 5. `internal/transport/tcpapi/protobuf_session.go`、`protobuf_dispatch.go`、`protobuf_handlers.go`
 6. `pkg/auth`、`pkg/accountstore`、`pkg/logging`

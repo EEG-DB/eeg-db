@@ -1,15 +1,19 @@
 # EEGDB TCP Protobuf v1
 
+本协议替代 EEGDB 早期所有 TCP 线协议，并且不提供旧格式兼容模式。客户端和服务端必须使用当前 Protobuf v1 Envelope。
+
 This protocol replaces every earlier EEGDB TCP wire format. It intentionally
 does not provide a compatibility mode.
 
-本协议替代 EEGDB 早期所有 TCP 线协议，并且不提供旧格式兼容模式。客户端和服务端必须使用当前 Protobuf v1 Envelope。
-
 ## Frame
 
-### 中文说明
+<a id="中文说明"></a>
+
+### 中文说明 / Chinese notes
 
 每个 TCP 帧由 3 字节 `EDB` magic、4 字节小端 Envelope 长度、Protobuf Envelope 和 4 字节 CRC32C 组成。长度只包含 Envelope，最大为 64 MiB；CRC 覆盖 magic、原始长度字节和原始 Envelope 字节。
+
+Each TCP frame consists of 3 byte `EDB` magic, 4 byte small end Envelope length, Protobuf Envelope and 4 byte CRC32C. Length contains only Envelope with a maximum of 64 MiB; CRC covers magic, original long bytes and original Envelope bytes.
 
 ```text
 +----------+------------------+----------------+------------------+
@@ -18,36 +22,41 @@ does not provide a compatibility mode.
 +----------+------------------+----------------+------------------+
 ```
 
-`Envelope length` counts only the serialized Protobuf `Envelope`. It must be
-between 1 byte and 64 MiB. CRC32C uses the Castagnoli polynomial and covers the
-exact received bytes:
+`Envelope length`只计算了被序列化的Protobuf `Envelope`. 它必须在1字节到64个米B之间. CRC32C使用 Castagnoli 多诺米克并覆盖收到的精确字节:
+
+`Envelope length` counts only the serialized Protobuf `Envelope`. It must be between 1 byte and 64 MiB. CRC32C uses the Castagnoli polynomial and covers the exact received bytes:
 
 ```text
 CRC32C(Magic || encoded_length || serialized_envelope)
 ```
 
-The receiver must validate the length before allocating the envelope buffer
-and must calculate CRC over the received bytes rather than a reserialized
-message.
+接收器在分配信封缓冲器之前必须验证长度,并且必须在收到的字节上计算CRC,而不是重排消息.
+
+The receiver must validate the length before allocating the envelope buffer and must calculate CRC over the received bytes rather than a reserialized message.
 
 ## Database selection
 
-### 中文说明
+<a id="中文说明-1"></a>
+
+### 中文说明 / Chinese notes
 
 握手请求通过 `database_id` 选择数据库并持有租约。后续每个请求都必须重复相同 ID，不能在同一连接中切换数据库；服务端响应会回显所选择的 ID。
 
-Every request `Envelope` must set `database_id`. The handshake selects and
-authenticates one database for the connection. Every later request must repeat
-the same value; attempts to switch databases return `ERROR_CODE_INVALID_REQUEST`
-without closing the connection. Responses echo the selected `database_id`.
+A handshake request selects a database and holds a lease through `database_id`. Each subsequent request must repeat the same ID and cannot switch to the database with the same connection; service-end responses echo the selected ID.
 
-## Recovery after authentication
+每次请求 `Envelope` 必须设置 `database_id`. 握手会选择并认证一个数据库进行连接。以后每次请求都必须重复同样的值;尝试在不关闭连接的情况下切换数据库返回`ERROR_CODE_INVALID_REQUEST` 。 回复响应了选定的`database_id` 。
 
-### 中文说明
+Every request `Envelope` must set `database_id`. The handshake selects and authenticates one database for the connection. Every later request must repeat the same value; attempts to switch databases return `ERROR_CODE_INVALID_REQUEST` without closing the connection. Responses echo the selected `database_id`.
+
+<a id="recovery-after-authentication"></a>
+
+## 认证后恢复 / Recovery after authentication
+
+<a id="中文说明-2"></a>
+
+### 中文说明 / Chinese notes
 
 认证完成后，magic、长度、CRC 或 Protobuf 内容错误不会立即断开连接。解析器会重新搜索 `EDB` magic，并对连续坏帧进行有上限的指数退避。超大帧会在分配 payload 内存前被拒绝。
-
-握手或认证失败、连接关闭、不可恢复的 socket 错误以及服务端退出仍会结束会话。
 
 An authenticated connection is not closed because of a bad magic value,
 invalid length, CRC mismatch, malformed Protobuf, or unsupported message.
@@ -55,38 +64,45 @@ Instead, the parser returns to a bounded `EDB` magic search and continues.
 Request-level errors use the request ID when it was decoded; connection-level
 parse errors use request ID zero.
 
-The parser uses bounded buffering and rejects envelopes larger than 64 MiB
-before allocating their payload buffer.
+握手或认证失败、连接关闭、不可恢复的 socket 错误以及服务端退出仍会结束会话。
 
-`server.read_timeout` and `server.write_timeout` apply to TCP as well as HTTP.
-An authenticated TCP read timeout is observed and the session remains open.
-Recoverable bad frames use bounded exponential backoff, rate-limited warnings,
-and counters exposed by `TCPServer.Stats`; a valid frame resets the consecutive
-error backoff.
+The handshake or authentication failed, the connection closed, the unrecoverable socket error and the service exit will still end the session.
 
-Unauthenticated connections may still be closed after authentication failure
-or timeout. Client disconnects, fatal socket errors, and server shutdown also
-end a connection.
+解析器在分配其有效载荷缓冲之前,使用有界缓冲并拒绝大于64 MiB的信封.
+
+The parser uses bounded buffering and rejects envelopes larger than 64 MiB before allocating their payload buffer.
+
+`server.read_timeout` 和 `server.write_timeout` 适用于 TCP 以及 HTTP 。 观察到一个经认证的 TCP 读取超时, 会话仍然开放 。 可恢复的不良帧使用 `TCPServer.Stats` 暴露的指数回放、 限速警告和计数器; 一个有效的帧重排连续错误回放 。
+
+`server.read_timeout` and `server.write_timeout` apply to TCP as well as HTTP. An authenticated TCP read timeout is observed and the session remains open. Recoverable bad frames use bounded exponential backoff, rate-limited warnings, and counters exposed by `TCPServer.Stats`; a valid frame resets the consecutive error backoff.
+
+未认证的连接在认证失败或超时后仍可能关闭。 客户端断开、 致命的套接字错误和服务器关闭也会结束连接 。
+
+Unauthenticated connections may still be closed after authentication failure or timeout. Client disconnects, fatal socket errors, and server shutdown also end a connection.
 
 ## Contract source
 
-### 中文说明
+<a id="中文说明-3"></a>
+
+### 中文说明 / Chinese notes
 
 `proto/eegdb/v1/protocol.proto` 是唯一协议源。修改后应运行 `make sync-python-protocol`，同步 Go/Python binding 和双方共同校验的 golden frames。`eegdb-codec` 只负责数据编解码，不包含传输 schema。
 
-[`proto/eegdb/v1/protocol.proto`](../proto/eegdb/v1/protocol.proto) is the only
-TCP API schema source. Go and Python code must be generated from it and must
-not contain hand-written Protobuf wire encoders.
+`proto/eegdb/v1/protocol.proto` is the only protocol source. The modification should run `make sync-python-protocol`, sync Go/Python binding and co-validate gold frames. `eegdb-codec` is responsible for data decoding and does not contain transmissions of schema.
 
-`eegdb-codec` remains transport-neutral and does not contain this schema.
-Protobuf `BlockCodec` reserves zero for `UNSPECIFIED`; explicit enum values
-`1..7` map to the codec library's stable IDs `0..6`. `UNSPECIFIED` selects
-`BlockCodecBalanced`.
+[`proto/eegdb/v1/protocol.proto`](../proto/eegdb/v1/protocol.proto)是唯一的TCP API schema源. Go和Python代码必须从中生成,并且不得包含手写的Protobuf线编码器.
 
-The generated Python binding is vendored at
-`eegdb_client/protocol/v1/protocol_pb2.py` in the sibling Python client
-repository. `testdata/tcp_protobuf_v1/frames.json` is generated by
-`go run ./cmd/gentcpfixtures` and verified byte-for-byte by both repositories.
+[`proto/eegdb/v1/protocol.proto`](../proto/eegdb/v1/protocol.proto) is the only TCP API schema source. Go and Python code must be generated from it and must not contain hand-written Protobuf wire encoders.
+
+`eegdb-codec` 保持运输中和,不包含这一计划。 `BlockCodec` 预留为零 `UNSPECIFIED` ; 显式符号值 `1..7` 映射到代码库的稳定ID `0..6` .  `UNSPECIFIED` 选择 `BlockCodecBalanced` .
+
+`eegdb-codec` remains transport-neutral and does not contain this schema. Protobuf `BlockCodec` reserves zero for `UNSPECIFIED`; explicit enum values `1..7` map to the codec library's stable IDs `0..6`. `UNSPECIFIED` selects `BlockCodecBalanced`.
+
+生成的 Python 绑定由兄弟会 Python 客户端仓库的 `eegdb_client/protocol/v1/protocol_pb2.py` 销售. `testdata/tcp_protobuf_v1/frames.json` 由 `go run ./cmd/gentcpfixtures` 生成并被两个仓库验证为字节.
+
+The generated Python binding is vendored at `eegdb_client/protocol/v1/protocol_pb2.py` in the sibling Python client repository. `testdata/tcp_protobuf_v1/frames.json` is generated by `go run ./cmd/gentcpfixtures` and verified byte-for-byte by both repositories.
+
+改变计划后,再生和同步两个承诺的文物:
 
 After changing the schema, regenerate and synchronize both committed artifacts:
 
@@ -94,24 +110,28 @@ After changing the schema, regenerate and synchronize both committed artifacts:
 make sync-python-protocol
 ```
 
-The command defaults to `../eegdb_client_py`. Use
-`PYTHON_CLIENT_DIR=/path/to/eegdb_client_py` when the checkout is elsewhere.
-CI runs `make check-python-protocol`, which compares the files without changing
-the Python repository.
+命令默认为 `../eegdb_client_py`. 。 在其它地方检查时使用 `PYTHON_CLIENT_DIR=/path/to/eegdb_client_py` 。 CI 运行 `make check-python-protocol` , 它比较文件而不更改 Python 仓库 。
 
-## 连接流程
+The command defaults to `../eegdb_client_py`. Use `PYTHON_CLIENT_DIR=/path/to/eegdb_client_py` when the checkout is elsewhere. CI runs `make check-python-protocol`, which compares the files without changing the Python repository.
 
-1. 客户端通过 TLS 连接 TCP 端口，并发送带 `database_id` 的 `HandshakeRequest`。
-2. 服务端获取该数据库租约，返回 `HandshakeResponse`。
-3. 若 `auth_required=true`，客户端先通过全局 HTTPS `/api/v1/auth/login` 取得短期 token，再发送 `AuthRequest.access_token`。
-4. 认证完成后，同一连接的每个请求必须重复相同的 `database_id`。
-5. 客户端按上传、查询或下载流程交换 Envelope。
-6. 客户端发送 `CloseRequest` 或直接关闭 socket；服务端释放数据库租约。
+<a id="连接流程"></a>
+
+## 连接流程 / Connect Processes
+
+1. 客户端通过 TLS 连接 TCP 端口，并发送带 `database_id` 的 `HandshakeRequest`。<br>Client connects TCP port via TLS and sends `HandshakeRequest` with `database_id`.
+2. 服务端获取该数据库租约，返回 `HandshakeResponse`。<br>The service takes the database lease and returns `HandshakeResponse`.
+3. 若 `auth_required=true`，客户端先通过全局 HTTPS `/api/v1/auth/login` 取得短期 token，再发送 `AuthRequest.access_token`。<br>If `auth_required=true`, the client first gets short-term token through HTTPS `/api/v1/auth/login` and then sends `AuthRequest.access_token`.
+4. 认证完成后，同一连接的每个请求必须重复相同的 `database_id`。<br>Once authentication is completed, each request for the same connection must repeat the same `database_id`.
+5. 客户端按上传、查询或下载流程交换 Envelope。<br>Client exchanges Envelope for upload, query or download process.
+6. 客户端发送 `CloseRequest` 或直接关闭 socket；服务端释放数据库租约。<br>Client sends `CloseRequest` or closes the socket directly; service-end release database lease.
 
 握手读取超时固定为 5 秒。握手后使用 `server.read_timeout` 和 `server.write_timeout`。切换 `database_id` 会返回 `ERROR_CODE_INVALID_REQUEST`，但不会切换会话所持有的数据库。token 标识全局用户，握手时按目标数据库读取当前 read/write 授权；无授权、过期或账户已禁用时认证失败，admin 可连接任意数据库。
 
+Shake your hand to read the timeout fixed at 5 seconds. The handshake is followed by `server.read_timeout` and `server.write_timeout`. Toggle `database_id` returns `ERROR_CODE_INVALID_REQUEST`, but does not switch the database held by the session. Token identifies the global user, reading the current read/write authorization on the target database when you shake your hand; authentication failed if no authorization, expiry or account has been disabled, admin can connect to any database.
 
-## 上传流程
+<a id="上传流程"></a>
+
+## 上传流程 / Uploading process
 
 ```text
 CreateStudyRequest
@@ -124,15 +144,23 @@ CreateStudyRequest
 
 `CreateStudyRequest` 包含 `name`、`StudyAttributes attributes`、`repeated ChannelDefinition channels` 和可选的 `SourceFileMetadata source_file`。
 
+`CreateStudyRequest` contains `name`, `StudyAttributes attributes`, `repeated ChannelDefinition channels` and optional `SourceFileMetadata source_file`.
+
 Study ID 由服务端生成，后续写入必须使用响应中的 `study.study_id`。Study 的信号 schema 创建后不可通过普通元数据更新改变。
+
+Study ID is generated by the service, and subsequent writing must use `study.study_id` in the response. Study 's signal schema cannot be updated with normal metadata when created.
 
 ### WriteBatch
 
 `WriteBatchRequest` 包含 `study_id`、`channel_id`、`data_type`、`start_index`、`sample_count` 和 `samples_le`。
 
+`WriteBatchRequest` includes `study_id`, `channel_id`, `data_type`, `start_index`, `sample_count` and `samples_le`.
+
 `samples_le` 是与 `data_type` 一致的 little-endian 连续采样：
 
-| DataType | Go/Python 承载类型 | Bytes/sample |
+`samples_le` is a continuous little-endian sample consistent with `data_type`:
+
+| DataType | Go/Python 承载类型<br>Go/Python Load Type | Bytes/sample |
 |---|---|---:|
 | `DATA_TYPE_INT16` | `int16` / `numpy.int16` | 2 |
 | `DATA_TYPE_INT24` | `int32` / `numpy.int32` | 4 |
@@ -142,37 +170,59 @@ Study ID 由服务端生成，后续写入必须使用响应中的 `study.study_
 
 INT24 使用 int32 容器传输，但有效值必须在 24-bit 有符号范围内。服务端校验采样数量、字节长度、数据类型和通道定义后调用 `db.WriteContinuousBatch`。
 
+INT24 transports in an int32 container, but the validity value must be within a symbol range of 24-bit. The service end verifies the number of samples taken, byte length, data type and channel definition, calling `db.WriteContinuousBatch`.
+
 所有类型都先写 WAL，再进入 MemTable。达到容量阈值、后台 flush、显式 `FlushStudy` 或正常关闭会把数据写成 SSTable。上传客户端应在全部批次和事件成功后显式 flush；收到 `WriteBatchResponse` 只表示该批已被服务端接受并写入热路径。
+
+Write WAL before entering MemTable. Reaching the capacity threshold, backstage flush, visible `FlushStudy`, or normal closes, will write data into SSTable. Uploading client should be visible after all batches and events have been successful, flush; receipt of `WriteBatchResponse` only indicates that the shipment has been accepted by the service and written to the heat path.
 
 ### WriteEvents
 
 `WriteEventsRequest` 直接携带 `repeated Event events`，没有 JSON 或自定义 event bytes。事件可包含 type、onset/duration、channel、code、trial、source、confidence 和 attributes。
 
-## 查询与下载
+`WriteEventsRequest` carries `repeated Event events`, no JSON or custom events. Events can include type, inset/duration, chanel, code, trial, source, confidence and attributes.
+
+<a id="查询与下载"></a>
+
+## 查询与下载 / Query and Download
 
 ### ReadBatch
 
 `ReadBatchRequest` 按 `study_id/channel_id/data_type/start_index/sample_count` 读取原始 little-endian 采样，单次 `sample_count` 上限为 65536。客户端通常循环分批读取直到返回数量小于请求数量或达到 Study 末尾。
 
+`ReadBatchRequest` reads the original little-endian sample according to `study_id/channel_id/data_type/start_index/sample_count`, with a single `sample_count` upper limit of 65536. The client usually circulates reading in batches until the number returned is less than the requested number or reaches the end of Study.
+
 ### ReadCompressedBatch
 
 服务端先读取请求窗口，再使用请求的 `BlockCodec` 重编码并返回实际 `sample_count`、`compression_algorithm` 和 `compressed_data`。
 
+The service needs to read the request window first, then use the requested `BlockCodec` recoding and return the actual `sample_count`, `compression_algorithm` and `compressed_data`.
+
 Protobuf `BlockCodec` 的 `1..7` 分别映射 codec 库的稳定 ID `0..6`；`BLOCK_CODEC_UNSPECIFIED` 选择 Balanced。`compression_algorithm` 必须和 payload 一起交给 `eegdb-codec` 解码，不能仅根据请求的 BlockCodec 推断最终算法。
+
+The `1..7` of Protobuf `BlockCodec` maps the stability of the codec library ID `0..6`; `BLOCK_CODEC_UNSPECIFIED` selects Balanced. `compression_algorithm` must be handed over to `eegdb-codec` decode with Payload and cannot extrapolate the final algorithm only on the basis of the requested BlockCodec.
 
 ### QueryChannel
 
 `QueryChannelRequest` 支持二选一的时间范围或样本索引范围，并可请求 physical value 转换、reference channels 重参考、downsample factor 和 method。返回值仍放在 `samples_le`，`physical=true` 时按响应数据类型解析。
 
-### Study、事件与统计
+`QueryChannelRequest` supports the time range of the binary or sample index range and can request PHysical value conversion, reference changer, downsample factor and method. Return values are still analysed by `samples_le`, `physical=true` for response data type.
 
-- `ListStudies`、`GetStudy`、`SearchStudies` 返回强类型 `Study`，不返回 SSTable 路径。
-- `ReadEvents` 使用强类型 `EventFilter` 过滤事件。
-- `Stats` 返回 Study 数、MemTable 状态及被引用 SSTable 的数量和大小。
+<a id="study事件与统计"></a>
+
+### Study、事件与统计 / Study, Events and Statistics
+
+- `ListStudies`、`GetStudy`、`SearchStudies` 返回强类型 `Study`，不返回 SSTable 路径。<br>`ListStudies`, `GetStudy`, `SearchStudies` returns the strong type `Study` and does not return the SSTable path.
+- `ReadEvents` 使用强类型 `EventFilter` 过滤事件。<br>`ReadEvents` uses a strong type `EventFilter` filtering event.
+- `Stats` 返回 Study 数、MemTable 状态及被引用 SSTable 的数量和大小。<br>`Stats` returns the number and size of Study, MemTable status and cited SSTable.
 
 完整字段号见下方 Envelope 字段表。
 
-## Python 客户端映射
+The full field number is shown below in the Envelope field table.
+
+<a id="python-客户端映射"></a>
+
+## Python 客户端映射 / Python Client Map
 
 ```text
 readers/*
@@ -184,18 +234,29 @@ readers/*
 
 Python 上传器按共享时间窗口交错发送各通道，混合采样率通道会换算各自的 `start_index` 和批次长度。FLOAT 数据原样上传；压缩和可选 µV 有损量化由服务端 flush SSTable 时统一执行。
 
+The Python uploader staggers the channels by a shared time window, and the mixed sampling rate channel converts the respective `start_index` and batch length. FLOAT data is uploaded as they are; compression and optional μV impairments are performed uniformly on service-level flush SSTable.
+
 客户端下载默认使用服务端解码。`--local-decode` 需要单独安装兼容的 `eegdb_codec` Python 包。
 
+The client downloads the default decoded service-end. `--local-decode` requires a separate and compatible `eegdb_codec` Python package to be installed.
 
-## Envelope 字段表
+<a id="envelope-字段表"></a>
+
+## Envelope 字段表 / Envelope field table
 
 EEGDB 当前只支持 Protobuf TCP v1。协议不再使用独立的 `uint8 msg_type`；消息类型由 `Envelope.body` 的 Protobuf `oneof` 字段决定。本表记录 `proto/eegdb/v1/protocol.proto` 中冻结的字段号，而不是帧内额外字节。
 
+EEGDB Only Protobuf TCP v1 is currently supported. The protocol is no longer independent `uint8 msg_type` ;message type by `Envelope.body` Protobuf `oneof` field. This table is recorded. `proto/eegdb/v1/protocol.proto` , instead of adding bytes to the frame.
+
 已有字段号不能改名复用或重新分配。新增消息时必须同时更新 schema、Go/Python 生成代码、golden frames 和协议测试。
 
-### 会话与控制
+Existing field numbers cannot be renamed or redistributed. The new message must also update the schema, Go/Python generation code, Goldengrams and protocol tests.
 
-| Field | Envelope body | Direction |
+<a id="会话与控制"></a>
+
+### 会话与控制 / Session & Control
+
+| 字段<br>Field | Envelope body | 方向<br>Direction |
 |---:|---|---|
 | `10` | `handshake_request` | client → server |
 | `11` | `handshake_response` | server → client |
@@ -207,40 +268,46 @@ EEGDB 当前只支持 Protobuf TCP v1。协议不再使用独立的 `uint8 msg_t
 
 ### Study catalog
 
-| Field | Envelope body | Direction |
+| 字段<br>Field | Envelope body | 方向<br>Direction |
 |---:|---|---|
-| `20` / `21` | `create_study_request` / `create_study_response` | client → server / server → client |
-| `22` / `23` | `list_studies_request` / `list_studies_response` | client → server / server → client |
-| `24` / `25` | `get_study_request` / `get_study_response` | client → server / server → client |
-| `26` / `27` | `search_studies_request` / `search_studies_response` | client → server / server → client |
-| `28` / `29` | `update_study_request` / `update_study_response` | client → server / server → client |
-| `30` / `31` | `delete_study_request` / `delete_study_response` | client → server / server → client |
+| `20` / `21` | `create_study_request` / `create_study_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `22` / `23` | `list_studies_request` / `list_studies_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `24` / `25` | `get_study_request` / `get_study_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `26` / `27` | `search_studies_request` / `search_studies_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `28` / `29` | `update_study_request` / `update_study_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `30` / `31` | `delete_study_request` / `delete_study_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
 
-### Signal read/write
+<a id="signal-readwrite"></a>
 
-| Field | Envelope body | Direction |
+### 信号读取/写入 / Signal read/write
+
+| 字段<br>Field | Envelope body | 方向<br>Direction |
 |---:|---|---|
-| `40` / `41` | `write_sample_request` / `write_sample_response` | client → server / server → client |
-| `42` / `43` | `write_batch_request` / `write_batch_response` | client → server / server → client |
-| `44` / `45` | `read_batch_request` / `read_batch_response` | client → server / server → client |
-| `46` / `47` | `read_compressed_batch_request` / `read_compressed_batch_response` | client → server / server → client |
-| `48` / `49` | `query_channel_request` / `query_channel_response` | client → server / server → client |
-| `50` / `51` | `flush_study_request` / `flush_study_response` | client → server / server → client |
+| `40` / `41` | `write_sample_request` / `write_sample_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `42` / `43` | `write_batch_request` / `write_batch_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `44` / `45` | `read_batch_request` / `read_batch_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `46` / `47` | `read_compressed_batch_request` / `read_compressed_batch_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `48` / `49` | `query_channel_request` / `query_channel_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `50` / `51` | `flush_study_request` / `flush_study_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
 
-### Events、统计与错误
+<a id="events统计与错误"></a>
 
-| Field | Envelope body | Direction |
+### Events、统计与错误 / Events, Statistics and Errors
+
+| 字段<br>Field | Envelope body | 方向<br>Direction |
 |---:|---|---|
-| `60` / `61` | `write_events_request` / `write_events_response` | client → server / server → client |
-| `62` / `63` | `read_events_request` / `read_events_response` | client → server / server → client |
-| `70` / `71` | `stats_request` / `stats_response` | client → server / server → client |
+| `60` / `61` | `write_events_request` / `write_events_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `62` / `63` | `read_events_request` / `read_events_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
+| `70` / `71` | `stats_request` / `stats_response` | 客户端 — 服务器/ 服务器 — 客户端<br>client → server / server → client |
 | `100` | `error_response` | server → client |
 
-### 分配规则
+<a id="分配规则"></a>
 
-- `Envelope.protocol_version` 当前必须为 `1`。
-- 请求和响应通过 `request_id` 配对，并回显握手选择的 `database_id`。
-- 新请求/响应优先使用相邻字段号，但不能占用或复用历史字段号。
-- 删除消息时保留对应字段号为 `reserved`，不得赋予不同语义。
-- `DataType`、`BlockCodec` 和 `ErrorCode` 的枚举值同样属于线协议契约。
-- 权威定义始终是 [`protocol.proto`](../proto/eegdb/v1/protocol.proto)；本表是阅读索引。
+### 分配规则 / Allocation rules
+
+- `Envelope.protocol_version` 当前必须为 `1`。<br>`Envelope.protocol_version` must now be `1`.
+- 请求和响应通过 `request_id` 配对，并回显握手选择的 `database_id`。<br>Requesting and responding through `request_id` pairs and replaying the `database_id` selection.
+- 新请求/响应优先使用相邻字段号，但不能占用或复用历史字段号。<br>New requests/responses prioritize the use of adjacent field numbers, but cannot occupy or repeat historical field numbers.
+- 删除消息时保留对应字段号为 `reserved`，不得赋予不同语义。<br>Keep the corresponding field number `reserved` when deleting messages and do not give different semantics.
+- `DataType`、`BlockCodec` 和 `ErrorCode` 的枚举值同样属于线协议契约。<br>The enumeration values of `DataType`, `BlockCodec` and `ErrorCode` also belong to the line agreement.
+- 权威定义始终是 [`protocol.proto`](../proto/eegdb/v1/protocol.proto)；本表是阅读索引。<br>The authoritative definition is always [`protocol.proto`](../proto/eegdb/v1/protocol.proto); this table is the reading index.

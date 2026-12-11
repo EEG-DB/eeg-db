@@ -1,11 +1,15 @@
-# 服务端文档
+<a id="服务端文档"></a>
 
-- [HTTP API 与账户认证](API.md)，包括旧账户迁移和请求示例。
-- [TCP Protobuf v1](TCP_PROTOBUF_V1.md)，包括帧格式、上传下载流程、Envelope 字段号和生成步骤。
-- [架构与包边界](ARCHITECTURE.md) · [代码调用链](CODE_CALL_CHAIN.zh-CN.md)
-- [数据写入与 LSM 落盘](DATA_WRITE_TO_LSM.zh-CN.md)
-- [质量分析](QUALITY.md) · [日志与可观测性](OBSERVABILITY.zh-CN.md)
-- [测试指南](TESTING.md)，包括服务端、协议互通与存储绑定的验证入口。
-- [路线图](ROADMAP.md)
+# 服务端文档 / Server documentation
+
+- [HTTP API 与账户认证](API.md)，包括旧账户迁移和请求示例。<br>[HTTP API and authentication](API.md), including account migration and request examples.
+- [TCP Protobuf v1](TCP_PROTOBUF_V1.md)，包括帧格式、上传下载流程、Envelope 字段号和生成步骤。<br>[TCP Protobuf v1](TCP_PROTOBUF_V1.md), including framing, upload/download flows, Envelope field numbers, and code generation.
+- [架构与包边界](ARCHITECTURE.md) · [代码调用链](CODE_CALL_CHAIN.zh-CN.md)<br>[Architecture and package boundaries](ARCHITECTURE.md) · [Code call chains](CODE_CALL_CHAIN.zh-CN.md)
+- [数据写入与 LSM 落盘](DATA_WRITE_TO_LSM.zh-CN.md)<br>[Write path and LSM persistence](DATA_WRITE_TO_LSM.zh-CN.md)
+- [质量分析](QUALITY.md) · [日志与可观测性](OBSERVABILITY.zh-CN.md)<br>[Quality analysis](QUALITY.md) · [Logging and observability](OBSERVABILITY.zh-CN.md)
+- [测试指南](TESTING.md)，包括服务端、协议互通与存储绑定的验证入口。<br>[Testing guide](TESTING.md), covering the server, protocol interoperability, and storage bindings.
+- [路线图](ROADMAP.md)<br>[Roadmap](ROADMAP.md)
 
 安装与启动见 [项目 README](../README.md)。生成的 OpenAPI 定义见 [JSON](swagger.json) 和 [YAML](swagger.yaml)。
+
+See the [project README](../README.md) for installation and startup. Generated OpenAPI definitions are available as [JSON](swagger.json) and [YAML](swagger.yaml).
