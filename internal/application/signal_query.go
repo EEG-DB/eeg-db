@@ -102,7 +102,7 @@ func (s *signalQueryService) queryNative(
 }
 
 func (s *signalQueryService) queryUnreferenced(ctx context.Context, study *domain.StudyMetadata, channel domain.ChannelDef, request SignalQuery, start, end uint64) (domain.ChannelResult, error) {
-	result := domain.ChannelResult{ChannelID: request.ChannelID}
+	result := domain.ChannelResult{ChannelID: request.ChannelID, Unit: channel.Unit}
 	full := !request.UseIndex && request.StartTimeUS == 0 && request.EndTimeUS == 0
 	switch channel.DataType {
 	case domain.DataTypeADC_RAW_INT24:

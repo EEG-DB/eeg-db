@@ -2,6 +2,7 @@ package tcpapi
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"math"
 	"time"
@@ -150,16 +151,21 @@ func studyToProto(study *domain.StudyMetadata) *protocolv1.Study {
 	for _, channel := range study.Channels {
 		channels = append(channels, channelToProto(channel))
 	}
+	var acquisition []byte
+	if study.AcquisitionMetadata != nil {
+		acquisition, _ = json.Marshal(study.AcquisitionMetadata) // persisted metadata has already been validated
+	}
 	return &protocolv1.Study{
-		StudyId:         study.StudyID,
-		Name:            study.Name,
-		Attributes:      attrsToProto(study.Attributes),
-		Channels:        channels,
-		SourceFile:      sourceFileToProto(study.SourceFile),
-		StartIndex:      study.StartIndex,
-		EndIndex:        study.EndIndex,
-		NumSamples:      uint64(maxInt64(study.NumSamples, 0)),
-		CreatedAtUnixMs: unixMilli(study.CreatedAt),
+		AcquisitionMetadataJson: acquisition,
+		StudyId:                 study.StudyID,
+		Name:                    study.Name,
+		Attributes:              attrsToProto(study.Attributes),
+		Channels:                channels,
+		SourceFile:              sourceFileToProto(study.SourceFile),
+		StartIndex:              study.StartIndex,
+		EndIndex:                study.EndIndex,
+		NumSamples:              uint64(maxInt64(study.NumSamples, 0)),
+		CreatedAtUnixMs:         unixMilli(study.CreatedAt),
 	}
 }
 

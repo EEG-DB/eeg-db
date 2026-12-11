@@ -2979,6 +2979,65 @@ const docTemplate = `{
                 }
             }
         },
+        "domain.AcquisitionMetadata": {
+            "type": "object",
+            "properties": {
+                "device_to_head": {
+                    "$ref": "#/definitions/domain.CoordinateTransform"
+                },
+                "digitization": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.DigitizationPoint"
+                    }
+                },
+                "first_sample": {
+                    "type": "integer"
+                },
+                "measurement_time": {
+                    "type": "string"
+                },
+                "modalities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "sensors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.AcquisitionSensor"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "domain.AcquisitionSensor": {
+            "type": "object",
+            "properties": {
+                "bad": {
+                    "type": "boolean"
+                },
+                "channel_id": {
+                    "type": "integer"
+                },
+                "coil_type": {
+                    "type": "integer"
+                },
+                "coordinate_frame": {
+                    "type": "integer"
+                },
+                "location": {
+                    "description": "FIFF loc in meters, with null for undefined entries",
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                }
+            }
+        },
         "domain.ChannelDef": {
             "type": "object",
             "properties": {
@@ -3041,6 +3100,48 @@ const docTemplate = `{
                 "unit": {
                     "description": "8 bytes",
                     "type": "string"
+                }
+            }
+        },
+        "domain.CoordinateTransform": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "integer"
+                },
+                "matrix": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "float64"
+                        }
+                    }
+                },
+                "to": {
+                    "type": "integer"
+                }
+            }
+        },
+        "domain.DigitizationPoint": {
+            "type": "object",
+            "properties": {
+                "coordinate_frame": {
+                    "type": "integer"
+                },
+                "ident": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "integer"
+                },
+                "position": {
+                    "description": "meters",
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
                 }
             }
         },
@@ -3312,6 +3413,9 @@ const docTemplate = `{
             "description": "Request body for creating a new study",
             "type": "object",
             "properties": {
+                "acquisition_metadata": {
+                    "$ref": "#/definitions/domain.AcquisitionMetadata"
+                },
                 "attributes": {
                     "$ref": "#/definitions/domain.StudyAttrs"
                 },
@@ -3385,6 +3489,9 @@ const docTemplate = `{
         "httpapi.StudyResponse": {
             "type": "object",
             "properties": {
+                "acquisition_metadata": {
+                    "$ref": "#/definitions/domain.AcquisitionMetadata"
+                },
                 "attributes": {
                     "$ref": "#/definitions/domain.StudyAttrs"
                 },

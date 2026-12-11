@@ -956,3 +956,10 @@ eegdb_api -X POST "$DB_API/studies/$STUDY_ID/batch?channel=0" \
 eegdb_api -X POST "$DB_API/studies/$STUDY_ID/flush"
 eegdb_api "$DB_API/studies/$STUDY_ID/channels/0/data?idx_start=0&idx_end=5"
 ```
+
+
+## 脑磁采集元数据 / MEG acquisition metadata
+
+创建 Study 时可提交 `acquisition_metadata` 对象，查询 Study 详情时返回同一结构。版本 1 包含模态列表、FIF 起始采样编号、可选测量时间、按 `channel_id` 关联的传感器元数据、设备到头坐标变换和数字化点。通道类型、单位和采样率继续使用 `channels`。磁强计使用 FLOAT64 和 T，梯度计使用 FLOAT64 和 T/m。使用 `studies/search?acquisition_modality=meg` 查询含 MEG 的 Study。
+
+Study creation accepts an optional `acquisition_metadata` object and Study detail returns the same structure. Version 1 includes modalities, the FIF first sample, optional measurement time, sensors keyed by `channel_id`, the device-to-head transform, and digitization points. Channel type, unit, and sampling rate remain in `channels`. Magnetometers use FLOAT64 in T and gradiometers use FLOAT64 in T/m. Use `studies/search?acquisition_modality=meg` to find Studies containing MEG.

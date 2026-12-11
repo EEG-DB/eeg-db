@@ -211,6 +211,45 @@ definitions:
       unit:
         type: string
     type: object
+  domain.AcquisitionMetadata:
+    properties:
+      device_to_head:
+        $ref: '#/definitions/domain.CoordinateTransform'
+      digitization:
+        items:
+          $ref: '#/definitions/domain.DigitizationPoint'
+        type: array
+      first_sample:
+        type: integer
+      measurement_time:
+        type: string
+      modalities:
+        items:
+          type: string
+        type: array
+      sensors:
+        items:
+          $ref: '#/definitions/domain.AcquisitionSensor'
+        type: array
+      version:
+        type: integer
+    type: object
+  domain.AcquisitionSensor:
+    properties:
+      bad:
+        type: boolean
+      channel_id:
+        type: integer
+      coil_type:
+        type: integer
+      coordinate_frame:
+        type: integer
+      location:
+        description: FIFF loc in meters, with null for undefined entries
+        items:
+          type: number
+        type: array
+    type: object
   domain.ChannelDef:
     properties:
       channel_id:
@@ -258,6 +297,34 @@ definitions:
       unit:
         description: 8 bytes
         type: string
+    type: object
+  domain.CoordinateTransform:
+    properties:
+      from:
+        type: integer
+      matrix:
+        items:
+          items:
+            format: float64
+            type: number
+          type: array
+        type: array
+      to:
+        type: integer
+    type: object
+  domain.DigitizationPoint:
+    properties:
+      coordinate_frame:
+        type: integer
+      ident:
+        type: integer
+      kind:
+        type: integer
+      position:
+        description: meters
+        items:
+          type: number
+        type: array
     type: object
   domain.Event:
     properties:
@@ -438,6 +505,8 @@ definitions:
   httpapi.CreateStudyRequest:
     description: Request body for creating a new study
     properties:
+      acquisition_metadata:
+        $ref: '#/definitions/domain.AcquisitionMetadata'
       attributes:
         $ref: '#/definitions/domain.StudyAttrs'
       channels:
@@ -486,6 +555,8 @@ definitions:
     type: object
   httpapi.StudyResponse:
     properties:
+      acquisition_metadata:
+        $ref: '#/definitions/domain.AcquisitionMetadata'
       attributes:
         $ref: '#/definitions/domain.StudyAttrs'
       channels:

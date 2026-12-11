@@ -4,8 +4,8 @@ go 1.25.0
 
 require (
 	github.com/apache/arrow-go/v18 v18.4.1
-	github.com/eegdb/eegdb-codec v0.1.1-0.20260912075206-d4c5a94649c1
-	github.com/eegdb/eegdb-storage v0.0.0-20261103093953-e5e490368b98
+	github.com/eegdb/eegdb-codec v0.1.1-0.20261211134248-e9ae9d7f38b5
+	github.com/eegdb/eegdb-storage v0.0.0-20261211143105-483975cc589c
 	github.com/eegdb/go-edflib v0.1.0
 	github.com/stretchr/testify v1.11.1
 	github.com/swaggo/http-swagger v1.3.4

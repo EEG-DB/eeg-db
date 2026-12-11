@@ -13,10 +13,11 @@ import (
 // CreateStudyRequest represents the request body for creating a study.
 // @Description Request body for creating a new study
 type CreateStudyRequest struct {
-	Name       string                     `json:"name" example:"Baseline Recording"`
-	Attributes domain.StudyAttrs          `json:"attributes"`
-	Channels   []domain.ChannelDef        `json:"channels"`
-	SourceFile *SourceFileMetadataRequest `json:"source_file,omitempty"`
+	AcquisitionMetadata *domain.AcquisitionMetadata `json:"acquisition_metadata,omitempty"`
+	Name                string                      `json:"name" example:"Baseline Recording"`
+	Attributes          domain.StudyAttrs           `json:"attributes"`
+	Channels            []domain.ChannelDef         `json:"channels"`
+	SourceFile          *SourceFileMetadataRequest  `json:"source_file,omitempty"`
 }
 
 type SourceFileMetadataRequest struct {
@@ -31,6 +32,7 @@ type SourceFileMetadataRequest struct {
 // references, event collections, and server-local source paths are exposed
 // only through their dedicated APIs.
 type StudyResponse struct {
+	AcquisitionMetadata *domain.AcquisitionMetadata `json:"acquisition_metadata,omitempty"`
 	StudyID             string                      `json:"study_id"`
 	Name                string                      `json:"name"`
 	CreatedAt           time.Time                   `json:"created_at"`
@@ -62,6 +64,7 @@ type SourceFileMetadataResponse struct {
 
 func newStudyResponse(study *domain.StudyMetadata) StudyResponse {
 	response := StudyResponse{
+		AcquisitionMetadata: study.AcquisitionMetadata,
 		StudyID:             study.StudyID,
 		Name:                study.Name,
 		CreatedAt:           study.CreatedAt,
@@ -120,10 +123,11 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 	}
 
 	study := &domain.StudyMetadata{
-		Name:       req.CreateStudyRequest.Name,
-		Attributes: req.CreateStudyRequest.Attributes,
-		Channels:   req.CreateStudyRequest.Channels,
-		CreatedAt:  time.Now().UTC(),
+		AcquisitionMetadata: req.AcquisitionMetadata,
+		Name:                req.CreateStudyRequest.Name,
+		Attributes:          req.CreateStudyRequest.Attributes,
+		Channels:            req.CreateStudyRequest.Channels,
+		CreatedAt:           time.Now().UTC(),
 	}
 	if source := req.CreateStudyRequest.SourceFile; source != nil {
 		study.SourceFile = &domain.SourceFileProvenance{

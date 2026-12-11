@@ -174,6 +174,8 @@ message Study {
   uint64 num_samples = 8;
   int64 created_at_unix_ms = 9;
   int64 updated_at_unix_ms = 10;
+  // UTF-8 JSON matching the public acquisition_metadata schema.
+  bytes acquisition_metadata_json = 11;
 }
 
 message CreateStudyRequest {
@@ -181,6 +183,7 @@ message CreateStudyRequest {
   StudyAttributes attributes = 2;
   repeated ChannelDefinition channels = 3;
   SourceFileMetadata source_file = 4;
+  bytes acquisition_metadata_json = 5;
 }
 
 message CreateStudyResponse {

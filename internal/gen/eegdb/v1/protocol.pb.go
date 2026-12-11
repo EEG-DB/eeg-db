@@ -1589,8 +1589,10 @@ type Study struct {
 	NumSamples      uint64                 `protobuf:"varint,8,opt,name=num_samples,json=numSamples,proto3" json:"num_samples,omitempty"`
 	CreatedAtUnixMs int64                  `protobuf:"varint,9,opt,name=created_at_unix_ms,json=createdAtUnixMs,proto3" json:"created_at_unix_ms,omitempty"`
 	UpdatedAtUnixMs int64                  `protobuf:"varint,10,opt,name=updated_at_unix_ms,json=updatedAtUnixMs,proto3" json:"updated_at_unix_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// UTF-8 JSON matching the public acquisition_metadata schema.
+	AcquisitionMetadataJson []byte `protobuf:"bytes,11,opt,name=acquisition_metadata_json,json=acquisitionMetadataJson,proto3" json:"acquisition_metadata_json,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *Study) Reset() {
@@ -1693,14 +1695,22 @@ func (x *Study) GetUpdatedAtUnixMs() int64 {
 	return 0
 }
 
+func (x *Study) GetAcquisitionMetadataJson() []byte {
+	if x != nil {
+		return x.AcquisitionMetadataJson
+	}
+	return nil
+}
+
 type CreateStudyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Attributes    *StudyAttributes       `protobuf:"bytes,2,opt,name=attributes,proto3" json:"attributes,omitempty"`
-	Channels      []*ChannelDefinition   `protobuf:"bytes,3,rep,name=channels,proto3" json:"channels,omitempty"`
-	SourceFile    *SourceFileMetadata    `protobuf:"bytes,4,opt,name=source_file,json=sourceFile,proto3" json:"source_file,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	Name                    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Attributes              *StudyAttributes       `protobuf:"bytes,2,opt,name=attributes,proto3" json:"attributes,omitempty"`
+	Channels                []*ChannelDefinition   `protobuf:"bytes,3,rep,name=channels,proto3" json:"channels,omitempty"`
+	SourceFile              *SourceFileMetadata    `protobuf:"bytes,4,opt,name=source_file,json=sourceFile,proto3" json:"source_file,omitempty"`
+	AcquisitionMetadataJson []byte                 `protobuf:"bytes,5,opt,name=acquisition_metadata_json,json=acquisitionMetadataJson,proto3" json:"acquisition_metadata_json,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *CreateStudyRequest) Reset() {
@@ -1757,6 +1767,13 @@ func (x *CreateStudyRequest) GetChannels() []*ChannelDefinition {
 func (x *CreateStudyRequest) GetSourceFile() *SourceFileMetadata {
 	if x != nil {
 		return x.SourceFile
+	}
+	return nil
+}
+
+func (x *CreateStudyRequest) GetAcquisitionMetadataJson() []byte {
+	if x != nil {
+		return x.AcquisitionMetadataJson
 	}
 	return nil
 }
@@ -3916,7 +3933,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x10software_version\x18\a \x01(\tR\x0fsoftwareVersion\x12-\n" +
 	"\x13imported_at_unix_ms\x18\b \x01(\x03R\x10importedAtUnixMs\x12-\n" +
 	"\x13modified_at_unix_ms\x18\n" +
-	" \x01(\x03R\x10modifiedAtUnixMs\"\xa2\x03\n" +
+	" \x01(\x03R\x10modifiedAtUnixMs\"\xde\x03\n" +
 	"\x05Study\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
@@ -3933,7 +3950,8 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"numSamples\x12+\n" +
 	"\x12created_at_unix_ms\x18\t \x01(\x03R\x0fcreatedAtUnixMs\x12+\n" +
 	"\x12updated_at_unix_ms\x18\n" +
-	" \x01(\x03R\x0fupdatedAtUnixMs\"\xdb\x01\n" +
+	" \x01(\x03R\x0fupdatedAtUnixMs\x12:\n" +
+	"\x19acquisition_metadata_json\x18\v \x01(\fR\x17acquisitionMetadataJson\"\x97\x02\n" +
 	"\x12CreateStudyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x129\n" +
 	"\n" +
@@ -3941,7 +3959,8 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"attributes\x127\n" +
 	"\bchannels\x18\x03 \x03(\v2\x1b.eegdb.v1.ChannelDefinitionR\bchannels\x12=\n" +
 	"\vsource_file\x18\x04 \x01(\v2\x1c.eegdb.v1.SourceFileMetadataR\n" +
-	"sourceFile\"<\n" +
+	"sourceFile\x12:\n" +
+	"\x19acquisition_metadata_json\x18\x05 \x01(\fR\x17acquisitionMetadataJson\"<\n" +
 	"\x13CreateStudyResponse\x12%\n" +
 	"\x05study\x18\x01 \x01(\v2\x0f.eegdb.v1.StudyR\x05study\"\x14\n" +
 	"\x12ListStudiesRequest\"@\n" +
