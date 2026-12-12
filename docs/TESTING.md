@@ -85,12 +85,12 @@ Storage benchmarks live in `eegdb-storage`. The current database benchmarks can 
 
 ```sh
 cd /path/to/eegdb-storage
-go test -bench=. -benchmem ./internal/db
+python3 scripts/benchmark.py --output /tmp/storage-bench --count 3
 ```
 
-压缩比对工具生活在`eegdb-storage/cmd/compare-compression`;从存储模块运行,以进行其公共导入和EDB读取API.
+存储基准覆盖公共 API 的写入落盘、读取、导入和合并。计时边界、真实 EDF/BDF 输入和报告格式见 `eegdb-storage/docs/BENCHMARK.md`。
 
-The compression comparison utility lives in `eegdb-storage/cmd/compare-compression`; run it from the storage module to exercise its public import and EDB reader APIs.
+The storage suite measures public write/flush, read, import and compaction APIs. See `eegdb-storage/docs/BENCHMARK.md` for timing boundaries, real EDF/BDF inputs and report formats.
 
 ## Test ownership
 
