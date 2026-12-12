@@ -379,6 +379,7 @@ SSTable File
 
 | 名称<br>Name | 决定参数<br>Decision parameters | 典型默认值<br>Typical Defaults | 主要目的<br>Main purpose |
 | --- | --- | --- | --- |
+| 自动分块<br>Adaptive blocks | `flush_auto_window_duration` | 默认关闭。开启后按最快通道选择能容纳 1024 点的最短候选窗口（1、10、30 秒），最多 30 秒且受 `max_window_duration_ms` 限制。<br>Off by default. Pick the shortest of 1, 10 and 30 seconds that holds 1,024 samples on the fastest channel, capped at 30 seconds and `max_window_duration_ms`. | 仅改变落盘分块，不推迟 Flush。<br>Changes physical blocks without delaying flushes. |
 | SSTable Block | `max_window_duration_ms` 或 `import_max_window_duration_ms`<br>`max_window_duration_ms` or `import_max_window_duration_ms` | 代码默认实时 1 秒、导入 10 秒<br>Code default in real time 1 second, import 10 seconds | 文件索引、按存储时间窗口定位、多通道对齐<br>File index, location by storage time window, multi-channel alignment |
 | ColumnChunk | Block、通道采样率、索引连续性<br>Block, channel sampling rate, index continuity | 一个 Block 内每通道一个或多个 Chunk<br>One or more Chunk per channel in a Block | 保存通道类型、起点、样本数和最终 codec<br>Save channel type, starting point, sample number and final codec |
 | Codec Segment | `segment_duration_sec × sample_rate` | 1 秒对应的样本数<br>Number of samples in 1 second | 限制局部统计范围，避免一个异常跳变影响整个 Chunk，并支持范围解码<br>Limit the range of local statistics to avoid an abnormal jump affecting the whole of Chunk and support the decodement of ranges |

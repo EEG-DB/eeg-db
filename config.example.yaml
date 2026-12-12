@@ -22,6 +22,7 @@ storage:
   memtable_count: 2
   # Maximum storage-window span (ms); index gaps start a new window.
   max_window_duration_ms: 60000        # realtime memtable flush
+  flush_auto_window_duration: false   # adaptive 1/10/30s blocks, capped by max_window_duration_ms
   import_max_window_duration_ms: 10000  # EDF import: maximum 10s storage window
   import_auto_window_duration: true     # choose 10s/30s/60s from EDF characteristics
   segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this

@@ -45,6 +45,7 @@ type StorageConfig struct {
 	MemTableCount int    `yaml:"memtable_count"`
 	// Storage windows bound the realtime and import write batches.
 	MaxWindowDurationMs       uint32 `yaml:"max_window_duration_ms"`        // max realtime storage-window span (ms)
+	FlushAutoWindowDuration   bool   `yaml:"flush_auto_window_duration"`    // select a flush window within the realtime cap
 	ImportMaxWindowDurationMs uint32 `yaml:"import_max_window_duration_ms"` // max import storage-window span (ms)
 	ImportAutoWindowDuration  bool   `yaml:"import_auto_window_duration"`   // auto-select 10/30/60-second EDF windows
 	FlushInterval             string `yaml:"flush_interval"`

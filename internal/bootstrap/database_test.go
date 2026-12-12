@@ -21,6 +21,14 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	assert.Equal(t, 5*time.Minute, options.FlushInterval)
 	assert.Equal(t, time.Hour, options.GCInterval)
 	assert.Equal(t, 24*time.Hour, options.GCGracePeriod)
+	assert.False(t, options.FlushAutoWindowDuration)
+	cfg := config.Default()
+	cfg.Storage.FlushAutoWindowDuration = true
+	cfg.Storage.MaxWindowDurationMs = 30000
+	adaptive, err := DBOptions(cfg)
+	require.NoError(t, err)
+	assert.True(t, adaptive.FlushAutoWindowDuration)
+	assert.Equal(t, uint32(30000), adaptive.WindowDurationMs)
 	serverOptions, err := ServerOptions(config.Default())
 	require.NoError(t, err)
 	assert.Equal(t, 15*time.Minute, serverOptions.AuthTokenTTL)
