@@ -51,10 +51,10 @@ github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
-github.com/eegdb/eegdb-codec v0.1.1-0.20261212154736-331d2ad3a0d0 h1:D/zoKVmpbwbzUbPN0AKJTvsg6ysp1+BX1qGhHdCl0OM=
-github.com/eegdb/eegdb-codec v0.1.1-0.20261212154736-331d2ad3a0d0/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
-github.com/eegdb/eegdb-storage v0.0.0-20261212155241-08fafba53858 h1:U8K0evfJEqG06aulAcvLpHbn/y+0mmzBrABELqo6tGw=
-github.com/eegdb/eegdb-storage v0.0.0-20261212155241-08fafba53858/go.mod h1:l+Y+XynjCOMPv6BSfVMd/WTdoBilDYPPtUlSXMp+EhA=
+github.com/eegdb/eegdb-codec v0.1.1-0.20261212234913-1d03e291dc6f h1:FkVpbhw+6RTONo9B+OW0EaVilVC1h9tPcpyjQO+ez1o=
+github.com/eegdb/eegdb-codec v0.1.1-0.20261212234913-1d03e291dc6f/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
+github.com/eegdb/eegdb-storage v0.0.0-20261212235216-77a03b262ead h1:ChG5A6MtyeSNRAhHInX726ZahSspjWRvpHDHyW0frFI=
+github.com/eegdb/eegdb-storage v0.0.0-20261212235216-77a03b262ead/go.mod h1:RmDUMdq0GfaU5m931wlSjW4F2oIEmhL2rBorru9KqWo=
 github.com/eegdb/go-edflib v0.1.0 h1:KucJzAwMgD1bvvGiDZPwp9WYcseRFmelf0PFtlE7FG0=
 github.com/eegdb/go-edflib v0.1.0/go.mod h1:KwkHteT/+sccYf7pWBrt7YuKCS+xIeUCom+L0KOAJT0=
 github.com/go-openapi/jsonpointer v0.19.3/go.mod h1:Pl9vOtqEWErmShwVjC8pYs9cog34VGT37dQOVbmoatg=
