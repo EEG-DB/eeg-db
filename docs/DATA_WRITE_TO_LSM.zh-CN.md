@@ -195,31 +195,17 @@ Reads the Study channel definition before writing, checks if a channel exists an
 
 ### 3.2 WAL：先记录，再修改 MemTable / 3.2 WAL: Record and modify MemTable
 
-下游按以下顺序执行：
+实时写入先追加到 `<data_dir>/wal/<study_id>/NNNNNN.wal`，每次写入请求结束时刷新缓冲并同步文件，然后更新 MemTable。达到内存阈值后触发落盘。单点写入使用单条记录，批量接口使用 `WB01` 帧，每帧最多 65,536 个样本。
 
-Downstream is carried out in the following order:
+Realtime writes append to `<data_dir>/wal/<study_id>/NNNNNN.wal`. Each request flushes and syncs the file before updating the MemTable. The memory threshold triggers a flush. Single writes use individual records. Batch APIs use `WB01` frames with up to 65,536 samples each.
 
-1. 将每个样本追加到该 Study 的 WAL；<br>Add each sample to the Wall of Studi;
-2. WAL 成功后再写 MemTable；<br>Write memtable when WAL succeeds;
-3. MemTable 达到容量阈值时触发 best-effort 自动 Flush。<br>MemTable triggers the best-effort automatic Flush when it reaches its capacity threshold.
+每帧保存首个逻辑序号、起始索引、通道、类型、标志、样本数、Study ID、原始数字值及 CRC32。连续索引由起点推算，跳跃或乱序的索引逐个保存。INT16、INT24、Float32、Float64 和 INT64 每点分别占 2、3、4、8、8 字节。批量写入不跨请求等待拼批。
 
-WAL 目录和文件形态为：
+Each frame stores the first logical sequence, starting index, channel, type, flags, sample count, Study ID, digital values and CRC32. Contiguous indices are implicit. Sparse or unordered indices are stored explicitly. INT16, INT24, Float32, Float64 and INT64 use 2, 3, 4, 8 and 8 bytes per sample. Writes do not wait for other requests to fill a batch.
 
-The WAL directory and file form is:
+恢复时按样本序号跳过检查点之前及等于检查点的部分。批量帧校验失败或截断会让恢复返回错误。新版本可读取原有单点记录，回退到不支持批量帧的版本前须先完成落盘并确认没有待回放的批量 WAL。
 
-```text
-<data_dir>/wal/<study_id>/
-├── 000001.wal
-└── checkpoint
-```
-
-每条 WAL 记录包含单调 `Sequence`、`StudyID`、`ChannelID`、`SampleIndex`、`DataType`、原始值和 CRC32。`int16` 使用紧凑记录；其他类型统一用 64 位 `RawValue` 保存其位表示。WAL 写入经过 `bufio.Writer`，单样本或一个批次追加完成后会 flush 并 `fsync`，成功响应因此位于掉电级持久化边界之后；随后才修改 MemTable。
-
-Each WAL record consists of a single-telephone `Sequence`, `StudyID`, `ChannelID`, `SampleIndex`, `DataType`, original values and CRC32. `int16` uses compact records; other types are used to keep their place expressed in 64 bits `RawValue`. The WAL writes after `bufio.Writer`, once a single sample or batch has been added, flush and `fsync` have successfully responded so that it is located at the end of the terminal boundary when the power level drops; it is subsequently modified for Memtable.
-
-数据库启动时读取所有 Study 的 WAL，只回放 `Sequence > checkpoint` 的合法记录；CRC 错误记录会被跳过。回放数据重新进入 MemTable，达到容量阈值时可以再次 Flush。
-
-Reads all Stuart's WALs on startup, replaying only the legal records of `Sequence > checkpoint`; CRC error records are skipped. Replaying data is re-entering MemTable and can repeat Flush once the capacity threshold has been reached.
+Recovery skips samples at or below the checkpoint, even inside a frame. A corrupt or truncated batch frame fails recovery. The reader accepts previous single-sample records. Before downgrading to a reader without batch support, flush and confirm that no batch WAL remains to replay.
 
 <a id="33-memtable按-study通道和类型组织"></a>
 
@@ -595,7 +581,7 @@ Smallest will still try no-loss integer if the impaired mode is not enabled. Onl
 
 | 层级<br>Level | 产生方式<br>Method of generation | 物理位置与格式<br>Physical Location and Formatting | 文件组织<br>Documentation | 压缩策略<br>Compression Policy | 生命周期<br>Life cycle |
 | --- | --- | --- | --- | --- | --- |
-| WAL | 实时写入先行追加<br>Add before writing in real time | `<data_dir>/wal/<study_id>/*.wal` | 每样本一条带 Sequence 和 CRC 的记录<br>A record of each sample with Sequence and CRC | 不压缩<br>Do Not Compress | SSTable 发布、MemTable 清空后 Checkpoint 并清理<br>Checkpoint after release of STtable, emptying of MemTable |
+| WAL | 实时写入先行追加<br>Add before writing in real time | `<data_dir>/wal/<study_id>/*.wal` | 单点记录或带 CRC 的批量帧<br>Scalar records or checksummed batch frames | 不压缩<br>Do Not Compress | SSTable 发布、MemTable 清空后 Checkpoint 并清理<br>Checkpoint after release of STtable, emptying of MemTable |
 | MemTable | WAL 成功后写入<br>WAL write after success | 进程内存，按 Study 独立<br>Process memory, press Study independent | 默认 1 active + 1 immutable；每表为 `channel_id -> records/typed batch skip list`<br>Default 1 action + 1 immutable; `channel_id -> records/typed batch skip list` for each table | 不压缩<br>Do Not Compress | active 达容量后切换，immutable 后台 Flush；槽位耗尽时写入背压<br>Active toggle, immutable backstage Flush; write back pressure when slots run out |
 | L0 | MemTable Flush；EDF/BDF 直接导入<br>MemTable Flush;EDF/BDF Direct Import | `<data_dir>/sstables/*.edb` | 可有多个时间范围相邻或重叠的不可变文件<br>There may be multiple non-variable documents with multiple time frames adjacent or overlapping | Flush/导入配置的 codec；可 bundle/有损<br>Flush/import configuration codec;can bookle/depreciation | 同一 Study 至少 2 个活动 L0 时可合并到 L1<br>The same Study at least 2 activities L0 can be merged to L1 |
 | L1 | 合并至少 2 个活动 L0<br>Merge at least 2 activities L0 | `<data_dir>/sstables/<study>_L1_*.edb` | 读取源文件，按通道合并、重新分块并写成单文件<br>Read source files, merge and split into one file by channel | `compact_block_codec`，默认 Zstd；compaction 不延续有损模式，但源数据若已是有损则无法恢复精度<br>`compact_block_codec`, default Zstd;compation does not continue damage mode, but source data cannot recover accuracy if damaged | 至少 2 个活动 L1 时可合并到 L2<br>At least 2 activities L1 can be merged to L2 |
@@ -715,7 +701,7 @@ The WAL closes and rotates to the next numbered file after each writing or batch
 | 主题<br>Theme | 实现位置<br>Realize Location |
 | --- | --- |
 | 实时写入口<br>Writing Port in Real Time | `eegdb-storage/internal/db/signal_write.go` |
-| WAL 和恢复<br>WAL and Recovery | `eegdb-storage/internal/engine/wal.go`、`eegdb-storage/internal/db/recovery.go` |
+| WAL 和恢复<br>WAL and Recovery | `eegdb-storage/internal/engine/wal.go`、`eegdb-storage/internal/engine/wal_batch.go`、`eegdb-storage/internal/db/recovery.go` |
 | MemTable 和 Flush<br>MemTable and Flush | `eegdb-storage/internal/engine/memtable.go`、`eegdb-storage/internal/db/flush.go` |
 | SSTable 布局与写入<br>STtable Layout and Writing | `eegdb-storage/internal/sstable/layout.go`、`eegdb-storage/internal/sstable/writer.go` |
 | Chunk 与 Bundle 压缩<br>Chunk and Bundle compression | `eegdb-storage/internal/sstable/chunk_codec.go`、`eegdb-storage/internal/sstable/bundle.go` |
