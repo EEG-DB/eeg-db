@@ -116,3 +116,42 @@ func TestAPIQueryChannelRereference(t *testing.T) {
 	require.Len(t, samples, 1)
 	assert.InDelta(t, 75, samples[0].(float64), 0.01)
 }
+
+func TestBatchAndSingleChannelResultsAgreeAfterFlush(t *testing.T) {
+	server, _ := setupTestServer(t)
+	channels := make([]domain.ChannelDef, 4)
+	for i := range channels {
+		channels[i] = domain.ChannelDef{ChannelID: uint16(i), Label: []string{"C3", "C4", "M1", "M2"}[i], DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256, PhysicalMin: -500, PhysicalMax: 500}
+	}
+	study := postStudy(t, server, map[string]interface{}{"name": "batch", "channels": channels})
+	ctx := context.Background()
+	for i := range channels {
+		x := make([]int16, 1024)
+		for j := range x {
+			x[j] = int16((j*173+i*19)%1000 - 500)
+		}
+		_, err := server.Database.WriteContinuousBatch(ctx, study.StudyID, uint16(i), 0, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: x})
+		require.NoError(t, err)
+	}
+	require.NoError(t, server.Database.FlushMemTable(ctx, study.StudyID))
+	base := "/api/v1/studies/" + study.StudyID + "/channels/"
+	for _, suffix := range []string{"", "&physical=true", "&reference=2,3"} {
+		q := "idx_start=117&idx_end=917" + suffix
+		rr := makeRequest(t, server, http.MethodGet, base+"data?ids=1,0,2&"+q, nil)
+		require.Equal(t, http.StatusOK, rr.Code)
+		var result struct {
+			Channels []map[string]any `json:"channels"`
+		}
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &result))
+		require.Len(t, result.Channels, 3)
+		for i, id := range []string{"1", "0", "2"} {
+			one := makeRequest(t, server, http.MethodGet, base+id+"/data?"+q, nil)
+			require.Equal(t, http.StatusOK, one.Code)
+			var want map[string]any
+			require.NoError(t, json.Unmarshal(one.Body.Bytes(), &want))
+			for _, key := range []string{"channel_id", "data_type", "unit", "sample_count", "samples", "references"} {
+				require.Equal(t, want[key], result.Channels[i][key], "%s %s", suffix, key)
+			}
+		}
+	}
+}

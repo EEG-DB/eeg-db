@@ -5,43 +5,69 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	domain "github.com/eegdb/eegdb-storage"
 )
 
 type multiSignalQueryStub struct {
-	requests []SignalQuery
-	results  map[uint16]SignalQueryResult
+	requests []map[uint16]domain.IndexRange
+	results  map[uint16]domain.SampleBatch
 }
 
-func (s *multiSignalQueryStub) QuerySignal(_ context.Context, request SignalQuery) (SignalQueryResult, error) {
-	s.requests = append(s.requests, request)
-	return s.results[request.ChannelID], nil
+func (s *multiSignalQueryStub) QueryChannelsByIndex(_ context.Context, _ string, ranges map[uint16]domain.IndexRange) (map[uint16]domain.SampleBatch, error) {
+	s.requests = append(s.requests, ranges)
+	return s.results, nil
 }
 
-func TestMultiSignalQueryUsesSingleChannelPolicyForEveryType(t *testing.T) {
-	signals := &multiSignalQueryStub{results: map[uint16]SignalQueryResult{
-		1: {ChannelResult: domain.ChannelResult{ChannelID: 1, DataType: "float32", SampleCount: 2, Samples: domain.Float32Values([]float32{1, 2})}},
-		2: {ChannelResult: domain.ChannelResult{ChannelID: 2, DataType: "int64", SampleCount: 2, Samples: domain.Int64Values([]int64{3, 4})}},
+func TestMultiSignalQueryUsesOneBatchForMixedTypes(t *testing.T) {
+	signals := &multiSignalQueryStub{results: map[uint16]domain.SampleBatch{
+		1: {DataType: domain.DataTypeFLOAT32, Float32: []float32{1, 2}},
+		2: {DataType: domain.DataTypeINT64, Int64: []int64{3, 4}},
 	}}
-	service := NewMultiSignalQueryService(
-		channelExportStudyStub{study: &domain.StudyMetadata{StudyID: "study", EndIndex: 12}},
-		signals,
-	)
+	study := &domain.StudyMetadata{StudyID: "study", EndIndex: 12, Channels: []domain.ChannelDef{
+		{ChannelID: 1, DataType: domain.DataTypeFLOAT32},
+		{ChannelID: 2, DataType: domain.DataTypeINT64},
+		{ChannelID: 3, DataType: domain.DataTypeADC_RAW_INT24},
+	}}
+	service := NewMultiSignalQueryService(channelExportStudyStub{study: study}, signals)
+	result, err := service.QuerySignals(context.Background(), MultiSignalQuery{StudyID: "study", ChannelIDs: []uint16{2, 3, 1}, StartIndex: 10, MaxSamples: 10})
+	require.NoError(t, err)
+	require.Equal(t, uint64(12), result.EndIndex)
+	require.Equal(t, 4, result.SampleCount)
+	require.Len(t, result.Channels, 3)
+	require.Len(t, signals.requests, 1)
+	require.Len(t, signals.requests[0], 3)
+	for _, span := range signals.requests[0] {
+		require.Equal(t, domain.IndexRange{Start: 10, End: 12}, span)
+	}
+	require.Equal(t, []int64{3, 4}, result.Channels[0].Samples.Int64)
+	require.Equal(t, "int24", result.Channels[1].DataType)
+	require.Zero(t, result.Channels[1].SampleCount)
+	require.Equal(t, []float32{1, 2}, result.Channels[2].Samples.Float32)
+}
 
-	result, err := service.QuerySignals(context.Background(), MultiSignalQuery{
-		StudyID: "study", ChannelIDs: []uint16{1, 2}, StartIndex: 10, MaxSamples: 10,
-	})
-	if err != nil {
-		t.Fatalf("QuerySignals: %v", err)
+func TestMultiSignalReferenceUsesOneReadAndIndependentLengths(t *testing.T) {
+	study := &domain.StudyMetadata{StudyID: "study", EndIndex: 3}
+	for id := uint16(0); id < 3; id++ {
+		study.Channels = append(study.Channels, domain.ChannelDef{ChannelID: id, DataType: domain.DataTypeADC_RAW_INT16, PhysicalMin: -32768, PhysicalMax: 32767})
 	}
-	if result.EndIndex != 12 || result.SampleCount != 4 || len(result.Channels) != 2 {
-		t.Fatalf("unexpected result: %+v", result)
-	}
-	for _, request := range signals.requests {
-		if !request.UseIndex || request.StartIndex != 10 || request.EndIndex != 12 {
-			t.Fatalf("unexpected single-channel request: %+v", request)
-		}
-	}
+	signals := &multiSignalQueryStub{results: map[uint16]domain.SampleBatch{
+		0: {Int16: []int16{110}}, 1: {Int16: []int16{10, 20, 30}}, 2: {Int16: []int16{30, 40}},
+	}}
+	service := NewMultiSignalQueryService(channelExportStudyStub{study: study}, signals)
+	result, err := service.QuerySignals(context.Background(), MultiSignalQuery{StudyID: "study", ChannelIDs: []uint16{0, 1}, References: []uint16{1, 2}})
+	require.NoError(t, err)
+	require.Len(t, signals.requests, 1)
+	require.Len(t, signals.requests[0], 3)
+	require.Equal(t, 3, result.SampleCount)
+	require.Equal(t, []float64{90}, result.Channels[0].Samples.Float64)
+	require.Equal(t, []float64{-10, -10}, result.Channels[1].Samples.Float64)
+	require.Equal(t, "uV", result.Channels[1].Unit)
+	require.Equal(t, []uint16{1, 2}, result.Channels[1].References)
+	_, err = service.QuerySignals(context.Background(), MultiSignalQuery{StudyID: "study", ChannelIDs: []uint16{1}, References: []uint16{9}})
+	require.Error(t, err)
+	require.Len(t, signals.requests, 1)
 }
 
 func TestMultiSignalQueryEnforcesLimitBeforeReads(t *testing.T) {

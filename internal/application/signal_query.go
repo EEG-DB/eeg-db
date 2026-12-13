@@ -102,71 +102,68 @@ func (s *signalQueryService) queryNative(
 }
 
 func (s *signalQueryService) queryUnreferenced(ctx context.Context, study *domain.StudyMetadata, channel domain.ChannelDef, request SignalQuery, start, end uint64) (domain.ChannelResult, error) {
-	result := domain.ChannelResult{ChannelID: request.ChannelID, Unit: channel.Unit}
 	full := !request.UseIndex && request.StartTimeUS == 0 && request.EndTimeUS == 0
+	var batch domain.SampleBatch
+	var err error
 	switch channel.DataType {
 	case domain.DataTypeADC_RAW_INT24:
-		var values []int32
-		var err error
 		if request.UseIndex || full {
-			values, err = s.signals.QueryChannelInt24ByIndex(ctx, request.StudyID, request.ChannelID, start, end)
+			batch.Int24, err = s.signals.QueryChannelInt24ByIndex(ctx, request.StudyID, request.ChannelID, start, end)
 		} else {
-			values, err = s.signals.QueryChannelInt24Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
+			batch.Int24, err = s.signals.QueryChannelInt24Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		result.DataType, result.Samples, result.SampleCount = "int24", domain.Int24Values(values), len(values)
-		return result, err
 	case domain.DataTypeFLOAT32:
-		var values []float32
-		var err error
 		if request.UseIndex || full {
-			values, err = s.signals.QueryChannelFloat32ByIndex(ctx, request.StudyID, request.ChannelID, start, end)
+			batch.Float32, err = s.signals.QueryChannelFloat32ByIndex(ctx, request.StudyID, request.ChannelID, start, end)
 		} else {
-			values, err = s.signals.QueryChannelFloat32Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
+			batch.Float32, err = s.signals.QueryChannelFloat32Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		result.DataType, result.Samples, result.SampleCount = "float32", domain.Float32Values(values), len(values)
-		return result, err
 	case domain.DataTypeFLOAT64:
-		var values []float64
-		var err error
 		if request.UseIndex || full {
-			values, err = s.signals.QueryChannelFloat64ByIndex(ctx, request.StudyID, request.ChannelID, start, end)
+			batch.Float64, err = s.signals.QueryChannelFloat64ByIndex(ctx, request.StudyID, request.ChannelID, start, end)
 		} else {
-			values, err = s.signals.QueryChannelFloat64Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
+			batch.Float64, err = s.signals.QueryChannelFloat64Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		result.DataType, result.Samples, result.SampleCount = "float64", domain.Float64Values(values), len(values)
-		return result, err
 	case domain.DataTypeINT64:
-		var values []int64
-		var err error
 		if request.UseIndex || full {
-			values, err = s.signals.QueryChannelInt64ByIndex(ctx, request.StudyID, request.ChannelID, start, end)
+			batch.Int64, err = s.signals.QueryChannelInt64ByIndex(ctx, request.StudyID, request.ChannelID, start, end)
 		} else {
-			values, err = s.signals.QueryChannelInt64Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
+			batch.Int64, err = s.signals.QueryChannelInt64Range(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		result.DataType, result.Samples, result.SampleCount = "int64", domain.Int64Values(values), len(values)
-		return result, err
 	default:
-		var values []int16
-		var err error
 		if request.UseIndex || full {
-			values, err = s.signals.QueryChannelByIndex(ctx, request.StudyID, request.ChannelID, start, end)
+			batch.Int16, err = s.signals.QueryChannelByIndex(ctx, request.StudyID, request.ChannelID, start, end)
 		} else {
-			values, err = s.signals.QueryChannelRange(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
+			batch.Int16, err = s.signals.QueryChannelRange(ctx, request.StudyID, request.ChannelID, request.StartTimeUS, request.EndTimeUS)
 		}
-		if request.Physical {
-			physMin, physMax := channel.PhysicalMin, channel.PhysicalMax
-			if physMin == physMax {
-				physMin, physMax = -500, 500
-			}
-			physical := domain.Int16SamplesToPhysical(values, physMin, physMax)
-			unit := channel.Unit
-			if unit == "" {
-				unit = "uV"
-			}
-			result.DataType, result.Unit, result.Samples, result.SampleCount = "physical", unit, domain.Float64Values(physical), len(physical)
-		} else {
-			result.DataType, result.Samples, result.SampleCount = "int16", domain.Int16Values(values), len(values)
-		}
-		return result, err
 	}
+	return nativeChannelResult(channel, batch, request.Physical), err
+}
+
+// Metadata supplies the type even when storage omits an empty channel.
+func nativeChannelResult(channel domain.ChannelDef, batch domain.SampleBatch, physical bool) domain.ChannelResult {
+	result := domain.ChannelResult{ChannelID: channel.ChannelID, Unit: channel.Unit}
+	switch channel.DataType {
+	case domain.DataTypeADC_RAW_INT24:
+		result.DataType, result.Samples, result.SampleCount = "int24", domain.Int24Values(batch.Int24), len(batch.Int24)
+	case domain.DataTypeFLOAT32:
+		result.DataType, result.Samples, result.SampleCount = "float32", domain.Float32Values(batch.Float32), len(batch.Float32)
+	case domain.DataTypeFLOAT64:
+		result.DataType, result.Samples, result.SampleCount = "float64", domain.Float64Values(batch.Float64), len(batch.Float64)
+	case domain.DataTypeINT64:
+		result.DataType, result.Samples, result.SampleCount = "int64", domain.Int64Values(batch.Int64), len(batch.Int64)
+	default:
+		result.SampleCount = len(batch.Int16)
+		if physical {
+			lo, hi := channel.PhysicalMin, channel.PhysicalMax
+			if lo == hi {
+				lo, hi = -500, 500
+			}
+			result.DataType, result.Unit = "physical", channelUnit(channel, true)
+			result.Samples = domain.Float64Values(domain.Int16SamplesToPhysical(batch.Int16, lo, hi))
+		} else {
+			result.DataType, result.Samples = "int16", domain.Int16Values(batch.Int16)
+		}
+	}
+	return result
 }

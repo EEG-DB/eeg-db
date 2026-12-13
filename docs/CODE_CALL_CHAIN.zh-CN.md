@@ -187,9 +187,15 @@ handleQueryChannel / handleExportChannelArrow
 handleQueryMultiChannel
   -> MultiSignalQueryService.QuerySignals
       -> StudyMetadataReader.GetStudyMetadata
-      -> 为每个 channel 调用 SignalQueryService.QuerySignal
-      -> 对齐结果、单位、采样率和返回范围
+      -> 校验通道和查询限制 / Validate channels and query limits
+      -> Database.QueryChannelsByIndex (目标与参考通道 / targets and references)
+      -> 物理值转换或共享参考均值 / Physical conversion or a shared reference mean
+      -> 按请求顺序返回结果 / Return channels in request order
 ```
+
+HTTP 多通道查询对所有通道使用相同的样本序号区间 `[idx_start, idx_end)`。采样率不同时，同一区间对应的时间长度不同。目标通道和参考通道在一次存储查询中读取。没有匹配样本的目标通道保留类型，返回空数组。重参考仅支持 INT16，逐个目标按与参考通道共有的最短数组长度计算。
+
+HTTP multi-channel reads use the same sample indices `[idx_start, idx_end)` for every channel. The duration varies with the sample rate. One storage query fetches both targets and references. Empty targets retain their type and return an empty array. Re-referencing supports INT16 only and clips each target to the shortest array among that target and its references.
 
 <a id="epocherppsd-和质量分数"></a>
 

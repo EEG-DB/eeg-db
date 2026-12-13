@@ -111,7 +111,7 @@ func ServerOptions(cfg config.Config) (server.ServerOptions, error) {
 func HTTPServices(database *db.Database) application.HTTPServices {
 	runtime := database.Runtime()
 	signalQueries := application.NewSignalQueryService(database, database)
-	multiSignalQueries := application.NewMultiSignalQueryService(database, signalQueries)
+	multiSignalQueries := application.NewMultiSignalQueryService(database, database)
 	qualityService := application.NewQualityService(database, database.Quality())
 	eventService := application.NewEventService(database.Events())
 	return application.HTTPServices{
