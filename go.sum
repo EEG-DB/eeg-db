@@ -53,8 +53,8 @@ github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkp
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
 github.com/eegdb/eegdb-codec v0.1.1-0.20261214014441-9f4e709587f2 h1:bHW+fOV0pDO7aWCN9nbrbIrJrNVnpyPmboC7uX6KOeU=
 github.com/eegdb/eegdb-codec v0.1.1-0.20261214014441-9f4e709587f2/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
-github.com/eegdb/eegdb-storage v0.0.0-20261214014513-fc17353716cd h1:5inxXLfTXMFwhnw+TueYaevj/XH+c+VK/AMZcNCILQ8=
-github.com/eegdb/eegdb-storage v0.0.0-20261214014513-fc17353716cd/go.mod h1:t8YIXLE/D+gdzvFX6PvV1bQlgMo85nX7i7J30hId7pc=
+github.com/eegdb/eegdb-storage v0.0.0-20261214023322-a333a9cd764b h1:SUFVDLnIKoI17CnwquStZS/Yhd9SgHbaNKX+z2WDddo=
+github.com/eegdb/eegdb-storage v0.0.0-20261214023322-a333a9cd764b/go.mod h1:t8YIXLE/D+gdzvFX6PvV1bQlgMo85nX7i7J30hId7pc=
 github.com/eegdb/go-edflib v0.1.0 h1:KucJzAwMgD1bvvGiDZPwp9WYcseRFmelf0PFtlE7FG0=
 github.com/eegdb/go-edflib v0.1.0/go.mod h1:KwkHteT/+sccYf7pWBrt7YuKCS+xIeUCom+L0KOAJT0=
 github.com/go-openapi/jsonpointer v0.19.3/go.mod h1:Pl9vOtqEWErmShwVjC8pYs9cog34VGT37dQOVbmoatg=
