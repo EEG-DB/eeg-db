@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 const accountDBFile = "meta.db"
@@ -19,8 +20,10 @@ func NewAccountStore(basePath string) (*AccountStore, error) {
 	if err := os.MkdirAll(basePath, 0o700); err != nil {
 		return nil, fmt.Errorf("create account store directory: %w", err)
 	}
-	if err := os.Chmod(basePath, 0o700); err != nil {
-		return nil, fmt.Errorf("secure account store directory: %w", err)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(basePath, 0o700); err != nil {
+			return nil, fmt.Errorf("secure account store directory: %w", err)
+		}
 	}
 	dbPath := filepath.Join(basePath, accountDBFile)
 	db, err := openSQLite(context.Background(), dbPath, sqliteOptions{ForeignKeys: true})
@@ -31,10 +34,14 @@ func NewAccountStore(basePath string) (*AccountStore, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize account store: %w", err)
 	}
-	for _, path := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
-		if err := os.Chmod(path, 0o600); err != nil && !os.IsNotExist(err) {
-			_ = db.Close()
-			return nil, fmt.Errorf("secure account store file: %w", err)
+	// Windows inherits directory ACLs. Chmod only toggles read-only and
+	// reopening SQLite's mapped -shm file can fail with a sharing violation.
+	if runtime.GOOS != "windows" {
+		for _, path := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+			if err := os.Chmod(path, 0o600); err != nil && !os.IsNotExist(err) {
+				_ = db.Close()
+				return nil, fmt.Errorf("secure account store file: %w", err)
+			}
 		}
 	}
 	return &AccountStore{db: db}, nil
