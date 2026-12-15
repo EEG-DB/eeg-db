@@ -89,6 +89,14 @@ func (s *protobufSession) handleProtobufGetStudy(ctx context.Context, conn net.C
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
+	var token string
+	if request.GetIncludeCoverage() || request.GetIncludeTransferToken() {
+		value, err := s.services.TransferToken(ctx, request.GetStudyId())
+		if err != nil {
+			return nil, protobufServiceError(err)
+		}
+		token = value
+	}
 	study, err := s.services.GetStudyMetadata(ctx, request.GetStudyId())
 	if err != nil {
 		return nil, protobufServiceError(err)
@@ -116,7 +124,7 @@ func (s *protobufSession) handleProtobufGetStudy(ctx context.Context, conn net.C
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(),
 	}})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_GetStudyResponse{
-		GetStudyResponse: &protocolv1.GetStudyResponse{Study: result},
+		GetStudyResponse: &protocolv1.GetStudyResponse{Study: result, TransferToken: token},
 	}}, nil
 }
 

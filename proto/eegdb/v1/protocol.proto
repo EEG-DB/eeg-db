@@ -215,10 +215,13 @@ message ListStudiesResponse {
 message GetStudyRequest {
   string study_id = 1;
   bool include_coverage = 2;
+  bool include_transfer_token = 3;
 }
 
 message GetStudyResponse {
   Study study = 1;
+  // Opaque revision before reading metadata, also supplied for coverage requests.
+  string transfer_token = 2;
 }
 
 message SearchStudiesRequest {

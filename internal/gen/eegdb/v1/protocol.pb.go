@@ -2029,11 +2029,12 @@ func (x *ListStudiesResponse) GetStudies() []*Study {
 }
 
 type GetStudyRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	StudyId         string                 `protobuf:"bytes,1,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
-	IncludeCoverage bool                   `protobuf:"varint,2,opt,name=include_coverage,json=includeCoverage,proto3" json:"include_coverage,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	StudyId              string                 `protobuf:"bytes,1,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	IncludeCoverage      bool                   `protobuf:"varint,2,opt,name=include_coverage,json=includeCoverage,proto3" json:"include_coverage,omitempty"`
+	IncludeTransferToken bool                   `protobuf:"varint,3,opt,name=include_transfer_token,json=includeTransferToken,proto3" json:"include_transfer_token,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *GetStudyRequest) Reset() {
@@ -2080,9 +2081,18 @@ func (x *GetStudyRequest) GetIncludeCoverage() bool {
 	return false
 }
 
+func (x *GetStudyRequest) GetIncludeTransferToken() bool {
+	if x != nil {
+		return x.IncludeTransferToken
+	}
+	return false
+}
+
 type GetStudyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Study         *Study                 `protobuf:"bytes,1,opt,name=study,proto3" json:"study,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Study *Study                 `protobuf:"bytes,1,opt,name=study,proto3" json:"study,omitempty"`
+	// Opaque revision before reading metadata, also supplied for coverage requests.
+	TransferToken string `protobuf:"bytes,2,opt,name=transfer_token,json=transferToken,proto3" json:"transfer_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2122,6 +2132,13 @@ func (x *GetStudyResponse) GetStudy() *Study {
 		return x.Study
 	}
 	return nil
+}
+
+func (x *GetStudyResponse) GetTransferToken() string {
+	if x != nil {
+		return x.TransferToken
+	}
+	return ""
 }
 
 type SearchStudiesRequest struct {
@@ -4209,12 +4226,14 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x05study\x18\x01 \x01(\v2\x0f.eegdb.v1.StudyR\x05study\"\x14\n" +
 	"\x12ListStudiesRequest\"@\n" +
 	"\x13ListStudiesResponse\x12)\n" +
-	"\astudies\x18\x01 \x03(\v2\x0f.eegdb.v1.StudyR\astudies\"W\n" +
+	"\astudies\x18\x01 \x03(\v2\x0f.eegdb.v1.StudyR\astudies\"\x8d\x01\n" +
 	"\x0fGetStudyRequest\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12)\n" +
-	"\x10include_coverage\x18\x02 \x01(\bR\x0fincludeCoverage\"9\n" +
+	"\x10include_coverage\x18\x02 \x01(\bR\x0fincludeCoverage\x124\n" +
+	"\x16include_transfer_token\x18\x03 \x01(\bR\x14includeTransferToken\"`\n" +
 	"\x10GetStudyResponse\x12%\n" +
-	"\x05study\x18\x01 \x01(\v2\x0f.eegdb.v1.StudyR\x05study\"\xa5\x01\n" +
+	"\x05study\x18\x01 \x01(\v2\x0f.eegdb.v1.StudyR\x05study\x12%\n" +
+	"\x0etransfer_token\x18\x02 \x01(\tR\rtransferToken\"\xa5\x01\n" +
 	"\x14SearchStudiesRequest\x12N\n" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2..eegdb.v1.SearchStudiesRequest.AttributesEntryR\n" +

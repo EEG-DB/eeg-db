@@ -43,6 +43,7 @@ type SignalTransformService interface {
 type SignalReadService interface {
 	BatchSignalReader
 	CoverageReader
+	TransferToken(context.Context, string) (string, error)
 	SignalMetadataService
 	Int16SignalReadService
 	TypedSignalReadService

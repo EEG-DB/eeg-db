@@ -395,7 +395,9 @@ func TestIndexedPagePreservesSparsePositions(t *testing.T) {
 		_, err := db.WriteContinuousBatch(ctx, id, 0, start, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{1, 2}})
 		require.NoError(t, err)
 	}
-	study := exchange(t, conn, reader, envelope(11, &protocolv1.Envelope{Body: &protocolv1.Envelope_GetStudyRequest{GetStudyRequest: &protocolv1.GetStudyRequest{StudyId: id, IncludeCoverage: true}}})).GetGetStudyResponse().GetStudy()
+	details := exchange(t, conn, reader, envelope(11, &protocolv1.Envelope{Body: &protocolv1.Envelope_GetStudyRequest{GetStudyRequest: &protocolv1.GetStudyRequest{StudyId: id, IncludeCoverage: true}}})).GetGetStudyResponse()
+	require.NotEmpty(t, details.GetTransferToken())
+	study := details.GetStudy()
 	require.Len(t, study.GetChannels(), 1)
 	ch := study.Channels[0]
 	require.Equal(t, uint64(7), ch.GetEndIndexExclusive())
