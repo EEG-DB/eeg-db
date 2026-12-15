@@ -75,6 +75,9 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		"sample_count": result.SampleCount, "data_type": result.DataType,
 		"samples": result.Samples,
 	}
+	if len(result.Spans) > 0 {
+		response["spans"] = result.Spans
+	}
 	if result.Unit != "" {
 		response["unit"] = result.Unit
 	}

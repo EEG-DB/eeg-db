@@ -49,7 +49,10 @@ func (s *channelExportService) QueryChannelExport(ctx context.Context, request C
 	}
 	end := request.EndIndex
 	if end == 0 {
-		end = study.EndIndex
+		end, err = signalEnd(ctx, s.studies, study, []uint16{request.ChannelID})
+		if err != nil {
+			return ChannelExportResult{}, err
+		}
 	}
 	if end <= request.StartIndex {
 		return ChannelExportResult{}, &AnalysisValidationError{Cause: fmt.Errorf("idx_end must be greater than idx_start")}
@@ -63,6 +66,9 @@ func (s *channelExportService) QueryChannelExport(ctx context.Context, request C
 	})
 	if err != nil {
 		return ChannelExportResult{}, err
+	}
+	if len(result.Spans) > 1 || (len(result.Spans) == 1 && result.Spans[0].Start != request.StartIndex) {
+		return ChannelExportResult{}, domain.InvalidArgument("export would remove signal gaps")
 	}
 	return ChannelExportResult{
 		StudyID: request.StudyID, ChannelID: request.ChannelID,

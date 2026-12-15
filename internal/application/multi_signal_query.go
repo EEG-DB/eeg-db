@@ -61,8 +61,11 @@ func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request Mult
 		return MultiSignalQueryResult{}, err
 	}
 	end := request.EndIndex
-	if end == 0 || end == ^uint64(0) && study.EndIndex != 0 {
-		end = study.EndIndex
+	if end == 0 || end == ^uint64(0) {
+		end, err = signalEnd(ctx, s.studies, study, request.ChannelIDs)
+		if err != nil {
+			return MultiSignalQueryResult{}, err
+		}
 	}
 	result := MultiSignalQueryResult{
 		StudyID: request.StudyID, StartIndex: request.StartIndex, EndIndex: end,
@@ -110,42 +113,17 @@ func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request Mult
 	if err != nil {
 		return MultiSignalQueryResult{}, err
 	}
-	// Reference channels can also be targets. Keep the raw samples intact
-	// and compute the shared mean once in the original reference order.
-	var mean []float64
+	refs := make([]storageapi.ChannelDef, len(request.References))
 	for i, id := range request.References {
-		if err := ctx.Err(); err != nil {
-			return MultiSignalQueryResult{}, err
-		}
-		ch := defs[id]
-		v := storageapi.Int16SamplesToPhysical(batches[id].Int16, ch.PhysicalMin, ch.PhysicalMax)
-		if i == 0 {
-			mean = v
-			continue
-		}
-		mean = mean[:min(len(mean), len(v))]
-		for j := range mean {
-			mean[j] += v[j]
-		}
-	}
-	for i := range mean {
-		mean[i] /= float64(len(request.References))
+		refs[i] = defs[id]
 	}
 	for _, id := range request.ChannelIDs {
 		if err := ctx.Err(); err != nil {
 			return MultiSignalQueryResult{}, err
 		}
-		ch := defs[id]
-		var signal storageapi.ChannelResult
-		if len(request.References) == 0 {
-			signal = nativeChannelResult(ch, batches[id], request.Physical)
-		} else {
-			raw := batches[id].Int16
-			v := storageapi.Int16SamplesToPhysical(raw[:min(len(raw), len(mean))], ch.PhysicalMin, ch.PhysicalMax)
-			for i := range v {
-				v[i] -= mean[i]
-			}
-			signal = storageapi.ChannelResult{ChannelID: id, DataType: "rereferenced", Unit: channelUnit(ch, true), References: request.References, Samples: storageapi.Float64Values(v), SampleCount: len(v)}
+		signal, err := channelResult(defs[id], batches, request.Physical, refs, request.References, request.StartIndex)
+		if err != nil {
+			return MultiSignalQueryResult{}, err
 		}
 		result.Channels = append(result.Channels, signal)
 		result.SampleCount += signal.SampleCount
@@ -154,4 +132,26 @@ func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request Mult
 		}
 	}
 	return result, nil
+}
+
+type CoverageReader interface {
+	SignalCoverage(context.Context, string) (map[uint16][]storageapi.IndexRange, error)
+}
+
+func signalEnd(ctx context.Context, reader StudyMetadataReader, study *storageapi.StudyMetadata, ids []uint16) (uint64, error) {
+	coverage, ok := reader.(CoverageReader)
+	if !ok {
+		return study.EndIndex, nil
+	}
+	ranges, err := coverage.SignalCoverage(ctx, study.StudyID)
+	if err != nil {
+		return 0, err
+	}
+	var end uint64
+	for _, id := range ids {
+		if spans := ranges[id]; len(spans) > 0 {
+			end = max(end, spans[len(spans)-1].End)
+		}
+	}
+	return end, nil
 }

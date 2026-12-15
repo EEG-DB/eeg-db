@@ -87,3 +87,27 @@ func TestMultiSignalQueryEnforcesLimitBeforeReads(t *testing.T) {
 		t.Fatalf("signal reads = %d, want 0", len(signals.requests))
 	}
 }
+
+func TestSingleQueryTimeDownsampleAndSparseReference(t *testing.T) {
+	ctx := context.Background()
+	study := &domain.StudyMetadata{StudyID: "s", Channels: []domain.ChannelDef{}}
+	for id := range uint16(2) {
+		study.Channels = append(study.Channels, domain.ChannelDef{ChannelID: id, SampleRate: 10, DataType: domain.DataTypeADC_RAW_INT16, DigitalMin: -2048, DigitalMax: 2047, PhysicalMin: -4096, PhysicalMax: 4094})
+	}
+	signals := &multiSignalQueryStub{results: map[uint16]domain.SampleBatch{
+		0: {Int16: []int16{10, 20, 30, 40}, Spans: []domain.IndexRange{{Start: 2, End: 6}}},
+		1: {Int16: []int16{1, 3, 4}, Spans: []domain.IndexRange{{Start: 2, End: 3}, {Start: 4, End: 6}}},
+	}}
+	svc := NewSignalQueryService(channelExportStudyStub{study: study}, signals)
+	q := SignalQuery{StudyID: "s", StartTimeUS: 200000, EndTimeUS: 600000, Downsample: 2, Physical: true}
+	result, err := svc.QuerySignal(ctx, q)
+	require.NoError(t, err)
+	require.Equal(t, domain.IndexRange{Start: 2, End: 6}, signals.requests[0][0])
+	require.Equal(t, []float64{30, 70}, result.Samples.Float64)
+	q.Downsample = 0
+	q.References = []uint16{1}
+	result, err = svc.QuerySignal(ctx, q)
+	require.NoError(t, err)
+	require.Equal(t, signals.results[1].Spans, result.Spans)
+	require.Equal(t, []float64{18, 54, 72}, result.Samples.Float64)
+}
