@@ -123,3 +123,23 @@ func TestQualityServiceReturnsOneOverviewSnapshot(t *testing.T) {
 		t.Fatalf("overview calls = %d, want 1", operations.overviewCalls)
 	}
 }
+
+type mixedClockStudy struct{ channelExportStudyStub }
+
+func (mixedClockStudy) SignalCoverage(context.Context, string) (map[uint16][]domain.IndexRange, error) {
+	return map[uint16][]domain.IndexRange{0: {{End: 128}}, 1: {{End: 512}}}, nil
+}
+
+func TestQualityAnnotationUsesSelectedChannelClock(t *testing.T) {
+	s := mixedClockStudy{channelExportStudyStub{study: &domain.StudyMetadata{StudyID: "s", EndIndex: 128, Channels: []domain.ChannelDef{{ChannelID: 0}, {ChannelID: 1}}}}}
+	svc := NewQualityService(s, &qualityOperationsStub{})
+	channel := uint16(1)
+	mark := domain.QualityAnnotation{StudyID: "s", ChannelID: &channel, StartIndex: 400, EndIndex: 500, Type: domain.QualityTypeFlatline}
+	if _, err := svc.AddQualityAnnotationByOperator(context.Background(), mark, "tester"); err != nil {
+		t.Fatal(err)
+	}
+	channel = 0
+	if _, err := svc.AddQualityAnnotationByOperator(context.Background(), mark, "tester"); err == nil {
+		t.Fatal("out of range annotation accepted")
+	}
+}

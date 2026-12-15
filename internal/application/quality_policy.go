@@ -156,8 +156,22 @@ func (s *qualityService) validateAnnotation(ctx context.Context, annotation doma
 			return domain.NotFound("channel", fmt.Sprintf("%s/%d", annotation.StudyID, *annotation.ChannelID))
 		}
 	}
-	if annotation.EndIndex != 0 && study.EndIndex != 0 && annotation.EndIndex > study.EndIndex {
-		return domain.InvalidArgument(fmt.Sprintf("quality end_index %d exceeds study end_index %d", annotation.EndIndex, study.EndIndex))
+	if annotation.EndIndex != 0 {
+		var ids []uint16
+		if annotation.ChannelID != nil {
+			ids = []uint16{*annotation.ChannelID}
+		} else {
+			for _, ch := range study.Channels {
+				ids = append(ids, ch.ChannelID)
+			}
+		}
+		end, err := signalEnd(ctx, s.studies, study, ids)
+		if err != nil {
+			return err
+		}
+		if end != 0 && annotation.EndIndex > end {
+			return domain.InvalidArgument(fmt.Sprintf("quality end_index %d exceeds signal end_index %d", annotation.EndIndex, end))
+		}
 	}
 	return nil
 }

@@ -104,6 +104,14 @@ func (s *analysisService) QueryQualityScores(ctx context.Context, request Qualit
 	var ranges []domain.QualityScore
 	if request.RangeSamples > 0 {
 		start, end := qualityBounds(study, base)
+		if base.EndIndex == nil {
+			if _, ok := s.studies.(CoverageReader); ok {
+				end, err = signalEnd(ctx, s.studies, study, request.Channels)
+				if err != nil {
+					return QualityScoresResult{}, err
+				}
+			}
+		}
 		if end <= start {
 			return QualityScoresResult{}, fmt.Errorf("quality score range is empty")
 		}
