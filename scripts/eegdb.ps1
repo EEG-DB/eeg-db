@@ -121,14 +121,10 @@ function Invoke-Package {
     New-Item -ItemType Directory -Force -Path $thirdPartyDir | Out-Null
 
     Copy-Item -Force $Binary $pkgDir
-    foreach ($file in @("README.md", "config.example.yaml", "LICENSE", "NOTICE")) {
-        if (Test-Path $file) {
-            Copy-Item -Force $file $pkgDir
-        }
-    }
+    Copy-Item -Force README.md,config.example.yaml,LICENSE,NOTICE,COMMERCIAL_LICENSE.md $pkgDir -ErrorAction Stop
     Copy-Item -Force "docs/API.md" (Join-Path $pkgDir "API.md")
     Copy-Item -Recurse -Force "docs" (Join-Path $pkgDir "docs")
-    Copy-Item -Force "THIRD_PARTY_LICENSES/WAVPACK-LICENSE" $thirdPartyDir
+    Copy-Item -Force "THIRD_PARTY_LICENSES/*-LICENSE" $thirdPartyDir -ErrorAction Stop
 
     $runPs1 = Join-Path $pkgDir "run-server.ps1"
     $exeName = Split-Path -Leaf $Binary

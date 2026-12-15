@@ -1,7 +1,10 @@
 EEGDB
-Copyright 2026 EEGDB contributors
+Required Notice: Copyright 2026 EEGDB contributors
 
 This product uses the eegdb-codec module. The eegdb-codec project and its
-third-party notices are available at https://github.com/eegdb/eegdb-codec.
+third-party notices are available at https://github.com/EEG-DB/eegdb-codec.
 WavPack code in that dependency is licensed under BSD 3-Clause; a copy of its
 license is provided in THIRD_PARTY_LICENSES/WAVPACK-LICENSE.
+
+This product also includes go-edflib and EDFlib. Their license texts are in
+THIRD_PARTY_LICENSES/GO-EDFLIB-LICENSE and THIRD_PARTY_LICENSES/EDFLIB-LICENSE.

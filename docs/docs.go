@@ -16,8 +16,8 @@ const docTemplate = `{
             "email": "support@eegdb.dev"
         },
         "license": {
-            "name": "Apache License 2.0",
-            "url": "https://www.apache.org/licenses/LICENSE-2.0.html"
+            "name": "PolyForm Noncommercial 1.0.0 OR Commercial License",
+            "url": "https://github.com/EEG-DB/eeg-db/blob/main/COMMERCIAL_LICENSE.md"
         },
         "version": "{{.Version}}"
     },
