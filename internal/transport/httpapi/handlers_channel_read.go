@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -131,6 +132,9 @@ func signalQueryFromRequest(r *http.Request, studyID string, channelID uint16) (
 		if err != nil {
 			return request, err
 		}
+	}
+	if request.UseIndex && (values.Has("start") || values.Has("end")) {
+		return request, fmt.Errorf("index and time ranges cannot be combined")
 	}
 	request.References, err = parseReferenceQuery(values)
 	if err != nil {

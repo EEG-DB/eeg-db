@@ -55,7 +55,11 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 	if !request.UseIndex {
 		start, end = 0, ^uint64(0)
 		if request.StartTimeUS != 0 || request.EndTimeUS != 0 {
-			start, end, err = channel.TimeRange(request.StartTimeUS, request.EndTimeUS)
+			if request.EndTimeUS == 0 {
+				start, err = channel.IndexAtOrAfter(request.StartTimeUS)
+			} else {
+				start, end, err = channel.TimeRange(request.StartTimeUS, request.EndTimeUS)
+			}
 			if err != nil {
 				return SignalQueryResult{}, domain.InvalidArgument(err.Error())
 			}
@@ -90,7 +94,7 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 	var result SignalQueryResult
 	if request.Downsample > 0 {
 		b := batches[channel.ChannelID]
-		if len(b.Spans) > 1 {
+		if len(b.Spans) > 1 || len(b.Spans) == 1 && b.Spans[0].Start != start {
 			return result, domain.InvalidArgument("cannot downsample across signal gaps")
 		}
 		if request.DownsampleMethod == "" {
@@ -99,6 +103,12 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 		b.Int16, err = domain.DownsampleInt16(b.Int16, request.Downsample, request.DownsampleMethod)
 		if err != nil {
 			return result, domain.InvalidArgument(err.Error())
+		}
+		// Only complete groups contribute. Spans describe original input positions.
+		if len(b.Int16) == 0 {
+			b.Spans = nil
+		} else {
+			b.Spans = []domain.IndexRange{{Start: start, End: start + uint64(len(b.Int16)*request.Downsample)}}
 		}
 		batches = map[uint16]domain.SampleBatch{channel.ChannelID: b}
 		result.DownsampleFactor = request.Downsample

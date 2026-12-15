@@ -111,3 +111,19 @@ func TestSingleQueryTimeDownsampleAndSparseReference(t *testing.T) {
 	require.Equal(t, signals.results[1].Spans, result.Spans)
 	require.Equal(t, []float64{18, 54, 72}, result.Samples.Float64)
 }
+
+func TestDownsampleReportsOnlyCompleteGroups(t *testing.T) {
+	ch := domain.ChannelDef{ChannelID: 1, SampleRate: 10, DataType: domain.DataTypeADC_RAW_INT16}
+	study := channelExportStudyStub{study: &domain.StudyMetadata{Channels: []domain.ChannelDef{ch}}}
+	signals := &multiSignalQueryStub{results: map[uint16]domain.SampleBatch{1: {Int16: []int16{1, 3, 9}, Spans: []domain.IndexRange{{Start: 2, End: 5}}}}}
+	svc := NewSignalQueryService(study, signals)
+	query := SignalQuery{StudyID: "s", ChannelID: 1, StartTimeUS: 200000, Downsample: 2}
+	result, err := svc.QuerySignal(context.Background(), query)
+	require.NoError(t, err)
+	require.Equal(t, []int16{2}, result.Samples.Int16)
+	require.Equal(t, []domain.IndexRange{{Start: 2, End: 4}}, result.Spans)
+	require.Equal(t, ^uint64(0), signals.requests[0][1].End)
+	query.StartTimeUS = 0
+	_, err = svc.QuerySignal(context.Background(), query)
+	require.Error(t, err)
+}
