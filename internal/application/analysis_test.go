@@ -169,3 +169,25 @@ func TestAnalysisServiceBuildsMultiGranularityQualityScores(t *testing.T) {
 	assert.Equal(t, uint64(10), result.Ranges[0].StartIndex)
 	assert.Equal(t, uint64(20), result.Ranges[0].EndIndex)
 }
+
+func TestIncompleteEventCannotContributeToERP(t *testing.T) {
+	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 10}, {ChannelID: 2, SampleRate: 10}}}
+	ops := &analysisOperationsStub{study: study.Metadata(), events: []domain.Event{{Onset: 900000}}, reads: [][]domain.ChannelResult{{
+		{ChannelID: 1, SampleCount: 4, Samples: domain.Int16Values([]int16{1, 2, 3, 4})},
+		{ChannelID: 2, SampleCount: 2, Samples: domain.Int16Values([]int16{1, 2})},
+	}}}
+	service := NewAnalysisService(ops, ops, ops, nil)
+	result, err := service.QueryERP(context.Background(), ERPQuery{StudyID: "s", Channels: []uint16{1, 2}, PreMS: 100, PostMS: 300})
+	require.NoError(t, err)
+	require.Zero(t, result.Count)
+	require.Equal(t, 1, result.BoundaryCount)
+	for _, ch := range result.Channels {
+		require.Zero(t, ch.Count)
+		require.Empty(t, ch.Mean)
+	}
+	ops.events = nil
+	ep, err := service.QueryEpochs(context.Background(), EpochQuery{StudyID: "s", PreMS: 100, PostMS: 300})
+	require.NoError(t, err)
+	require.Equal(t, 10.0, ep.SampleRate)
+	require.Equal(t, 1, ep.PreSamples)
+}

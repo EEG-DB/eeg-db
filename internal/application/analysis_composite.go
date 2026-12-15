@@ -51,7 +51,10 @@ func (s *analysisService) QueryPSD(ctx context.Context, request PSDQuery) (PSDRe
 		return PSDResult{}, &AnalysisValidationError{Cause: err}
 	}
 	if request.Params.EndIndex == 0 || request.Params.EndIndex == ^uint64(0) {
-		request.Params.EndIndex = study.EndIndex
+		request.Params.EndIndex, err = signalEnd(ctx, s.studies, study, request.Channels)
+		if err != nil {
+			return PSDResult{}, err
+		}
 	}
 	if request.Params.EndIndex <= request.Params.StartIndex {
 		return PSDResult{}, &AnalysisValidationError{Cause: fmt.Errorf("idx_end must be > idx_start")}

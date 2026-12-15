@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"math"
 
 	domain "github.com/eegdb/eegdb-storage"
 )
@@ -50,6 +51,9 @@ func ComputePSDChannels(ctx context.Context, signals MultiSignalQueryService, st
 	results := signalResult.Channels
 	channels := make([]PSDChannel, 0, len(results))
 	for _, result := range results {
+		if len(result.Spans) > 1 {
+			return nil, domain.InvalidArgument("PSD requires contiguous samples")
+		}
 		values, err := ChannelSamplesAsFloat64(result)
 		if err != nil {
 			return nil, err
@@ -106,7 +110,8 @@ func EpochIndexRange(study *domain.StudyMetadata, startUS, endUS int64, sampleRa
 	if relEnd < 0 {
 		relEnd = 0
 	}
-	return uint64(float64(relStart) * sampleRate / 1e6), uint64(float64(relEnd) * sampleRate / 1e6)
+	start, end, _ := (domain.ChannelDef{SampleRate: sampleRate}).TimeRange(relStart, relEnd)
+	return start, end
 }
 
 // OverlappingArtifacts returns artifact events intersecting a time window.
@@ -163,8 +168,9 @@ func ApplyBaseline(values []float64, startMS, endMS *int64, preMS int64, sampleR
 	if startMS == nil || endMS == nil || len(values) == 0 {
 		return
 	}
-	start := max(0, int(float64(*startMS+preMS)*sampleRate/1000))
-	end := min(len(values), int(float64(*endMS+preMS)*sampleRate/1000))
+	pre, _ := windowSamples(preMS, 0, sampleRate)
+	start := max(0, pre+int(math.Ceil(float64(*startMS)*sampleRate/1000)))
+	end := min(len(values), pre+int(math.Ceil(float64(*endMS)*sampleRate/1000)))
 	if end <= start {
 		return
 	}
@@ -180,9 +186,10 @@ func ApplyBaseline(values []float64, startMS, endMS *int64, preMS int64, sampleR
 
 // ERPTimeAxis returns milliseconds relative to the triggering event.
 func ERPTimeAxis(preMS int64, samples int, sampleRate float64) []float64 {
+	pre, _ := windowSamples(preMS, 0, sampleRate)
 	out := make([]float64, samples)
 	for i := range out {
-		out[i] = -float64(preMS) + float64(i)*1000/sampleRate
+		out[i] = float64(i-pre) * 1000 / sampleRate
 	}
 	return out
 }

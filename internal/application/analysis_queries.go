@@ -63,6 +63,10 @@ type EpochWindow struct {
 
 // EpochResult is the complete result of an event-window query.
 type EpochResult struct {
+	WindowCounts
+	SampleRate float64 `json:"sample_rate"`
+	PreSamples int     `json:"pre_samples"`
+
 	StudyID       string        `json:"study_id"`
 	Count         int           `json:"count"`
 	PreMS         int64         `json:"pre_ms"`
@@ -105,6 +109,7 @@ type ERPChannel struct {
 
 // ERPResult is an event-related potential aggregate.
 type ERPResult struct {
+	WindowCounts
 	StudyID         string       `json:"study_id"`
 	Count           int          `json:"count"`
 	RejectedCount   int          `json:"rejected_count"`
@@ -159,6 +164,12 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 	if err != nil {
 		return EpochResult{}, &AnalysisValidationError{Cause: err}
 	}
+	pre, post := windowSamples(query.PreMS, query.PostMS, sampleRate)
+	if pre < 0 || post < 0 || pre+post <= 0 {
+		return EpochResult{}, domain.InvalidArgument("invalid epoch window")
+	}
+	result.SampleRate, result.PreSamples = sampleRate, pre
+	result.Epochs = []EpochWindow{}
 	events, err := s.events.QueryEvents(ctx, query.StudyID, query.Filter)
 	if err != nil || len(events) == 0 {
 		return result, err
@@ -168,20 +179,19 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 		return EpochResult{}, err
 	}
 
+	result.CandidateCount = len(events)
 	result.Epochs = make([]EpochWindow, 0, len(events))
 	preUS, postUS := query.PreMS*1000, query.PostMS*1000
 	for _, event := range events {
 		startUS, endUS := event.Onset-preUS, event.Onset+postUS
-		if startUS < 0 {
-			startUS = 0
+		startIndex, endIndex, ok := eventWindow(study, event.Onset, sampleRate, pre, post)
+		if !ok {
+			result.BoundaryCount++
+			continue
 		}
 		matches := OverlappingArtifacts(artifacts, startUS, endUS)
 		if query.RejectArtifacts && len(matches) > 0 {
 			result.RejectedCount++
-			continue
-		}
-		startIndex, endIndex := EpochIndexRange(study, startUS, endUS, sampleRate)
-		if endIndex <= startIndex {
 			continue
 		}
 		if err := enforceSampleLimit(endIndex-startIndex, len(query.Channels), query.MaxSamples); err != nil {
@@ -197,6 +207,9 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 			return EpochResult{}, err
 		}
 		channels := signalResult.Channels
+		if !result.complete(channels, query.Channels, startIndex, endIndex) {
+			continue
+		}
 		for _, channel := range channels {
 			result.TotalSamples += channel.SampleCount
 		}
@@ -225,8 +238,9 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 	if err != nil {
 		return ERPResult{}, &AnalysisValidationError{Cause: err}
 	}
-	expectedSamples := int(float64(query.PreMS+query.PostMS) * sampleRate / 1000)
-	if expectedSamples <= 0 {
+	pre, post := windowSamples(query.PreMS, query.PostMS, sampleRate)
+	expectedSamples := pre + post
+	if pre < 0 || post < 0 || expectedSamples <= 0 {
 		return ERPResult{}, &AnalysisValidationError{Cause: fmt.Errorf("ERP window has no samples")}
 	}
 	if err := enforceSampleLimit(uint64(expectedSamples), len(query.Channels), query.MaxSamples); err != nil {
@@ -251,18 +265,17 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 	}
 
 	accepted, rejected := 0, 0
+	stats := WindowCounts{CandidateCount: len(events)}
 	preUS, postUS := query.PreMS*1000, query.PostMS*1000
 	for _, event := range events {
 		startUS, endUS := event.Onset-preUS, event.Onset+postUS
-		if startUS < 0 {
-			startUS = 0
+		startIndex, endIndex, ok := eventWindow(study, event.Onset, sampleRate, pre, post)
+		if !ok {
+			stats.BoundaryCount++
+			continue
 		}
 		if query.RejectArtifacts && len(OverlappingArtifacts(artifacts, startUS, endUS)) > 0 {
 			rejected++
-			continue
-		}
-		startIndex, endIndex := EpochIndexRange(study, startUS, endUS, sampleRate)
-		if int(endIndex-startIndex) != expectedSamples {
 			continue
 		}
 		signalResult, err := s.signals.QuerySignals(ctx, MultiSignalQuery{
@@ -275,13 +288,13 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 			return ERPResult{}, err
 		}
 		channels := signalResult.Channels
+		if !stats.complete(channels, query.Channels, startIndex, endIndex) {
+			continue
+		}
 		for _, channel := range channels {
 			values, err := ChannelSamplesAsFloat64(channel)
 			if err != nil {
 				return ERPResult{}, err
-			}
-			if len(values) != expectedSamples {
-				continue
 			}
 			ApplyBaseline(values, query.BaselineStartMS, query.BaselineEndMS, query.PreMS, sampleRate)
 			for i, value := range values {
@@ -297,6 +310,9 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 	channels := make([]ERPChannel, 0, len(query.Channels))
 	for _, channelID := range query.Channels {
 		mean := sums[channelID]
+		if accepted == 0 {
+			mean = mean[:0]
+		}
 		std := make([]float64, len(mean))
 		sem := make([]float64, len(mean))
 		count := counts[channelID]
@@ -322,7 +338,10 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 			DataType: firstValue(channelMeta.DataType, "float64"),
 		})
 	}
-	return ERPResult{
+	if accepted == 0 {
+		expectedSamples = 0
+	}
+	return ERPResult{WindowCounts: stats,
 		StudyID: query.StudyID, Count: accepted, RejectedCount: rejected,
 		PreMS: query.PreMS, PostMS: query.PostMS, SampleRate: sampleRate,
 		TimeAxisMS: ERPTimeAxis(query.PreMS, expectedSamples, sampleRate), Channels: channels,
@@ -351,4 +370,60 @@ func enforceSampleLimit(width uint64, channels, maxSamples int) error {
 		requested = uint64(^uint(0) >> 1)
 	}
 	return &QueryLimitError{Requested: int(requested), Max: maxSamples}
+}
+
+// Each event contributes to exactly one count. RejectedCount tracks artifacts.
+type WindowCounts struct {
+	CandidateCount int `json:"candidate_count"`
+	BoundaryCount  int `json:"boundary_count"`
+	GapCount       int `json:"gap_count"`
+	InvalidCount   int `json:"invalid_count"`
+}
+
+func windowSamples(pre, post int64, rate float64) (int, int) {
+	if pre < 0 || post < 0 || pre > math.MaxInt64/1000 || post > math.MaxInt64/1000 {
+		return -1, -1
+	}
+	return int(math.Round(float64(pre) * rate / 1000)), int(math.Round(float64(post) * rate / 1000))
+}
+
+// Snap the trigger to the nearest sample, then apply fixed offsets on its clock.
+func eventWindow(study *domain.StudyMetadata, onset int64, rate float64, pre, post int) (uint64, uint64, bool) {
+	if !study.RecordStartTime.IsZero() {
+		onset -= study.RecordStartTime.UnixMicro()
+	}
+	center := math.Round(float64(onset) * rate / 1e6)
+	if onset < 0 || center < float64(pre) || center+float64(post) >= 1<<64 {
+		return 0, 0, false
+	}
+	return uint64(center) - uint64(pre), uint64(center) + uint64(post), true
+}
+
+func (counts *WindowCounts) complete(channels []domain.ChannelResult, ids []uint16, start, end uint64) bool {
+	if len(channels) != len(ids) {
+		counts.GapCount++
+		return false
+	}
+	for i, ch := range channels {
+		if ch.ChannelID != ids[i] || len(ch.Spans) > 1 || len(ch.Spans) == 1 && ch.Spans[0].Start != start {
+			counts.GapCount++
+			return false
+		}
+		if uint64(ch.SampleCount) != end-start {
+			counts.BoundaryCount++
+			return false
+		}
+		values, err := ChannelSamplesAsFloat64(ch)
+		if err != nil || len(values) != ch.SampleCount {
+			counts.InvalidCount++
+			return false
+		}
+		for _, v := range values {
+			if math.IsNaN(v) || math.IsInf(v, 0) {
+				counts.InvalidCount++
+				return false
+			}
+		}
+	}
+	return true
 }
