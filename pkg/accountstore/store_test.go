@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -17,10 +18,14 @@ func TestAccountStoreSecuresFilesAndEnforcesForeignKeys(t *testing.T) {
 
 	dirInfo, err := os.Stat(dir)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o700), dirInfo.Mode().Perm())
+	require.True(t, dirInfo.IsDir())
 	dbInfo, err := os.Stat(filepath.Join(dir, accountDBFile))
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o600), dbInfo.Mode().Perm())
+	require.True(t, dbInfo.Mode().IsRegular())
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0700), dirInfo.Mode().Perm())
+		require.Equal(t, os.FileMode(0600), dbInfo.Mode().Perm())
+	}
 	_, err = store.db.ExecContext(context.Background(), `
 INSERT INTO database_permissions(user_id, database_id, permission, created_at, updated_at)
 VALUES (999, 'missing', 'read', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`)
@@ -28,7 +33,7 @@ VALUES (999, 'missing', 'read', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`
 }
 
 func TestAccountStoreInitializesAndReopens(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "账户 #1")
 	store, err := NewAccountStore(dir)
 	require.NoError(t, err)
 	var version, tables int

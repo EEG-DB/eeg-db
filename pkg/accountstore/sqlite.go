@@ -65,6 +65,11 @@ func connectionString(path string, options sqliteOptions) string {
 	if err != nil {
 		absolutePath = path
 	}
+	// A drive in the authority position (file://C:/...) is not a local file.
+	localPath := filepath.ToSlash(absolutePath)
+	if len(localPath) >= 3 && localPath[1:3] == ":/" && filepath.IsAbs(absolutePath) {
+		localPath = "/" + localPath
+	}
 	params := url.Values{}
 	params.Add("_pragma", "journal_mode(WAL)")
 	params.Add("_pragma", "synchronous(NORMAL)")
@@ -74,7 +79,7 @@ func connectionString(path string, options sqliteOptions) string {
 	}
 	return (&url.URL{
 		Scheme:   "file",
-		Path:     filepath.ToSlash(absolutePath),
+		Path:     localPath,
 		RawQuery: params.Encode(),
 	}).String()
 }
