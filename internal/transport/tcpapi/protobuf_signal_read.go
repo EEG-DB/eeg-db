@@ -21,11 +21,11 @@ func (s *protobufSession) handleProtobufReadBatch(ctx context.Context, conn net.
 	if err != nil {
 		return nil, err
 	}
-	samples, err := s.queryTypedByIndex(ctx, request.GetStudyId(), channelID, request.GetDataType(), request.GetStartIndex(), endIndex)
+	batch, endIndex, done, err := s.indexedPage(ctx, request.GetStudyId(), channelID, request.GetDataType(), request.GetStartIndex(), endIndex, request.GetIndexed(), request.EndIndexExclusive)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
-	raw, count, dataType, err := encodeSampleBytes(samples)
+	raw, count, dataType, err := encodeSampleBytes(batch.Values())
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -33,7 +33,7 @@ func (s *protobufSession) handleProtobufReadBatch(ctx context.Context, conn net.
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadBatchResponse{
 		ReadBatchResponse: &protocolv1.ReadBatchResponse{
 			StudyId: request.GetStudyId(), ChannelId: uint32(channelID), DataType: dataType,
-			StartIndex: request.GetStartIndex(), SampleCount: count, SamplesLe: raw,
+			StartIndex: request.GetStartIndex(), SampleCount: count, Spans: protoSpans(batch.Spans), NextIndex: endIndex, Done: done, SamplesLe: raw,
 		},
 	}}, nil
 }
@@ -47,11 +47,16 @@ func (s *protobufSession) handleProtobufReadCompressedBatch(ctx context.Context,
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	samples, err := s.queryTypedByIndex(ctx, request.GetStudyId(), channelID, request.GetDataType(), request.GetStartIndex(), endIndex)
+	batch, endIndex, done, err := s.indexedPage(ctx, request.GetStudyId(), channelID, request.GetDataType(), request.GetStartIndex(), endIndex, request.GetIndexed(), request.EndIndexExclusive)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
-	compressed, algorithm, count, err := encodeCompressedSamples(samples, codec, s.channelSampleRate(ctx, request.GetStudyId(), channelID))
+	var compressed []byte
+	var algorithm uint8
+	var count uint32
+	if batch.Count() > 0 {
+		compressed, algorithm, count, err = encodeCompressedSamples(batch.Values(), codec, s.channelSampleRate(ctx, request.GetStudyId(), channelID))
+	}
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
@@ -59,7 +64,7 @@ func (s *protobufSession) handleProtobufReadCompressedBatch(ctx context.Context,
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadCompressedBatchResponse{
 		ReadCompressedBatchResponse: &protocolv1.ReadCompressedBatchResponse{
 			StudyId: request.GetStudyId(), ChannelId: uint32(channelID), DataType: request.GetDataType(),
-			StartIndex: request.GetStartIndex(), SampleCount: count, CompressionAlgorithm: uint32(algorithm), CompressedData: compressed,
+			StartIndex: request.GetStartIndex(), SampleCount: count, Spans: protoSpans(batch.Spans), NextIndex: endIndex, Done: done, CompressionAlgorithm: uint32(algorithm), CompressedData: compressed,
 		},
 	}}, nil
 }
@@ -108,9 +113,12 @@ func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn n
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
 		"sample_count": count, "data_type": result.DataType, "physical": request.GetPhysical(), "references": references,
 	}})
+	if len(result.Spans) > 0 {
+		startIndex = result.Spans[0].Start
+	}
 	return queryChannelEnvelope(
 		request, startIndex, raw, count, wireType, request.GetPhysical(), result.Unit,
-		request.GetReferenceChannelIds(), uint32(result.DownsampleFactor), result.EffectiveSampleRate,
+		request.GetReferenceChannelIds(), uint32(result.DownsampleFactor), result.EffectiveSampleRate, protoSpans(result.Spans),
 	), nil
 }
 
@@ -131,21 +139,35 @@ func validateProtobufRead(studyID string, rawChannelID uint32, startIndex uint64
 	return uint16(rawChannelID), endIndex, nil
 }
 
-func (s *protobufSession) queryTypedByIndex(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType, startIndex, endIndex uint64) (any, error) {
-	switch dataType {
-	case protocolv1.DataType_DATA_TYPE_INT16:
-		return s.services.QueryChannelByIndex(ctx, studyID, channelID, startIndex, endIndex)
-	case protocolv1.DataType_DATA_TYPE_INT24:
-		return s.services.QueryChannelInt24ByIndex(ctx, studyID, channelID, startIndex, endIndex)
-	case protocolv1.DataType_DATA_TYPE_FLOAT32:
-		return s.services.QueryChannelFloat32ByIndex(ctx, studyID, channelID, startIndex, endIndex)
-	case protocolv1.DataType_DATA_TYPE_FLOAT64:
-		return s.services.QueryChannelFloat64ByIndex(ctx, studyID, channelID, startIndex, endIndex)
-	case protocolv1.DataType_DATA_TYPE_INT64:
-		return s.services.QueryChannelInt64ByIndex(ctx, studyID, channelID, startIndex, endIndex)
-	default:
-		return nil, fmt.Errorf("unsupported data type %s", dataType)
+func (s *protobufSession) indexedPage(ctx context.Context, studyID string, id uint16, dataType protocolv1.DataType, start, end uint64, indexed bool, limit *uint64) (domain.SampleBatch, uint64, bool, error) {
+	var empty domain.SampleBatch
+	if limit != nil {
+		if *limit <= start {
+			return empty, 0, false, domain.InvalidArgument("page starts beyond scan limit")
+		}
+		end = min(end, *limit)
 	}
+	study, err := s.services.GetStudyMetadata(ctx, studyID)
+	if err != nil {
+		return empty, 0, false, err
+	}
+	ch, ok := application.FindChannel(study, id)
+	if !ok {
+		return empty, 0, false, domain.NotFound("channel", fmt.Sprint(id))
+	}
+	if dataTypeToProto(ch.DataType) != dataType {
+		return empty, 0, false, domain.InvalidArgument("channel data type mismatch")
+	}
+	batches, err := s.services.QueryChannelsByIndex(ctx, studyID, map[uint16]domain.IndexRange{id: {Start: start, End: end}})
+	if err != nil {
+		return empty, 0, false, err
+	}
+	b := batches[id]
+	b.DataType = ch.DataType
+	if !indexed && (len(b.Spans) > 1 || len(b.Spans) == 1 && b.Spans[0].Start != start) {
+		return empty, 0, false, domain.InvalidArgument("sparse data requires indexed reads")
+	}
+	return b, end, limit != nil && end == *limit, nil
 }
 
 func encodeCompressedSamples(samples any, codec eegcodec.BlockCodec, sampleRate float64) ([]byte, uint8, uint32, error) {
@@ -170,98 +192,6 @@ func encodeCompressedSamples(samples any, codec eegcodec.BlockCodec, sampleRate 
 	}
 }
 
-func (s *protobufSession) queryProtobufChannel(ctx context.Context, request *protocolv1.QueryChannelRequest, channelID uint16, refs []uint16, dataType uint8, useIndex, useTime bool) (any, bool, string, error) {
-	startIndex, endIndex := request.GetStartIndex(), request.GetEndIndex()
-	startTime, endTime := request.GetStartTimeUs(), request.GetEndTimeUs()
-	if len(refs) > 0 {
-		if dataType != domain.DataTypeADC_RAW_INT16 {
-			return nil, false, "", invalidProtobufRequest("reference channels require an int16 source channel")
-		}
-		var samples []float64
-		var unit string
-		var err error
-		if useIndex {
-			samples, unit, err = s.services.QueryChannelRereferenceByIndex(ctx, request.GetStudyId(), channelID, refs, startIndex, endIndex)
-		} else if useTime {
-			samples, unit, err = s.services.QueryChannelRereferenceRange(ctx, request.GetStudyId(), channelID, refs, startTime, endTime)
-		} else {
-			study, getErr := s.services.GetStudyMetadata(ctx, request.GetStudyId())
-			if getErr != nil {
-				return nil, false, "", protobufServiceError(getErr)
-			}
-			end := study.EndIndex
-			if end == 0 {
-				end = math.MaxUint64
-			}
-			samples, unit, err = s.services.QueryChannelRereferenceByIndex(ctx, request.GetStudyId(), channelID, refs, study.StartIndex, end)
-		}
-		return samples, true, unit, protobufServiceError(err)
-	}
-
-	wireType := dataTypeToProto(dataType)
-	var samples any
-	var err error
-	if useIndex {
-		samples, err = s.queryTypedByIndex(ctx, request.GetStudyId(), channelID, wireType, startIndex, endIndex)
-	} else if useTime {
-		samples, err = s.queryTypedByTime(ctx, request.GetStudyId(), channelID, wireType, startTime, endTime)
-	} else {
-		samples, err = s.queryTypedAll(ctx, request.GetStudyId(), channelID, wireType)
-	}
-	if err != nil {
-		return nil, false, "", protobufServiceError(err)
-	}
-	if request.GetPhysical() {
-		int16Samples, ok := samples.([]int16)
-		if !ok {
-			return nil, false, "", invalidProtobufRequest("physical conversion is only supported for int16 channels")
-		}
-		study, getErr := s.services.GetStudyMetadata(ctx, request.GetStudyId())
-		if getErr != nil {
-			return nil, false, "", protobufServiceError(getErr)
-		}
-		physical, unit := physicalSamples(study, channelID, int16Samples)
-		return physical, true, unit, nil
-	}
-	return samples, false, "", nil
-}
-
-func (s *protobufSession) queryTypedByTime(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType, startTime, endTime int64) (any, error) {
-	switch dataType {
-	case protocolv1.DataType_DATA_TYPE_INT16:
-		return s.services.QueryChannelRange(ctx, studyID, channelID, startTime, endTime)
-	case protocolv1.DataType_DATA_TYPE_INT24:
-		return s.services.QueryChannelInt24Range(ctx, studyID, channelID, startTime, endTime)
-	case protocolv1.DataType_DATA_TYPE_FLOAT32:
-		return s.services.QueryChannelFloat32Range(ctx, studyID, channelID, startTime, endTime)
-	case protocolv1.DataType_DATA_TYPE_FLOAT64:
-		return s.services.QueryChannelFloat64Range(ctx, studyID, channelID, startTime, endTime)
-	case protocolv1.DataType_DATA_TYPE_INT64:
-		return s.services.QueryChannelInt64Range(ctx, studyID, channelID, startTime, endTime)
-	default:
-		return nil, fmt.Errorf("unsupported data type %s", dataType)
-	}
-}
-
-func (s *protobufSession) queryTypedAll(ctx context.Context, studyID string, channelID uint16, dataType protocolv1.DataType) (any, error) {
-	switch dataType {
-	case protocolv1.DataType_DATA_TYPE_INT16:
-		return s.services.QueryChannel(ctx, studyID, channelID)
-	case protocolv1.DataType_DATA_TYPE_INT24:
-		return s.services.QueryChannelInt24(ctx, studyID, channelID)
-	default:
-		study, err := s.services.GetStudyMetadata(ctx, studyID)
-		if err != nil {
-			return nil, err
-		}
-		end := study.EndIndex
-		if end == 0 {
-			end = math.MaxUint64
-		}
-		return s.queryTypedByIndex(ctx, studyID, channelID, dataType, study.StartIndex, end)
-	}
-}
-
 func protobufReferenceIDs(raw []uint32) ([]uint16, error) {
 	out := make([]uint16, 0, len(raw))
 	for _, value := range raw {
@@ -273,28 +203,14 @@ func protobufReferenceIDs(raw []uint32) ([]uint16, error) {
 	return out, nil
 }
 
-func queryChannelEnvelope(request *protocolv1.QueryChannelRequest, startIndex uint64, raw []byte, count uint32, dataType protocolv1.DataType, physical bool, unit string, refs []uint32, factor uint32, rate float64) *protocolv1.Envelope {
+func queryChannelEnvelope(request *protocolv1.QueryChannelRequest, startIndex uint64, raw []byte, count uint32, dataType protocolv1.DataType, physical bool, unit string, refs []uint32, factor uint32, rate float64, spans []*protocolv1.SampleSpan) *protocolv1.Envelope {
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_QueryChannelResponse{
 		QueryChannelResponse: &protocolv1.QueryChannelResponse{
 			StudyId: request.GetStudyId(), ChannelId: request.GetChannelId(), DataType: dataType,
 			StartIndex: startIndex, SampleCount: count, SamplesLe: raw, Physical: physical, Unit: unit,
-			ReferenceChannelIds: refs, DownsampleFactor: factor, EffectiveSampleRate: rate,
+			Spans: spans, ReferenceChannelIds: refs, DownsampleFactor: factor, EffectiveSampleRate: rate,
 		},
 	}}
-}
-
-func physicalSamples(study *domain.StudyMetadata, channelID uint16, samples []int16) ([]float64, string) {
-	physicalMin, physicalMax, unit := -500.0, 500.0, "uV"
-	for _, channel := range study.Channels {
-		if channel.ChannelID == channelID {
-			physicalMin, physicalMax = channel.PhysicalMin, channel.PhysicalMax
-			if channel.Unit != "" {
-				unit = channel.Unit
-			}
-			break
-		}
-	}
-	return domain.Int16SamplesToPhysical(samples, physicalMin, physicalMax), unit
 }
 
 func (s *protobufSession) auditProtobufRead(conn net.Conn, studyID string, channelID uint16, startIndex, endIndex uint64, count uint32, dataType protocolv1.DataType, mode string) {

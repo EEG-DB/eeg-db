@@ -7,6 +7,7 @@ import (
 	"math"
 	"net"
 	"sort"
+	"time"
 
 	domain "github.com/eegdb/eegdb-storage"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
@@ -42,6 +43,14 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn ne
 		Channels:            channels,
 		SourceFile:          provenance,
 	}
+	if request.RecordStartUnixUs != nil {
+		study.RecordStartTime = time.UnixMicro(request.GetRecordStartUnixUs()).UTC()
+	}
+	dur := request.GetDataRecordDurSec()
+	if dur < 0 || math.IsNaN(dur) || math.IsInf(dur, 0) {
+		return nil, invalidProtobufRequest("invalid record duration")
+	}
+	study.DataRecordDurSec = dur
 	study, err = s.services.CreateStudyMetadata(ctx, study)
 	if err != nil {
 		return nil, protobufServiceError(err)
@@ -84,11 +93,30 @@ func (s *protobufSession) handleProtobufGetStudy(ctx context.Context, conn net.C
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
+	result := studyToProto(study)
+	if request.GetIncludeCoverage() {
+		ranges, err := s.services.SignalCoverage(ctx, study.StudyID)
+		if err != nil {
+			return nil, protobufServiceError(err)
+		}
+		for _, ch := range result.Channels {
+			spans := ranges[uint16(ch.ChannelId)]
+			var start, end uint64
+			if len(spans) > 0 {
+				start, end = spans[0].Start, spans[len(spans)-1].End
+			}
+			ch.StartIndex, ch.EndIndexExclusive = &start, &end
+			ch.Spans = protoSpans(spans)
+			for _, r := range spans {
+				ch.ValidCount += r.End - r.Start
+			}
+		}
+	}
 	s.audit(audit.Event{Action: audit.ActionGetStudy, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(),
 	}})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_GetStudyResponse{
-		GetStudyResponse: &protocolv1.GetStudyResponse{Study: studyToProto(study)},
+		GetStudyResponse: &protocolv1.GetStudyResponse{Study: result},
 	}}, nil
 }
 

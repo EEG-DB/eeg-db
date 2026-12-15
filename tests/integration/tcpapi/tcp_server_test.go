@@ -385,3 +385,28 @@ func rawEDBFrame(payload []byte) []byte {
 	binary.LittleEndian.PutUint32(frame[checksumEnd:], crc32.Checksum(frame[:checksumEnd], crc32.MakeTable(crc32.Castagnoli)))
 	return frame
 }
+
+func TestIndexedPagePreservesSparsePositions(t *testing.T) {
+	db, conn, reader := startProtobufServer(t)
+	id := "sparse"
+	ctx := context.Background()
+	require.NoError(t, db.CreateStudy(ctx, &domain.Study{StudyID: id, Name: id, Channels: []domain.ChannelDef{{Label: "C", SampleRate: 10, DataType: domain.DataTypeADC_RAW_INT16}}}))
+	for _, start := range []uint64{0, 5} {
+		_, err := db.WriteContinuousBatch(ctx, id, 0, start, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: []int16{1, 2}})
+		require.NoError(t, err)
+	}
+	study := exchange(t, conn, reader, envelope(11, &protocolv1.Envelope{Body: &protocolv1.Envelope_GetStudyRequest{GetStudyRequest: &protocolv1.GetStudyRequest{StudyId: id, IncludeCoverage: true}}})).GetGetStudyResponse().GetStudy()
+	require.Len(t, study.GetChannels(), 1)
+	ch := study.Channels[0]
+	require.Equal(t, uint64(7), ch.GetEndIndexExclusive())
+	require.Equal(t, uint64(4), ch.ValidCount)
+	require.Len(t, ch.Spans, 2)
+	for i, start := range []uint64{0, 2, 5} {
+		page := exchange(t, conn, reader, envelope(uint64(12+i), &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadBatchRequest{ReadBatchRequest: &protocolv1.ReadBatchRequest{StudyId: id, DataType: protocolv1.DataType_DATA_TYPE_INT16, StartIndex: start, SampleCount: []uint32{7, 3, 2}[i], Indexed: true, EndIndexExclusive: ch.EndIndexExclusive}}})).GetReadBatchResponse()
+		require.NotNil(t, page)
+		require.Equal(t, []uint64{7, 5, 7}[i], page.NextIndex)
+		require.Equal(t, i != 1, page.Done)
+		require.Equal(t, []uint32{4, 0, 2}[i], page.SampleCount)
+		require.Len(t, page.Spans, []int{2, 0, 1}[i])
+	}
+}

@@ -41,6 +41,8 @@ type SignalTransformService interface {
 // SignalReadService is the complete database-facing signal read capability
 // used to compose higher-level application query services.
 type SignalReadService interface {
+	BatchSignalReader
+	CoverageReader
 	SignalMetadataService
 	Int16SignalReadService
 	TypedSignalReadService

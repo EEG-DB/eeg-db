@@ -122,6 +122,12 @@ message CloseRequest {
   string reason = 1;
 }
 
+// Original half-open sample positions for packed values.
+message SampleSpan {
+  uint64 start_index = 1;
+  uint64 sample_count = 2;
+}
+
 message ChannelDefinition {
   uint32 channel_id = 1;
   string label = 2;
@@ -135,6 +141,12 @@ message ChannelDefinition {
   int64 digital_max = 10;
   string prefilter = 11;
   string transducer = 12;
+  uint32 samples_per_record = 13;
+  // Coverage is present only when explicitly requested. Empty channels have zero bounds.
+  optional uint64 start_index = 14;
+  optional uint64 end_index_exclusive = 15;
+  uint64 valid_count = 16;
+  repeated SampleSpan spans = 17;
 }
 
 message StudyAttributes {
@@ -176,6 +188,8 @@ message Study {
   int64 updated_at_unix_ms = 10;
   // UTF-8 JSON matching the public acquisition_metadata schema.
   bytes acquisition_metadata_json = 11;
+  optional int64 record_start_unix_us = 12;
+  double data_record_dur_sec = 13;
 }
 
 message CreateStudyRequest {
@@ -184,6 +198,8 @@ message CreateStudyRequest {
   repeated ChannelDefinition channels = 3;
   SourceFileMetadata source_file = 4;
   bytes acquisition_metadata_json = 5;
+  optional int64 record_start_unix_us = 6;
+  double data_record_dur_sec = 7;
 }
 
 message CreateStudyResponse {
@@ -198,6 +214,7 @@ message ListStudiesResponse {
 
 message GetStudyRequest {
   string study_id = 1;
+  bool include_coverage = 2;
 }
 
 message GetStudyResponse {
@@ -261,6 +278,8 @@ message ReadBatchRequest {
   DataType data_type = 3;
   uint64 start_index = 4;
   uint32 sample_count = 5;
+  bool indexed = 6;
+  optional uint64 end_index_exclusive = 7;
 }
 
 message ReadBatchResponse {
@@ -270,6 +289,10 @@ message ReadBatchResponse {
   uint64 start_index = 4;
   uint32 sample_count = 5;
   bytes samples_le = 6;
+  repeated SampleSpan spans = 7;
+  // End of the scanned interval, even if the page was empty.
+  uint64 next_index = 8;
+  bool done = 9;
 }
 
 message ReadCompressedBatchRequest {
@@ -279,6 +302,8 @@ message ReadCompressedBatchRequest {
   uint64 start_index = 4;
   uint32 sample_count = 5;
   BlockCodec block_codec = 6;
+  bool indexed = 7;
+  optional uint64 end_index_exclusive = 8;
 }
 
 message ReadCompressedBatchResponse {
@@ -289,6 +314,10 @@ message ReadCompressedBatchResponse {
   uint32 sample_count = 5;
   uint32 compression_algorithm = 6;
   bytes compressed_data = 7;
+  repeated SampleSpan spans = 8;
+  // End of the scanned interval, even if the page was empty.
+  uint64 next_index = 9;
+  bool done = 10;
 }
 
 message QueryChannelRequest {
@@ -316,6 +345,7 @@ message QueryChannelResponse {
   repeated uint32 reference_channel_ids = 9;
   uint32 downsample_factor = 10;
   double effective_sample_rate = 11;
+  repeated SampleSpan spans = 12;
 }
 
 message FlushStudyRequest {

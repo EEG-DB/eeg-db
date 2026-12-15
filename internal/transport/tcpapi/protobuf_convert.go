@@ -14,7 +14,7 @@ import (
 
 func channelToProto(channel domain.ChannelDef) *protocolv1.ChannelDefinition {
 	return &protocolv1.ChannelDefinition{
-		ChannelId:   uint32(channel.ChannelID),
+		SamplesPerRecord: uint32(channel.SamplesPerRecord), ChannelId: uint32(channel.ChannelID),
 		Label:       channel.Label,
 		Type:        channel.Type,
 		Unit:        channel.Unit,
@@ -47,7 +47,7 @@ func channelFromProto(channel *protocolv1.ChannelDefinition) (domain.ChannelDef,
 		return domain.ChannelDef{}, err
 	}
 	return domain.ChannelDef{
-		ChannelID:   uint16(channel.GetChannelId()),
+		SamplesPerRecord: int(channel.GetSamplesPerRecord()), ChannelID: uint16(channel.GetChannelId()),
 		Label:       channel.GetLabel(),
 		Type:        channel.GetType(),
 		Unit:        channel.GetUnit(),
@@ -155,7 +155,12 @@ func studyToProto(study *domain.StudyMetadata) *protocolv1.Study {
 	if study.AcquisitionMetadata != nil {
 		acquisition, _ = json.Marshal(study.AcquisitionMetadata) // persisted metadata has already been validated
 	}
-	return &protocolv1.Study{
+	var start *int64
+	if !study.RecordStartTime.IsZero() {
+		us := study.RecordStartTime.UnixMicro()
+		start = &us
+	}
+	return &protocolv1.Study{RecordStartUnixUs: start, DataRecordDurSec: study.DataRecordDurSec,
 		AcquisitionMetadataJson: acquisition,
 		StudyId:                 study.StudyID,
 		Name:                    study.Name,
@@ -381,4 +386,12 @@ func maxInt64(value, minimum int64) int64 {
 		return minimum
 	}
 	return value
+}
+
+func protoSpans(ranges []domain.IndexRange) []*protocolv1.SampleSpan {
+	spans := make([]*protocolv1.SampleSpan, len(ranges))
+	for i, r := range ranges {
+		spans[i] = &protocolv1.SampleSpan{StartIndex: r.Start, SampleCount: r.End - r.Start}
+	}
+	return spans
 }
