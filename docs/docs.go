@@ -2798,6 +2798,12 @@ const docTemplate = `{
                 "baseline_start_ms": {
                     "type": "integer"
                 },
+                "boundary_count": {
+                    "type": "integer"
+                },
+                "candidate_count": {
+                    "type": "integer"
+                },
                 "channels": {
                     "type": "array",
                     "items": {
@@ -2805,6 +2811,12 @@ const docTemplate = `{
                     }
                 },
                 "count": {
+                    "type": "integer"
+                },
+                "gap_count": {
+                    "type": "integer"
+                },
+                "invalid_count": {
                     "type": "integer"
                 },
                 "physical": {
@@ -2845,6 +2857,12 @@ const docTemplate = `{
                 "artifact_aware": {
                     "type": "boolean"
                 },
+                "boundary_count": {
+                    "type": "integer"
+                },
+                "candidate_count": {
+                    "type": "integer"
+                },
                 "channels": {
                     "type": "array",
                     "items": {
@@ -2860,6 +2878,12 @@ const docTemplate = `{
                         "$ref": "#/definitions/application.EpochWindow"
                     }
                 },
+                "gap_count": {
+                    "type": "integer"
+                },
+                "invalid_count": {
+                    "type": "integer"
+                },
                 "physical": {
                     "type": "boolean"
                 },
@@ -2867,6 +2891,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "pre_ms": {
+                    "type": "integer"
+                },
+                "pre_samples": {
                     "type": "integer"
                 },
                 "references": {
@@ -2877,6 +2904,9 @@ const docTemplate = `{
                 },
                 "rejected_count": {
                     "type": "integer"
+                },
+                "sample_rate": {
+                    "type": "number"
                 },
                 "study_id": {
                     "type": "string"
@@ -2973,6 +3003,12 @@ const docTemplate = `{
                 },
                 "samples": {
                     "$ref": "#/definitions/query.SampleValues"
+                },
+                "spans": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.IndexRange"
+                    }
                 },
                 "unit": {
                     "type": "string"
@@ -3186,6 +3222,17 @@ const docTemplate = `{
                 },
                 "type": {
                     "type": "string"
+                }
+            }
+        },
+        "domain.IndexRange": {
+            "type": "object",
+            "properties": {
+                "end": {
+                    "type": "integer"
+                },
+                "start": {
+                    "type": "integer"
                 }
             }
         },
@@ -3730,6 +3777,12 @@ const docTemplate = `{
                 },
                 "samples": {
                     "$ref": "#/definitions/query.SampleValues"
+                },
+                "spans": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.IndexRange"
+                    }
                 },
                 "unit": {
                     "type": "string"

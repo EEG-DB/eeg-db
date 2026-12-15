@@ -92,11 +92,19 @@ definitions:
         type: integer
       baseline_start_ms:
         type: integer
+      boundary_count:
+        type: integer
+      candidate_count:
+        type: integer
       channels:
         items:
           $ref: '#/definitions/application.ERPChannel'
         type: array
       count:
+        type: integer
+      gap_count:
+        type: integer
+      invalid_count:
         type: integer
       physical:
         type: boolean
@@ -123,6 +131,10 @@ definitions:
     properties:
       artifact_aware:
         type: boolean
+      boundary_count:
+        type: integer
+      candidate_count:
+        type: integer
       channels:
         items:
           type: integer
@@ -133,11 +145,17 @@ definitions:
         items:
           $ref: '#/definitions/application.EpochWindow'
         type: array
+      gap_count:
+        type: integer
+      invalid_count:
+        type: integer
       physical:
         type: boolean
       post_ms:
         type: integer
       pre_ms:
+        type: integer
+      pre_samples:
         type: integer
       references:
         items:
@@ -145,6 +163,8 @@ definitions:
         type: array
       rejected_count:
         type: integer
+      sample_rate:
+        type: number
       study_id:
         type: string
     type: object
@@ -208,6 +228,10 @@ definitions:
         type: integer
       samples:
         $ref: '#/definitions/query.SampleValues'
+      spans:
+        items:
+          $ref: '#/definitions/domain.IndexRange'
+        type: array
       unit:
         type: string
     type: object
@@ -355,6 +379,13 @@ definitions:
         type: string
       type:
         type: string
+    type: object
+  domain.IndexRange:
+    properties:
+      end:
+        type: integer
+      start:
+        type: integer
     type: object
   domain.QualityAnnotation:
     properties:
@@ -718,6 +749,10 @@ definitions:
         type: integer
       samples:
         $ref: '#/definitions/query.SampleValues'
+      spans:
+        items:
+          $ref: '#/definitions/domain.IndexRange'
+        type: array
       unit:
         type: string
     type: object
