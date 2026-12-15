@@ -187,9 +187,13 @@ Write WAL before entering MemTable. Reaching the capacity threshold, backstage f
 
 ### ReadBatch
 
-`ReadBatchRequest` 按 `study_id/channel_id/data_type/start_index/sample_count` 读取原始 little-endian 采样，单次 `sample_count` 上限为 65536。客户端通常循环分批读取直到返回数量小于请求数量或达到 Study 末尾。
+1. 下载前发送带 `include_coverage=true` 的 `GetStudyRequest`。每个通道单独返回 `start_index`、`end_index_exclusive`、`valid_count` 及有序的 `spans`。区段由起点和点数表示，空通道的上下界均为 0。Study 的汇总点数不能用于限定其他通道的长度。
+2. 原始和压缩批次都设置 `indexed=true`，用 `end_index_exclusive` 指定本次扫描的上限。每次请求的 `sample_count` 在 1 到 65536 之间。响应的 `sample_count` 是有效点数，等于各区段点数之和。空页仍按 `next_index` 前进，直到 `done=true`。未设置扫描上限时，调用方自行确定终点。
+3. 读取所有样本和事件后，再发送带 `include_transfer_token=true` 的 `GetStudyRequest`。两次响应的 `transfer_token` 必须一致。若不同，丢弃这次读取，等写入停止后重试。数据库重开也会使令牌失效。
 
-`ReadBatchRequest` reads the original little-endian sample according to `study_id/channel_id/data_type/start_index/sample_count`, with a single `sample_count` upper limit of 65536. The client usually circulates reading in batches until the number returned is less than the requested number or reaches the end of Study.
+For a consistent download, request coverage before reading samples and events. Use each channel's own ranges, verify the packed sample count against its spans, and advance by the scan cursor even on empty pages. Compare the original transfer token with a fresh token before publishing the file.
+
+`record_start_unix_us` 表示第一个采样点的绝对时刻。已知起点时，事件的 `onset_us` 是 Unix 微秒。未知时，事件时间相对记录起点。文件和信号查询的时间范围始终相对起点。EDF/BDF 的记录时长和每记录样本数分别使用 `data_record_dur_sec` 和通道的 `samples_per_record`。
 
 ### ReadCompressedBatch
 
@@ -202,6 +206,8 @@ Protobuf `BlockCodec` 的 `1..7` 分别映射 codec 库的稳定 ID `0..6`；`BL
 The `1..7` of Protobuf `BlockCodec` maps the stability of the codec library ID `0..6`; `BLOCK_CODEC_UNSPECIFIED` selects Balanced. `compression_algorithm` must be handed over to `eegdb-codec` decode with Payload and cannot extrapolate the final algorithm only on the basis of the requested BlockCodec.
 
 ### QueryChannel
+
+时间区间采用左闭右开边界，每端按通道时钟向上取整。降采样的 `spans` 表示实际参与计算的原始样本区间，步长由 `downsample_factor` 给出。末尾不足一组的点不参与计算，起始缺点或中间有缺口时返回错误。重参考只保留所有通道同时有值的位置。
 
 `QueryChannelRequest` 支持二选一的时间范围或样本索引范围，并可请求 physical value 转换、reference channels 重参考、downsample factor 和 method。返回值仍放在 `samples_le`，`physical=true` 时按响应数据类型解析。
 

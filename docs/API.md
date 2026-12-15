@@ -953,3 +953,9 @@ eegdb_api "$DB_API/studies/$STUDY_ID/channels/0/data?idx_start=0&idx_end=5"
 创建 Study 时可提交 `acquisition_metadata` 对象，查询 Study 详情时返回同一结构。版本 1 包含模态列表、FIF 起始采样编号、可选测量时间、按 `channel_id` 关联的传感器元数据、设备到头坐标变换和数字化点。通道类型、单位和采样率继续使用 `channels`。磁强计使用 FLOAT64 和 T，梯度计使用 FLOAT64 和 T/m。使用 `studies/search?acquisition_modality=meg` 查询含 MEG 的 Study。
 
 Study creation accepts an optional `acquisition_metadata` object and Study detail returns the same structure. Version 1 includes modalities, the FIF first sample, optional measurement time, sensors keyed by `channel_id`, the device-to-head transform, and digitization points. Channel type, unit, and sampling rate remain in `channels`. Magnetometers use FLOAT64 in T and gradiometers use FLOAT64 in T/m. Use `studies/search?acquisition_modality=meg` to find Studies containing MEG.
+
+## 信号区间和事件分析
+
+- 单通道及多通道 JSON 中的 `spans` 使用原始索引 `[start, end)`，与紧凑的 `samples` 顺序一致。重参考先按真实采样位置求交集，再对各通道标定后的物理值求差。PSD 拒绝跨缺口的窗口。
+- Epoch 的 `sample_rate` 是公共采样率，`pre_samples` 是事件在窗口内的样本位置。事件和前后窗分别对齐到最近的样本。时轴由 `(i - pre_samples) * 1000 / sample_rate` 计算。
+- Epoch 和 ERP 仅接受全部所选通道窗口完整、数值有限的事件。候选数 `candidate_count` 等于有效数 `count`、越界或不足长度的 `boundary_count`、缺口数 `gap_count`、无效数 `invalid_count` 及伪迹拒绝数 `rejected_count` 之和。没有有效窗口时，ERP 均值和时间轴均为空数组。
