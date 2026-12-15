@@ -4,8 +4,8 @@ go 1.25.0
 
 require (
 	github.com/apache/arrow-go/v18 v18.4.1
-	github.com/eegdb/eegdb-codec v0.1.1-0.20261215141203-54143f2fd01e
-	github.com/eegdb/eegdb-storage v0.0.0-20261215142040-1ab7362e4b5d
+	github.com/eegdb/eegdb-codec v0.1.1-0.20261215143211-f2a4f0b5ae60
+	github.com/eegdb/eegdb-storage v0.0.0-20261215143402-ea14f96542c3
 	github.com/eegdb/go-edflib v0.1.0
 	github.com/stretchr/testify v1.11.1
 	github.com/swaggo/http-swagger v1.3.4
@@ -77,6 +77,7 @@ require (
 	golang.org/x/text v0.38.0 // indirect
 	golang.org/x/tools v0.45.0 // indirect
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
+	gonum.org/v1/gonum v0.16.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	modernc.org/libc v1.67.7 // indirect
 	modernc.org/mathutil v1.7.1 // indirect

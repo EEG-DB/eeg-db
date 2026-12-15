@@ -55,10 +55,14 @@ github.com/eegdb/eegdb-codec v0.1.1-0.20261214014441-9f4e709587f2 h1:bHW+fOV0pDO
 github.com/eegdb/eegdb-codec v0.1.1-0.20261214014441-9f4e709587f2/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
 github.com/eegdb/eegdb-codec v0.1.1-0.20261215141203-54143f2fd01e h1:1C/dGczbO3/jDZ84OKKMqctRQFdcgftjN9/XyUGQcM0=
 github.com/eegdb/eegdb-codec v0.1.1-0.20261215141203-54143f2fd01e/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
+github.com/eegdb/eegdb-codec v0.1.1-0.20261215143211-f2a4f0b5ae60 h1:v1vC7PpnsGXTV8wJ5K0BUeFdM7mkfgfiDWB4rYteoD4=
+github.com/eegdb/eegdb-codec v0.1.1-0.20261215143211-f2a4f0b5ae60/go.mod h1:NvIXtLqOWA0czdRe37LNMhNN29fQAAe+HSa4NICC1F0=
 github.com/eegdb/eegdb-storage v0.0.0-20261214023322-a333a9cd764b h1:SUFVDLnIKoI17CnwquStZS/Yhd9SgHbaNKX+z2WDddo=
 github.com/eegdb/eegdb-storage v0.0.0-20261214023322-a333a9cd764b/go.mod h1:t8YIXLE/D+gdzvFX6PvV1bQlgMo85nX7i7J30hId7pc=
 github.com/eegdb/eegdb-storage v0.0.0-20261215142040-1ab7362e4b5d h1:MqU3nNNol1uShJuBvv48Kmv4DJ+M2gosRWkps49L4do=
 github.com/eegdb/eegdb-storage v0.0.0-20261215142040-1ab7362e4b5d/go.mod h1:IUuHpnn3f708Fv23o2Prf4eI2HYQRifvT+f0KZCAifI=
+github.com/eegdb/eegdb-storage v0.0.0-20261215143402-ea14f96542c3 h1:0Z+o3wqt3XTmTkfjVvpPAZ0rrPhkzGLBKeI3AD+lkPQ=
+github.com/eegdb/eegdb-storage v0.0.0-20261215143402-ea14f96542c3/go.mod h1:hjlGSz17E9Kpnz213dHegl3iC2TpbbtcI8H8Jmaxl0c=
 github.com/eegdb/go-edflib v0.1.0 h1:KucJzAwMgD1bvvGiDZPwp9WYcseRFmelf0PFtlE7FG0=
 github.com/eegdb/go-edflib v0.1.0/go.mod h1:KwkHteT/+sccYf7pWBrt7YuKCS+xIeUCom+L0KOAJT0=
 github.com/go-openapi/jsonpointer v0.19.3/go.mod h1:Pl9vOtqEWErmShwVjC8pYs9cog34VGT37dQOVbmoatg=
