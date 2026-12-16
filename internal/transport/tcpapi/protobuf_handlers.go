@@ -65,17 +65,12 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn ne
 }
 
 func (s *protobufSession) handleProtobufListStudies(ctx context.Context, conn net.Conn) (*protocolv1.Envelope, error) {
-	ids, err := s.services.ListStudies(ctx)
+	metadata, err := s.services.ListStudyMetadata(ctx)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
-	studies := make([]*protocolv1.Study, 0, len(ids))
-	for _, id := range ids {
-		study, err := s.services.GetStudyMetadata(ctx, id)
-		if err != nil {
-			s.logger.Warn("list studies get failed", "study_id", id, "err", err)
-			continue
-		}
+	studies := make([]*protocolv1.Study, 0, len(metadata))
+	for _, study := range metadata {
 		studies = append(studies, studyToProto(study))
 	}
 	s.audit(audit.Event{Action: audit.ActionListStudies, Detail: map[string]interface{}{
