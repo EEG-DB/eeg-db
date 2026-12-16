@@ -11,4 +11,6 @@
 - `GET /persons/{personID}/history` 查看直接相关的合并及撤销记录。`POST /persons/merges/{mergeID}/undo` 撤销关联。保留原编号的归属，合并期间新关联到原编号的记录也会还原。
 - `GET /persons/{personID}/studies` 列出当前库的登记记录 ID。登记历史与推送波形分离，记录删除后仍保留登记历史。
 
+- `POST /studies/{studyID}/person/unlink` 接收 `{"person_id":"当前人员 ID","reason":"录入错误"}`。纠正单条记录误绑时先解除关联，再用已核验编号登记。当前归属不符将返回 409。历史归属和更正理由单独保存。冻结版本保持不变，建议重新检查人员交叉。
+
 将映射操作放在来源系统确认身份、上传成功之后。旧记录无需重新上传。Python 接口见客户端 `eegdb_client.people.PersonRegistry`。

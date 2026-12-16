@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+
 	storage "github.com/eegdb/eegdb-storage"
 	"github.com/eegdb/eegdb/internal/platform"
 	"github.com/eegdb/eegdb/pkg/auth"
-	"io"
-	"net/http"
 )
 
 func (s *HTTPServer) registerPersonRoutes(mux *http.ServeMux) {
@@ -14,7 +16,16 @@ func (s *HTTPServer) registerPersonRoutes(mux *http.ServeMux) {
 		return
 	}
 	const root = "/api/v1/databases/{databaseID}"
-	for _, route := range []string{"GET " + root + "/studies/{studyID}/person", "POST " + root + "/studies/{studyID}/person", "POST " + root + "/persons/merge", "POST " + root + "/persons/distinct", "POST " + root + "/persons/merges/{mergeID}/undo", "GET " + root + "/persons/{personID}/history", "GET " + root + "/persons/{personID}/studies"} {
+	for _, route := range []string{
+		"GET " + root + "/studies/{studyID}/person",
+		"POST " + root + "/studies/{studyID}/person",
+		"POST " + root + "/studies/{studyID}/person/unlink",
+		"POST " + root + "/persons/merge",
+		"POST " + root + "/persons/distinct",
+		"POST " + root + "/persons/merges/{mergeID}/undo",
+		"GET " + root + "/persons/{personID}/history",
+		"GET " + root + "/persons/{personID}/studies",
+	} {
 		mux.HandleFunc(route, s.platformHandler(auth.PermissionAdmin, (*databaseScope).handlePerson))
 	}
 }
@@ -48,6 +59,15 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Method == http.MethodGet {
 			result, err = platform.LookupPerson(ctx, db, s.platformKey, study)
+		} else if strings.HasSuffix(r.Pattern, "/unlink") {
+			var input struct {
+				Person string `json:"person_id"`
+				Reason string `json:"reason"`
+			}
+			if err = platformBody(w, r, &input); err != nil {
+				break
+			}
+			result, err = platform.UnlinkStudy(ctx, db, s.platformKey, study, input.Person, actor.Username, input.Reason)
 		} else {
 			var input struct {
 				platform.Identifier
@@ -62,6 +82,13 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 				input.Value = meta.PatientID
+				switch strings.ToLower(strings.TrimSpace(input.Value)) {
+				case "", "x", "unknown", "none", "n/a", "na", "anonymous", "anon", "-", "未提供", "未知":
+					err = storage.InvalidArgument("patient_id missing or a placeholder, supply a verified identifier")
+				}
+				if err != nil {
+					break
+				}
 			}
 			result, err = platform.LinkStudy(ctx, db, s.platformKey, study, actor.Username, input.Identifier)
 		}
@@ -69,7 +96,7 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 		err = platform.UndoMerge(ctx, db, edge, actor.Username)
 		result = map[string]string{"undone": edge}
 	case id != "":
-		if r.Pattern == "GET /api/v1/databases/{databaseID}/persons/{personID}/studies" {
+		if strings.HasSuffix(r.Pattern, "/studies") {
 			result, err = platform.PersonStudies(ctx, db, s.platformKey, id)
 		} else {
 			result, err = platform.PersonHistory(ctx, db, id)
@@ -80,7 +107,7 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		var key string
-		key, err = platform.ResolvePeople(ctx, db, actor.Username, res, r.Pattern == "POST /api/v1/databases/{databaseID}/persons/merge")
+		key, err = platform.ResolvePeople(ctx, db, actor.Username, res, strings.HasSuffix(r.Pattern, "/merge"))
 		result = map[string]string{"merge_id": key}
 	}
 	if err != nil {

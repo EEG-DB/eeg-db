@@ -73,6 +73,8 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	var people []string
 	call("reader", "POST", "default/studies/a/person", "{}", 403)
 	admin("datasets", `{"name":"set","version":"1","members":[{"study_id":"a"}]}`, 409)
+	require.NoError(t, live.CreateStudy(ctx, &storage.Study{StudyID: "unverified", PatientID: " Unknown "}))
+	admin("studies/unverified/person", `{"issuer":"clinic","use_patient_id":true}`, 400)
 	for i, id := range []string{"a", "b", "c", "duplicate"} {
 		var link platform.PersonLink
 		raw := admin("studies/"+id+"/person", fmt.Sprintf(`{"issuer":"lab","identifier":"secret-%d"}`, i/2), 200)
@@ -81,6 +83,9 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	}
 	require.Equal(t, people[0], people[1])
 	require.NotEqual(t, people[0], people[2])
+	admin("studies/duplicate/person/unlink", fmt.Sprintf(`{"person_id":"%s","reason":"typo"}`, people[0]), 409)
+	admin("studies/duplicate/person/unlink", fmt.Sprintf(`{"person_id":"%s","reason":"typo"}`, people[2]), 200)
+	admin("studies/duplicate/person", `{"issuer":"lab","identifier":"corrected"}`, 200)
 	call("admin", "GET", "default/persons/"+people[0]+"/studies", "", 200)
 	admin("datasets", `{"name":"set","version":"1","members":[{"study_id":"a"},{"study_id":"duplicate"}]}`, 409)
 	var revision platform.AnnotationVersion

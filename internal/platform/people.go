@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS person_edges (
  undone_by TEXT, undone TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS active_parent ON person_edges(member) WHERE undone IS NULL;
 CREATE TABLE IF NOT EXISTS rejected_pairs(a TEXT,b TEXT,operator TEXT NOT NULL, PRIMARY KEY(a,b));
+CREATE TABLE IF NOT EXISTS removed_assignments (
+ scope TEXT NOT NULL, study TEXT NOT NULL, person TEXT NOT NULL,
+ linked_by TEXT NOT NULL, linked_at TEXT NOT NULL,
+ removed_by TEXT NOT NULL, reason TEXT NOT NULL, removed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 `)
 	return err
 }
@@ -128,6 +132,36 @@ func LookupPerson(ctx context.Context, db *sql.DB, scope, study string) (PersonL
 	}
 	defer tx.Rollback()
 	return personLink(ctx, tx, scope, study)
+}
+
+// UnlinkStudy archives the original assignment before returning the recording
+// to the unassigned pool. Existing snapshots keep the original grouping.
+func UnlinkStudy(ctx context.Context, db *sql.DB, scope, study, expected, operator, reason string) (PersonLink, error) {
+	if expected == "" || strings.TrimSpace(reason) == "" || len(reason) > 512 {
+		return PersonLink{}, storage.InvalidArgument("current person_id and correction reason required")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return PersonLink{}, err
+	}
+	defer tx.Rollback()
+	link, err := personLink(ctx, tx, scope, study)
+	if err != nil {
+		return PersonLink{}, err
+	}
+	if link.PersonID != expected {
+		return PersonLink{}, storage.Conflict("refresh the current person assignment before correcting it")
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO removed_assignments(scope,study,person,linked_by,linked_at,removed_by,reason)
+	 SELECT scope,study,person,operator,created,?,? FROM assignments WHERE scope=? AND study=?`,
+		operator, reason, scope, study)
+	if err != nil {
+		return PersonLink{}, err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM assignments WHERE scope=? AND study=?", scope, study); err != nil {
+		return PersonLink{}, err
+	}
+	return PersonLink{StudyID: study, State: "unassigned"}, tx.Commit()
 }
 
 // Relations form a forest. Only a root may be merged with another root.
