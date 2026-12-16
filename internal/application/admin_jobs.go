@@ -53,7 +53,8 @@ type AdminJob struct {
 	Result     *AdminJobResult `json:"result,omitempty"`
 	Error      string          `json:"error,omitempty"`
 
-	cancel context.CancelFunc
+	cancel   context.CancelFunc
+	sequence uint64
 }
 
 // AdminJobOperations is the application subset used by background admin jobs.
@@ -116,8 +117,10 @@ func (s *AdminJobService) SubmitQualityScan(studyID string, opts domain.QualityD
 
 func (s *AdminJobService) submit(jobType AdminJobType, params AdminJobParams, task func(context.Context) (AdminJobResult, error)) *AdminJob {
 	ctx, cancel := context.WithCancel(context.Background())
+	sequence := s.seq.Add(1)
 	job := &AdminJob{
-		ID:        fmt.Sprintf("%s-%d", jobType, s.seq.Add(1)),
+		ID:        fmt.Sprintf("%s-%d", jobType, sequence),
+		sequence:  sequence,
 		Type:      jobType,
 		Status:    AdminJobStatusPending,
 		Params:    params,
@@ -210,7 +213,7 @@ func (s *AdminJobService) List() []*AdminJob {
 		out = append(out, cloneAdminJob(job))
 	}
 	sort.Slice(out, func(i, j int) bool {
-		return out[i].CreatedAt.Before(out[j].CreatedAt)
+		return adminJobBefore(out[i], out[j])
 	})
 	return out
 }
@@ -272,6 +275,15 @@ func (s *AdminJobService) CloseContext(ctx context.Context) error {
 	}
 }
 
+// Multiple submissions can fall on one tick of the system clock. Do not let
+// map iteration order decide which completed job to evict.
+func adminJobBefore(a, b *AdminJob) bool {
+	if a.CreatedAt.Equal(b.CreatedAt) {
+		return a.sequence < b.sequence
+	}
+	return a.CreatedAt.Before(b.CreatedAt)
+}
+
 func (s *AdminJobService) pruneTerminalJobsLocked() {
 	if s.maxHistory <= 0 || len(s.jobs) < s.maxHistory {
 		return
@@ -283,7 +295,7 @@ func (s *AdminJobService) pruneTerminalJobsLocked() {
 		}
 	}
 	sort.Slice(terminal, func(i, j int) bool {
-		return terminal[i].CreatedAt.Before(terminal[j].CreatedAt)
+		return adminJobBefore(terminal[i], terminal[j])
 	})
 	remove := len(s.jobs) - s.maxHistory + 1
 	for i := 0; i < remove && i < len(terminal); i++ {

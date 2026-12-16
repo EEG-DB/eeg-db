@@ -163,6 +163,24 @@ func TestAdminJobServiceCloseWaitsForCanceledWorker(t *testing.T) {
 	}
 }
 
+func TestTiedAdminJobTimestampsUseSubmissionSequence(t *testing.T) {
+	service := NewAdminJobService(nil)
+	t.Cleanup(service.Close)
+	service.maxHistory = 2
+	now := time.Now().UTC()
+	older := &AdminJob{ID: "scan-9", CreatedAt: now, Status: AdminJobStatusCompleted, sequence: 9}
+	newer := &AdminJob{ID: "check-10", CreatedAt: now, Status: AdminJobStatusCompleted, sequence: 10}
+	service.jobs[older.ID] = older
+	service.jobs[newer.ID] = newer
+	require.True(t, adminJobBefore(older, newer))
+	require.Equal(t, older.ID, service.List()[0].ID)
+	service.mu.Lock()
+	service.pruneTerminalJobsLocked()
+	service.mu.Unlock()
+	_, found := service.Get(older.ID)
+	require.False(t, found)
+}
+
 func TestAdminJobServicePrunesOldTerminalJobs(t *testing.T) {
 	service := NewAdminJobService(adminJobOperationsStub{
 		check: func(context.Context, domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
