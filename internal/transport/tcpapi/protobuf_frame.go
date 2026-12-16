@@ -88,11 +88,9 @@ func (r *ProtobufFrameReader) ReadEnvelope() (*protocolv1.Envelope, error) {
 		return nil, normalizeFrameReadError("read crc32c", err)
 	}
 
-	checksumInput := make([]byte, 0, len(protobufFrameMagic)+len(encodedLength)+len(envelopeBytes))
-	checksumInput = append(checksumInput, protobufFrameMagic[:]...)
-	checksumInput = append(checksumInput, encodedLength[:]...)
-	checksumInput = append(checksumInput, envelopeBytes...)
-	gotCRC := crc32.Checksum(checksumInput, crc32cTable)
+	gotCRC := crc32.Update(0, crc32cTable, protobufFrameMagic[:])
+	gotCRC = crc32.Update(gotCRC, crc32cTable, encodedLength[:])
+	gotCRC = crc32.Update(gotCRC, crc32cTable, envelopeBytes)
 	wantCRC := binary.LittleEndian.Uint32(encodedCRC[:])
 	if gotCRC != wantCRC {
 		return nil, recoverableFrameErrorf("crc32c mismatch: got %08x want %08x", gotCRC, wantCRC)
