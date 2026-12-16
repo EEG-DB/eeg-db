@@ -280,6 +280,8 @@ func (a *Archive) Freeze(ctx context.Context, scope, operator string, src applic
 			}
 		} else if err != nil {
 			return nil, err
+		} else if err := a.verifySignal(ctx, archived, fp.SignalSHA256); err != nil {
+			return nil, err
 		}
 		signals[m.SignalSHA] = archived
 		dataset.Members = append(dataset.Members, m)
@@ -354,12 +356,21 @@ func (a *Archive) copySignal(ctx context.Context, src application.TCPServices, i
 	if err = a.signals.FlushMemTable(ctx, id); err != nil {
 		return err
 	}
+	return a.verifySignal(ctx, id, want.SignalSHA256)
+}
+
+// A metadata backup and its signal archive may have been restored from
+// different points in time. Never publish a reference we cannot verify.
+func (a *Archive) verifySignal(ctx context.Context, id, hash string) error {
 	check, err := application.Fingerprint(ctx, application.TCPServices{StudyService: a.signals, SignalReadService: a.signals}, id, nil)
 	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return storage.Conflict("archived signal missing, check the platform backup")
+		}
 		return err
 	}
-	if check.SignalSHA256 != want.SignalSHA256 {
-		return fmt.Errorf("archived signal verification failed")
+	if check.SignalSHA256 != hash {
+		return storage.Conflict("archived signal verification failed")
 	}
 	return nil
 }
