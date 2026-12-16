@@ -3,10 +3,14 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"testing"
 
 	domain "github.com/eegdb/eegdb-storage"
+	"github.com/eegdb/eegdb/internal/application"
+	harness "github.com/eegdb/eegdb/internal/testutil/httpapi"
+	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,4 +65,36 @@ func TestAPIQueryERP(t *testing.T) {
 	assert.Equal(t, 1501.0, resp.Channels[0].Mean[2])
 	assert.InDelta(t, 707.10678, resp.Channels[0].Std[0], 0.00001)
 	assert.InDelta(t, 500.0, resp.Channels[0].SEM[0], 0.00001)
+}
+
+func TestERPAdjacentLargeOffsetsAcrossReadBudgets(t *testing.T) {
+	// A one-sample budget forces two reads. A larger budget lets the planner
+	// read both contiguous epochs in one call, with identical statistics.
+	for _, tc := range []struct {
+		name  string
+		limit int
+	}{{"split", 1}, {"merged", 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := harness.NewHTTPHarness(t, httpapi.HTTPServerConfig{MaxQuerySamples: tc.limit})
+			study := server.PostStudy(t, map[string]any{"channels": []map[string]any{{"channel_id": 0, "label": "Cz", "sample_rate": 1000, "data_type": domain.DataTypeFLOAT64}}})
+			ctx := context.Background()
+			_, err := server.Database.WriteContinuousBatch(ctx, study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeFLOAT64, Float64: []float64{1e9, 1e9 + 1}})
+			require.NoError(t, err)
+			require.NoError(t, server.Database.FlushMemTable(ctx, study.StudyID))
+			require.NoError(t, server.Database.Events().AppendEvents(ctx, study.StudyID, []domain.Event{
+				{Type: domain.EventTypeStimulus, Onset: 0, Code: "first"},
+				{Type: domain.EventTypeStimulus, Onset: 1000, Code: "second"},
+			}))
+			rr := server.Request(t, http.MethodGet, "/api/v1/studies/"+study.StudyID+"/erp?channels=0&pre_ms=0&post_ms=1", nil)
+			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+			var result application.ERPResult
+			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &result))
+			require.Len(t, result.Channels, 1)
+			ch := result.Channels[0]
+			require.Equal(t, 2, ch.Count)
+			require.Equal(t, []float64{1e9 + 0.5}, ch.Mean)
+			require.InDeltaSlice(t, []float64{math.Sqrt(0.5)}, ch.Std, 1e-12)
+			require.InDeltaSlice(t, []float64{0.5}, ch.SEM, 1e-12)
+		})
+	}
 }
