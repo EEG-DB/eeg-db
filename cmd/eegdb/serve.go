@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eegdb/eegdb/internal/bootstrap"
+	"github.com/eegdb/eegdb/internal/platform"
 	"github.com/eegdb/eegdb/internal/transport/httpapi"
 	"github.com/eegdb/eegdb/internal/transport/tcpapi"
 	"github.com/eegdb/eegdb/pkg/auth"
@@ -77,7 +78,13 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		if err != nil {
 			return err
 		}
+		catalog, err := platform.Open(cfg.Storage.DataDir)
+		if err != nil {
+			return fmt.Errorf("open platform metadata: %w", err)
+		}
+		defer catalog.Close()
 		httpSrv := httpapi.NewHTTPServer(serviceResolver, httpapi.HTTPServerConfig{
+			PlatformDB:            catalog,
 			Port:                  httpCfg.Port,
 			ReadTimeout:           httpCfg.ReadTimeout,
 			WriteTimeout:          httpCfg.WriteTimeout,

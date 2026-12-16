@@ -37,6 +37,9 @@ func (s *HTTPServer) registerRoutes(mux *http.ServeMux, cfg HTTPServerConfig) {
 	}
 
 	s.registerV1Routes(mux)
+	s.registerPersonRoutes(mux)
+	s.registerAnnotationRoutes(mux)
+	s.registerWindowRoutes(mux)
 }
 
 // registerV1Routes registers the current HTTP API.

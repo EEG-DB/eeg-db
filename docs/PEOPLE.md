@@ -1,0 +1,14 @@
+# 人员登记与身份复核
+
+服务端在数据目录下单独维护 `platform/platform.db`。备份整套平台时应先停止服务，连同 accounts、平台目录和所有数据库一并保存。单库备份不含人员登记、标注或数据集版本。库内 `platform.id` 区分同名库的不同实例，请保留该文件。身份管理只允许通过账号验证的全局管理员操作。禁用认证时不可使用此功能。
+
+以下路径均以 `/api/v1/databases/{databaseID}` 开头。所有身份输入通过 POST 请求体传入，切勿写进 URL。请求示例只使用虚构编号。
+
+- `POST /studies/{studyID}/person` 接收 `{"issuer":"hospital-a/mpi","identifier":"000123","match_hint":"opaque-candidate-key"}`。issuer 表示颁发机构和编号体系，大小写与前导零有意义。使用已核验的标识。仅在明确确认本库 patient_id 的来源和唯一性后才可用 `"use_patient_id":true` 代替 identifier。不要使用文件头里的 Unknown 等占位符。
+- 同一 issuer 和 identifier 会关联同一个人，跨库也生效。数据库仅保存标识和匹配线索的带密钥摘要。可选的 match_hint 由授权方提供，建议使用院内生成的候选键。它只在初次登记时写入，不能用于自动合并。请保护整个平台数据库及备份，摘要不能替代权限隔离。
+- `GET /studies/{studyID}/person` 返回 study_id、person_id、state 和可能存在的 candidates。状态为 unassigned、linked 或 needs_review。重复关联相同编号具有幂等性，改绑其他编号返回 409。
+- `POST /persons/merge` 或 `POST /persons/distinct` 接收 `{"person_id":"...","other_id":"...","reason":"verified in source registry"}`。仅在人工确认后合并。合并保留第一个 ID，返回 merge_id。复核理由请勿包含身份明文。
+- `GET /persons/{personID}/history` 查看直接相关的合并及撤销记录。`POST /persons/merges/{mergeID}/undo` 撤销关联。保留原编号的归属，合并期间新关联到原编号的记录也会还原。
+- `GET /persons/{personID}/studies` 列出当前库的登记记录 ID。登记历史与推送波形分离，记录删除后仍保留登记历史。
+
+将映射操作放在来源系统确认身份、上传成功之后。旧记录无需重新上传。Python 接口见客户端 `eegdb_client.people.PersonRegistry`。
