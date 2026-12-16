@@ -3,16 +3,40 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
-	storageapi "github.com/eegdb/eegdb-storage"
+	"io"
 	"net/http"
+
+	storageapi "github.com/eegdb/eegdb-storage"
 )
 
-// response helpers
+// The JSON encoder writes only after serialization succeeds. Defer the HTTP
+// status until that write, without copying another full signal response.
+type jsonResponse struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *jsonResponse) Write(p []byte) (int, error) {
+	if r.status != 0 {
+		r.WriteHeader(r.status)
+		r.status = 0
+	}
+	return r.ResponseWriter.Write(p)
+}
 
 func writeJSON(w http.ResponseWriter, status int, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(data)
+	response := &jsonResponse{ResponseWriter: w, status: status}
+	if err := json.NewEncoder(response).Encode(data); err != nil && response.status != 0 {
+		var valueErr *json.UnsupportedValueError
+		if errors.As(err, &valueErr) {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = io.WriteString(w, `{"error":"response contains a value not representable in JSON, such as NaN or Infinity"}`)
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"error":"cannot encode JSON response"}`)
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
