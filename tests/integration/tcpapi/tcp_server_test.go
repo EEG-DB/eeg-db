@@ -412,3 +412,36 @@ func TestIndexedPagePreservesSparsePositions(t *testing.T) {
 		require.Len(t, page.Spans, []int{2, 0, 1}[i])
 	}
 }
+
+func TestEventPagesRejectChangedStudy(t *testing.T) {
+	_, conn, reader := startProtobufServer(t)
+	created := exchange(t, conn, reader, envelope(10, &protocolv1.Envelope{Body: &protocolv1.Envelope_CreateStudyRequest{
+		CreateStudyRequest: &protocolv1.CreateStudyRequest{Name: "event pages", Channels: []*protocolv1.ChannelDefinition{{ChannelId: 0, Label: "F3", SampleRate: 10, DataType: protocolv1.DataType_DATA_TYPE_INT16}}},
+	}}))
+	id := created.GetCreateStudyResponse().GetStudy().GetStudyId()
+	write := func(requestID uint64) {
+		exchange(t, conn, reader, envelope(requestID, &protocolv1.Envelope{Body: &protocolv1.Envelope_WriteEventsRequest{WriteEventsRequest: &protocolv1.WriteEventsRequest{
+			StudyId: id, Events: []*protocolv1.Event{{Type: "marker", Code: "first", OnsetUs: 12}, {Type: "marker", Code: "second", OnsetUs: 12}},
+		}}}))
+	}
+	read := func(requestID, offset uint64, token string) *protocolv1.Envelope {
+		return envelope(requestID, &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadEventsRequest{ReadEventsRequest: &protocolv1.ReadEventsRequest{
+			StudyId: id, PageSize: 1, Offset: offset, TransferToken: token,
+		}}})
+	}
+	write(11)
+	first := exchange(t, conn, reader, read(12, 0, "")).GetReadEventsResponse()
+	require.NotEmpty(t, first.TransferToken)
+	require.EqualValues(t, 1, first.NextOffset)
+	require.Len(t, first.Events, 1)
+	require.Equal(t, "first", first.Events[0].Code)
+	last := exchange(t, conn, reader, read(13, first.NextOffset, first.TransferToken)).GetReadEventsResponse()
+	require.Zero(t, last.NextOffset)
+	require.Len(t, last.Events, 1)
+	require.Equal(t, "second", last.Events[0].Code)
+	write(14)
+	require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, read(15, first.NextOffset, first.TransferToken)))
+	resp, err := reader.ReadEnvelope()
+	require.NoError(t, err)
+	require.Contains(t, resp.GetErrorResponse().GetMessage(), "study changed")
+}

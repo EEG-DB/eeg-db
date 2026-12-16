@@ -12,6 +12,7 @@ import (
 	domain "github.com/eegdb/eegdb-storage"
 	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
 	"github.com/eegdb/eegdb/pkg/audit"
+	"google.golang.org/protobuf/proto"
 )
 
 func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn net.Conn, request *protocolv1.CreateStudyRequest) (*protocolv1.Envelope, error) {
@@ -282,19 +283,59 @@ func (s *protobufSession) handleProtobufReadEvents(ctx context.Context, conn net
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
+	pageSize, offset := request.GetPageSize(), request.GetOffset()
+	var token string
+	if pageSize == 0 {
+		if offset != 0 || request.GetTransferToken() != "" {
+			return nil, invalidProtobufRequest("page_size required for continuation")
+		}
+	} else {
+		if pageSize > 4096 || offset > math.MaxInt64-4096 {
+			return nil, invalidProtobufRequest("invalid event page size or offset")
+		}
+		token, err = s.services.TransferToken(ctx, request.GetStudyId())
+		if err != nil {
+			return nil, protobufServiceError(err)
+		}
+		if (offset != 0 || request.GetTransferToken() != "") && token != request.GetTransferToken() {
+			return nil, invalidProtobufRequest("study changed during event read")
+		}
+		filter.Offset, filter.Limit = offset, pageSize+1
+	}
 	events, err := s.services.QueryEvents(ctx, request.GetStudyId(), filter)
 	if err != nil {
 		return nil, protobufServiceError(err)
 	}
+	if pageSize > 0 {
+		after, err := s.services.TransferToken(ctx, request.GetStudyId())
+		if err != nil {
+			return nil, protobufServiceError(err)
+		}
+		if after != token {
+			return nil, invalidProtobufRequest("study changed during event read")
+		}
+	}
 	out := make([]*protocolv1.Event, 0, len(events))
+	var next uint64
+	size := 0
 	for _, event := range events {
-		out = append(out, eventToProto(event))
+		item := eventToProto(event)
+		// Include the repeated field tag and length, with headroom for the envelope.
+		size += proto.Size(item) + 6
+		if pageSize > 0 && (len(out) == int(pageSize) || size > int(ProtobufMaxEnvelopeSize)-4096) {
+			if len(out) == 0 {
+				return nil, invalidProtobufRequest("single event exceeds frame limit")
+			}
+			next = offset + uint64(len(out))
+			break
+		}
+		out = append(out, item)
 	}
 	s.audit(audit.Event{Action: audit.ActionQueryEvents, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "count": len(out),
 	}})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadEventsResponse{
-		ReadEventsResponse: &protocolv1.ReadEventsResponse{Events: out},
+		ReadEventsResponse: &protocolv1.ReadEventsResponse{Events: out, NextOffset: next, TransferToken: token},
 	}}, nil
 }
 

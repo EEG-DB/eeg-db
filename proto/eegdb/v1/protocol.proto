@@ -395,10 +395,16 @@ message WriteEventsResponse {
 message ReadEventsRequest {
   string study_id = 1;
   EventFilter filter = 2;
+  // Set page_size to request bounded pages. Echo the token on continuation.
+  uint32 page_size = 3;
+  uint64 offset = 4;
+  string transfer_token = 5;
 }
 
 message ReadEventsResponse {
   repeated Event events = 1;
+  uint64 next_offset = 2; // zero marks the final page
+  string transfer_token = 3;
 }
 
 message StatsRequest {}

@@ -3736,9 +3736,13 @@ func (x *WriteEventsResponse) GetWritten() uint32 {
 }
 
 type ReadEventsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StudyId       string                 `protobuf:"bytes,1,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
-	Filter        *EventFilter           `protobuf:"bytes,2,opt,name=filter,proto3" json:"filter,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	StudyId string                 `protobuf:"bytes,1,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	Filter  *EventFilter           `protobuf:"bytes,2,opt,name=filter,proto3" json:"filter,omitempty"`
+	// Set page_size to request bounded pages. Echo the token on continuation.
+	PageSize      uint32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	Offset        uint64 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	TransferToken string `protobuf:"bytes,5,opt,name=transfer_token,json=transferToken,proto3" json:"transfer_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3787,9 +3791,32 @@ func (x *ReadEventsRequest) GetFilter() *EventFilter {
 	return nil
 }
 
+func (x *ReadEventsRequest) GetPageSize() uint32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ReadEventsRequest) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ReadEventsRequest) GetTransferToken() string {
+	if x != nil {
+		return x.TransferToken
+	}
+	return ""
+}
+
 type ReadEventsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*Event               `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	NextOffset    uint64                 `protobuf:"varint,2,opt,name=next_offset,json=nextOffset,proto3" json:"next_offset,omitempty"` // zero marks the final page
+	TransferToken string                 `protobuf:"bytes,3,opt,name=transfer_token,json=transferToken,proto3" json:"transfer_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3829,6 +3856,20 @@ func (x *ReadEventsResponse) GetEvents() []*Event {
 		return x.Events
 	}
 	return nil
+}
+
+func (x *ReadEventsResponse) GetNextOffset() uint64 {
+	if x != nil {
+		return x.NextOffset
+	}
+	return 0
+}
+
+func (x *ReadEventsResponse) GetTransferToken() string {
+	if x != nil {
+		return x.TransferToken
+	}
+	return ""
 }
 
 type StatsRequest struct {
@@ -4410,12 +4451,18 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12'\n" +
 	"\x06events\x18\x02 \x03(\v2\x0f.eegdb.v1.EventR\x06events\"/\n" +
 	"\x13WriteEventsResponse\x12\x18\n" +
-	"\awritten\x18\x01 \x01(\rR\awritten\"]\n" +
+	"\awritten\x18\x01 \x01(\rR\awritten\"\xb9\x01\n" +
 	"\x11ReadEventsRequest\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12-\n" +
-	"\x06filter\x18\x02 \x01(\v2\x15.eegdb.v1.EventFilterR\x06filter\"=\n" +
+	"\x06filter\x18\x02 \x01(\v2\x15.eegdb.v1.EventFilterR\x06filter\x12\x1b\n" +
+	"\tpage_size\x18\x03 \x01(\rR\bpageSize\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x04R\x06offset\x12%\n" +
+	"\x0etransfer_token\x18\x05 \x01(\tR\rtransferToken\"\x85\x01\n" +
 	"\x12ReadEventsResponse\x12'\n" +
-	"\x06events\x18\x01 \x03(\v2\x0f.eegdb.v1.EventR\x06events\"\x0e\n" +
+	"\x06events\x18\x01 \x03(\v2\x0f.eegdb.v1.EventR\x06events\x12\x1f\n" +
+	"\vnext_offset\x18\x02 \x01(\x04R\n" +
+	"nextOffset\x12%\n" +
+	"\x0etransfer_token\x18\x03 \x01(\tR\rtransferToken\"\x0e\n" +
 	"\fStatsRequest\"l\n" +
 	"\rMemTableStats\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x1d\n" +
