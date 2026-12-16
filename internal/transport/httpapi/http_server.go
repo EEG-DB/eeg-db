@@ -20,6 +20,7 @@ type HTTPServerConfig struct {
 	WriteTimeout          time.Duration
 	AllowedIPs            ipallow.List
 	MaxQuerySamples       int
+	MaxReadSamples        int
 	MaxQueryConcurrent    int
 	QueryTimeout          time.Duration
 	AccessLogEnabled      bool
@@ -37,6 +38,7 @@ type HTTPServer struct {
 	accessLogger    *slog.Logger
 	httpServer      *http.Server
 	maxQuerySamples int
+	maxReadSamples  int
 	querySem        chan struct{}
 	observability   observabilityConfig
 	httpMetrics     httpMetrics
@@ -67,6 +69,7 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 		logger:          logger,
 		accessLogger:    accessLogger,
 		maxQuerySamples: cfg.MaxQuerySamples,
+		maxReadSamples:  cfg.MaxReadSamples,
 		observability: observabilityConfig{
 			accessLogEnabled:      cfg.AccessLogEnabled,
 			accessLogIncludeQuery: cfg.AccessLogIncludeQuery,

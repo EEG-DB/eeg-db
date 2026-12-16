@@ -61,9 +61,10 @@ type StorageConfig struct {
 }
 
 type QueryConfig struct {
-	MaxSamples    int    `yaml:"max_samples"`    // 0 = unlimited
-	MaxConcurrent int    `yaml:"max_concurrent"` // 0 = unlimited
-	Timeout       string `yaml:"timeout"`        // 0 = disabled
+	MaxReadSamples int    `yaml:"max_read_samples"` // raw samples before downsampling, including reference channels
+	MaxSamples     int    `yaml:"max_samples"`      // 0 = unlimited
+	MaxConcurrent  int    `yaml:"max_concurrent"`   // 0 = unlimited
+	Timeout        string `yaml:"timeout"`          // 0 = disabled
 }
 
 type ColdStorageConfig struct {
@@ -233,6 +234,9 @@ func (c *Config) validate() error {
 	}
 	if c.Query.MaxSamples < 0 {
 		return fmt.Errorf("query.max_samples must be non-negative")
+	}
+	if c.Query.MaxReadSamples < 0 {
+		return fmt.Errorf("query.max_read_samples must be non-negative")
 	}
 	if c.Query.MaxConcurrent < 0 {
 		return fmt.Errorf("query.max_concurrent must be non-negative")

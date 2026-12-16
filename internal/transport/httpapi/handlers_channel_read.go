@@ -48,15 +48,11 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if request.UseIndex && s.rejectIndexWindowTooLarge(w, request.StartIndex, request.EndIndex, 1) {
-		return
-	}
+	request.MaxSamples = s.maxQuerySamples
+	request.MaxReadSamples = s.maxReadSamples
 	result, err := s.services.QuerySignal(r.Context(), request)
 	if err != nil {
 		writeServiceError(w, err)
-		return
-	}
-	if s.rejectIfQueryTooLarge(w, result.SampleCount) {
 		return
 	}
 

@@ -93,6 +93,7 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 		"zero http port":        "server:\n  http_port: 0\n",
 		"bad log level":         "logging:\n  level: noisy\n",
 		"bad query limit":       "query:\n  max_samples: -1\n",
+		"bad read limit":        "query:\n  max_read_samples: -1\n",
 		"bad query concurrency": "query:\n  max_concurrent: -1\n",
 		"bad query timeout":     "query:\n  timeout: -1s\n",
 		"one memtable":          "storage:\n  memtable_count: 1\n",

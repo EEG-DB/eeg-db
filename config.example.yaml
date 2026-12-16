@@ -41,6 +41,8 @@ query:
   # Max total samples returned by one HTTP query (0 = unlimited).
   # Use idx_start/idx_end, downsample, or Arrow export for large reads.
   max_samples: 1000000
+  # Raw samples (including references) per single-channel JSON query, before downsampling.
+  max_read_samples: 0 # 0 = unlimited
   # Max concurrent HTTP data queries (0 = unlimited).
   max_concurrent: 16
   # HTTP request timeout for API requests (0 = disabled).

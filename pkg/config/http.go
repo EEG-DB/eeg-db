@@ -9,6 +9,7 @@ type HTTPServerSettings struct {
 	ReadTimeout           time.Duration
 	WriteTimeout          time.Duration
 	MaxQuerySamples       int
+	MaxReadSamples        int
 	MaxQueryConcurrent    int
 	QueryTimeout          time.Duration
 	AccessLogEnabled      bool
@@ -38,6 +39,7 @@ func (c *Config) HTTPServerSettings() (HTTPServerSettings, error) {
 		ReadTimeout:           read,
 		WriteTimeout:          write,
 		MaxQuerySamples:       c.Query.MaxSamples,
+		MaxReadSamples:        c.Query.MaxReadSamples,
 		MaxQueryConcurrent:    c.Query.MaxConcurrent,
 		QueryTimeout:          queryTimeout,
 		AccessLogEnabled:      c.Logging.AccessLog.Enabled,

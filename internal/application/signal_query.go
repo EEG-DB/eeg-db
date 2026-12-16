@@ -20,6 +20,8 @@ type SignalQuery struct {
 	References       []uint16
 	Downsample       int
 	DownsampleMethod string
+	MaxSamples       int
+	MaxReadSamples   int
 }
 
 type SignalQueryResult struct {
@@ -73,6 +75,15 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 	if request.Downsample > 0 && (len(request.References) > 0 || channel.DataType != domain.DataTypeADC_RAW_INT16) {
 		return SignalQueryResult{}, domain.InvalidArgument("downsample supports only non-referenced int16 channels")
 	}
+	// Resolve an open interval against live coverage before budgeting it.
+	// Pin the read to that end so concurrent appends cannot escape the budget.
+	if end == ^uint64(0) && (request.MaxSamples > 0 || request.MaxReadSamples > 0) {
+		end, err = signalEnd(ctx, s.studies, study, []uint16{channel.ChannelID})
+		if err != nil {
+			return SignalQueryResult{}, err
+		}
+		end = max(start, end)
+	}
 	span := domain.IndexRange{Start: start, End: end}
 	ranges := map[uint16]domain.IndexRange{channel.ChannelID: span}
 	refs := make([]domain.ChannelDef, 0, len(request.References))
@@ -83,6 +94,15 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 		}
 		refs = append(refs, ch)
 		ranges[id] = span
+	}
+	// Partial trailing groups do not produce an output sample.
+	width := end - start
+	output := width / uint64(max(1, request.Downsample))
+	if err := enforceSampleLimit(output, 1, request.MaxSamples); err != nil {
+		return SignalQueryResult{}, err
+	}
+	if request.MaxReadSamples > 0 && width > uint64(request.MaxReadSamples)/uint64(len(ranges)) {
+		return SignalQueryResult{}, fmt.Errorf("%w: raw signal window exceeds query.max_read_samples=%d", domain.ErrLimitExceeded, request.MaxReadSamples)
 	}
 	batches := make(map[uint16]domain.SampleBatch)
 	if end > start {
@@ -115,6 +135,9 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 		result.EffectiveSampleRate = channel.SampleRate / float64(request.Downsample)
 	}
 	result.ChannelResult, err = channelResult(channel, batches, request.Physical, refs, request.References, start)
+	if err == nil && request.MaxSamples > 0 && result.SampleCount > request.MaxSamples {
+		return SignalQueryResult{}, &QueryLimitError{Requested: result.SampleCount, Max: request.MaxSamples}
+	}
 	return result, err
 }
 

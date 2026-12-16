@@ -83,6 +83,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 			WriteTimeout:          httpCfg.WriteTimeout,
 			AllowedIPs:            allowed,
 			MaxQuerySamples:       httpCfg.MaxQuerySamples,
+			MaxReadSamples:        httpCfg.MaxReadSamples,
 			MaxQueryConcurrent:    httpCfg.MaxQueryConcurrent,
 			QueryTimeout:          httpCfg.QueryTimeout,
 			AccessLogEnabled:      httpCfg.AccessLogEnabled,

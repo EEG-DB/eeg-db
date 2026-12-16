@@ -127,3 +127,20 @@ func TestDownsampleReportsOnlyCompleteGroups(t *testing.T) {
 	_, err = svc.QuerySignal(context.Background(), query)
 	require.Error(t, err)
 }
+
+func TestSignalLimitsBeforeRead(t *testing.T) {
+	study := channelExportStudyStub{study: &domain.StudyMetadata{StudyID: "s", EndIndex: 6, Channels: []domain.ChannelDef{{SampleRate: 1000, DataType: domain.DataTypeADC_RAW_INT16}, {ChannelID: 1, SampleRate: 1000, DataType: domain.DataTypeADC_RAW_INT16}}}}
+	signals := &multiSignalQueryStub{}
+	svc := NewSignalQueryService(study, signals)
+	for _, q := range []SignalQuery{
+		{EndTimeUS: 6000, MaxSamples: 3},
+		{UseIndex: true, StartIndex: 1, MaxSamples: 3},
+		{UseIndex: true, EndIndex: 6, Downsample: 2, MaxReadSamples: 5},
+		{EndTimeUS: 6000, References: []uint16{1}, MaxReadSamples: 11},
+	} {
+		q.StudyID = "s"
+		_, err := svc.QuerySignal(context.Background(), q)
+		require.ErrorIs(t, err, domain.ErrLimitExceeded)
+	}
+	require.Empty(t, signals.requests)
+}
