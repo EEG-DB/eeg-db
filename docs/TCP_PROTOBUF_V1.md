@@ -218,7 +218,8 @@ The `1..7` of Protobuf `BlockCodec` maps the stability of the codec library ID `
 ### Study、事件与统计 / Study, Events and Statistics
 
 - `ListStudies`、`GetStudy`、`SearchStudies` 返回强类型 `Study`，不返回 SSTable 路径。<br>`ListStudies`, `GetStudy`, `SearchStudies` returns the strong type `Study` and does not return the SSTable path.
-- `ReadEvents` 使用强类型 `EventFilter` 过滤事件。<br>`ReadEvents` uses a strong type `EventFilter` filtering event.
+- `ReadEvents` 按 `EventFilter` 筛选，按时间及写入顺序返回。设 `page_size` 为 1 到 4096，第一页从 `offset=0` 开始。后续请求沿用相同的 Study 和筛选条件，把响应中的 `next_offset` 和 `transfer_token` 分别作为 `offset` 和 `transfer_token` 传回。仅当 `next_offset=0` 时结束。读取期间 Study 发生修改时，丢弃已读页并重新开始。省略 `page_size` 时一次返回全部匹配事件。<br>`ReadEvents` applies `EventFilter` and orders results by onset, breaking ties by insertion order. Set `page_size` to 1–4096 and begin at `offset=0`. Keep the same study and filter, passing each response’s `next_offset` and `transfer_token` as the next request’s `offset` and `transfer_token`. Stop when `next_offset=0`. Discard partial results and restart if the study changes. Omitting `page_size` requests all matches.
+- `WriteEvents` 每批单独确认。检查 `written` 是否等于该批事件数。连接中断后先核对已写事件及重复次数，再补发缺失事件。<br>Check each `WriteEvents` acknowledgement against the batch length. After a disconnect, compare stored events including duplicate counts and send only missing events.
 - `Stats` 返回 Study 数、MemTable 状态及被引用 SSTable 的数量和大小。<br>`Stats` returns the number and size of Study, MemTable status and cited SSTable.
 
 完整字段号见下方 Envelope 字段表。
