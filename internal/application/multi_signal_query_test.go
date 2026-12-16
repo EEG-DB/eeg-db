@@ -73,7 +73,7 @@ func TestMultiSignalReferenceUsesOneReadAndIndependentLengths(t *testing.T) {
 func TestMultiSignalQueryEnforcesLimitBeforeReads(t *testing.T) {
 	signals := &multiSignalQueryStub{}
 	service := NewMultiSignalQueryService(
-		channelExportStudyStub{study: &domain.StudyMetadata{StudyID: "study", EndIndex: 20}},
+		channelExportStudyStub{study: &domain.StudyMetadata{StudyID: "study", EndIndex: 20, Channels: []domain.ChannelDef{{ChannelID: 1}, {ChannelID: 2}}}},
 		signals,
 	)
 

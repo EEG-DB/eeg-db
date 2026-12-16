@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -104,16 +103,7 @@ func (s *databaseScope) handleQueryEpochs(w http.ResponseWriter, r *http.Request
 		MaxSamples: s.maxQuerySamples,
 	})
 	if err != nil {
-		var limitErr *application.QueryLimitError
-		var validationErr *application.AnalysisValidationError
-		switch {
-		case errors.As(err, &limitErr):
-			writeError(w, http.StatusRequestEntityTooLarge, err.Error())
-		case errors.As(err, &validationErr):
-			writeError(w, http.StatusBadRequest, err.Error())
-		default:
-			writeError(w, http.StatusInternalServerError, err.Error())
-		}
+		writeServiceError(w, err)
 		return
 	}
 

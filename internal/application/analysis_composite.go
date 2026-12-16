@@ -48,7 +48,10 @@ func (s *analysisService) QueryPSD(ctx context.Context, request PSDQuery) (PSDRe
 	}
 	request.Channels, err = resolveAnalysisChannels(study, request.Channels, false)
 	if err != nil {
-		return PSDResult{}, &AnalysisValidationError{Cause: err}
+		return PSDResult{}, err
+	}
+	if err := validateReferences(study, request.Params.References); err != nil {
+		return PSDResult{}, err
 	}
 	if request.Params.EndIndex == 0 || request.Params.EndIndex == ^uint64(0) {
 		request.Params.EndIndex, err = signalEnd(ctx, s.studies, study, request.Channels)
@@ -82,7 +85,7 @@ func (s *analysisService) QueryQualityScores(ctx context.Context, request Qualit
 	}
 	request.Channels, err = resolveAnalysisChannels(study, request.Channels, true)
 	if err != nil {
-		return QualityScoresResult{}, &AnalysisValidationError{Cause: err}
+		return QualityScoresResult{}, err
 	}
 	base := request.Filter
 	base.ChannelID = nil
@@ -132,7 +135,7 @@ func (s *analysisService) QueryQualityScores(ctx context.Context, request Qualit
 func resolveAnalysisChannels(study *domain.StudyMetadata, requested []uint16, defaultAll bool) ([]uint16, error) {
 	if len(requested) == 0 {
 		if len(study.Channels) == 0 {
-			return nil, fmt.Errorf("channels is required")
+			return nil, domain.InvalidArgument("channels is required")
 		}
 		if !defaultAll {
 			return []uint16{study.Channels[0].ChannelID}, nil
@@ -144,7 +147,7 @@ func resolveAnalysisChannels(study *domain.StudyMetadata, requested []uint16, de
 	}
 	for _, channelID := range requested {
 		if _, ok := FindChannel(study, channelID); !ok {
-			return nil, fmt.Errorf("channel %d not found", channelID)
+			return nil, domain.NotFound("channel", fmt.Sprintf("%s/%d", study.StudyID, channelID))
 		}
 	}
 	return requested, nil
@@ -162,4 +165,17 @@ func qualityBounds(study *domain.StudyMetadata, filter domain.QueryQualityFilter
 		end = start + uint64(study.NumSamples)
 	}
 	return start, end
+}
+
+func validateReferences(study *domain.StudyMetadata, references []uint16) error {
+	for _, id := range references {
+		ch, ok := FindChannel(study, id)
+		if !ok {
+			return domain.NotFound("reference channel", fmt.Sprintf("%s/%d", study.StudyID, id))
+		}
+		if ch.DataType != domain.DataTypeADC_RAW_INT16 {
+			return domain.InvalidArgument(fmt.Sprintf("rereference requires int16 reference channel %d", id))
+		}
+	}
+	return nil
 }

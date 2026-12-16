@@ -63,7 +63,7 @@ func (s *databaseScope) handleQueryMultiPSD(w http.ResponseWriter, r *http.Reque
 		MaxSamples: s.maxQuerySamples,
 	})
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeServiceError(w, err)
 		return
 	}
 

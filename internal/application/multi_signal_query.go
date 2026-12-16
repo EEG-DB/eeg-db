@@ -60,6 +60,28 @@ func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request Mult
 	if err != nil {
 		return MultiSignalQueryResult{}, err
 	}
+	defs := make(map[uint16]storageapi.ChannelDef, len(study.Channels))
+	for _, ch := range study.Channels {
+		defs[ch.ChannelID] = ch
+	}
+	for _, id := range request.ChannelIDs {
+		ch, ok := defs[id]
+		if !ok {
+			return MultiSignalQueryResult{}, storageapi.NotFound("channel", fmt.Sprintf("%s/%d", request.StudyID, id))
+		}
+		if len(request.References) > 0 && ch.DataType != storageapi.DataTypeADC_RAW_INT16 {
+			return MultiSignalQueryResult{}, storageapi.InvalidArgument("reference is only supported for int16 channels")
+		}
+	}
+	for _, id := range request.References {
+		ch, ok := defs[id]
+		if !ok {
+			return MultiSignalQueryResult{}, storageapi.NotFound("reference channel", fmt.Sprintf("%s/%d", request.StudyID, id))
+		}
+		if ch.DataType != storageapi.DataTypeADC_RAW_INT16 {
+			return MultiSignalQueryResult{}, storageapi.InvalidArgument(fmt.Sprintf("rereference requires int16 reference channel %d", id))
+		}
+	}
 	end := request.EndIndex
 	if end == 0 || end == ^uint64(0) {
 		end, err = signalEnd(ctx, s.studies, study, request.ChannelIDs)
@@ -83,30 +105,12 @@ func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request Mult
 		}
 	}
 
-	defs := make(map[uint16]storageapi.ChannelDef, len(study.Channels))
-	for _, ch := range study.Channels {
-		defs[ch.ChannelID] = ch
-	}
 	span := storageapi.IndexRange{Start: request.StartIndex, End: end}
 	ranges := make(map[uint16]storageapi.IndexRange, len(request.ChannelIDs)+len(request.References))
 	for _, id := range request.ChannelIDs {
-		ch, ok := defs[id]
-		if !ok {
-			return MultiSignalQueryResult{}, storageapi.NotFound("channel", fmt.Sprintf("%s/%d", request.StudyID, id))
-		}
-		if len(request.References) > 0 && ch.DataType != storageapi.DataTypeADC_RAW_INT16 {
-			return MultiSignalQueryResult{}, storageapi.InvalidArgument("reference is only supported for int16 channels")
-		}
 		ranges[id] = span
 	}
 	for _, id := range request.References {
-		ch, ok := defs[id]
-		if !ok {
-			return MultiSignalQueryResult{}, storageapi.NotFound("reference channel", fmt.Sprintf("%s/%d", request.StudyID, id))
-		}
-		if ch.DataType != storageapi.DataTypeADC_RAW_INT16 {
-			return MultiSignalQueryResult{}, storageapi.InvalidArgument(fmt.Sprintf("rereference requires int16 reference channel %d", id))
-		}
 		ranges[id] = span
 	}
 	batches, err := s.signals.QueryChannelsByIndex(ctx, request.StudyID, ranges)

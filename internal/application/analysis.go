@@ -37,7 +37,7 @@ func ComputePSDChannels(ctx context.Context, signals MultiSignalQueryService, st
 			return nil, fmt.Errorf("channel %d not found", channelID)
 		}
 		if ch.DataType != domain.DataTypeADC_RAW_INT16 {
-			return nil, fmt.Errorf("psd currently supports int16 channels")
+			return nil, domain.InvalidArgument("psd currently supports int16 channels")
 		}
 	}
 	signalResult, err := signals.QuerySignals(ctx, MultiSignalQuery{
@@ -59,12 +59,12 @@ func ComputePSDChannels(ctx context.Context, signals MultiSignalQueryService, st
 			return nil, err
 		}
 		if len(values) < 2 {
-			return nil, fmt.Errorf("at least two samples are required")
+			return nil, domain.InvalidArgument("at least two samples are required")
 		}
 		ch, _ := FindChannel(study, result.ChannelID)
 		psd, err := domain.WelchPSD(values, ch.SampleRate, params.WindowSec, params.Overlap, params.FMin, params.FMax)
 		if err != nil {
-			return nil, err
+			return nil, &AnalysisValidationError{Cause: err}
 		}
 		channels = append(channels, PSDChannel{
 			ChannelID:   result.ChannelID,

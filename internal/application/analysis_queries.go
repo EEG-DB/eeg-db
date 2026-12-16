@@ -152,7 +152,10 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 	}
 	query.Channels, err = resolveAnalysisChannels(study, query.Channels, false)
 	if err != nil {
-		return EpochResult{}, &AnalysisValidationError{Cause: err}
+		return EpochResult{}, err
+	}
+	if err := validateReferences(study, query.References); err != nil {
+		return EpochResult{}, err
 	}
 	artifactAware := query.RejectArtifacts || query.IncludeArtifacts
 	result := EpochResult{
@@ -232,7 +235,10 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 	}
 	query.Channels, err = resolveAnalysisChannels(study, query.Channels, false)
 	if err != nil {
-		return ERPResult{}, &AnalysisValidationError{Cause: err}
+		return ERPResult{}, err
+	}
+	if err := validateReferences(study, query.References); err != nil {
+		return ERPResult{}, err
 	}
 	sampleRate, err := CommonSampleRate(study, query.Channels)
 	if err != nil {
