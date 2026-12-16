@@ -158,7 +158,8 @@ func (s *databaseScope) handleWriteBatch(w http.ResponseWriter, r *http.Request)
 	contentType := r.Header.Get("Content-Type")
 	isProtobuf := strings.Contains(contentType, "application/x-protobuf") || strings.Contains(contentType, "application/protobuf")
 
-	var written int
+	var startIndex uint64
+	var batch domain.SampleBatch
 
 	if isProtobuf {
 		body, err := io.ReadAll(r.Body)
@@ -177,36 +178,29 @@ func (s *databaseScope) handleWriteBatch(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		batch, err := domain.NewSampleBatch(dataType, samples)
+		batch, err = domain.NewSampleBatch(dataType, samples)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		written, err = s.services.WriteContinuousBatch(r.Context(), studyID, channelID, req.GetStartIndex(), batch)
-		if err != nil {
-			writeServiceError(w, err)
-			return
-		}
+		startIndex = req.GetStartIndex()
 	} else {
-		// JSON continuous mode only.
-		var req struct {
-			StartIndex uint64  `json:"start_index"`
-			Values     []int16 `json:"values"`
-		}
+		var req WriteBatchRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 			return
 		}
-		startIdx := req.StartIndex
-		sampleIndices := make([]uint64, len(req.Values))
-		for i := range req.Values {
-			sampleIndices[i] = startIdx + uint64(i)
-		}
-		written, err = s.services.WriteSampleBatch(r.Context(), studyID, channelID, sampleIndices, req.Values)
-		if err != nil {
-			writeServiceError(w, err)
-			return
-		}
+		startIndex = req.StartIndex
+		batch = domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: req.Values}
+	}
+	if startIndex > math.MaxUint64-uint64(batch.Count()) {
+		writeError(w, http.StatusBadRequest, "batch end index overflows uint64")
+		return
+	}
+	written, err := s.services.WriteContinuousBatch(r.Context(), studyID, channelID, startIndex, batch)
+	if err != nil {
+		writeServiceError(w, err)
+		return
 	}
 	s.auditRequest(r, audit.ActionWriteSamples, studyID, map[string]interface{}{
 		"channel_id": channelID, "count": written,

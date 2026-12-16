@@ -494,6 +494,39 @@ func TestAPIWriteBatchJSON(t *testing.T) {
 	assert.Equal(t, int16(8), samples[3])
 }
 
+func TestJSONBatchRetryAndPartialOverwrite(t *testing.T) {
+	h, _ := setupTestServer(t)
+	study := h.PostStudy(t, map[string]any{"name": "json-overlap", "channels": []map[string]any{{"channel_id": 0, "sample_rate": 512}}})
+	path := "/api/v1/studies/" + study.StudyID + "/batch?channel=0"
+	write := func(start uint64, values ...int16) {
+		t.Helper()
+		rr := h.Request(t, "POST", path, map[string]any{"start_index": start, "values": values})
+		require.Equal(t, 200, rr.Code, rr.Body.String())
+	}
+	ctx := context.Background()
+	write(0, 1, 2, 3, 4, 5)
+	require.NoError(t, h.Database.FlushMemTable(ctx, study.StudyID))
+	write(2, 30, 40)
+	write(2, 30, 40)
+	write(1, 21, 31)
+	require.NoError(t, h.Database.WriteSample(ctx, study.StudyID, 0, 3, 41))
+	write(3, 42)
+	expected := []int16{1, 21, 31, 42, 5}
+	got, err := h.Database.QueryChannel(ctx, study.StudyID, 0)
+	require.NoError(t, err)
+	require.Equal(t, expected, got)
+	rr := h.Request(t, "POST", path, map[string]any{"start_index": ^uint64(0), "values": []int16{9}})
+	require.Equal(t, 400, rr.Code)
+	dir := h.Database.Runtime().DataDir()
+	require.NoError(t, h.Database.Close())
+	reopened, err := domain.OpenDatabase(domain.DatabaseOptions{DataDir: dir})
+	require.NoError(t, err)
+	defer reopened.Close()
+	got, err = reopened.QueryChannel(ctx, study.StudyID, 0)
+	require.NoError(t, err)
+	require.Equal(t, expected, got)
+}
+
 func TestAPIWriteProtobufUsesGeneratedV1Messages(t *testing.T) {
 	server, _ := setupTestServer(t)
 	created := postStudy(t, server, map[string]interface{}{

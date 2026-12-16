@@ -53,7 +53,6 @@ type SignalReadService interface {
 // SignalWriteService accepts HTTP streaming and batch signal writes.
 type SignalWriteService interface {
 	WriteSample(ctx context.Context, studyID string, channelID uint16, sampleIndex uint64, value int16) error
-	WriteSampleBatch(ctx context.Context, studyID string, channelID uint16, sampleIndices []uint64, values []int16) (int, error)
 	WriteContinuousBatch(ctx context.Context, studyID string, channelID uint16, startIndex uint64, batch domain.SampleBatch) (int, error)
 	FlushMemTable(ctx context.Context, studyID string) error
 }
