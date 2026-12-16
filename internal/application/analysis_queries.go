@@ -183,46 +183,19 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 	}
 
 	result.CandidateCount = len(events)
-	result.Epochs = make([]EpochWindow, 0, len(events))
-	preUS, postUS := query.PreMS*1000, query.PostMS*1000
-	for _, event := range events {
-		startUS, endUS := event.Onset-preUS, event.Onset+postUS
-		startIndex, endIndex, ok := eventWindow(study, event.Onset, sampleRate, pre, post)
-		if !ok {
-			result.BoundaryCount++
-			continue
-		}
-		matches := artifacts.overlap(startUS, endUS, query.RejectArtifacts)
-		if query.RejectArtifacts && len(matches) > 0 {
-			result.RejectedCount++
-			continue
-		}
-		if err := enforceSampleLimit(endIndex-startIndex, len(query.Channels), query.MaxSamples); err != nil {
-			return EpochResult{}, err
-		}
-		signalResult, err := s.signals.QuerySignals(ctx, MultiSignalQuery{
-			StudyID: query.StudyID, ChannelIDs: query.Channels,
-			StartIndex: startIndex, EndIndex: endIndex,
-			Physical: query.Physical, References: query.References,
-			MaxSamples: query.MaxSamples,
-		})
-		if err != nil {
-			return EpochResult{}, err
-		}
-		channels := signalResult.Channels
-		if !result.complete(channels, query.Channels, startIndex, endIndex) {
-			continue
-		}
-		for _, channel := range channels {
+	plan := windowPlan{study: study, query: query, sampleRate: sampleRate, pre: pre, post: post, artifacts: artifacts}
+	result.RejectedCount, err = plan.visit(ctx, s.signals, events, &result.WindowCounts, func(window EpochWindow) error {
+		for _, channel := range window.ChannelResults {
 			result.TotalSamples += channel.SampleCount
 		}
 		if query.MaxSamples > 0 && result.TotalSamples > query.MaxSamples {
-			return EpochResult{}, &QueryLimitError{Requested: result.TotalSamples, Max: query.MaxSamples}
+			return &QueryLimitError{Requested: result.TotalSamples, Max: query.MaxSamples}
 		}
-		result.Epochs = append(result.Epochs, EpochWindow{
-			Event: event, StartUS: startUS, EndUS: endUS, StartIndex: startIndex, EndIndex: endIndex,
-			HasArtifact: len(matches) > 0, Artifacts: matches, ChannelResults: channels,
-		})
+		result.Epochs = append(result.Epochs, window)
+		return nil
+	})
+	if err != nil {
+		return EpochResult{}, err
 	}
 	result.Count = len(result.Epochs)
 	return result, nil
@@ -270,37 +243,17 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 		m2[channelID] = make([]float64, expectedSamples)
 	}
 
-	accepted, rejected := 0, 0
+	accepted := 0
 	stats := WindowCounts{CandidateCount: len(events)}
-	preUS, postUS := query.PreMS*1000, query.PostMS*1000
-	for _, event := range events {
-		startUS, endUS := event.Onset-preUS, event.Onset+postUS
-		startIndex, endIndex, ok := eventWindow(study, event.Onset, sampleRate, pre, post)
-		if !ok {
-			stats.BoundaryCount++
-			continue
-		}
-		if query.RejectArtifacts && len(artifacts.overlap(startUS, endUS, true)) > 0 {
-			rejected++
-			continue
-		}
-		signalResult, err := s.signals.QuerySignals(ctx, MultiSignalQuery{
-			StudyID: query.StudyID, ChannelIDs: query.Channels,
-			StartIndex: startIndex, EndIndex: endIndex,
-			Physical: query.Physical, References: query.References,
-			MaxSamples: query.MaxSamples,
-		})
-		if err != nil {
-			return ERPResult{}, err
-		}
-		channels := signalResult.Channels
-		if !stats.complete(channels, query.Channels, startIndex, endIndex) {
-			continue
-		}
-		for _, channel := range channels {
+	plan := windowPlan{study: study, sampleRate: sampleRate, pre: pre, post: post, artifacts: artifacts, query: EpochQuery{
+		StudyID: query.StudyID, Channels: query.Channels, References: query.References, Physical: query.Physical,
+		PreMS: query.PreMS, PostMS: query.PostMS, MaxSamples: query.MaxSamples, RejectArtifacts: query.RejectArtifacts,
+	}}
+	rejected, err := plan.visit(ctx, s.signals, events, &stats, func(window EpochWindow) error {
+		for _, channel := range window.ChannelResults {
 			values, err := ChannelSamplesAsFloat64(channel)
 			if err != nil {
-				return ERPResult{}, err
+				return err
 			}
 			ApplyBaseline(values, query.BaselineStartMS, query.BaselineEndMS, query.PreMS, sampleRate)
 			// Welford's update avoids cancellation when a small signal rides on a large offset.
@@ -315,6 +268,10 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 			meta[channel.ChannelID] = channel
 		}
 		accepted++
+		return nil
+	})
+	if err != nil {
+		return ERPResult{}, err
 	}
 
 	channels := make([]ERPChannel, 0, len(query.Channels))
@@ -403,33 +360,4 @@ func eventWindow(study *domain.StudyMetadata, onset int64, rate float64, pre, po
 		return 0, 0, false
 	}
 	return uint64(center) - uint64(pre), uint64(center) + uint64(post), true
-}
-
-func (counts *WindowCounts) complete(channels []domain.ChannelResult, ids []uint16, start, end uint64) bool {
-	if len(channels) != len(ids) {
-		counts.GapCount++
-		return false
-	}
-	for i, ch := range channels {
-		if ch.ChannelID != ids[i] || len(ch.Spans) > 1 || len(ch.Spans) == 1 && ch.Spans[0].Start != start {
-			counts.GapCount++
-			return false
-		}
-		if uint64(ch.SampleCount) != end-start {
-			counts.BoundaryCount++
-			return false
-		}
-		values, err := ChannelSamplesAsFloat64(ch)
-		if err != nil || len(values) != ch.SampleCount {
-			counts.InvalidCount++
-			return false
-		}
-		for _, v := range values {
-			if math.IsNaN(v) || math.IsInf(v, 0) {
-				counts.InvalidCount++
-				return false
-			}
-		}
-	}
-	return true
 }

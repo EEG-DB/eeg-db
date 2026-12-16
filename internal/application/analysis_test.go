@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -99,8 +100,7 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 		study:  study.Metadata(),
 		events: []domain.Event{{Onset: 1000}, {Onset: 2000}},
 		reads: [][]domain.ChannelResult{
-			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: domain.Float64Values([]float64{1, 3})}},
-			{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: domain.Float64Values([]float64{3, 5})}},
+			{{ChannelID: 1, SampleCount: 3, DataType: "float64", Samples: domain.Float64Values([]float64{1, 3, 5})}},
 		},
 	}
 	service := NewAnalysisService(operations, operations, operations, nil)
@@ -110,6 +110,7 @@ func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 2, epochs.Count)
+	require.Equal(t, 1, operations.readIdx)
 	assert.Equal(t, 4, epochs.TotalSamples)
 	assert.Equal(t, []uint16{1}, epochs.Channels)
 
@@ -195,8 +196,7 @@ func TestIncompleteEventCannotContributeToERP(t *testing.T) {
 func TestERPLargeOffset(t *testing.T) {
 	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000, DataType: domain.DataTypeFLOAT64}}}
 	ops := &analysisOperationsStub{study: study.Metadata(), events: []domain.Event{{Onset: 0}, {Onset: 1000}}, reads: [][]domain.ChannelResult{
-		{{ChannelID: 1, SampleCount: 1, DataType: "float64", Samples: domain.Float64Values([]float64{1e9})}},
-		{{ChannelID: 1, SampleCount: 1, DataType: "float64", Samples: domain.Float64Values([]float64{1e9 + 1})}},
+		{{ChannelID: 1, SampleCount: 2, DataType: "float64", Samples: domain.Float64Values([]float64{1e9, 1e9 + 1})}},
 	}}
 	result, err := NewAnalysisService(ops, ops, ops, nil).QueryERP(context.Background(), ERPQuery{StudyID: "s", PostMS: 1, Channels: []uint16{1}})
 	if err != nil {
@@ -217,4 +217,41 @@ func TestArtifactIndexNestedWindows(t *testing.T) {
 	require.Len(t, idx.overlap(10, 11, true), 1)
 	require.Empty(t, idx.overlap(31, 32, false))
 	require.Empty(t, idx.overlap(0, 1, true))
+}
+
+func TestMergedWindowsPreserveSparsePositions(t *testing.T) {
+	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000}}}
+	ops := &analysisOperationsStub{study: study.Metadata(), events: []domain.Event{{Onset: 0}, {Onset: 2000}, {Onset: 4000}, {Onset: 6000}},
+		reads: [][]domain.ChannelResult{{{ChannelID: 1, SampleCount: 7,
+			Spans:   []domain.IndexRange{{Start: 0, End: 2}, {Start: 3, End: 8}},
+			Samples: domain.Float64Values([]float64{1, 2, 4, 5, 6, math.NaN(), 8})}}},
+	}
+	svc := NewAnalysisService(ops, ops, ops, nil)
+	epochs, err := svc.QueryEpochs(context.Background(), EpochQuery{StudyID: "s", PostMS: 2})
+	require.NoError(t, err)
+	require.Equal(t, 1, ops.readIdx)
+	require.Equal(t, 1, epochs.GapCount)
+	require.Equal(t, 1, epochs.InvalidCount)
+	require.Len(t, epochs.Epochs, 2)
+	ch := epochs.Epochs[1].ChannelResults[0]
+	require.Equal(t, []float64{5, 6}, ch.Samples.Float64)
+	require.Equal(t, []domain.IndexRange{{Start: 4, End: 6}}, ch.Spans)
+}
+
+func TestERPBatchBoundAndBaselineIsolation(t *testing.T) {
+	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000}}}
+	input := []float64{2, 4, 10}
+	ops := &analysisOperationsStub{study: study.Metadata(), events: []domain.Event{{Onset: 0}, {Onset: 1000}, {Onset: 2000}},
+		reads: [][]domain.ChannelResult{
+			{{ChannelID: 1, SampleCount: 3, Samples: domain.Float64Values(input)}},
+			{{ChannelID: 1, SampleCount: 2, Samples: domain.Float64Values([]float64{10, 20})}},
+		},
+	}
+	lo, hi := int64(0), int64(1)
+	result, err := NewAnalysisService(ops, ops, ops, nil).QueryERP(context.Background(), ERPQuery{StudyID: "s", PostMS: 2, MaxSamples: 3, BaselineStartMS: &lo, BaselineEndMS: &hi})
+	require.NoError(t, err)
+	require.Equal(t, 2, ops.readIdx)
+	require.Equal(t, 3, result.Count)
+	require.Equal(t, []float64{0, 6}, result.Channels[0].Mean)
+	require.Equal(t, []float64{2, 4, 10}, input)
 }
