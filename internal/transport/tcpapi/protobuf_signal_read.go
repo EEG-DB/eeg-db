@@ -39,6 +39,9 @@ func (s *protobufSession) handleProtobufReadBatch(ctx context.Context, conn net.
 }
 
 func (s *protobufSession) handleProtobufReadCompressedBatch(ctx context.Context, conn net.Conn, request *protocolv1.ReadCompressedBatchRequest) (*protocolv1.Envelope, error) {
+	if request.GetPayloadVersion() != eegcodec.PayloadVersion {
+		return nil, invalidProtobufRequest("unsupported codec payload version %d (expected %d)", request.GetPayloadVersion(), eegcodec.PayloadVersion)
+	}
 	channelID, endIndex, err := validateProtobufRead(request.GetStudyId(), request.GetChannelId(), request.GetStartIndex(), request.GetSampleCount())
 	if err != nil {
 		return nil, err
@@ -64,7 +67,7 @@ func (s *protobufSession) handleProtobufReadCompressedBatch(ctx context.Context,
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_ReadCompressedBatchResponse{
 		ReadCompressedBatchResponse: &protocolv1.ReadCompressedBatchResponse{
 			StudyId: request.GetStudyId(), ChannelId: uint32(channelID), DataType: request.GetDataType(),
-			StartIndex: request.GetStartIndex(), SampleCount: count, Spans: protoSpans(batch.Spans), NextIndex: endIndex, Done: done, CompressionAlgorithm: uint32(algorithm), CompressedData: compressed,
+			StartIndex: request.GetStartIndex(), SampleCount: count, Spans: protoSpans(batch.Spans), NextIndex: endIndex, Done: done, CompressionAlgorithm: uint32(algorithm), CompressedData: compressed, PayloadVersion: eegcodec.PayloadVersion,
 		},
 	}}, nil
 }

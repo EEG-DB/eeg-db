@@ -307,6 +307,8 @@ message ReadCompressedBatchRequest {
   BlockCodec block_codec = 6;
   bool indexed = 7;
   optional uint64 end_index_exclusive = 8;
+  // Required for compressed reads. Zero means no format was advertised.
+  uint32 payload_version = 9;
 }
 
 message ReadCompressedBatchResponse {
@@ -321,6 +323,7 @@ message ReadCompressedBatchResponse {
   // End of the scanned interval, even if the page was empty.
   uint64 next_index = 9;
   bool done = 10;
+  uint32 payload_version = 11;
 }
 
 message QueryChannelRequest {

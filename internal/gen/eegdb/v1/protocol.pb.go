@@ -2880,8 +2880,10 @@ type ReadCompressedBatchRequest struct {
 	BlockCodec        BlockCodec             `protobuf:"varint,6,opt,name=block_codec,json=blockCodec,proto3,enum=eegdb.v1.BlockCodec" json:"block_codec,omitempty"`
 	Indexed           bool                   `protobuf:"varint,7,opt,name=indexed,proto3" json:"indexed,omitempty"`
 	EndIndexExclusive *uint64                `protobuf:"varint,8,opt,name=end_index_exclusive,json=endIndexExclusive,proto3,oneof" json:"end_index_exclusive,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Required for compressed reads. Zero means no format was advertised.
+	PayloadVersion uint32 `protobuf:"varint,9,opt,name=payload_version,json=payloadVersion,proto3" json:"payload_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReadCompressedBatchRequest) Reset() {
@@ -2970,6 +2972,13 @@ func (x *ReadCompressedBatchRequest) GetEndIndexExclusive() uint64 {
 	return 0
 }
 
+func (x *ReadCompressedBatchRequest) GetPayloadVersion() uint32 {
+	if x != nil {
+		return x.PayloadVersion
+	}
+	return 0
+}
+
 type ReadCompressedBatchResponse struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	StudyId              string                 `protobuf:"bytes,1,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
@@ -2981,10 +2990,11 @@ type ReadCompressedBatchResponse struct {
 	CompressedData       []byte                 `protobuf:"bytes,7,opt,name=compressed_data,json=compressedData,proto3" json:"compressed_data,omitempty"`
 	Spans                []*SampleSpan          `protobuf:"bytes,8,rep,name=spans,proto3" json:"spans,omitempty"`
 	// End of the scanned interval, even if the page was empty.
-	NextIndex     uint64 `protobuf:"varint,9,opt,name=next_index,json=nextIndex,proto3" json:"next_index,omitempty"`
-	Done          bool   `protobuf:"varint,10,opt,name=done,proto3" json:"done,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NextIndex      uint64 `protobuf:"varint,9,opt,name=next_index,json=nextIndex,proto3" json:"next_index,omitempty"`
+	Done           bool   `protobuf:"varint,10,opt,name=done,proto3" json:"done,omitempty"`
+	PayloadVersion uint32 `protobuf:"varint,11,opt,name=payload_version,json=payloadVersion,proto3" json:"payload_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReadCompressedBatchResponse) Reset() {
@@ -3085,6 +3095,13 @@ func (x *ReadCompressedBatchResponse) GetDone() bool {
 		return x.Done
 	}
 	return false
+}
+
+func (x *ReadCompressedBatchResponse) GetPayloadVersion() uint32 {
+	if x != nil {
+		return x.PayloadVersion
+	}
+	return 0
 }
 
 type QueryChannelRequest struct {
@@ -4342,7 +4359,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x05spans\x18\a \x03(\v2\x14.eegdb.v1.SampleSpanR\x05spans\x12\x1d\n" +
 	"\n" +
 	"next_index\x18\b \x01(\x04R\tnextIndex\x12\x12\n" +
-	"\x04done\x18\t \x01(\bR\x04done\"\xe9\x02\n" +
+	"\x04done\x18\t \x01(\bR\x04done\"\x92\x03\n" +
 	"\x1aReadCompressedBatchRequest\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x1d\n" +
 	"\n" +
@@ -4354,8 +4371,9 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\vblock_codec\x18\x06 \x01(\x0e2\x14.eegdb.v1.BlockCodecR\n" +
 	"blockCodec\x12\x18\n" +
 	"\aindexed\x18\a \x01(\bR\aindexed\x123\n" +
-	"\x13end_index_exclusive\x18\b \x01(\x04H\x00R\x11endIndexExclusive\x88\x01\x01B\x16\n" +
-	"\x14_end_index_exclusive\"\x89\x03\n" +
+	"\x13end_index_exclusive\x18\b \x01(\x04H\x00R\x11endIndexExclusive\x88\x01\x01\x12'\n" +
+	"\x0fpayload_version\x18\t \x01(\rR\x0epayloadVersionB\x16\n" +
+	"\x14_end_index_exclusive\"\xb2\x03\n" +
 	"\x1bReadCompressedBatchResponse\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x1d\n" +
 	"\n" +
@@ -4370,7 +4388,8 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\n" +
 	"next_index\x18\t \x01(\x04R\tnextIndex\x12\x12\n" +
 	"\x04done\x18\n" +
-	" \x01(\bR\x04done\"\xea\x03\n" +
+	" \x01(\bR\x04done\x12'\n" +
+	"\x0fpayload_version\x18\v \x01(\rR\x0epayloadVersion\"\xea\x03\n" +
 	"\x13QueryChannelRequest\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x1d\n" +
 	"\n" +

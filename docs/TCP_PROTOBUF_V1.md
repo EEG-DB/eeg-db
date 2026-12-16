@@ -197,6 +197,10 @@ For a consistent download, request coverage before reading samples and events. U
 
 ### ReadCompressedBatch
 
+压缩请求和响应都必须携带 payload_version（当前为 1）。客户端在下载前检查本地库 EEGDBCodecPayloadVersion，服务端在读取样本前拒绝缺失或不匹配的版本。此字段独立于 TCP 协议和 C ABI 版本。
+
+Both request and response require payload_version (currently 1). Check EEGDBCodecPayloadVersion before downloading. The server rejects missing or mismatched versions before reading samples. This version is independent of the TCP protocol and C ABI.
+
 服务端先读取请求窗口，再使用请求的 `BlockCodec` 重编码并返回实际 `sample_count`、`compression_algorithm` 和 `compressed_data`。
 
 The service needs to read the request window first, then use the requested `BlockCodec` recoding and return the actual `sample_count`, `compression_algorithm` and `compressed_data`.
