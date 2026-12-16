@@ -191,3 +191,19 @@ func TestIncompleteEventCannotContributeToERP(t *testing.T) {
 	require.Equal(t, 10.0, ep.SampleRate)
 	require.Equal(t, 1, ep.PreSamples)
 }
+
+func TestERPLargeOffset(t *testing.T) {
+	study := &domain.Study{Channels: []domain.ChannelDef{{ChannelID: 1, SampleRate: 1000, DataType: domain.DataTypeFLOAT64}}}
+	ops := &analysisOperationsStub{study: study.Metadata(), events: []domain.Event{{Onset: 0}, {Onset: 1000}}, reads: [][]domain.ChannelResult{
+		{{ChannelID: 1, SampleCount: 1, DataType: "float64", Samples: domain.Float64Values([]float64{1e9})}},
+		{{ChannelID: 1, SampleCount: 1, DataType: "float64", Samples: domain.Float64Values([]float64{1e9 + 1})}},
+	}}
+	result, err := NewAnalysisService(ops, ops, ops, nil).QueryERP(context.Background(), ERPQuery{StudyID: "s", PostMS: 1, Channels: []uint16{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	require.Equal(t, []float64{1e9 + 0.5}, result.Channels[0].Mean)
+	require.Len(t, result.Channels, 1)
+	require.InDelta(t, 0.7071067811865476, result.Channels[0].Std[0], 1e-12)
+	require.InDelta(t, 0.5, result.Channels[0].SEM[0], 1e-12)
+}

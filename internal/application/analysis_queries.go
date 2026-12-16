@@ -255,13 +255,13 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 		return ERPResult{}, err
 	}
 
-	sums := make(map[uint16][]float64, len(query.Channels))
-	sumSquares := make(map[uint16][]float64, len(query.Channels))
+	means := make(map[uint16][]float64, len(query.Channels))
+	m2 := make(map[uint16][]float64, len(query.Channels))
 	counts := make(map[uint16]int, len(query.Channels))
 	meta := make(map[uint16]domain.ChannelResult, len(query.Channels))
 	for _, channelID := range query.Channels {
-		sums[channelID] = make([]float64, expectedSamples)
-		sumSquares[channelID] = make([]float64, expectedSamples)
+		means[channelID] = make([]float64, expectedSamples)
+		m2[channelID] = make([]float64, expectedSamples)
 	}
 
 	accepted, rejected := 0, 0
@@ -297,11 +297,15 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 				return ERPResult{}, err
 			}
 			ApplyBaseline(values, query.BaselineStartMS, query.BaselineEndMS, query.PreMS, sampleRate)
-			for i, value := range values {
-				sums[channel.ChannelID][i] += value
-				sumSquares[channel.ChannelID][i] += value * value
-			}
+			// Welford's update avoids cancellation when a small signal rides on a large offset.
 			counts[channel.ChannelID]++
+			n := float64(counts[channel.ChannelID])
+			mean, moment := means[channel.ChannelID], m2[channel.ChannelID]
+			for i, value := range values {
+				delta := value - mean[i]
+				mean[i] += delta / n
+				moment[i] += delta * (value - mean[i])
+			}
 			meta[channel.ChannelID] = channel
 		}
 		accepted++
@@ -309,26 +313,18 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 
 	channels := make([]ERPChannel, 0, len(query.Channels))
 	for _, channelID := range query.Channels {
-		mean := sums[channelID]
+		mean := means[channelID]
 		if accepted == 0 {
 			mean = mean[:0]
 		}
 		std := make([]float64, len(mean))
 		sem := make([]float64, len(mean))
 		count := counts[channelID]
-		if count > 0 {
-			for i := range mean {
-				mean[i] /= float64(count)
-				if count > 1 {
-					variance := (sumSquares[channelID][i] - float64(count)*mean[i]*mean[i]) / float64(count-1)
-					if variance < 0 && variance > -1e-9 {
-						variance = 0
-					}
-					if variance > 0 {
-						std[i] = math.Sqrt(variance)
-						sem[i] = std[i] / math.Sqrt(float64(count))
-					}
-				}
+		if count > 1 {
+			rootN := math.Sqrt(float64(count))
+			for i, moment := range m2[channelID] {
+				std[i] = math.Sqrt(moment / float64(count-1))
+				sem[i] = std[i] / rootN
 			}
 		}
 		channelMeta := meta[channelID]
