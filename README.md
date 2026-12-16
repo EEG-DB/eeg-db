@@ -6,6 +6,12 @@
 
 This repository provides the EEG/MEG database server, command-line tools, HTTP/TCP interfaces, multi-database management, authentication, and background jobs. Sample persistence uses the versioned Go module `github.com/eegdb/eegdb-storage` through its public API. This project is available under [PolyForm Noncommercial 1.0.0](LICENSE) or a separate [Commercial License](COMMERCIAL_LICENSE.md).
 
+## 科研数据服务 / Research data services
+
+服务端 HTTP 接口支持[人员登记和复核](docs/PEOPLE.md)、[独立标注、多人盲标和共识发布](docs/ANNOTATIONS.md)、[文件与波形查重](docs/DUPLICATES.md)、[按人员划分和冻结数据集](docs/DATASETS.md)以及[跨记录窗口读取](docs/windows.md)。管理人员先登记已核验的人员编号。数据集可选择精确的已发布标注版本，也可只冻结波形。
+
+The HTTP API supports administrator-reviewed identity links, independent annotation revisions, blinded review, duplicate checks, subject-level dataset splits, and batched reads. An explicit snapshot ID reads frozen signals even if the live study changes.
+
 <a id="快速开始"></a>
 
 ## 快速开始 / Quick start
@@ -93,7 +99,10 @@ cmd/eegdb（CLI、进程生命周期）
 ```text
 <data_dir>/
   accounts/meta.db              全局账户、授权、会话
+  platform/platform.db          人员映射、标注、审核任务和数据集清单
+  platform/signals/             已冻结的信号副本，同库版本间复用
   databases/<name>/             每个数据库独立目录
+    platform.id                 区分同名数据库的不同实例
     meta/meta.db                Study、通道、事件和文件目录
     wal/                        采样写入日志
     sstables/                   不可变 .edb 段文件
