@@ -19,6 +19,7 @@ func (s *HTTPServer) registerAnnotationRoutes(mux *http.ServeMux) {
 	if s.platformDB == nil {
 		return
 	}
+	s.registerReviewRoutes(mux)
 	const sets = annotationRoot + "annotation-sets"
 	s.annotationRoute(mux, "POST "+sets, auth.PermissionWrite, "create_annotation_set", http.StatusCreated, createAnnotationSet)
 	s.annotationRoute(mux, "GET "+sets, auth.PermissionRead, "list_annotation_versions", http.StatusOK, annotationHistory)
@@ -50,7 +51,14 @@ func (s *HTTPServer) annotationRoute(mux *http.ServeMux, pattern string, permiss
 			writeServiceError(w, err)
 			return
 		}
-		scope.auditRequest(r, action, studyID, map[string]interface{}{"set_id": r.PathValue("setID"), "task_id": r.PathValue("taskID")})
+		detail := map[string]interface{}{"set_id": r.PathValue("setID"), "task_id": r.PathValue("taskID")}
+		switch record := result.(type) {
+		case platform.AnnotationVersion:
+			detail["set_id"], detail["revision"] = record.SetID, record.Revision
+		case platform.ReviewTask:
+			detail["task_id"] = record.ID
+		}
+		scope.auditRequest(r, action, studyID, detail)
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, status, result)
 	}))

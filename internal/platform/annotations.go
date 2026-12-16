@@ -50,7 +50,10 @@ func InitAnnotations(db *sql.DB) error {
         labels TEXT NOT NULL CHECK(json_type(labels)='array'),
         PRIMARY KEY(database_id, study_id, set_id, revision)
     )`)
-	return err
+	if err != nil {
+		return err
+	}
+	return initReview(db)
 }
 
 func (a AnnotationStore) encodeLabels(labels []Label) (json.RawMessage, error) {
@@ -128,6 +131,7 @@ func (a AnnotationStore) Revise(ctx context.Context, id string, base int64, labe
 	row := a.DB.QueryRowContext(ctx, `INSERT INTO annotation_versions(database_id,study_id,set_id,revision,name,owner,created_at,labels)
         SELECT database_id, study_id, set_id, revision+1, name, owner, ?, ?
         FROM annotation_versions WHERE database_id=? AND study_id=? AND set_id=? AND owner=? AND revision=?
+        AND NOT EXISTS (SELECT 1 FROM annotation_tasks t WHERE t.published_set=annotation_versions.set_id)
         ON CONFLICT(database_id,study_id,set_id,revision) DO NOTHING
         RETURNING `+annotationFields+`, labels`,
 		time.Now().UTC().Format(time.RFC3339Nano), string(raw), a.Database, a.StudyID, id, a.Actor, base)
