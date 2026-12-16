@@ -61,6 +61,34 @@ definitions:
     x-enum-varnames:
     - AdminJobTypeCheck
     - AdminJobTypeQualityScan
+  application.DuplicateGroup:
+    properties:
+      sha256:
+        type: string
+      study_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  application.DuplicateReport:
+    properties:
+      file_duplicates:
+        items:
+          $ref: '#/definitions/application.DuplicateGroup'
+        type: array
+      fingerprint_version:
+        type: string
+      fingerprints:
+        items:
+          $ref: '#/definitions/application.StudyFingerprint'
+        type: array
+      mode:
+        type: string
+      signal_duplicates:
+        items:
+          $ref: '#/definitions/application.DuplicateGroup'
+        type: array
+    type: object
   application.ERPChannel:
     properties:
       channel_id:
@@ -233,6 +261,40 @@ definitions:
           $ref: '#/definitions/domain.IndexRange'
         type: array
       unit:
+        type: string
+    type: object
+  application.SignalWindow:
+    properties:
+      channels:
+        items:
+          type: integer
+        type: array
+      end_us:
+        type: integer
+      idx_end:
+        type: integer
+      idx_start:
+        type: integer
+      physical:
+        type: boolean
+      references:
+        items:
+          type: integer
+        type: array
+      start_us:
+        type: integer
+      study_id:
+        type: string
+    type: object
+  application.StudyFingerprint:
+    properties:
+      samples:
+        type: integer
+      signal_sha256:
+        type: string
+      source_sha256:
+        type: string
+      study_id:
         type: string
     type: object
   domain.AcquisitionMetadata:
@@ -665,12 +727,228 @@ definitions:
         example: 100
         type: integer
     type: object
+  httpapi.annotationLabel:
+    properties:
+      attributes:
+        additionalProperties:
+          type: string
+        type: object
+      channel_id:
+        type: integer
+      confidence:
+        maximum: 1
+        minimum: 0
+        type: number
+      end_us:
+        example: 1200000
+        minimum: 0
+        type: integer
+      label:
+        example: stimulus
+        type: string
+      label_id:
+        type: string
+      start_us:
+        example: 1000000
+        minimum: 0
+        type: integer
+    required:
+    - end_us
+    - label
+    - start_us
+    type: object
+  httpapi.annotationSubmission:
+    properties:
+      annotator:
+        type: string
+      labels:
+        items:
+          $ref: '#/definitions/httpapi.annotationLabel'
+        type: array
+      submitted_at:
+        type: string
+    type: object
+  httpapi.annotationTask:
+    properties:
+      consensus:
+        items:
+          $ref: '#/definitions/httpapi.annotationLabel'
+        type: array
+      created_at:
+        type: string
+      name:
+        type: string
+      note:
+        type: string
+      reviewed_at:
+        type: string
+      reviewer:
+        type: string
+      revision:
+        type: integer
+      set_id:
+        type: string
+      status:
+        enum:
+        - collecting
+        - ready
+        - reviewed
+        - published
+        type: string
+      submissions:
+        items:
+          $ref: '#/definitions/httpapi.annotationSubmission'
+        type: array
+      task_id:
+        type: string
+    type: object
+  httpapi.annotationTasks:
+    properties:
+      tasks:
+        items:
+          $ref: '#/definitions/httpapi.annotationTask'
+        type: array
+    type: object
+  httpapi.annotationVersion:
+    properties:
+      created_at:
+        type: string
+      labels:
+        items:
+          $ref: '#/definitions/httpapi.annotationLabel'
+        type: array
+      name:
+        type: string
+      owner:
+        type: string
+      published_at:
+        type: string
+      revision:
+        type: integer
+      set_id:
+        type: string
+    type: object
+  httpapi.annotationVersions:
+    properties:
+      versions:
+        items:
+          $ref: '#/definitions/httpapi.annotationVersion'
+        type: array
+    type: object
+  httpapi.createSetRequest:
+    properties:
+      labels:
+        items:
+          $ref: '#/definitions/httpapi.annotationLabel'
+        type: array
+      name:
+        type: string
+    required:
+    - labels
+    - name
+    type: object
+  httpapi.createTaskRequest:
+    properties:
+      annotators:
+        example:
+        - annotator-a
+        - annotator-b
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+    required:
+    - annotators
+    - name
+    type: object
+  httpapi.datasetManifest:
+    properties:
+      created:
+        type: string
+      fingerprint_version:
+        type: string
+      members:
+        items:
+          $ref: '#/definitions/httpapi.datasetMember'
+        type: array
+      name:
+        type: string
+      seed:
+        type: integer
+      snapshot_id:
+        type: string
+      version:
+        type: string
+      weights:
+        items:
+          type: integer
+        type: array
+    type: object
+  httpapi.datasetMember:
+    properties:
+      channels:
+        items:
+          $ref: '#/definitions/platform.FrozenChannel'
+        type: array
+      labels:
+        items:
+          $ref: '#/definitions/httpapi.annotationLabel'
+        type: array
+      revision:
+        type: integer
+      set_id:
+        type: string
+      signal_sha256:
+        type: string
+      source_sha256:
+        type: string
+      split:
+        type: string
+      study_id:
+        type: string
+      subject_id:
+        type: string
+    type: object
+  httpapi.duplicateCheckRequest:
+    properties:
+      mode:
+        default: both
+        enum:
+        - file
+        - signal
+        - both
+        type: string
+      study_ids:
+        example:
+        - study-a
+        - study-b
+        items:
+          type: string
+        type: array
+    required:
+    - study_ids
+    type: object
   httpapi.eventsWriteRequest:
     properties:
       events:
         items:
           $ref: '#/definitions/domain.Event'
         type: array
+    type: object
+  httpapi.linkPersonRequest:
+    properties:
+      identifier:
+        type: string
+      issuer:
+        example: site-A
+        type: string
+      match_hint:
+        type: string
+      use_patient_id:
+        type: boolean
+    required:
+    - issuer
     type: object
   httpapi.loggingSettingsRequest:
     properties:
@@ -696,6 +974,90 @@ definitions:
       slow_threshold_ms:
         type: integer
     type: object
+  httpapi.mergeResult:
+    properties:
+      merge_id:
+        type: string
+    type: object
+  httpapi.personDecision:
+    properties:
+      other_id:
+        type: string
+      person_id:
+        type: string
+      reason:
+        type: string
+    required:
+    - other_id
+    - person_id
+    - reason
+    type: object
+  httpapi.publishSetRequest:
+    properties:
+      revision:
+        minimum: 1
+        type: integer
+    required:
+    - revision
+    type: object
+  httpapi.reviewTaskRequest:
+    properties:
+      labels:
+        items:
+          $ref: '#/definitions/httpapi.annotationLabel'
+        type: array
+      note:
+        type: string
+    required:
+    - labels
+    - note
+    type: object
+  httpapi.reviseSetRequest:
+    properties:
+      base_revision:
+        minimum: 1
+        type: integer
+      labels:
+        items:
+          $ref: '#/definitions/httpapi.annotationLabel'
+        type: array
+    required:
+    - base_revision
+    - labels
+    type: object
+  httpapi.submitTaskRequest:
+    properties:
+      labels:
+        items:
+          $ref: '#/definitions/httpapi.annotationLabel'
+        type: array
+    required:
+    - labels
+    type: object
+  httpapi.undoResult:
+    properties:
+      undone:
+        type: string
+    type: object
+  httpapi.unlinkPersonRequest:
+    properties:
+      person_id:
+        type: string
+      reason:
+        type: string
+    required:
+    - person_id
+    - reason
+    type: object
+  httpapi.windowsRequest:
+    properties:
+      snapshot_id:
+        type: string
+      windows:
+        items:
+          $ref: '#/definitions/application.SignalWindow'
+        type: array
+    type: object
   maintenance.CheckIssue:
     properties:
       file_path:
@@ -703,6 +1065,145 @@ definitions:
       message:
         type: string
       severity:
+        type: string
+      study_id:
+        type: string
+    type: object
+  platform.DatasetRequest:
+    properties:
+      members:
+        items:
+          $ref: '#/definitions/platform.Selection'
+        type: array
+      name:
+        type: string
+      seed:
+        type: integer
+      version:
+        type: string
+      weights:
+        description: Relative weights for train, validation, test (in that order).
+        items:
+          type: integer
+        type: array
+    type: object
+  platform.DatasetSummary:
+    properties:
+      created:
+        type: string
+      name:
+        type: string
+      snapshot_id:
+        type: string
+      version:
+        type: string
+    type: object
+  platform.FrozenChannel:
+    properties:
+      channel_id:
+        description: 2 bytes
+        type: integer
+      data_type:
+        description: 1 byte
+        type: integer
+      digital_max:
+        description: 4 bytes
+        type: integer
+      digital_min:
+        description: 4 bytes
+        type: integer
+      end_index_exclusive:
+        type: integer
+      label:
+        description: 16 bytes
+        type: string
+      offset:
+        description: 8 bytes
+        type: number
+      physical_max:
+        description: 8 bytes
+        type: number
+      physical_min:
+        description: 8 bytes
+        type: number
+      prefilter:
+        description: 80 bytes
+        type: string
+      sample_rate:
+        description: Hz
+        type: number
+      samples_per_record:
+        description: EDF samples per data record
+        type: integer
+      scale_factor:
+        description: 8 bytes
+        type: number
+      transducer:
+        description: 80 bytes
+        type: string
+      type:
+        description: 16 bytes
+        type: string
+      unit:
+        description: 8 bytes
+        type: string
+    type: object
+  platform.LeakageReport:
+    properties:
+      assignment_changed:
+        items:
+          type: string
+        type: array
+      clear:
+        type: boolean
+      overlap:
+        items:
+          items:
+            type: string
+          type: array
+        type: array
+      unresolved:
+        items:
+          type: string
+        type: array
+    type: object
+  platform.Merge:
+    properties:
+      created:
+        type: string
+      merge_id:
+        type: string
+      operator:
+        type: string
+      other_id:
+        type: string
+      person_id:
+        type: string
+      reason:
+        type: string
+      undone:
+        type: string
+      undone_by:
+        type: string
+    type: object
+  platform.PersonLink:
+    properties:
+      candidates:
+        items:
+          type: string
+        type: array
+      person_id:
+        type: string
+      state:
+        type: string
+      study_id:
+        type: string
+    type: object
+  platform.Selection:
+    properties:
+      revision:
+        type: integer
+      set_id:
         type: string
       study_id:
         type: string
@@ -1192,6 +1693,565 @@ paths:
       summary: Get an admin job
       tags:
       - admin
+  /api/v1/databases/{databaseID}/datasets:
+    get:
+      description: Returns snapshots from this database in reverse publication order.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/platform.DatasetSummary'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List frozen dataset versions
+      tags:
+      - datasets
+    post:
+      consumes:
+      - application/json
+      description: Requires write access and resolved person assignments. Specify
+        both set_id and revision for published labels. Relative train, validation
+        and test weights default to 80, 10 and 10. Duplicate files or signals return
+        409.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Dataset name, version, members and split options
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/platform.DatasetRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.datasetManifest'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Freeze a dataset version and its subject splits
+      tags:
+      - datasets
+  /api/v1/databases/{databaseID}/datasets/{snapshotID}:
+    get:
+      description: Returns splits, channel definitions, fingerprints and pinned labels.
+        Pass snapshot_id to the windows endpoint to read the archived samples.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Snapshot ID
+        in: path
+        name: snapshotID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.datasetManifest'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Read a frozen dataset manifest
+      tags:
+      - datasets
+  /api/v1/databases/{databaseID}/datasets/{snapshotID}/check:
+    get:
+      description: Reports unresolved assignments, changes and cross-split overlaps
+        without modifying the dataset.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Snapshot ID
+        in: path
+        name: snapshotID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/platform.LeakageReport'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Check a frozen split against current person assignments
+      tags:
+      - datasets
+  /api/v1/databases/{databaseID}/duplicates/check:
+    post:
+      consumes:
+      - application/json
+      description: Requires read permission. File mode checks declared source digests.
+        Signal mode hashes calibrated channel definitions, indexed gaps and digital
+        samples. Empty signals are excluded from duplicate groups.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: One to 32 distinct study IDs and comparison mode
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.duplicateCheckRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/application.DuplicateReport'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Compare source files and exact signal recordings
+      tags:
+      - duplicates
+  /api/v1/databases/{databaseID}/persons/{personID}/history:
+    get:
+      description: Database administrators can inspect the operator, reason and undo
+        history.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Person ID
+        in: path
+        name: personID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/platform.Merge'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List merge decisions involving a person
+      tags:
+      - people
+  /api/v1/databases/{databaseID}/persons/{personID}/studies:
+    get:
+      description: Database administrators see assignments in the selected database,
+        including active merges.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Person ID
+        in: path
+        name: personID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              type: string
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List study IDs linked to a person
+      tags:
+      - people
+  /api/v1/databases/{databaseID}/persons/distinct:
+    post:
+      consumes:
+      - application/json
+      description: Database administrators can dismiss an incorrect candidate match.
+        The returned merge_id is empty.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Person IDs and reason for separating them
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.personDecision'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.mergeResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Mark two person records as distinct
+      tags:
+      - people
+  /api/v1/databases/{databaseID}/persons/merge:
+    post:
+      consumes:
+      - application/json
+      description: Database administrators retain person_id and merge other_id into
+        it. Save the returned merge_id for undo.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Person IDs and reason for the merge
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.personDecision'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.mergeResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Merge two reviewed person records
+      tags:
+      - people
+  /api/v1/databases/{databaseID}/persons/merges/{mergeID}/undo:
+    post:
+      description: Database administrators can restore the original assignments.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Merge ID
+        in: path
+        name: mergeID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.undoResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Undo an active merge
+      tags:
+      - people
   /api/v1/databases/{databaseID}/stats:
     get:
       consumes:
@@ -1396,6 +2456,719 @@ paths:
       summary: Update a study
       tags:
       - studies
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-sets:
+    get:
+      description: Returns revision metadata without labels. Readers can see published
+        revisions and their own drafts.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Limit results to one annotation set
+        in: query
+        name: set_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.annotationVersions'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List visible annotation revisions
+      tags:
+      - annotations
+    post:
+      consumes:
+      - application/json
+      description: Writers supply labels in microseconds relative to recording start.
+        Equal endpoints mark a point. Omit channel_id for a study-wide label.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Set name and complete label array
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.createSetRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.annotationVersion'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Create a private annotation set
+      tags:
+      - annotations
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-sets/{setID}:
+    get:
+      description: Omit revision to read the latest visible version. Only the owner
+        can read drafts.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation set ID
+        in: path
+        name: setID
+        required: true
+        type: string
+      - description: Exact positive revision
+        in: query
+        minimum: 1
+        name: revision
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.annotationVersion'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Read an annotation revision
+      tags:
+      - annotations
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-sets/{setID}/publish:
+    post:
+      consumes:
+      - application/json
+      description: Only the owner may publish the latest unpublished revision.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation set ID
+        in: path
+        name: setID
+        required: true
+        type: string
+      - description: Exact revision to publish
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.publishSetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.annotationVersion'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Publish a specific annotation revision
+      tags:
+      - annotations
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-sets/{setID}/revisions:
+    post:
+      consumes:
+      - application/json
+      description: The owner supplies all labels and the current base_revision. A
+        stale base returns 409.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation set ID
+        in: path
+        name: setID
+        required: true
+        type: string
+      - description: Current revision and full replacement label array
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.reviseSetRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.annotationVersion'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Save a new private revision
+      tags:
+      - annotations
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-tasks:
+    get:
+      description: Includes tasks where the caller is the reviewer or an annotator.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.annotationTasks'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List annotation tasks assigned to the caller
+      tags:
+      - annotation tasks
+    post:
+      consumes:
+      - application/json
+      description: The creator reviews the task. Assign at least two other distinct
+        accounts with write access to this database.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Task name and annotator usernames
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.createTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.annotationTask'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Assign a blinded annotation task
+      tags:
+      - annotation tasks
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-tasks/{taskID}:
+    get:
+      description: Annotators see only their own work. The reviewer can inspect labels
+        after all annotators have submitted.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation task ID
+        in: path
+        name: taskID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.annotationTask'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Read task status and visible submissions
+      tags:
+      - annotation tasks
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-tasks/{taskID}/publish:
+    post:
+      description: Only the reviewer can publish. Individual submissions stay private.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation task ID
+        in: path
+        name: taskID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.annotationVersion'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Publish the reviewed consensus as an annotation set
+      tags:
+      - annotation tasks
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-tasks/{taskID}/review:
+    post:
+      consumes:
+      - application/json
+      description: After all submissions arrive, the task creator records a note and
+        the agreed labels. An empty array records no matching intervals.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation task ID
+        in: path
+        name: taskID
+        required: true
+        type: string
+      - description: Review note and consensus labels
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.reviewTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.annotationTask'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Record the reviewer decision
+      tags:
+      - annotation tasks
+  /api/v1/databases/{databaseID}/studies/{studyID}/annotation-tasks/{taskID}/submit:
+    post:
+      consumes:
+      - application/json
+      description: Each assigned annotator can submit one label array.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Annotation task ID
+        in: path
+        name: taskID
+        required: true
+        type: string
+      - description: Labels in recording-relative microseconds
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.submitTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.annotationSubmission'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Submit labels for an assigned task
+      tags:
+      - annotation tasks
   /api/v1/databases/{databaseID}/studies/{studyID}/batch:
     post:
       consumes:
@@ -2010,6 +3783,180 @@ paths:
       summary: Flush memtable
       tags:
       - studies
+  /api/v1/databases/{databaseID}/studies/{studyID}/person:
+    get:
+      description: Database administrators can inspect unresolved candidates without
+        retrieving the original identifier.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/platform.PersonLink'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Get the current person assignment for a study
+      tags:
+      - people
+    post:
+      consumes:
+      - application/json
+      description: Database administrators supply an issuer and either an identifier
+        or use_patient_id=true. A match hint can flag candidates for review.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Identifier source and optional matching hint
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.linkPersonRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/platform.PersonLink'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Link a study to a verified identifier
+      tags:
+      - people
+  /api/v1/databases/{databaseID}/studies/{studyID}/person/unlink:
+    post:
+      consumes:
+      - application/json
+      description: Database administrators must supply the current person ID and a
+        reason.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: Study ID
+        in: path
+        name: studyID
+        required: true
+        type: string
+      - description: Current assignment and correction reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.unlinkPersonRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/platform.PersonLink'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Remove an incorrect study assignment
+      tags:
+      - people
   /api/v1/databases/{databaseID}/studies/{studyID}/psd:
     get:
       description: Compute Welch PSD and EEG band-power summaries for one or more
@@ -2498,6 +4445,65 @@ paths:
       summary: Search studies
       tags:
       - studies
+  /api/v1/databases/{databaseID}/windows:
+    post:
+      consumes:
+      - application/json
+      description: Supply half-open sample indices or recording-relative microseconds.
+        Optional snapshot_id selects one frozen dataset for the entire batch.
+      parameters:
+      - description: Database ID
+        in: path
+        name: databaseID
+        required: true
+        type: string
+      - description: One to 256 windows
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/httpapi.windowsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Read finite signal windows from multiple recordings in request order
+      tags:
+      - channels
   /api/v1/process/admin/logging:
     get:
       description: Return the active log level and performance-log settings
