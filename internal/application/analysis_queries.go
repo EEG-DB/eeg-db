@@ -192,7 +192,7 @@ func (s *analysisService) QueryEpochs(ctx context.Context, query EpochQuery) (Ep
 			result.BoundaryCount++
 			continue
 		}
-		matches := OverlappingArtifacts(artifacts, startUS, endUS)
+		matches := artifacts.overlap(startUS, endUS, query.RejectArtifacts)
 		if query.RejectArtifacts && len(matches) > 0 {
 			result.RejectedCount++
 			continue
@@ -280,7 +280,7 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 			stats.BoundaryCount++
 			continue
 		}
-		if query.RejectArtifacts && len(OverlappingArtifacts(artifacts, startUS, endUS)) > 0 {
+		if query.RejectArtifacts && len(artifacts.overlap(startUS, endUS, true)) > 0 {
 			rejected++
 			continue
 		}
@@ -352,11 +352,15 @@ func (s *analysisService) QueryERP(ctx context.Context, query ERPQuery) (ERPResu
 	}, nil
 }
 
-func (s *analysisService) artifacts(ctx context.Context, studyID string, enabled bool) ([]domain.Event, error) {
+func (s *analysisService) artifacts(ctx context.Context, studyID string, enabled bool) (artifactIndex, error) {
 	if !enabled {
-		return nil, nil
+		return artifactIndex{}, nil
 	}
-	return s.events.QueryEvents(ctx, studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
+	events, err := s.events.QueryEvents(ctx, studyID, domain.QueryEventsFilter{Type: domain.EventTypeArtifact})
+	if err != nil {
+		return artifactIndex{}, err
+	}
+	return indexArtifacts(events), nil
 }
 
 func enforceSampleLimit(width uint64, channels, maxSamples int) error {

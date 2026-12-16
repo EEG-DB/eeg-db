@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
+	"sort"
 
 	domain "github.com/eegdb/eegdb-storage"
 )
@@ -114,16 +116,52 @@ func EpochIndexRange(study *domain.StudyMetadata, startUS, endUS int64, sampleRa
 	return start, end
 }
 
-// OverlappingArtifacts returns artifact events intersecting a time window.
-func OverlappingArtifacts(artifacts []domain.Event, startUS, endUS int64) []domain.Event {
-	var out []domain.Event
-	for _, artifact := range artifacts {
-		artifactEnd := artifact.EndUS()
-		if artifactEnd == artifact.Onset {
-			artifactEnd++
+type artifactIndex struct {
+	events []domain.Event
+	maxEnd []int64
+}
+
+func artifactEnd(e domain.Event) int64 {
+	if e.Duration <= 0 {
+		return e.Onset + 1
+	}
+	return e.EndUS()
+}
+
+func indexArtifacts(events []domain.Event) artifactIndex {
+	less := func(i, j int) bool { return events[i].Onset < events[j].Onset }
+	if !sort.SliceIsSorted(events, less) {
+		events = slices.Clone(events)
+		sort.SliceStable(events, less)
+	}
+	idx := artifactIndex{events: events, maxEnd: make([]int64, len(events))}
+	// Long artifacts can contain shorter ones, so raw end times aren't ordered.
+	for i, e := range events {
+		idx.maxEnd[i] = artifactEnd(e)
+		if i > 0 {
+			idx.maxEnd[i] = max(idx.maxEnd[i-1], idx.maxEnd[i])
 		}
-		if artifact.Onset < endUS && artifactEnd > startUS {
-			out = append(out, artifact)
+	}
+	return idx
+}
+
+// The first matching prefix ends at an overlapping artifact. A rejection
+// query can therefore stop without copying any events.
+func (idx artifactIndex) overlap(start, end int64, reject bool) []domain.Event {
+	i := sort.Search(len(idx.maxEnd), func(i int) bool { return idx.maxEnd[i] > start })
+	if i >= len(idx.events) || idx.events[i].Onset >= end {
+		return nil
+	}
+	if reject {
+		return idx.events[i : i+1]
+	}
+	var out []domain.Event
+	for _, e := range idx.events[i:] {
+		if e.Onset >= end {
+			break
+		}
+		if artifactEnd(e) > start {
+			out = append(out, e)
 		}
 	}
 	return out

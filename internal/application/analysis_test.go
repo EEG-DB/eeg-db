@@ -89,8 +89,8 @@ func TestERPBaselineAndArtifactOverlap(t *testing.T) {
 	assert.Equal(t, []float64{-1, 1, 8, 10}, values)
 
 	artifacts := []domain.Event{{Type: domain.EventTypeArtifact, Onset: 100, Duration: 20, Code: "blink"}}
-	assert.Len(t, OverlappingArtifacts(artifacts, 110, 130), 1)
-	assert.Empty(t, OverlappingArtifacts(artifacts, 120, 130))
+	assert.Len(t, indexArtifacts(artifacts).overlap(110, 130, false), 1)
+	assert.Empty(t, indexArtifacts(artifacts).overlap(120, 130, false))
 }
 
 func TestAnalysisServiceBuildsEpochsAndERP(t *testing.T) {
@@ -206,4 +206,15 @@ func TestERPLargeOffset(t *testing.T) {
 	require.Len(t, result.Channels, 1)
 	require.InDelta(t, 0.7071067811865476, result.Channels[0].Std[0], 1e-12)
 	require.InDelta(t, 0.5, result.Channels[0].SEM[0], 1e-12)
+}
+
+func TestArtifactIndexNestedWindows(t *testing.T) {
+	events := []domain.Event{{Onset: 10, Code: "point"}, {Onset: 1, Duration: 30, Code: "long"}, {Onset: 4, Duration: 3, Code: "short"}}
+	idx := indexArtifacts(events)
+	require.Equal(t, "point", events[0].Code)
+	require.Len(t, idx.overlap(7, 10, false), 1)
+	require.Len(t, idx.overlap(10, 11, false), 2)
+	require.Len(t, idx.overlap(10, 11, true), 1)
+	require.Empty(t, idx.overlap(31, 32, false))
+	require.Empty(t, idx.overlap(0, 1, true))
 }
