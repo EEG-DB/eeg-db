@@ -48,6 +48,12 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	q := r.URL.Query()
+	qualityRequested := q.Get("quality_filter") != "" || q.Get("include_quality_marks") == "1" || strings.EqualFold(q.Get("include_quality_marks"), "true")
+	if qualityRequested && (request.Downsample != 0 || len(request.References) > 0) {
+		writeError(w, http.StatusBadRequest, "quality filtering and marks do not support downsampling or references")
+		return
+	}
 	request.MaxSamples = s.maxQuerySamples
 	request.MaxReadSamples = s.maxReadSamples
 	result, err := s.services.QuerySignal(r.Context(), request)
@@ -57,7 +63,11 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 	}
 
 	var qualityMarks interface{}
-	if request.Downsample == 0 && (result.DataType == "int16" || result.DataType == "physical") {
+	if qualityRequested {
+		if result.DataType != "int16" && result.DataType != "physical" {
+			writeError(w, http.StatusBadRequest, "quality filtering and marks require int16 or physical data")
+			return
+		}
 		marks, blocked, qualityOK := s.qualityMarksForChannelQuery(
 			w, r, studyID, channelID, request.UseIndex, request.StartIndex, request.EndIndex,
 			request.StartTimeUS, request.EndTimeUS,

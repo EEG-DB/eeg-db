@@ -44,7 +44,7 @@ func (s *qualityService) AddQualityAnnotationByOperator(ctx context.Context, ann
 	if annotation.ReviewedBy == "" {
 		annotation.ReviewedBy = operator
 	}
-	if err := s.validateAnnotation(ctx, annotation); err != nil {
+	if err := s.validateAnnotation(ctx, &annotation); err != nil {
 		return domain.QualityAnnotation{}, err
 	}
 	return s.operations.AddQualityAnnotation(ctx, annotation)
@@ -56,7 +56,7 @@ func (s *qualityService) UpdateQualityAnnotationByOperator(ctx context.Context, 
 	if annotation.ID <= 0 {
 		return domain.QualityAnnotation{}, domain.InvalidArgument("annotation ID is required")
 	}
-	if err := s.validateAnnotation(ctx, annotation); err != nil {
+	if err := s.validateAnnotation(ctx, &annotation); err != nil {
 		return domain.QualityAnnotation{}, err
 	}
 	return s.operations.UpdateQualityAnnotation(ctx, annotation)
@@ -73,14 +73,14 @@ func (s *qualityService) DeleteQualityAnnotation(ctx context.Context, studyID st
 }
 
 func (s *qualityService) QueryQualityAnnotations(ctx context.Context, filter domain.QueryQualityFilter) ([]domain.QualityAnnotation, error) {
-	if err := s.validateFilter(ctx, filter); err != nil {
+	if err := s.validateFilter(ctx, &filter); err != nil {
 		return nil, err
 	}
 	return s.operations.QueryQualityAnnotations(ctx, filter)
 }
 
 func (s *qualityService) QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error) {
-	if err := s.validateFilter(ctx, filter); err != nil {
+	if err := s.validateFilter(ctx, &filter); err != nil {
 		return domain.QualityScore{}, err
 	}
 	return s.operations.QualityScore(ctx, filter)
@@ -94,7 +94,7 @@ func (s *qualityService) QualitySummaries(ctx context.Context, studyID string) (
 }
 
 func (s *qualityService) QueryQualityOverview(ctx context.Context, filter domain.QueryQualityFilter) (QualityOverview, error) {
-	if err := s.validateFilter(ctx, filter); err != nil {
+	if err := s.validateFilter(ctx, &filter); err != nil {
 		return QualityOverview{}, err
 	}
 	annotations, summaries, err := s.operations.QueryQualityOverview(ctx, filter)
@@ -143,8 +143,8 @@ func (s *qualityService) ReviewSignalQuality(ctx context.Context, request Signal
 	return decision, nil
 }
 
-func (s *qualityService) validateAnnotation(ctx context.Context, annotation domain.QualityAnnotation) error {
-	if err := domain.ValidateQualityAnnotation(annotation); err != nil {
+func (s *qualityService) validateAnnotation(ctx context.Context, annotation *domain.QualityAnnotation) error {
+	if err := domain.ValidateQualityAnnotation(*annotation); err != nil {
 		return domain.InvalidArgument(err.Error())
 	}
 	study, err := s.studies.GetStudyMetadata(ctx, annotation.StudyID)
@@ -154,6 +154,21 @@ func (s *qualityService) validateAnnotation(ctx context.Context, annotation doma
 	if annotation.ChannelID != nil {
 		if _, ok := FindChannel(study, *annotation.ChannelID); !ok {
 			return domain.NotFound("channel", fmt.Sprintf("%s/%d", annotation.StudyID, *annotation.ChannelID))
+		}
+	}
+	// Sample positions are canonical. Preserve the explicit indices on
+	// detector marks, whose displayed timestamps can be rounded.
+	if annotation.EndIndex == 0 {
+		clock, err := qualityClock(study, annotation.ChannelID)
+		if err != nil {
+			return err
+		}
+		annotation.StartIndex, annotation.EndIndex, err = clock.TimeRange(annotation.StartTimeUS, annotation.EndTimeUS)
+		if err != nil {
+			return domain.InvalidArgument(err.Error())
+		}
+		if annotation.StartIndex >= annotation.EndIndex {
+			return domain.InvalidArgument("quality time range contains no samples")
 		}
 	}
 	if annotation.EndIndex != 0 {
@@ -176,18 +191,68 @@ func (s *qualityService) validateAnnotation(ctx context.Context, annotation doma
 	return nil
 }
 
-func (s *qualityService) validateFilter(ctx context.Context, filter domain.QueryQualityFilter) error {
-	if err := domain.ValidateQualityFilter(filter); err != nil {
+func (s *qualityService) validateFilter(ctx context.Context, filter *domain.QueryQualityFilter) error {
+	if err := domain.ValidateQualityFilter(*filter); err != nil {
 		return domain.InvalidArgument(err.Error())
 	}
 	study, err := s.studies.GetStudyMetadata(ctx, filter.StudyID)
 	if err != nil {
 		return err
 	}
-	if filter.ChannelID != nil {
-		if _, ok := FindChannel(study, *filter.ChannelID); !ok {
-			return domain.NotFound("channel", fmt.Sprintf("%s/%d", filter.StudyID, *filter.ChannelID))
+	return normalizeQualityRange(study, filter)
+}
+
+func qualityClock(study *domain.StudyMetadata, id *uint16) (domain.ChannelDef, error) {
+	if id != nil {
+		ch, ok := FindChannel(study, *id)
+		if !ok {
+			return domain.ChannelDef{}, domain.NotFound("channel", fmt.Sprintf("%s/%d", study.StudyID, *id))
 		}
+		return ch, nil
+	}
+	if len(study.Channels) == 0 {
+		return domain.ChannelDef{}, domain.InvalidArgument("time filtering requires a sample clock")
+	}
+	first := study.Channels[0]
+	for _, ch := range study.Channels[1:] {
+		if ch.SampleRate != first.SampleRate {
+			return domain.ChannelDef{}, domain.InvalidArgument("specify a channel for quality time ranges on mixed sample rates")
+		}
+	}
+	return first, nil
+}
+
+// Use the same relative half-open boundaries for annotations, scores and signal reads.
+func normalizeQualityRange(study *domain.StudyMetadata, filter *domain.QueryQualityFilter) error {
+	hasTime := filter.StartTimeUS != nil || filter.EndTimeUS != nil
+	if !hasTime && filter.ChannelID == nil {
+		return nil
+	}
+	clock, err := qualityClock(study, filter.ChannelID)
+	if err != nil || !hasTime {
+		return err
+	}
+	if filter.StartIndex != nil || filter.EndIndex != nil {
+		return domain.InvalidArgument("index and time ranges cannot be combined")
+	}
+	if filter.StartTimeUS != nil {
+		n, err := clock.IndexAtOrAfter(*filter.StartTimeUS)
+		if err != nil {
+			return domain.InvalidArgument(err.Error())
+		}
+		filter.StartIndex = &n
+		filter.StartTimeUS = nil
+	}
+	if filter.EndTimeUS != nil {
+		n, err := clock.IndexAtOrAfter(*filter.EndTimeUS)
+		if err != nil {
+			return domain.InvalidArgument(err.Error())
+		}
+		filter.EndIndex = &n
+		filter.EndTimeUS = nil
+	}
+	if err := domain.ValidateQualityFilter(*filter); err != nil {
+		return domain.InvalidArgument(err.Error())
 	}
 	return nil
 }

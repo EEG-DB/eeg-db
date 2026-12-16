@@ -272,7 +272,6 @@ func (s *databaseScope) handleQualityScores(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	baseFilter.ChannelID = nil
 	channelIDs, err := parseQualityScoreChannelIDs(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -407,7 +406,9 @@ func (s *databaseScope) qualityMarksForChannelQuery(w http.ResponseWriter, r *ht
 	filter := domain.QueryQualityFilter{StudyID: studyID, ChannelID: &channelID}
 	if useIndex {
 		filter.StartIndex = &startIndex
-		filter.EndIndex = &endIndex
+		if endIndex != 0 && endIndex != ^uint64(0) {
+			filter.EndIndex = &endIndex
+		}
 	} else if startTime != 0 || endTime != 0 {
 		if startTime != 0 {
 			filter.StartTimeUS = &startTime

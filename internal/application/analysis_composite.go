@@ -88,6 +88,9 @@ func (s *analysisService) QueryQualityScores(ctx context.Context, request Qualit
 		return QualityScoresResult{}, err
 	}
 	base := request.Filter
+	if err := normalizeQualityRange(study, &base); err != nil {
+		return QualityScoresResult{}, err
+	}
 	base.ChannelID = nil
 	studyScore, err := s.quality.QualityScore(ctx, base)
 	if err != nil {

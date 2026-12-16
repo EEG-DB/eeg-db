@@ -156,7 +156,12 @@ GET /api/v1/databases/{database}/studies/{study_id}/quality/scores?channels=0,1&
 
 普通 int16 通道查询可以附带重叠质量标注，也可以用 `quality_filter` 拒绝包含指定严重程度问题的窗口。过滤失败返回 HTTP 409 和阻塞标注，不会静默删掉样本，因此多通道和时间对齐保持不变。
 
-Supported `quality_filter` values:
+Time bounds use microseconds relative to the recording start. Time-only manual
+annotations and filters use the channel clock to convert both boundaries to
+the first sample at or after each time. Omit the end for an open interval.
+Specify a channel for time ranges when sample rates differ. Quality filters
+and marks on downsampled or rereferenced data return HTTP 400.
+
 
 普通的int16频道读取可以包含重叠的质量说明:
 
