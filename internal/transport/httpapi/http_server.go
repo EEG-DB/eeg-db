@@ -10,12 +10,14 @@ import (
 	"time"
 
 	"github.com/eegdb/eegdb/internal/application"
+	"github.com/eegdb/eegdb/internal/platform"
 	"github.com/eegdb/eegdb/pkg/ipallow"
 	"github.com/eegdb/eegdb/pkg/logging"
 )
 
 // HTTPServerConfig configures the HTTP API server.
 type HTTPServerConfig struct {
+	Archive               *platform.Archive
 	PlatformDB            *sql.DB
 	Port                  int
 	ReadTimeout           time.Duration
@@ -35,6 +37,7 @@ type HTTPServerConfig struct {
 
 // HTTPServer is the HTTP API server for EEGDB.
 type HTTPServer struct {
+	archive         *platform.Archive
 	platformDB      *sql.DB
 	serviceResolver application.DatabaseServiceResolver
 	logger          *slog.Logger
@@ -68,6 +71,7 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 	}
 
 	s := &HTTPServer{
+		archive:         cfg.Archive,
 		platformDB:      cfg.PlatformDB,
 		serviceResolver: serviceResolver,
 		logger:          logger,

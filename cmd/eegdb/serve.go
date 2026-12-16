@@ -83,7 +83,13 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 			return fmt.Errorf("open platform metadata: %w", err)
 		}
 		defer catalog.Close()
+		archive, err := platform.OpenArchive(catalog, cfg.Storage.DataDir)
+		if err != nil {
+			return fmt.Errorf("open dataset archive: %w", err)
+		}
+		defer archive.Close()
 		httpSrv := httpapi.NewHTTPServer(serviceResolver, httpapi.HTTPServerConfig{
+			Archive:               archive,
 			PlatformDB:            catalog,
 			Port:                  httpCfg.Port,
 			ReadTimeout:           httpCfg.ReadTimeout,

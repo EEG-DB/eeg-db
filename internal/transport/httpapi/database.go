@@ -29,17 +29,24 @@ func (s *HTTPServer) platformHandler(permission auth.Permission, handler databas
 			writeError(w, http.StatusServiceUnavailable, "platform metadata unavailable")
 			return
 		}
-		scope.platformKey = requestctx.DatabaseID(r.Context())
-		if runtime, ok := scope.services.RuntimeService.(interface{ DataDir() string }); ok {
-			key, err := platform.DatabaseKey(scope.platformKey, runtime.DataDir())
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "cannot identify database instance")
-				return
-			}
-			scope.platformKey = key
+		if err := scope.setPlatformKey(requestctx.DatabaseID(r.Context())); err != nil {
+			writeError(w, http.StatusInternalServerError, "cannot identify database instance")
+			return
 		}
 		handler(scope, w, r)
 	})
+}
+
+func (s *databaseScope) setPlatformKey(database string) error {
+	s.platformKey = database
+	if runtime, ok := s.services.RuntimeService.(interface{ DataDir() string }); ok {
+		key, err := platform.DatabaseKey(database, runtime.DataDir())
+		if err != nil {
+			return err
+		}
+		s.platformKey = key
+	}
+	return nil
 }
 
 func (s *HTTPServer) databaseHandler(permission auth.Permission, handler databaseHandlerFunc) http.HandlerFunc {
