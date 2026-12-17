@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/server"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/pkg/server"
 )
 
 // DatabaseServiceResolver composes and owns per-database application services.

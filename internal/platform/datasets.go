@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	storage "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
+	storage "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
 )
 
 // The archive is an embedded, lossless EEGDB database outside the public

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 const (

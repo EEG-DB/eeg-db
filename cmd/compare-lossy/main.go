@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	domain "github.com/eegdb/eegdb-storage"
+	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/eegdb/go-edflib"
 )
 

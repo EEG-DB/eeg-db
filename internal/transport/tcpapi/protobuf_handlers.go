@@ -9,9 +9,9 @@ import (
 	"sort"
 	"time"
 
-	domain "github.com/eegdb/eegdb-storage"
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/audit"
+	domain "github.com/EEG-DB/eegdb-storage"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"google.golang.org/protobuf/proto"
 )
 

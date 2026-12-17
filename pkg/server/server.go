@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	db "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/pkg/accountstore"
-	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
+	db "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/pkg/accountstore"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 )
 
 const (

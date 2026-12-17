@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
 	"github.com/stretchr/testify/require"
 )
 

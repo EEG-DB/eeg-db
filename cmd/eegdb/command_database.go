@@ -6,11 +6,11 @@ import (
 	"io"
 	"path/filepath"
 
-	db "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/bootstrap"
+	"github.com/EEG-DB/eeg-db/pkg/config"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
+	"github.com/EEG-DB/eeg-db/pkg/server"
 )
 
 // withCommandDatabase owns the database lifecycle for one-shot CLI commands.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	storageapi "github.com/eegdb/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage"
 )
 
 type MultiSignalQuery struct {

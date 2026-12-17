@@ -7,9 +7,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/ipallow"
-	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/requestctx"
+	"github.com/EEG-DB/eeg-db/pkg/ipallow"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
+	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
 
 type observabilityConfig struct {

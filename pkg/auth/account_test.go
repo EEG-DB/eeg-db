@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/accountstore"
-	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/accountstore"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/stretchr/testify/require"
 )
 

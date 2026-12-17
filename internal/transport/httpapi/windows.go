@@ -6,9 +6,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 )
 
 type windowsRequest struct {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 // A task's creator adjudicates the submissions and cannot be an annotator.

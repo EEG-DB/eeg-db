@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package eegdb.v1;
 
-option go_package = "github.com/eegdb/eegdb/internal/gen/eegdb/v1;protocolv1";
+option go_package = "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1;protocolv1";
 
 // The EEGDB TCP frame is:
 //   "EDB" | envelope_length:uint32-le | Envelope | crc32c:uint32-le

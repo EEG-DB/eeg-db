@@ -3,10 +3,10 @@ package httpapi
 import (
 	"net/http"
 
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/platform"
-	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/requestctx"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/platform"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
 
 func (s *HTTPServer) registerReviewRoutes(mux *http.ServeMux) {

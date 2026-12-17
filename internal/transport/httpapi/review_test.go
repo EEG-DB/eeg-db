@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/internal/platform"
-	"github.com/eegdb/eegdb/pkg/auth"
-	dbserver "github.com/eegdb/eegdb/pkg/server"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/bootstrap"
+	"github.com/EEG-DB/eeg-db/internal/platform"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 

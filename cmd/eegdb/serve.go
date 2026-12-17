@@ -8,14 +8,14 @@ import (
 	"os"
 	"strings"
 
-	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/internal/platform"
-	"github.com/eegdb/eegdb/internal/transport/httpapi"
-	"github.com/eegdb/eegdb/internal/transport/tcpapi"
-	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/server"
+	"github.com/EEG-DB/eeg-db/internal/bootstrap"
+	"github.com/EEG-DB/eeg-db/internal/platform"
+	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
+	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/config"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
+	"github.com/EEG-DB/eeg-db/pkg/server"
 	"golang.org/x/term"
 )
 

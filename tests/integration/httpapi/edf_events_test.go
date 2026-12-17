@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
-	domain "github.com/eegdb/eegdb-storage"
-	edffixture "github.com/eegdb/eegdb/internal/testutil/edf"
+	domain "github.com/EEG-DB/eegdb-storage"
+	edffixture "github.com/EEG-DB/eeg-db/internal/testutil/edf"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

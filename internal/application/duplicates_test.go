@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	storage "github.com/eegdb/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/require"
 )
 

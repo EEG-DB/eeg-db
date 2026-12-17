@@ -903,9 +903,9 @@ eegdb_api "$DB_API/studies/$STUDY_ID"
 eegdb_api "$DB_API/studies/$STUDY_ID/channels/0/data?idx_start=100&idx_end=200"
 ```
 
-使用 [Python 客户端 CLI](https://github.com/eegdb/eegdb_client_py#cli) 的 `download "$STUDY_ID" -o exported.edf` 导出此流程上传的记录。服务端直接导出适用的记录见 [EDF/BDF 导出](#7-edfbdf-导出)。
+使用 [Python 客户端 CLI](https://github.com/EEG-DB/eegdb_client_py#cli) 的 `download "$STUDY_ID" -o exported.edf` 导出此流程上传的记录。服务端直接导出适用的记录见 [EDF/BDF 导出](#7-edfbdf-导出)。
 
-Export a `download "$STUDY_ID" -o exported.edf` that uses [Python 客户端 CLI](https://github.com/eegdb/eegdb_client_py#cli) to upload records of this process. The service directly export the applicable logs to [EDF/BDF 导出](#7-edfbdf-导出).
+Export a `download "$STUDY_ID" -o exported.edf` that uses [Python 客户端 CLI](https://github.com/EEG-DB/eegdb_client_py#cli) to upload records of this process. The service directly export the applicable logs to [EDF/BDF 导出](#7-edfbdf-导出).
 
 <a id="创建-study-并写入样本"></a>
 

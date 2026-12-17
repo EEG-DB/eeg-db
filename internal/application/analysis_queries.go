@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 // QueryLimitError reports that an analysis request exceeds its configured

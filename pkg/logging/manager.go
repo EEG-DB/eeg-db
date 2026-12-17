@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"path/filepath"
 
-	storage "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/pkg/audit"
+	storage "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
 )
 
 // Config describes every log file owned by the process.

@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 
-	storage "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/requestctx"
+	storage "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
 
 func (s *HTTPServer) registerDuplicateRoutes(mux *http.ServeMux) {

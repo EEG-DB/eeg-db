@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 // AnnotationStore is scoped to one authenticated account and one recording.

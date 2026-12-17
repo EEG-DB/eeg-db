@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 // SignalWindow specifies a finite, half-open range on one recording's clock.

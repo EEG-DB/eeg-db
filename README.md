@@ -2,9 +2,9 @@
 
 # EEGDB 服务端 / EEGDB Server
 
-本仓库提供 EEG/MEG 数据库服务进程、命令行、HTTP/TCP 接口、多数据库管理、身份认证和后台任务。采样持久化通过版本化 Go 模块 `github.com/eegdb/eegdb-storage` 完成；本仓库只使用其公共 API。本项目采用 [PolyForm Noncommercial 1.0.0](LICENSE) 或[商业授权](COMMERCIAL_LICENSE.md)。
+本仓库提供 EEG/MEG 数据库服务进程、命令行、HTTP/TCP 接口、多数据库管理、身份认证和后台任务。采样持久化通过版本化 Go 模块 `github.com/EEG-DB/eegdb-storage` 完成；本仓库只使用其公共 API。本项目采用 [PolyForm Noncommercial 1.0.0](LICENSE) 或[商业授权](COMMERCIAL_LICENSE.md)。
 
-This repository provides the EEG/MEG database server, command-line tools, HTTP/TCP interfaces, multi-database management, authentication, and background jobs. Sample persistence uses the versioned Go module `github.com/eegdb/eegdb-storage` through its public API. This project is available under [PolyForm Noncommercial 1.0.0](LICENSE) or a separate [Commercial License](COMMERCIAL_LICENSE.md).
+This repository provides the EEG/MEG database server, command-line tools, HTTP/TCP interfaces, multi-database management, authentication, and background jobs. Sample persistence uses the versioned Go module `github.com/EEG-DB/eegdb-storage` through its public API. This project is available under [PolyForm Noncommercial 1.0.0](LICENSE) or a separate [Commercial License](COMMERCIAL_LICENSE.md).
 
 ## 科研数据服务 / Research data services
 

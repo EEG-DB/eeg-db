@@ -10,14 +10,14 @@ import (
 	"strings"
 	"syscall"
 
-	db "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/logging"
-	"github.com/eegdb/eegdb/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/bootstrap"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/config"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
+	"github.com/EEG-DB/eeg-db/pkg/server"
 
-	_ "github.com/eegdb/eegdb/docs"
+	_ "github.com/EEG-DB/eeg-db/docs"
 )
 
 // @title           EEGDB API
@@ -26,7 +26,7 @@ import (
 // @termsOfService  http://swagger.io/terms/
 
 // @contact.name   EEGDB Team
-// @contact.url    https://github.com/eegdb/eegdb
+// @contact.url    https://github.com/EEG-DB/eeg-db
 // @contact.email  support@eegdb.dev
 
 // @license.name  PolyForm Noncommercial 1.0.0 OR Commercial License

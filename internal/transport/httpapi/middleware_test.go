@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/eegdb/eegdb/pkg/ipallow"
+	"github.com/EEG-DB/eeg-db/pkg/ipallow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

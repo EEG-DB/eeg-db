@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	storageapi "github.com/eegdb/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage"
 	"net/http"
 	"strings"
 )

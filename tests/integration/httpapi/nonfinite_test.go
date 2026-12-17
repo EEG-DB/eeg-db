@@ -6,9 +6,9 @@ import (
 	"math"
 	"testing"
 
-	domain "github.com/eegdb/eegdb-storage"
-	harness "github.com/eegdb/eegdb/internal/testutil/httpapi"
-	"github.com/eegdb/eegdb/internal/transport/httpapi"
+	domain "github.com/EEG-DB/eegdb-storage"
+	harness "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
+	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
 	"github.com/stretchr/testify/require"
 )
 

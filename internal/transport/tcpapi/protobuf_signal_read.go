@@ -6,12 +6,12 @@ import (
 	"math"
 	"net"
 
-	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	"github.com/eegdb/eegdb-codec/pkg/wire"
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/audit"
+	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
+	"github.com/EEG-DB/eegdb-codec/pkg/wire"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
 )
 
 const maxReadBatchSamples = 65536

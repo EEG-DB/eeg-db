@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	domain "github.com/eegdb/eegdb-storage"
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/logging"
+	domain "github.com/EEG-DB/eegdb-storage"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
 	"google.golang.org/protobuf/proto"
 )
 

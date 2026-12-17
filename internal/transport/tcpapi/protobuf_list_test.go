@@ -6,9 +6,9 @@ import (
 	"net"
 	"testing"
 
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 )

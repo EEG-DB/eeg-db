@@ -2,13 +2,13 @@ package httpapi
 
 import (
 	"bytes"
-	storageapi "github.com/eegdb/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage"
 	"testing"
 
 	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/apache/arrow-go/v18/arrow/ipc"
-	"github.com/eegdb/eegdb/internal/application"
+	"github.com/EEG-DB/eeg-db/internal/application"
 )
 
 func TestEncodeChannelArrowSupportsAllSignalTypes(t *testing.T) {

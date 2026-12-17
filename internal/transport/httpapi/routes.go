@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"net/http/pprof"
 
-	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 	httpSwagger "github.com/swaggo/http-swagger"
 )
 

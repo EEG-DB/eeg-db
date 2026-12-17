@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 // EventOperations is the persistence-facing event capability.

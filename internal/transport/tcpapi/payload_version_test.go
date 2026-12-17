@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 	"github.com/stretchr/testify/require"
 )
 

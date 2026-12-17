@@ -3,7 +3,7 @@ package platform
 import (
 	"testing"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/require"
 )
 

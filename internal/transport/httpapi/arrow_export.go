@@ -8,7 +8,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/apache/arrow-go/v18/arrow/ipc"
 	"github.com/apache/arrow-go/v18/arrow/memory"
-	"github.com/eegdb/eegdb/internal/application"
+	"github.com/EEG-DB/eeg-db/internal/application"
 )
 
 func encodeChannelArrow(result application.ChannelExportResult) ([]byte, error) {

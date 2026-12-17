@@ -1,8 +1,8 @@
 package platform
 
 import (
-	storage "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
+	storage "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/stretchr/testify/require"
 	"slices"
 	"testing"

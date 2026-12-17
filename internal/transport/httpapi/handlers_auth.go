@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 )
 
 const maxAccountRequestBodyBytes = 8 << 10

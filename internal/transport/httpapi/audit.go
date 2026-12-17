@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/requestctx"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
 
 func requestOperator(r *http.Request) string {

@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 type multiSignalQueryStub struct {

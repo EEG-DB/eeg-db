@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
 )
 
 type loggingSettingsResponse struct {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"golang.org/x/crypto/argon2"
 )
 

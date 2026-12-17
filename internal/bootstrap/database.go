@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	db "github.com/eegdb/eegdb-storage"
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/server"
+	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
+	db "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/pkg/config"
+	"github.com/EEG-DB/eeg-db/pkg/server"
 )
 
 // DBOptions converts validated configuration into database runtime options.

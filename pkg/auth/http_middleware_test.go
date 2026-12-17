@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/accountstore"
-	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/accountstore"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/internal/platform"
-	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/requestctx"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/internal/platform"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
 
 // databaseScope contains the per-database dependencies selected for one

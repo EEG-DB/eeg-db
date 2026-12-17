@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	edffixture "github.com/eegdb/eegdb/internal/testutil/edf"
+	edffixture "github.com/EEG-DB/eeg-db/internal/testutil/edf"
 )
 
 func main() {

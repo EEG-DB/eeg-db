@@ -3,9 +3,9 @@ package application
 import (
 	"context"
 
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 )
 
 // MaintenanceService provides administrative consistency and compaction tasks.

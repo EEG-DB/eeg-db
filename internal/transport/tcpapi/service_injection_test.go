@@ -3,11 +3,11 @@ package tcpapi
 import (
 	"testing"
 
-	db "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/internal/bootstrap"
-	"github.com/eegdb/eegdb/pkg/audit"
-	dbserver "github.com/eegdb/eegdb/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/internal/bootstrap"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 

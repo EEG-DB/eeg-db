@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	storage "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/platform"
-	"github.com/eegdb/eegdb/pkg/auth"
+	storage "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/platform"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 )
 
 func (s *HTTPServer) registerPersonRoutes(mux *http.ServeMux) {

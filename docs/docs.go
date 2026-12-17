@@ -12,7 +12,7 @@ const docTemplate = `{
         "termsOfService": "http://swagger.io/terms/",
         "contact": {
             "name": "EEGDB Team",
-            "url": "https://github.com/eegdb/eegdb",
+            "url": "https://github.com/EEG-DB/eeg-db",
             "email": "support@eegdb.dev"
         },
         "license": {

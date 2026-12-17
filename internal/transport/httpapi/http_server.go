@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/internal/platform"
-	"github.com/eegdb/eegdb/pkg/ipallow"
-	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/internal/platform"
+	"github.com/EEG-DB/eeg-db/pkg/ipallow"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
 )
 
 // HTTPServerConfig configures the HTTP API server.

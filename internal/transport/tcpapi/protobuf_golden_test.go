@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"

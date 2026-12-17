@@ -1,7 +1,7 @@
 package logging
 
 import (
-	storage "github.com/eegdb/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage"
 )
 
 // The server retains its logging API while storage owns shared settings,

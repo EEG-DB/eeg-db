@@ -5,8 +5,8 @@ import (
 	"context"
 	"testing"
 
-	db "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 

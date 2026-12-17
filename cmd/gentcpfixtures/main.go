@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/internal/transport/tcpapi"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
 	"google.golang.org/protobuf/proto"
 )
 

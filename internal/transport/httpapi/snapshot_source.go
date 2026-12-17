@@ -5,11 +5,11 @@ import (
 	"errors"
 	"net/http"
 
-	storage "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
-	"github.com/eegdb/eegdb/internal/platform"
-	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/requestctx"
+	storage "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/internal/platform"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
 
 func (s *databaseScope) resolveWindowSource(ctx context.Context, snapshotID string) (application.StudyMetadataReader, application.MultiSignalQueryService, func(), error) {

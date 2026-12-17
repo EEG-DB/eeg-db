@@ -25,7 +25,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          repository: eegdb/eegdb_client_py
+          repository: EEG-DB/eegdb_client_py
           path: eegdb_client_py
 
       - uses: actions/setup-go@v5
@@ -38,7 +38,7 @@ jobs:
       - name: Enforce storage module-root dependency boundary
         working-directory: eegdb
         run: |
-          if rg -n 'github\.com/eegdb/eegdb-storage/pkg/' --glob '*.go' .; then
+          if rg -n 'github\.com/EEG-DB/eegdb-storage/pkg/' --glob '*.go' .; then
             echo "EEGDB must consume eegdb-storage through its module-root API" >&2
             exit 1
           fi

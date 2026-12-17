@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 type channelExportStudyStub struct {

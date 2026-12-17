@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 )
 
 const userSchema = `

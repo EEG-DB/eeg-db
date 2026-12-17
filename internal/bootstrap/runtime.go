@@ -1,9 +1,9 @@
 package bootstrap
 
 import (
-	storageapi "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/pkg/config"
-	"github.com/eegdb/eegdb/pkg/logging"
+	storageapi "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/pkg/config"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
 )
 
 // ApplyLogging configures the process-wide logger from validated application

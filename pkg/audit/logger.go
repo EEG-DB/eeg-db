@@ -2,7 +2,7 @@
 // shared JSONL audit implementation exposed by eegdb-storage.
 package audit
 
-import storage "github.com/eegdb/eegdb-storage"
+import storage "github.com/EEG-DB/eegdb-storage"
 
 type Action = storage.AuditAction
 type Event = storage.AuditEvent

@@ -1,8 +1,8 @@
 # EEGDB Testing Guide
 
-本文描述了当前仓库中存在的测试以及如何运行这些测试. 存储执行测试属于独立的[`eegdb-storage`](https://github.com/eegdb/eegdb-storage)模块;其软件包位于Go的`internal/`边界下,不能被EEGDB或其他外部模块所导入. 从存储检查中运行这些测试.
+本文描述了当前仓库中存在的测试以及如何运行这些测试. 存储执行测试属于独立的[`eegdb-storage`](https://github.com/EEG-DB/eegdb-storage)模块;其软件包位于Go的`internal/`边界下,不能被EEGDB或其他外部模块所导入. 从存储检查中运行这些测试.
 
-This document describes the tests that exist in the current repositories and how to run them. Storage implementation tests belong to the independent [`eegdb-storage`](https://github.com/eegdb/eegdb-storage) module; its packages are under Go's `internal/` boundary and cannot be imported by EEGDB or other external modules. Run those tests from the storage checkout.
+This document describes the tests that exist in the current repositories and how to run them. Storage implementation tests belong to the independent [`eegdb-storage`](https://github.com/EEG-DB/eegdb-storage) module; its packages are under Go's `internal/` boundary and cannot be imported by EEGDB or other external modules. Run those tests from the storage checkout.
 
 <a id="requirements"></a>
 
@@ -133,6 +133,6 @@ LD_LIBRARY_PATH="$EEGDB_BINDING_TMP/c-sdk" dotnet run --project bindings/dotnet/
 
 The above library path applies to Linux. MacOS uses `.dylib` and `DYLD_LIBRARY_PATH`. The NET runtime, CMake and pkg-config requested by the preparation project are checked for actual execution numbers and causes of sskip while running Python tests.
 
-构建 wheel 后在新环境安装，并在未设置 `EEGDB_STORAGE_LIB` 的进程中实例化 `Storage`，验证原生库自动加载。具体构建步骤见 storage 的 [Python 文档](https://github.com/eegdb/eegdb-storage/tree/main/bindings/python)。跨仓库开发可显式指定包含相关模块的 `GOWORK` 路径。验证已声明的依赖版本时使用 `GOWORK=off`。
+构建 wheel 后在新环境安装，并在未设置 `EEGDB_STORAGE_LIB` 的进程中实例化 `Storage`，验证原生库自动加载。具体构建步骤见 storage 的 [Python 文档](https://github.com/EEG-DB/eegdb-storage/tree/main/bindings/python)。跨仓库开发可显式指定包含相关模块的 `GOWORK` 路径。验证已声明的依赖版本时使用 `GOWORK=off`。
 
-Build a wheel that is installed in a new environment and exemplifies `Storage` in a process without setting `EEGDB_STORAGE_LIB`, authenticating the autoloading of the original library. See [Python 文档](https://github.com/eegdb/eegdb-storage/tree/main/bindings/python) for specific construction steps. Cross-repository development specifies a `GOWORK` path with associated modules. Use `GOWORK=off` when validating a declared dependent version.
+Build a wheel that is installed in a new environment and exemplifies `Storage` in a process without setting `EEGDB_STORAGE_LIB`, authenticating the autoloading of the original library. See [Python 文档](https://github.com/EEG-DB/eegdb-storage/tree/main/bindings/python) for specific construction steps. Cross-repository development specifies a `GOWORK` path with associated modules. Use `GOWORK=off` when validating a declared dependent version.

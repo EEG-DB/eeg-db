@@ -3,8 +3,8 @@ package httpapi_test
 import (
 	"testing"
 
-	harness "github.com/eegdb/eegdb/internal/testutil/httpapi"
-	"github.com/eegdb/eegdb/internal/transport/httpapi"
+	harness "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
+	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
 	"github.com/stretchr/testify/require"
 )
 

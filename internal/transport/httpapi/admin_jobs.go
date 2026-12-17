@@ -2,11 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
-	storageapi "github.com/eegdb/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage"
 	"net/http"
 	"strings"
 
-	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
 )
 
 // listAdminJobs godoc

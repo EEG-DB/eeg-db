@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	domain "github.com/eegdb/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 func main() {

@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	storageapi "github.com/eegdb/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage"
 	"net"
 	"time"
 
-	"github.com/eegdb/eegdb/internal/application"
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
-	"github.com/eegdb/eegdb/pkg/auth"
-	"github.com/eegdb/eegdb/pkg/logging"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
+	"github.com/EEG-DB/eeg-db/pkg/logging"
 )
 
 type protobufRequestError struct {

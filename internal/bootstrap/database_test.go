@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	eegcodec "github.com/eegdb/eegdb-codec/pkg/codec"
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/pkg/config"
+	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

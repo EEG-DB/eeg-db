@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	storage "github.com/eegdb/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage"
 )
 
 func (a *Archive) List(ctx context.Context, scope string) ([]DatasetSummary, error) {

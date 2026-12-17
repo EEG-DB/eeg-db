@@ -1,11 +1,11 @@
-module github.com/eegdb/eegdb
+module github.com/EEG-DB/eeg-db
 
 go 1.25.0
 
 require (
+	github.com/EEG-DB/eegdb-codec v0.1.1-0.20261217134642-8519465763d0
+	github.com/EEG-DB/eegdb-storage v0.0.0-20261217134723-10cd93aa83e9
 	github.com/apache/arrow-go/v18 v18.4.1
-	github.com/eegdb/eegdb-codec v0.1.1-0.20261216142523-108fcf10ac83
-	github.com/eegdb/eegdb-storage v0.0.0-20261216142741-71545125fc46
 	github.com/eegdb/go-edflib v0.1.0
 	github.com/stretchr/testify v1.11.1
 	github.com/swaggo/http-swagger v1.3.4

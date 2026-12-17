@@ -40,9 +40,9 @@ CGO_ENABLED=1 go run ./cmd/gentestfixtures
 
 The service 's [快速开始](../README.md#快速开始) shows how to upload EDF and query Study ID. [API 示例](../docs/API.md#查询已上传的-edf) provides a certified channel query and explains how to download EDF from the client.
 
-端到端测试还使用合成 FIF。`sample.fif` 与 `sample_eeg.fif` 内容相同，包含 4 个 256 Hz 通道、5 秒固定种子的随机样本和两个事件标注。生成命令在 [Python 客户端的脚本](https://github.com/eegdb/eegdb_client_py/blob/main/scripts/gen_fif_fixture.py) 中，从服务端仓库根目录运行时可指定输出路径：
+端到端测试还使用合成 FIF。`sample.fif` 与 `sample_eeg.fif` 内容相同，包含 4 个 256 Hz 通道、5 秒固定种子的随机样本和两个事件标注。生成命令在 [Python 客户端的脚本](https://github.com/EEG-DB/eegdb_client_py/blob/main/scripts/gen_fif_fixture.py) 中，从服务端仓库根目录运行时可指定输出路径：
 
-The end-to-end test also uses synthetic FIF. `sample.fif` is the same as `sample_eeg.fif` and contains 4 256 Hz channels, a random sample of 5 seconds fixed seed and two event labels. The generation command in [Python 客户端的脚本](https://github.com/eegdb/eegdb_client_py/blob/main/scripts/gen_fif_fixture.py) specifies an output path when running from service-level repository root directory:
+The end-to-end test also uses synthetic FIF. `sample.fif` is the same as `sample_eeg.fif` and contains 4 256 Hz channels, a random sample of 5 seconds fixed seed and two event labels. The generation command in [Python 客户端的脚本](https://github.com/EEG-DB/eegdb_client_py/blob/main/scripts/gen_fif_fixture.py) specifies an output path when running from service-level repository root directory:
 
 ```bash
 python ../eegdb_client_py/scripts/gen_fif_fixture.py -o testdata/sample_eeg.fif

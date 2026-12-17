@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eegdb/eegdb/internal/platform"
+	"github.com/EEG-DB/eeg-db/internal/platform"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

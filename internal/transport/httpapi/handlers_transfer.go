@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eegdb/eegdb/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
 )
 
 // handleExportEDF exports a study to EDF format

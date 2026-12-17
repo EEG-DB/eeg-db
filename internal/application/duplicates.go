@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	storage "github.com/eegdb/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage"
 )
 
 const (

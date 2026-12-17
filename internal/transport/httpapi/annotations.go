@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strconv"
 
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/platform"
-	"github.com/eegdb/eegdb/pkg/audit"
-	"github.com/eegdb/eegdb/pkg/auth"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/platform"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 )
 
 const annotationRoot = "/api/v1/databases/{databaseID}/studies/{studyID}/"

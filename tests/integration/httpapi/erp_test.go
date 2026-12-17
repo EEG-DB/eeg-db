@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"testing"
 
-	domain "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/application"
-	harness "github.com/eegdb/eegdb/internal/testutil/httpapi"
-	"github.com/eegdb/eegdb/internal/transport/httpapi"
+	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	harness "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
+	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

@@ -1342,7 +1342,7 @@ info:
   contact:
     email: support@eegdb.dev
     name: EEGDB Team
-    url: https://github.com/eegdb/eegdb
+    url: https://github.com/EEG-DB/eeg-db
   description: EEG Database HTTP REST API - Specialized time-series database for EEG
     data
   license:

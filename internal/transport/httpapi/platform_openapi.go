@@ -1,6 +1,6 @@
 package httpapi
 
-import "github.com/eegdb/eegdb/internal/platform"
+import "github.com/EEG-DB/eeg-db/internal/platform"
 
 // The registry and annotation handlers dispatch several operations. Swaggo
 // reads one operation per function, so these methods describe the public wire

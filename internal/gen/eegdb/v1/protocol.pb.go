@@ -4525,7 +4525,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x13ERROR_CODE_CONFLICT\x10\x06\x12\x1d\n" +
 	"\x19ERROR_CODE_LIMIT_EXCEEDED\x10\a\x12\"\n" +
 	"\x1eERROR_CODE_UNSUPPORTED_MESSAGE\x10\b\x12\x17\n" +
-	"\x13ERROR_CODE_INTERNAL\x10\tB9Z7github.com/eegdb/eegdb/internal/gen/eegdb/v1;protocolv1b\x06proto3"
+	"\x13ERROR_CODE_INTERNAL\x10\tB;Z9github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1;protocolv1b\x06proto3"
 
 var (
 	file_eegdb_v1_protocol_proto_rawDescOnce sync.Once

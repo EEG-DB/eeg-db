@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	storageapi "github.com/eegdb/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage"
 )
 
 // The JSON encoder writes only after serialization succeeds. Defer the HTTP

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	protocolv1 "github.com/eegdb/eegdb/internal/gen/eegdb/v1"
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 	"google.golang.org/protobuf/proto"
 )
 

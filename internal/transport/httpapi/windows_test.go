@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	db "github.com/eegdb/eegdb-storage"
-	"github.com/eegdb/eegdb/internal/bootstrap"
-	dbserver "github.com/eegdb/eegdb/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/bootstrap"
+	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
 	"github.com/stretchr/testify/require"
 )
 

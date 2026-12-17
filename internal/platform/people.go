@@ -10,7 +10,7 @@ import (
 	"errors"
 	"strings"
 
-	storage "github.com/eegdb/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage"
 )
 
 func initPeople(db *sql.DB) error {
