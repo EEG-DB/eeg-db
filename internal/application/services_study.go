@@ -16,3 +16,13 @@ type StudyService interface {
 	UpdateStudyMetadata(ctx context.Context, studyID string, update domain.StudyMetadataUpdate) (*domain.StudyMetadata, error)
 	DeleteStudy(ctx context.Context, studyID string) error
 }
+
+// AnnotationService stores immutable revisions in the leased study database.
+// Ownership and publication decisions belong to the platform.
+type AnnotationService interface {
+	CreateAnnotationSet(context.Context, string, domain.AnnotationSetInfo, []domain.Annotation) (domain.AnnotationRevision, error)
+	SaveAnnotationRevision(context.Context, string, string, int64, []domain.Annotation) (domain.AnnotationRevision, error)
+	GetAnnotationRevision(context.Context, string, string, int64) (domain.AnnotationRevision, error)
+	AnnotationHistory(context.Context, string, string) ([]domain.AnnotationRevision, error)
+	DeleteAnnotationSet(context.Context, string, string) error
+}

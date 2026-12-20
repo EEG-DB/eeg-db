@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strconv"
 
-	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/platform"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 const annotationRoot = "/api/v1/databases/{databaseID}/studies/{studyID}/"
@@ -44,7 +44,7 @@ func (s *HTTPServer) annotationRoute(mux *http.ServeMux, pattern string, permiss
 			writeServiceError(w, err)
 			return
 		}
-		store := platform.AnnotationStore{DB: s.platformDB, Database: scope.platformKey, StudyID: studyID, Actor: actor.Username, Channels: study.Channels}
+		store := platform.AnnotationStore{Storage: scope.services.AnnotationService, DB: s.platformDB, Database: scope.platformKey, StudyID: studyID, Actor: actor.Username, Channels: study.Channels}
 		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		result, err := endpoint(store, r)
 		if err != nil {

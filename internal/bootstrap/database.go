@@ -103,6 +103,7 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 	eventService := application.NewEventService(database.Events())
 	return application.HTTPServices{
 		StudyService:            database,
+		AnnotationService:       database,
 		SignalQueryService:      signalQueries,
 		MultiSignalQueryService: multiSignalQueries,
 		SignalWriteService:      database,
@@ -127,6 +128,7 @@ func TCPServices(database *db.Database) application.TCPServices {
 	eventService := application.NewEventService(database.Events())
 	return application.TCPServices{
 		StudyService:            database,
+		AnnotationService:       database,
 		MultiSignalQueryService: application.NewMultiSignalQueryService(database, database),
 		SignalReadService:       database,
 		SignalQueryService:      application.NewSignalQueryService(database, database),

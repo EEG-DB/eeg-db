@@ -191,7 +191,7 @@ func (s *protobufSession) annotation(ctx context.Context, key string, q *pb.Anno
 	if err != nil {
 		return err
 	}
-	a := platform.AnnotationStore{DB: s.research.PlatformDB, Database: key, StudyID: q.StudyId, Actor: s.username, Channels: meta.Channels}
+	a := platform.AnnotationStore{Storage: s.services.AnnotationService, DB: s.research.PlatformDB, Database: key, StudyID: q.StudyId, Actor: s.username, Channels: meta.Channels}
 	labels := make([]platform.Label, len(q.Labels))
 	for i, l := range q.Labels {
 		labels[i] = platform.Label{ID: l.LabelId, Label: l.Label, StartUS: l.StartUs, EndUS: l.EndUs, Confidence: l.Confidence, Attributes: l.Attributes}

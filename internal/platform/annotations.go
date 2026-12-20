@@ -2,12 +2,14 @@ package platform
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
+	"maps"
+	"slices"
 	"time"
+
+	"github.com/EEG-DB/eeg-db/internal/application"
 
 	domain "github.com/EEG-DB/eegdb-storage"
 )
@@ -15,22 +17,13 @@ import (
 // AnnotationStore is scoped to one authenticated account and one recording.
 // Labels are independent of acquisition events and detector-owned quality marks.
 type AnnotationStore struct {
+	Storage                  application.AnnotationService
 	DB                       *sql.DB
 	Database, StudyID, Actor string
 	Channels                 []domain.ChannelDef
 }
 
-// Label times are in microseconds relative to the recording origin.
-// Equal endpoints represent a point. An omitted channel covers the study.
-type Label struct {
-	ID         string            `json:"label_id"`
-	Label      string            `json:"label"`
-	StartUS    *int64            `json:"start_us"`
-	EndUS      *int64            `json:"end_us"`
-	ChannelID  *uint16           `json:"channel_id,omitempty"`
-	Confidence *float64          `json:"confidence,omitempty"`
-	Attributes map[string]string `json:"attributes,omitempty"`
-}
+type Label = domain.Annotation
 
 type AnnotationVersion struct {
 	SetID       string          `json:"set_id"`
@@ -43,165 +36,282 @@ type AnnotationVersion struct {
 }
 
 func InitAnnotations(db *sql.DB) error {
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS annotation_versions (
-        database_id TEXT NOT NULL, study_id TEXT NOT NULL, set_id TEXT NOT NULL,
-        revision INTEGER NOT NULL CHECK(revision > 0), name TEXT NOT NULL, owner TEXT NOT NULL,
-        created_at TEXT NOT NULL, published_at TEXT NOT NULL DEFAULT '',
-        labels TEXT NOT NULL CHECK(json_type(labels)='array'),
-        PRIMARY KEY(database_id, study_id, set_id, revision)
-    )`)
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS annotation_owners (
+ database_id TEXT NOT NULL, study_id TEXT NOT NULL, set_id TEXT NOT NULL, owner TEXT NOT NULL,
+ PRIMARY KEY(database_id,study_id,set_id));
+ CREATE TABLE IF NOT EXISTS annotation_publications (
+ database_id TEXT NOT NULL, study_id TEXT NOT NULL, set_id TEXT NOT NULL,
+ revision INTEGER NOT NULL CHECK(revision>0), published_at TEXT NOT NULL,
+ PRIMARY KEY(database_id,study_id,set_id,revision));`)
 	if err != nil {
 		return err
 	}
 	return initReview(db)
 }
 
+// Task submissions are private workflow records. Use the same validation as
+// ordinary storage revisions before a reviewer sees them.
 func (a AnnotationStore) encodeLabels(labels []Label) (json.RawMessage, error) {
-	if labels == nil {
-		return nil, domain.InvalidArgument("labels must be an array")
+	normalized, err := domain.NormalizeAnnotations(labels, a.Channels)
+	if err != nil {
+		return nil, err
 	}
-	channels := make(map[uint16]bool, len(a.Channels))
-	for _, ch := range a.Channels {
-		channels[ch.ChannelID] = true
-	}
-	ids := make(map[string]bool, len(labels))
-	for i := range labels {
-		l := &labels[i]
-		l.Label = strings.TrimSpace(l.Label)
-		if l.Label == "" || l.StartUS == nil || l.EndUS == nil || *l.StartUS < 0 || *l.EndUS < *l.StartUS {
-			return nil, domain.InvalidArgument("each label requires label and 0 <= start_us <= end_us")
+	return marshalLabels(normalized)
+}
+
+// Protobuf v1 carries free text in attributes. Use the same representation
+// for HTTP, task submissions, and frozen manifests without mutating Storage.
+func marshalLabels(labels []Label) (json.RawMessage, error) {
+	var copied bool
+	for i, l := range labels {
+		if l.Description == "" {
+			continue
 		}
-		if l.ChannelID != nil && !channels[*l.ChannelID] {
-			return nil, domain.InvalidArgument("unknown channel_id")
+		if !copied {
+			labels = slices.Clone(labels)
+			copied = true
 		}
-		if l.Confidence != nil && !(*l.Confidence >= 0 && *l.Confidence <= 1) {
-			return nil, domain.InvalidArgument("confidence must be in [0,1]")
-		}
-		l.ID = strings.TrimSpace(l.ID)
-		if l.ID == "" {
-			l.ID = rand.Text()
-		}
-		if ids[l.ID] {
-			return nil, domain.InvalidArgument("duplicate label_id in revision")
-		}
-		ids[l.ID] = true
+		attrs := map[string]string{"description": l.Description}
+		maps.Copy(attrs, l.Attributes)
+		labels[i].Attributes = attrs
+		labels[i].Description = ""
 	}
 	return json.Marshal(labels)
 }
 
-const annotationFields = `set_id, revision, name, owner, created_at, published_at`
-
-func readAnnotation(row *sql.Row, id string) (AnnotationVersion, error) {
-	var v AnnotationVersion
-	var labels string
-	err := row.Scan(&v.SetID, &v.Revision, &v.Name, &v.Owner, &v.CreatedAt, &v.PublishedAt, &labels)
-	if errors.Is(err, sql.ErrNoRows) {
-		return v, domain.NotFound("annotation version", id)
+func version(r domain.AnnotationRevision, owner, published string) (AnnotationVersion, error) {
+	v := AnnotationVersion{SetID: r.SetID, Revision: r.Revision, Name: r.Name, CreatedAt: r.CreatedAt, Owner: owner, PublishedAt: published}
+	if r.Labels != nil {
+		raw, err := marshalLabels(r.Labels)
+		if err != nil {
+			return v, err
+		}
+		v.Labels = raw
 	}
-	v.Labels = json.RawMessage(labels)
-	return v, err
+	return v, nil
 }
 
 func (a AnnotationStore) Create(ctx context.Context, name string, labels []Label) (AnnotationVersion, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return AnnotationVersion{}, domain.InvalidArgument("name is required")
-	}
-	raw, err := a.encodeLabels(labels)
-	if err != nil {
-		return AnnotationVersion{}, err
-	}
-	id := rand.Text()
-	return readAnnotation(a.DB.QueryRowContext(ctx,
-		`INSERT INTO annotation_versions(database_id,study_id,set_id,revision,name,owner,created_at,labels)
-         VALUES(?,?,?,1,?,?,?,?) RETURNING `+annotationFields+`, labels`,
-		a.Database, a.StudyID, id, name, a.Actor, time.Now().UTC().Format(time.RFC3339Nano), string(raw)), id)
+	return a.create(ctx, name, labels, "")
 }
 
-// Revise appends a full snapshot. The insert and the base revision check are a
-// single statement so two editors cannot both save against the same version.
-func (a AnnotationStore) Revise(ctx context.Context, id string, base int64, labels []Label) (AnnotationVersion, error) {
-	if base < 1 {
-		return AnnotationVersion{}, domain.InvalidArgument("positive base_revision is required")
-	}
-	raw, err := a.encodeLabels(labels)
+// Storage commits first. Only a committed platform owner makes a set visible
+// remotely. A failed registration removes the newly allocated set.
+func (a AnnotationStore) create(ctx context.Context, name string, labels []Label, task string) (AnnotationVersion, error) {
+	r, err := a.Storage.CreateAnnotationSet(ctx, a.StudyID, domain.AnnotationSetInfo{Name: name}, labels)
 	if err != nil {
 		return AnnotationVersion{}, err
 	}
-	row := a.DB.QueryRowContext(ctx, `INSERT INTO annotation_versions(database_id,study_id,set_id,revision,name,owner,created_at,labels)
-        SELECT database_id, study_id, set_id, revision+1, name, owner, ?, ?
-        FROM annotation_versions WHERE database_id=? AND study_id=? AND set_id=? AND owner=? AND revision=?
-        AND NOT EXISTS (SELECT 1 FROM annotation_tasks t WHERE t.published_set=annotation_versions.set_id)
-        ON CONFLICT(database_id,study_id,set_id,revision) DO NOTHING
-        RETURNING `+annotationFields+`, labels`,
-		time.Now().UTC().Format(time.RFC3339Nano), string(raw), a.Database, a.StudyID, id, a.Actor, base)
-	return a.saved(ctx, id, row)
+	v, err := a.register(ctx, r, task)
+	if err != nil {
+		cleanup := a.Storage.DeleteAnnotationSet(context.WithoutCancel(ctx), a.StudyID, r.SetID)
+		return AnnotationVersion{}, errors.Join(err, cleanup)
+	}
+	return v, nil
+}
+
+func (a AnnotationStore) register(ctx context.Context, r domain.AnnotationRevision, task string) (AnnotationVersion, error) {
+	tx, err := a.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return AnnotationVersion{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "INSERT INTO annotation_owners(database_id,study_id,set_id,owner) VALUES(?,?,?,?)", a.Database, a.StudyID, r.SetID, a.Actor)
+	if err != nil {
+		return AnnotationVersion{}, err
+	}
+	var published string
+	if task != "" {
+		res, err := tx.ExecContext(ctx, `UPDATE annotation_tasks SET published_set=?
+ WHERE task_id=? AND database_id=? AND study_id=? AND reviewer=? AND reviewed_at<>'' AND published_set IS NULL`, r.SetID, task, a.Database, a.StudyID, a.Actor)
+		if err != nil {
+			return AnnotationVersion{}, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return AnnotationVersion{}, err
+		}
+		if n == 0 {
+			return AnnotationVersion{}, domain.Conflict("consensus already published")
+		}
+		published, err = a.markPublished(ctx, tx, r.SetID, r.Revision)
+		if err != nil {
+			return AnnotationVersion{}, err
+		}
+	}
+	v, err := version(r, a.Actor, published)
+	if err != nil {
+		return v, err
+	}
+	return v, tx.Commit()
+}
+
+func (a AnnotationStore) requireOwner(ctx context.Context, id string) error {
+	var immutable bool
+	err := a.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM annotation_tasks t WHERE t.published_set=o.set_id)
+ FROM annotation_owners o WHERE database_id=? AND study_id=? AND set_id=? AND owner=?`, a.Database, a.StudyID, id, a.Actor).Scan(&immutable)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.NotFound("annotation set", id)
+	}
+	if immutable {
+		return domain.Conflict("published consensus is immutable")
+	}
+	return err
+}
+
+func (a AnnotationStore) Revise(ctx context.Context, id string, base int64, labels []Label) (AnnotationVersion, error) {
+	if labels == nil {
+		return AnnotationVersion{}, domain.InvalidArgument("labels must be an array")
+	}
+	if err := a.requireOwner(ctx, id); err != nil {
+		return AnnotationVersion{}, err
+	}
+	r, err := a.Storage.SaveAnnotationRevision(ctx, a.StudyID, id, base, labels)
+	if err != nil {
+		return AnnotationVersion{}, err
+	}
+	return version(r, a.Actor, "")
+}
+
+func (a AnnotationStore) markPublished(ctx context.Context, tx *sql.Tx, id string, revision int64) (string, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	res, err := tx.ExecContext(ctx, `INSERT INTO annotation_publications(database_id,study_id,set_id,revision,published_at)
+ VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING`, a.Database, a.StudyID, id, revision, now)
+	if err != nil {
+		return "", err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return "", err
+	}
+	if n == 0 {
+		return "", domain.Conflict("already published annotation revision")
+	}
+	return now, nil
 }
 
 func (a AnnotationStore) Publish(ctx context.Context, id string, revision int64) (AnnotationVersion, error) {
 	if revision < 1 {
 		return AnnotationVersion{}, domain.InvalidArgument("positive revision is required")
 	}
-	row := a.DB.QueryRowContext(ctx, `UPDATE annotation_versions SET published_at=?
-        WHERE database_id=? AND study_id=? AND set_id=? AND owner=? AND revision=? AND published_at=''
-        AND revision=(SELECT MAX(revision) FROM annotation_versions WHERE database_id=? AND study_id=? AND set_id=?)
-        RETURNING `+annotationFields+`, labels`,
-		time.Now().UTC().Format(time.RFC3339Nano), a.Database, a.StudyID, id, a.Actor, revision, a.Database, a.StudyID, id)
-	return a.saved(ctx, id, row)
-}
-
-func (a AnnotationStore) saved(ctx context.Context, id string, row *sql.Row) (AnnotationVersion, error) {
-	v, err := readAnnotation(row, id)
-	if errors.Is(err, domain.ErrNotFound) {
-		var owned bool
-		if err := a.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM annotation_versions
-            WHERE database_id=? AND study_id=? AND set_id=? AND owner=?)`, a.Database, a.StudyID, id, a.Actor).Scan(&owned); err != nil {
-			return v, err
-		}
-		if owned {
-			return v, domain.Conflict("stale or already published annotation revision")
-		}
+	if err := a.requireOwner(ctx, id); err != nil {
+		return AnnotationVersion{}, err
 	}
-	return v, err
+	tx, err := a.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return AnnotationVersion{}, err
+	}
+	defer tx.Rollback()
+	published, err := a.markPublished(ctx, tx, id, revision)
+	if err != nil {
+		return AnnotationVersion{}, err
+	}
+	r, err := a.Storage.GetAnnotationRevision(ctx, a.StudyID, id, 0)
+	if err != nil {
+		return AnnotationVersion{}, err
+	}
+	if r.Revision != revision {
+		return AnnotationVersion{}, domain.Conflict("stale annotation revision")
+	}
+	v, err := version(r, a.Actor, published)
+	if err != nil {
+		return v, err
+	}
+	return v, tx.Commit()
 }
 
-// Version returns the latest visible revision for revision zero.
+// Version resolves the latest visible revision, never a private draft of
+// another user. A missing grant and a nonexistent set have identical results.
 func (a AnnotationStore) Version(ctx context.Context, id string, revision int64) (AnnotationVersion, error) {
-	return readAnnotation(a.DB.QueryRowContext(ctx, `SELECT `+annotationFields+`, labels FROM annotation_versions
-        WHERE database_id=? AND study_id=? AND set_id=? AND (owner=? OR published_at<>'')
-        AND (?=0 OR revision=?) ORDER BY revision DESC LIMIT 1`, a.Database, a.StudyID, id, a.Actor, revision, revision), id)
+	var owner, published string
+	var visible int64
+	err := a.DB.QueryRowContext(ctx, `SELECT o.owner,COALESCE(p.revision,0),COALESCE(p.published_at,'')
+        FROM annotation_owners o LEFT JOIN annotation_publications p
+          ON o.database_id=p.database_id AND o.study_id=p.study_id AND o.set_id=p.set_id
+          AND (?=0 OR p.revision=?)
+        WHERE o.database_id=? AND o.study_id=? AND o.set_id=? AND (o.owner=? OR p.revision IS NOT NULL)
+        ORDER BY p.revision DESC LIMIT 1`, revision, revision, a.Database, a.StudyID, id, a.Actor).Scan(&owner, &visible, &published)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AnnotationVersion{}, domain.NotFound("annotation version", id)
+	}
+	if err != nil {
+		return AnnotationVersion{}, err
+	}
+	if owner != a.Actor {
+		revision = visible
+	}
+	r, err := a.Storage.GetAnnotationRevision(ctx, a.StudyID, id, revision)
+	if err != nil {
+		return AnnotationVersion{}, err
+	}
+	if r.Revision != visible {
+		published = ""
+	}
+	return version(r, owner, published)
 }
 
-// History returns metadata alone. Drafts are private even when previous
-// revisions of the same set have been published.
 func (a AnnotationStore) History(ctx context.Context, id string) ([]AnnotationVersion, error) {
-	rows, err := a.DB.QueryContext(ctx, `SELECT `+annotationFields+` FROM annotation_versions
-        WHERE database_id=? AND study_id=? AND (owner=? OR published_at<>'') AND (?='' OR set_id=?)
-        ORDER BY set_id, revision DESC`, a.Database, a.StudyID, a.Actor, id, id)
+	rows, err := a.DB.QueryContext(ctx, `SELECT o.set_id,o.owner,COALESCE(p.revision,0),COALESCE(p.published_at,'')
+ FROM annotation_owners o LEFT JOIN annotation_publications p USING(database_id,study_id,set_id)
+ WHERE o.database_id=? AND o.study_id=? AND (o.owner=? OR p.revision IS NOT NULL) AND (?='' OR o.set_id=?)`, a.Database, a.StudyID, a.Actor, id, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	versions := []AnnotationVersion{}
+	owners := map[string]string{}
+	type key struct {
+		id  string
+		rev int64
+	}
+	publications := map[key]string{}
 	for rows.Next() {
-		var v AnnotationVersion
-		if err := rows.Scan(&v.SetID, &v.Revision, &v.Name, &v.Owner, &v.CreatedAt, &v.PublishedAt); err != nil {
+		var k key
+		var owner, published string
+		if err = rows.Scan(&k.id, &owner, &k.rev, &published); err != nil {
 			return nil, err
 		}
-		versions = append(versions, v)
+		owners[k.id] = owner
+		publications[k] = published
 	}
-	return versions, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []AnnotationVersion{}
+	if len(owners) == 0 {
+		return out, nil
+	}
+	history, err := a.Storage.AnnotationHistory(ctx, a.StudyID, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range history {
+		owner, ok := owners[r.SetID]
+		published := publications[key{r.SetID, r.Revision}]
+		if !ok || owner != a.Actor && published == "" {
+			continue
+		}
+		v, err := version(r, owner, published)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
 }
 
-// PublishedLabels deliberately requires an exact published revision, even for
-// the owner. Dataset creation must never silently switch to a newer draft.
-func PublishedLabels(ctx context.Context, db *sql.DB, database, studyID, setID string, revision int64) (json.RawMessage, error) {
-	var raw string
-	err := db.QueryRowContext(ctx, `SELECT labels FROM annotation_versions
-        WHERE database_id=? AND study_id=? AND set_id=? AND revision=? AND published_at<>''`,
-		database, studyID, setID, revision).Scan(&raw)
+// Frozen datasets require an exact publication, including for the owner.
+func PublishedLabels(ctx context.Context, db *sql.DB, storage application.AnnotationService, database, studyID, setID string, revision int64) (json.RawMessage, error) {
+	var one int
+	err := db.QueryRowContext(ctx, `SELECT 1 FROM annotation_publications WHERE database_id=? AND study_id=? AND set_id=? AND revision=?`, database, studyID, setID, revision).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.NotFound("published annotation version", setID)
 	}
-	return json.RawMessage(raw), err
+	if err != nil {
+		return nil, err
+	}
+	r, err := storage.GetAnnotationRevision(ctx, studyID, setID, revision)
+	if err != nil {
+		return nil, err
+	}
+	return marshalLabels(r.Labels)
 }

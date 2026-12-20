@@ -85,15 +85,17 @@ cmd/eegdb（CLI、进程生命周期）
 ```text
 <data_dir>/
   accounts/meta.db              全局账户、授权、会话
-  platform/platform.db          人员映射、标注、审核任务和数据集清单
+  platform/platform.db          人员映射、标注归属与发布、审核任务和数据集清单
   platform/signals/             已冻结的信号副本，同库版本间复用
   databases/<name>/             每个数据库独立目录
     platform.id                 区分同名数据库的不同实例
-    meta/meta.db                Study、通道、事件和文件目录
+    meta/meta.db                Study、通道、事件、质控、科研标注与版本、文件目录
     wal/                        采样写入日志
     sstables/                   不可变 .edb 段文件
   trash/                        删除数据库时移出的目录
 ```
+
+当前数据库使用 Storage 元数据格式 v3，不能直接打开 v2 数据库。标注的存储位置、权限与备份范围见[科研标注](docs/ANNOTATIONS.md)。
 
 新数据根目录会创建 `default` 数据库。`pkg/server/catalog.go` 管理数据库目录，`pkg/server/server.go` 管理句柄和租约。SQLite、WAL、SSTable 的内部格式由存储模块定义。
 

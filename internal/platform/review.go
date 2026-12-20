@@ -217,34 +217,21 @@ func (a AnnotationStore) ReviewLabels(ctx context.Context, id, note string, labe
 	return a.Task(ctx, id)
 }
 
-// PublishConsensus links a new immutable version to the decision in the
-// same transaction. No draft or participant submission becomes public.
+// PublishConsensus snapshots the immutable review decision. Registration,
+// task linkage and visibility commit together in the platform database.
 func (a AnnotationStore) PublishConsensus(ctx context.Context, id string) (AnnotationVersion, error) {
-	tx, err := a.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return AnnotationVersion{}, err
-	}
-	defer tx.Rollback()
-	setID := rand.Text()
-	res, err := tx.ExecContext(ctx, `UPDATE annotation_tasks SET published_set=?
-        WHERE task_id=? AND database_id=? AND study_id=? AND reviewer=? AND reviewed_at<>'' AND published_set IS NULL`,
-		setID, id, a.Database, a.StudyID, a.Actor)
-	if err != nil {
-		return AnnotationVersion{}, err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return AnnotationVersion{}, err
-	}
-	if n == 0 {
+	var name, raw string
+	err := a.DB.QueryRowContext(ctx, `SELECT name,consensus FROM annotation_tasks
+ WHERE task_id=? AND database_id=? AND study_id=? AND reviewer=? AND reviewed_at<>'' AND published_set IS NULL`, id, a.Database, a.StudyID, a.Actor).Scan(&name, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
 		return AnnotationVersion{}, domain.Conflict("consensus unavailable, unreviewed or already published")
 	}
-	row := tx.QueryRowContext(ctx, `INSERT INTO annotation_versions(database_id,study_id,set_id,revision,name,owner,created_at,published_at,labels)
-        SELECT database_id,study_id,published_set,1,name,reviewer,reviewed_at,?,consensus FROM annotation_tasks WHERE task_id=?
-        RETURNING `+annotationFields+`,labels`, time.Now().UTC().Format(time.RFC3339Nano), id)
-	v, err := readAnnotation(row, setID)
 	if err != nil {
 		return AnnotationVersion{}, err
 	}
-	return v, tx.Commit()
+	var labels []Label
+	if err = json.Unmarshal([]byte(raw), &labels); err != nil {
+		return AnnotationVersion{}, err
+	}
+	return a.create(ctx, name, labels, id)
 }

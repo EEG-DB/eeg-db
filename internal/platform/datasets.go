@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	storage "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/application"
+	storage "github.com/EEG-DB/eegdb-storage"
 )
 
 // The archive is an embedded, lossless EEGDB database outside the public
@@ -230,7 +230,7 @@ func (a *Archive) Freeze(ctx context.Context, scope, operator string, src applic
 		m := Member{Selection: selection, Split: splits[people[i]], Labels: json.RawMessage("[]")}
 		m.SubjectID = subjectKey(key, scope, req.Name, people[i])
 		if m.SetID != "" {
-			m.Labels, err = PublishedLabels(ctx, a.db, scope, sid, m.SetID, m.Revision)
+			m.Labels, err = PublishedLabels(ctx, a.db, src.AnnotationService, scope, sid, m.SetID, m.Revision)
 			if err != nil {
 				return nil, err
 			}
