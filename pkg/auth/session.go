@@ -41,6 +41,9 @@ func (s *Session) IdleDeadline() time.Time {
 	if s.claims.Version == 4 {
 		return time.Unix(s.claims.ExpiresAt, 0)
 	}
+	if s.accounts.idleTimeout <= 0 {
+		return time.Time{}
+	}
 	return time.Now().Add(s.accounts.idleTimeout)
 }
 
@@ -68,7 +71,7 @@ func (s *Session) extend(ctx context.Context, previous time.Time) (time.Time, er
 // BeginRequest runs only after authorization. The returned function starts a
 // full idle interval at completion, including for a long query or stream.
 func (s *Session) BeginRequest(ctx context.Context) (func(), error) {
-	if s == nil || s.claims.Version == 4 {
+	if s == nil || s.claims.Version == 4 || s.accounts.idleTimeout <= 0 {
 		return func() {}, nil
 	}
 	deadline, err := s.extend(ctx, s.expires)

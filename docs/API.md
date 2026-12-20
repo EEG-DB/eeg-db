@@ -6,9 +6,9 @@
 
 ## 概述 / Overview
 
-EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF/BDF 文件导出、通道数据查询与写入等功能。
+EEGDB HTTP REST API 支持 Study 管理、通道数据查询和样本写入。
 
-EEGDB provides HTTP REST API for managing EEG research data (Study), supporting EDF/BDF export, channel queries and sample writes.
+The EEGDB HTTP REST API supports study management, channel queries and sample writes.
 
 默认 HTTPS 服务地址：`https://localhost:8080`
 
@@ -44,12 +44,12 @@ Authentication is enabled by default. HTTPS and TCP share an automatically gener
 ```yaml
 auth:
   enabled: true
-  session_idle_timeout: 15m
+  session_idle_timeout: 0s
 ```
 
-`session_idle_timeout` 默认为 15 分钟，须大于零且不超过 24 小时。每次登录创建独立会话。HTTP 或 TCP 请求通过身份和权限检查后续期，处理期间保持会话有效，完成后重新计算空闲时间。客户端沿用原 token。持续活动的会话没有固定总时长上限。超时达到一分钟时，服务端把续期截止时间向上取整到整秒，合并同一秒内的更新。
+`session_idle_timeout` 默认为 `0s`。零或负值关闭空闲超时，正值启用超时，可超过 24 小时。关闭时，登录响应中的 `expires_at` 对应 UTC 9999-12-31 23:59:59。每次登录创建独立会话。HTTP 或 TCP 请求通过身份和权限检查后续期，处理期间保持会话有效，完成后重新计算空闲时间。客户端沿用原 token。持续活动的会话没有固定总时长上限。超时达到一分钟时，服务端把续期截止时间向上取整到整秒，合并同一秒内的更新。
 
-`session_idle_timeout` defaults to 15 minutes and must be positive and at most 24 hours. Each login has its own session. Authorized HTTP and TCP requests keep the session active during processing and restart the idle interval on completion. Clients reuse the same token. Active sessions have no fixed lifetime. For intervals of at least one minute, the server rounds renewed deadlines up to the next second to coalesce updates.
+`session_idle_timeout` defaults to `0s`. Nonpositive values disable idle expiry (reported as 9999-12-31 23:59:59 UTC in `expires_at`). Positive durations can exceed 24 hours. Each login has its own session. Authorized HTTP and TCP requests keep the session active during processing and restart the idle interval on completion. Clients reuse the same token. Active sessions have no fixed lifetime. For intervals of at least one minute, the server rounds renewed deadlines up to the next second to coalesce updates.
 
 登录响应中的 `expires_at` 是初始空闲截止时间（Unix 秒）。管理员可通过会话列表查询当前期限。升级前签发的 v4 token 保留原到期时间，重新登录后启用滑动续期。旧配置 `access_token_ttl` 仍可用，其值按空闲时长解释。两个配置键只能设置一个。
 
@@ -601,21 +601,9 @@ GET /api/v1/databases/{databaseID}/studies/search?lab=NeuroLab&paradigm=Resting%
 
 ### 7. EDF/BDF 导出 / 7. EDF/BDF Export
 
-文件解析和上传由 Python client 完成：客户端读取 EDF/BDF 等源文件，通过 TCP 创建 Study、写入样本批次和事件，最后 Flush。服务端不提供原始 EDF/BDF 文件导入接口。
+Python 客户端通过 TCP 上传结构化数据。导出时，客户端读取 Study 元数据、样本和事件，在本地生成 EDF/BDF 文件。服务端不提供 EDF/BDF 文件导入或导出接口。
 
-The file resolution and upload is done by Python channel: the client reads source files such as EDF/ BDF, creates Study through TCP, writes sample batches and events, and finally Flush. The service does not provide the original EDF/BDF file import interface.
-
-服务端保留导出接口：
-
-Service maintains export interface:
-
-```text
-POST /api/v1/databases/{databaseID}/studies/{id}/export
-```
-
-响应为 `application/octet-stream`。导出优先使用 Study 的 `source_file_format`，该字段为空时使用上传元数据 `source_file.format`。导出需要有效的 EDF/BDF 格式、记录起点、数据记录时长及通道校准参数。
-
-The response contains an EDF/BDF file. Export uses `source_file_format` first and falls back to `source_file.format`. It requires valid recording timing and channel calibration metadata.
+The Python client uploads structured data over TCP. For export, it reads study metadata, samples and events and writes EDF/BDF files locally. The server has no EDF/BDF file import or export endpoint.
 
 ---
 
@@ -908,9 +896,13 @@ eegdb_api "$DB_API/studies/$STUDY_ID"
 eegdb_api "$DB_API/studies/$STUDY_ID/channels/0/data?idx_start=100&idx_end=200"
 ```
 
-使用 [Python 客户端 CLI](https://github.com/EEG-DB/eegdb_client_py#cli) 的 `download "$STUDY_ID" -o exported.edf` 导出此流程上传的记录。服务端直接导出适用的记录见 [EDF/BDF 导出](#7-edfbdf-导出)。
+使用 [Python 客户端 CLI](https://github.com/EEG-DB/eegdb_client_py#cli) 在本地导出记录。
 
-Export a `download "$STUDY_ID" -o exported.edf` that uses [Python 客户端 CLI](https://github.com/EEG-DB/eegdb_client_py#cli) to upload records of this process. The service directly export the applicable logs to [EDF/BDF 导出](#7-edfbdf-导出).
+Export the recording locally with the Python CLI.
+
+```sh
+eegdb-client download "$STUDY_ID" -o exported.edf
+```
 
 <a id="创建-study-并写入样本"></a>
 

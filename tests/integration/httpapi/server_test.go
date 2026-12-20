@@ -652,21 +652,10 @@ func TestAPIMutationsHaveRequestAuditCoverage(t *testing.T) {
 	}
 }
 
-func TestAPIExportEDF(t *testing.T) {
+func TestAPIExportRouteRemoved(t *testing.T) {
 	server, _ := setupTestServer(t)
-	study := &domain.Study{
-		RecordStartTime:  time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
-		SourceFileFormat: "edfplus", DataRecordDurSec: 1,
-		Channels: []domain.ChannelDef{{Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256, SamplesPerRecord: 256, PhysicalMin: -100, PhysicalMax: 100, DigitalMin: -32768, DigitalMax: 32767}},
-	}
-	require.NoError(t, server.Database.CreateStudy(t.Context(), study))
-	_, err := server.Database.WriteContinuousBatch(t.Context(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: make([]int16, 512)})
-	require.NoError(t, err)
-	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/export", nil)
-	assert.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	assert.Equal(t, "application/octet-stream", rr.Header().Get("Content-Type"))
-	assert.Contains(t, rr.Header().Get("Content-Disposition"), study.StudyID+".edf")
-	assert.Greater(t, rr.Body.Len(), 256+256)
+	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/test/export", nil)
+	assert.Equal(t, http.StatusNotFound, rr.Code)
 }
 
 func TestAPIImportRouteRemoved(t *testing.T) {

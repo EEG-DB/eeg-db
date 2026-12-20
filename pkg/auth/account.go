@@ -66,9 +66,6 @@ type AccountService struct {
 const maxAccessTokenSize = 4096
 
 func NewAccountService(users UserRepository, enabled bool, idleTimeout time.Duration) *AccountService {
-	if idleTimeout <= 0 {
-		idleTimeout = 15 * time.Minute
-	}
 	return &AccountService{users: users, enabled: enabled, idleTimeout: idleTimeout}
 }
 
@@ -175,6 +172,10 @@ func (s *AccountService) Login(ctx context.Context, username, password string) (
 		return "", AccessClaims{}, err
 	}
 	expires := now.Add(s.idleTimeout)
+	if s.idleTimeout <= 0 {
+		// The session store requires a sortable, non-null expiration timestamp.
+		expires = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	}
 	claims := AccessClaims{Version: 5, Subject: rec.Username, TokenVersion: rec.TokenVersion, SessionID: sessionID}
 	if err := s.users.CreateSession(ctx, SessionRecord{ID: sessionID, UserID: rec.ID, CreatedAt: now, ExpiresAt: expires}); err != nil {
 		return "", AccessClaims{}, err

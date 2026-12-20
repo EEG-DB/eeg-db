@@ -16,13 +16,3 @@ type StudyService interface {
 	UpdateStudyMetadata(ctx context.Context, studyID string, update domain.StudyMetadataUpdate) (*domain.StudyMetadata, error)
 	DeleteStudy(ctx context.Context, studyID string) error
 }
-
-// FileTransferBackend owns generated export files.
-type FileTransferBackend interface {
-	ExportStudy(ctx context.Context, studyID string) (*ExportArtifact, error)
-}
-
-// FileTransferService owns generated files for protocol transfers.
-type FileTransferService interface {
-	ExportEDF(ctx context.Context, studyID string) (*ExportArtifact, error)
-}

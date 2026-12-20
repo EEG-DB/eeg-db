@@ -158,7 +158,6 @@ events/trials  -> EventService
 epochs / ERP   -> AnalysisService
 PSD            -> AnalysisService.QueryPSD
 quality        -> QualityService / AnalysisService.QueryQualityScores
-export         -> FileTransferService
 check/scan job -> AdminJobService
 ```
 
@@ -231,19 +230,9 @@ EDF/BDF 等文件由 Python client 解析，经过 TCP CreateStudy、WriteBatch�
 
 EDF/ BDF files are analysed by Python channel, via TCP CreateStudy, WriterBatch, WriterEvents and Flush. The service no longer provides the original file import route.
 
-```text
-HTTP export
-  -> handleExportEDF
-  -> FileTransferService.ExportEDF
-      -> FileTransferBackend.ExportStudy
-      -> ExportArtifact
-  -> 流式写 HTTP response
-  -> ExportArtifact.Close 清理临时文件
-```
+Python 客户端通过查询接口读取 Study 元数据、通道样本和事件，在本地写入 EDF/BDF 文件。
 
-临时文件的创建、唯一命名和清理由 `application/file_transfer.go` 与 `bootstrap/file_transfer.go` 负责。
-
-The creation, sole name and clean-up of temporary files is the responsibility of `application/file_transfer.go` and `bootstrap/file_transfer.go`.
+The Python client queries study metadata, samples and events and writes EDF/BDF files locally.
 
 <a id="7-后台管理任务"></a>
 

@@ -124,9 +124,9 @@ The command defaults to `../eegdb_client_py`. Use `PYTHON_CLIENT_DIR=/path/to/ee
 5. 客户端按上传、查询或下载流程交换 Envelope。<br>Client exchanges Envelope for upload, query or download process.
 6. 客户端发送 `CloseRequest` 或直接关闭 socket；服务端释放数据库租约。<br>Client sends `CloseRequest` or closes the socket directly; service-end release database lease.
 
-握手读取超时为 5 秒。握手后，`server.read_timeout` 和 `server.write_timeout` 控制网络读写。启用认证时，服务端单独跟踪每条 TCP 连接的空闲时间。超过 `auth.session_idle_timeout` 后关闭空闲连接并释放数据库租约。其他连接使用同一 token 不会延长本连接的空闲期限。
+握手读取超时为 5 秒。握手后，`server.read_timeout` 和 `server.write_timeout` 控制网络读写。启用认证且配置了正数空闲超时时，服务端单独跟踪每条 TCP 连接的空闲时间。超过 `auth.session_idle_timeout` 后关闭空闲连接并释放数据库租约。其他连接使用同一 token 不会延长本连接的空闲期限。
 
-The handshake read timeout is five seconds. After the handshake, `server.read_timeout` and `server.write_timeout` govern network I/O. With authentication enabled, each TCP connection has its own `auth.session_idle_timeout`. The server closes idle sockets and releases their database leases even when other connections use the same token.
+The handshake read timeout is five seconds. After the handshake, `server.read_timeout` and `server.write_timeout` govern network I/O. With authentication and a positive idle timeout enabled, each TCP connection has its own `auth.session_idle_timeout`. The server closes idle sockets and releases their database leases even when other connections use the same token.
 
 服务端在握手时验证 token，在每次请求前重新检查账户、会话和数据库权限。通过授权的请求（包括心跳）完成后重新计时，执行期间不计为空闲。切换 `database_id` 返回 `ERROR_CODE_INVALID_REQUEST`。无效帧或权限不足的请求不续期。
 

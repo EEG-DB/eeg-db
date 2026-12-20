@@ -3705,44 +3705,6 @@ paths:
       summary: Replace study events
       tags:
       - events
-  /api/v1/databases/{databaseID}/studies/{studyID}/export:
-    post:
-      consumes:
-      - application/json
-      description: Export a study to EDF format for download
-      parameters:
-      - description: Study ID
-        in: path
-        name: studyID
-        required: true
-        type: string
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/octet-stream
-      responses:
-        "200":
-          description: EDF file
-          schema:
-            type: file
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Export EDF file
-      tags:
-      - studies
   /api/v1/databases/{databaseID}/studies/{studyID}/flush:
     post:
       consumes:

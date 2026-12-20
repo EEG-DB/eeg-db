@@ -17,7 +17,7 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.True(t, cfg.Server.HTTPEnabled)
 	assert.False(t, cfg.Server.TCPEnabled)
 	assert.True(t, cfg.Auth.Enabled)
-	assert.Equal(t, "15m", cfg.Auth.SessionIdleTimeout)
+	assert.Equal(t, "0s", cfg.Auth.SessionIdleTimeout)
 	assert.Equal(t, "./data", cfg.Storage.DataDir)
 	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
@@ -93,8 +93,6 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 		"bad query concurrency": "query:\n  max_concurrent: -1\n",
 		"bad query timeout":     "query:\n  timeout: -1s\n",
 		"one memtable":          "storage:\n  memtable_count: 1\n",
-		"zero access token ttl": "auth:\n  access_token_ttl: 0s\n",
-		"excessive token ttl":   "auth:\n  access_token_ttl: 25h\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.yaml")
@@ -107,12 +105,14 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 
 func TestSessionIdleTimeoutConfiguration(t *testing.T) {
 	for _, tc := range []struct{ settings, expected string }{
-		{"", "15m"},
+		{"", "0s"},
+		{"  session_idle_timeout: -1s", "-1s"},
+		{"  session_idle_timeout: bad", ""},
 		{"  session_idle_timeout: 90s", "90s"},
 		{"  access_token_ttl: 10m", "10m"},
 		{"  session_idle_timeout: 2m\n  access_token_ttl: 10m", ""},
-		{"  session_idle_timeout: 25h", ""},
-		{"  session_idle_timeout: 0s", ""},
+		{"  session_idle_timeout: 25h", "25h"},
+		{"  session_idle_timeout: 0s", "0s"},
 	} {
 		t.Run(tc.settings, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.yaml")

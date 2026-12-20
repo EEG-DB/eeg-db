@@ -65,8 +65,8 @@ cold_storage:
 # only. HTTP and TLS TCP use the returned session token.
 auth:
   enabled: true
-  # Close idle sessions and idle TCP connections after this interval (maximum 24h).
-  session_idle_timeout: 15m
+  # Close idle sessions and idle TCP connections after this interval (zero or negative disables expiry).
+  session_idle_timeout: 0s
 
 cluster:
   # Snowflake node ID per process (0–1023); must be unique per machine in a cluster

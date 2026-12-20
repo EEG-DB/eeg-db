@@ -135,3 +135,20 @@ func TestHTTPSessionActivity(t *testing.T) {
 	}))
 	require.Equal(t, http.StatusUnauthorized, request(auth.PermissionRead, nil))
 }
+
+func TestDisabledSessionIdleTimeout(t *testing.T) {
+	store, err := accountstore.NewAccountStore(t.TempDir())
+	require.NoError(t, err)
+	defer store.Close()
+	service := auth.NewAccountService(store.UserRepository(), true, 0)
+	ctx := context.Background()
+	user, err := service.CreateUser(ctx, "idleuser", "idleuser-password", true)
+	require.NoError(t, err)
+	_, claims, err := service.Login(ctx, "idleuser", "idleuser-password")
+	require.NoError(t, err)
+	sessions, err := service.ListSessions(ctx, user.ID)
+	require.NoError(t, err)
+	require.Len(t, sessions, 1)
+	require.Equal(t, 9999, sessions[0].ExpiresAt.Year())
+	require.Equal(t, claims.ExpiresAt, sessions[0].ExpiresAt.Unix())
+}

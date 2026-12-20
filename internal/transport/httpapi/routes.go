@@ -59,7 +59,6 @@ func (s *HTTPServer) registerV1Routes(mux *http.ServeMux) {
 	handle("PATCH "+prefix+"/studies/{studyID}", auth.PermissionWrite, (*databaseScope).handleUpdateStudy)
 	handle("DELETE "+prefix+"/studies/{studyID}", auth.PermissionWrite, (*databaseScope).handleDeleteStudy)
 
-	handle("POST "+prefix+"/studies/{studyID}/export", auth.PermissionRead, (*databaseScope).handleExportEDF)
 	handle("POST "+prefix+"/studies/{studyID}/flush", auth.PermissionWrite, (*databaseScope).handleFlushMemTable)
 	handle("GET "+prefix+"/studies/{studyID}/events", auth.PermissionRead, (*databaseScope).handleReadEventsHTTP)
 	handle("POST "+prefix+"/studies/{studyID}/events", auth.PermissionWrite, (*databaseScope).handleWriteEventsHTTP)

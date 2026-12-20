@@ -30,6 +30,6 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	assert.Equal(t, uint32(30000), adaptive.WindowDurationMs)
 	serverOptions, err := ServerOptions(config.Default())
 	require.NoError(t, err)
-	assert.Equal(t, 15*time.Minute, serverOptions.SessionIdleTimeout)
+	assert.Equal(t, time.Duration(0), serverOptions.SessionIdleTimeout)
 	assert.Equal(t, eegcodec.BlockCodecSmallest, options.CompactL2BlockCodec)
 }

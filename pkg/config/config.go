@@ -11,8 +11,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const MaxSessionIdleTimeout = 24 * time.Hour
-
 // Config is the root EEGDB configuration file schema.
 type Config struct {
 	Server      ServerConfig      `yaml:"server"`
@@ -152,7 +150,7 @@ func Default() Config {
 			SnowflakeNodeID: 1,
 		},
 		Auth: AuthConfig{
-			Enabled: true, SessionIdleTimeout: "15m",
+			Enabled: true, SessionIdleTimeout: "0s",
 		},
 		Logging: LoggingConfig{
 			Level:           "info",
@@ -230,8 +228,8 @@ func (c *Config) validate() error {
 	if err := c.Server.ValidateTLS(); err != nil {
 		return err
 	}
-	if ttl, err := time.ParseDuration(c.Auth.SessionIdleTimeout); err != nil || ttl <= 0 || ttl > MaxSessionIdleTimeout {
-		return fmt.Errorf("auth.session_idle_timeout must be a positive duration no greater than %s", MaxSessionIdleTimeout)
+	if _, err := time.ParseDuration(c.Auth.SessionIdleTimeout); err != nil {
+		return fmt.Errorf("auth.session_idle_timeout must be a valid duration: %w", err)
 	}
 	if c.Storage.DataDir == "" {
 		return fmt.Errorf("storage.data_dir is required")

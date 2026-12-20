@@ -148,7 +148,6 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		fmt.Println("  GET    {base}/studies/{id}")
 		fmt.Println("  PUT    {base}/studies/{id}")
 		fmt.Println("  DELETE {base}/studies/{id}")
-		fmt.Println("  POST   {base}/studies/{id}/export")
 		fmt.Println("  GET    {base}/studies/{id}/channels/{ch}/data")
 		fmt.Println("  POST   {base}/studies/{id}/channels/{ch}/data")
 		fmt.Println("  POST   {base}/studies/{id}/flush")

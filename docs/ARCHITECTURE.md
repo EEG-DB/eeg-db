@@ -22,9 +22,9 @@ Command packages should stay thin. Object construction and lifecycle belong in a
 - `internal/application`：定义传输层使用的用例和分析逻辑，不导入数据库实现包。<br>`internal/application`: transport-facing use cases and analysis logic. It does not import the database package.
 - `internal/gen/eegdb/v1`：TCP 协议使用的 Protobuf 生成代码。<br>`internal/gen/eegdb/v1`: generated Protobuf messages used by the TCP protocol.
 
-传输包不能负责创建日志文件、决定数据库存储路径或管理传输临时文件。它们从进程 bootstrap 接收配置好的 logger 和应用服务。唯一上传/导出文件、清理和断点续传文件保留策略由 `application.FileTransferService` 负责。
+EDF/BDF 文件解析和生成由客户端负责。服务端传输层从 bootstrap 获取日志和应用服务。
 
-Transport packages must not own log-file creation, database storage paths, or transfer temporary files. They receive configured loggers and application services from process bootstrap. `application.FileTransferService` owns unique upload/export files, cleanup, and resumable-upload retention.
+Clients parse and write EDF/BDF files locally. Server transports receive loggers and application services from bootstrap.
 
 HTTP 路由统一使用 `/api/v1` 路径和单一当前实现。
 

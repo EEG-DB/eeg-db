@@ -88,8 +88,8 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 // service layer, separately from the reusable storage options.
 func ServerOptions(cfg config.Config) (server.ServerOptions, error) {
 	idleTimeout, err := time.ParseDuration(cfg.Auth.SessionIdleTimeout)
-	if err != nil || idleTimeout <= 0 || idleTimeout > config.MaxSessionIdleTimeout {
-		return server.ServerOptions{}, fmt.Errorf("auth.session_idle_timeout must be a positive duration no greater than %s", config.MaxSessionIdleTimeout)
+	if err != nil {
+		return server.ServerOptions{}, fmt.Errorf("auth.session_idle_timeout must be a valid duration: %w", err)
 	}
 	return server.ServerOptions{AuthEnabled: cfg.Auth.Enabled, SessionIdleTimeout: idleTimeout}, nil
 }
@@ -102,10 +102,7 @@ func HTTPServices(database *db.Database) application.HTTPServices {
 	qualityService := application.NewQualityService(database, database.Quality())
 	eventService := application.NewEventService(database.Events())
 	return application.HTTPServices{
-		StudyService: database,
-		FileTransferService: application.NewFileTransferService(
-			database, newLocalFileTransferBackend(runtime.DataDir(), database),
-		),
+		StudyService:            database,
 		SignalQueryService:      signalQueries,
 		MultiSignalQueryService: multiSignalQueries,
 		SignalWriteService:      database,
