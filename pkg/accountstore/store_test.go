@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,4 +68,32 @@ func TestAccountStoreRejectsUnsupportedSchema(t *testing.T) {
 			require.Nil(t, store)
 		})
 	}
+}
+
+func TestExtendSessionIsMonotonicAndCannotReviveCredentials(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewAccountStore(t.TempDir())
+	require.NoError(t, err)
+	defer store.Close()
+	repo := store.UserRepository()
+	now := time.Now().UTC()
+	uid, err := repo.CreateUser(ctx, "reader", "test", false, now)
+	require.NoError(t, err)
+	require.NoError(t, repo.CreateSession(ctx, auth.SessionRecord{ID: "session", UserID: uid, CreatedAt: now, ExpiresAt: now.Add(time.Minute)}))
+	extend := func(version int, at, deadline time.Time) bool {
+		ok, err := repo.ExtendSession(ctx, "session", uid, version, at, deadline)
+		require.NoError(t, err)
+		return ok
+	}
+	latest := now.Add(3 * time.Minute)
+	require.True(t, extend(1, now, latest))
+	require.True(t, extend(1, now, now.Add(2*time.Minute)))
+	expires, err := repo.SessionExpiry(ctx, "session", uid)
+	require.NoError(t, err)
+	require.Equal(t, latest, expires)
+	require.False(t, extend(1, latest, latest.Add(time.Minute)))
+	require.False(t, extend(2, now, latest.Add(time.Minute)))
+	_, err = repo.RevokeSession(ctx, "session", now)
+	require.NoError(t, err)
+	require.False(t, extend(1, now, latest.Add(time.Minute)))
 }

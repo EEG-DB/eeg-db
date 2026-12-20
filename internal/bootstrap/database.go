@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
-	db "github.com/EEG-DB/eegdb-storage"
-	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/EEG-DB/eeg-db/pkg/config"
 	"github.com/EEG-DB/eeg-db/pkg/server"
+	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
+	db "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 // DBOptions converts validated configuration into database runtime options.
@@ -66,7 +66,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		DataDir:                  cfg.Storage.DataDir,
 		MemTableSize:             cfg.Storage.MemTableSize,
 		MemTableCount:            cfg.Storage.MemTableCount,
-		WindowDurationMs:         cfg.Storage.MaxWindowDurationMs,
+		WindowDurationMs:         cfg.Storage.MaxBlockDurationMs,
 		FlushAutoWindowDuration:  cfg.Storage.FlushAutoWindowDuration,
 		ImportWindowDurationMs:   cfg.Storage.ImportMaxWindowDurationMs,
 		ImportAutoWindowDuration: cfg.Storage.ImportAutoWindowDuration,
@@ -100,11 +100,11 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 // ServerOptions converts the authentication settings that belong to the EEGDB
 // service layer, separately from the reusable storage options.
 func ServerOptions(cfg config.Config) (server.ServerOptions, error) {
-	authTokenTTL, err := time.ParseDuration(cfg.Auth.AccessTokenTTL)
-	if err != nil || authTokenTTL <= 0 || authTokenTTL > config.MaxAccessTokenTTL {
-		return server.ServerOptions{}, fmt.Errorf("auth.access_token_ttl must be a positive duration no greater than %s", config.MaxAccessTokenTTL)
+	idleTimeout, err := time.ParseDuration(cfg.Auth.SessionIdleTimeout)
+	if err != nil || idleTimeout <= 0 || idleTimeout > config.MaxSessionIdleTimeout {
+		return server.ServerOptions{}, fmt.Errorf("auth.session_idle_timeout must be a positive duration no greater than %s", config.MaxSessionIdleTimeout)
 	}
-	return server.ServerOptions{AuthEnabled: cfg.Auth.Enabled, AuthTokenTTL: authTokenTTL}, nil
+	return server.ServerOptions{AuthEnabled: cfg.Auth.Enabled, SessionIdleTimeout: idleTimeout}, nil
 }
 
 // HTTPServices composes the dependencies consumed by the HTTP transport.

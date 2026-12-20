@@ -37,9 +37,9 @@ Builds a server from [服务端快速开始](../README.md#快速开始), generat
 
 ### 认证（默认开启） / Authentication (default open)
 
-认证默认开启。先配置 HTTPS/TCP 共用的证书和短期 token 有效期。首次交互式启动会提示创建初始管理员；非交互部署可预先执行只能成功一次的本地引导命令：
+认证默认开启。HTTPS 和 TCP 共用 TLS 证书。首次交互式启动时，服务端提示创建初始管理员。非交互部署可以使用下方的一次性引导命令。
 
-Authenticate the default start. Configure first a common HTTPS/TCP certificate and short-term token validity period. The initial interactive start will prompt the creation of an initial administrator; non-interactive deployment can preduce local guidance commands that can only be successfully performed once:
+Authentication is enabled by default. HTTPS and TCP share a TLS certificate. The server prompts for an initial administrator on the first interactive start. For unattended deployment, use the one-time bootstrap command below.
 
 ```yaml
 server:
@@ -47,20 +47,28 @@ server:
   tls_key_file: ./tls.key
 auth:
   enabled: true
-  access_token_ttl: 15m
+  session_idle_timeout: 15m
 ```
 
-`access_token_ttl` 最大为 `24h`。认证关闭时数据库数据接口可用于开发，但登录、账户管理、metrics、运行时日志和 pprof 返回 `503`，不会授予匿名进程管理权限。
+`session_idle_timeout` 默认为 15 分钟，须大于零且不超过 24 小时。每次登录创建独立会话。HTTP 或 TCP 请求通过身份和权限检查后续期，处理期间保持会话有效，完成后重新计算空闲时间。客户端沿用原 token。持续活动的会话没有固定总时长上限。超时达到一分钟时，服务端把续期截止时间向上取整到整秒，合并同一秒内的更新。
 
-`access_token_ttl` is the maximum `24h`. The database data interface can be used for development when authentication closes, but login, account management, metrics, running time logs and approf returns `503` without giving anonymous process administration permission.
+`session_idle_timeout` defaults to 15 minutes and must be positive and at most 24 hours. Each login has its own session. Authorized HTTP and TCP requests keep the session active during processing and restart the idle interval on completion. Clients reuse the same token. Active sessions have no fixed lifetime. For intervals of at least one minute, the server rounds renewed deadlines up to the next second to coalesce updates.
+
+登录响应中的 `expires_at` 是初始空闲截止时间（Unix 秒）。管理员可通过会话列表查询当前期限。升级前签发的 v4 token 保留原到期时间，重新登录后启用滑动续期。旧配置 `access_token_ttl` 仍可用，其值按空闲时长解释。两个配置键只能设置一个。
+
+The login response reports the initial idle deadline in `expires_at` (Unix seconds). Administrators can see the current deadline in the session list. Existing v4 tokens keep their fixed expiry. Sign in again to use sliding sessions. The legacy `access_token_ttl` key is accepted as an idle interval. Set only one of the two keys.
+
+关闭认证后，数据库数据接口可用于开发。登录、账户管理、metrics、运行时日志和 pprof 返回 `503`。
+
+With authentication disabled, database data APIs remain available for development. Login, account administration, metrics, runtime logs and pprof return `503`.
 
 ```bash
 printf '%s\n' 'change-this-admin-password' | eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
 ```
 
-密码使用 Argon2id 保存，只允许通过 HTTPS 登录接口提交。登录返回的访问 token 是短期 Bearer 凭据；账户禁用后已有 token 立即失效。
+密码使用 Argon2id 保存，只允许通过 HTTPS 登录接口提交。登录返回的 Bearer token 可用于同一会话的 HTTP 请求和 TCP 握手。禁用账户后，后续请求会被拒绝。
 
-The password is saved using Argon2id, which only allows to be submitted via the HTTPS login interface. Login returns access token as a short-term Bearer certificate; token is disabled immediately after the account has been disabled.
+Passwords are stored using Argon2id and submitted only through HTTPS login. The returned Bearer token authenticates HTTP requests and TCP handshakes for the same session. Disabling the account blocks subsequent requests.
 
 权限语义：
 

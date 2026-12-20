@@ -17,11 +17,11 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.True(t, cfg.Server.HTTPEnabled)
 	assert.False(t, cfg.Server.TCPEnabled)
 	assert.True(t, cfg.Auth.Enabled)
-	assert.Equal(t, "15m", cfg.Auth.AccessTokenTTL)
+	assert.Equal(t, "15m", cfg.Auth.SessionIdleTimeout)
 	assert.Equal(t, "./data", cfg.Storage.DataDir)
 	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
-	assert.Equal(t, uint32(1000), cfg.Storage.MaxWindowDurationMs)
+	assert.Equal(t, uint32(1000), cfg.Storage.MaxBlockDurationMs)
 	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxWindowDurationMs)
 	assert.True(t, cfg.Storage.ImportAutoWindowDuration)
 	assert.Equal(t, 1.0, cfg.Storage.SegmentDurationSec)
@@ -40,7 +40,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 8080, cfg.Server.HTTPPort)
 	assert.Equal(t, 8081, cfg.Server.TCPPort)
 	assert.Equal(t, int64(67108864), cfg.Storage.MemTableSize)
-	assert.Equal(t, uint32(60000), cfg.Storage.MaxWindowDurationMs)
+	assert.Equal(t, uint32(60000), cfg.Storage.MaxBlockDurationMs)
 	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxWindowDurationMs)
 	assert.True(t, cfg.Storage.ImportAutoWindowDuration)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
@@ -105,6 +105,29 @@ func TestLoadRejectsInvalidDurationsAndPorts(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, []byte(body), 0644))
 			_, err := Load(path)
 			require.Error(t, err)
+		})
+	}
+}
+
+func TestSessionIdleTimeoutConfiguration(t *testing.T) {
+	for _, tc := range []struct{ settings, expected string }{
+		{"", "15m"},
+		{"  session_idle_timeout: 90s", "90s"},
+		{"  access_token_ttl: 10m", "10m"},
+		{"  session_idle_timeout: 2m\n  access_token_ttl: 10m", ""},
+		{"  session_idle_timeout: 25h", ""},
+		{"  session_idle_timeout: 0s", ""},
+	} {
+		t.Run(tc.settings, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			require.NoError(t, os.WriteFile(path, []byte("auth:\n  enabled: false\n"+tc.settings+"\n"), 0600))
+			cfg, err := Load(path)
+			if tc.expected == "" {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.expected, cfg.Auth.SessionIdleTimeout)
 		})
 	}
 }

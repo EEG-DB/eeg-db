@@ -24,6 +24,7 @@ type UserRecord struct {
 	Role         Role                 `json:"-"`
 	TokenVersion int                  `json:"-"`
 	SessionID    string               `json:"-"`
+	Session      *Session             `json:"-"`
 }
 
 type DatabasePermission struct {

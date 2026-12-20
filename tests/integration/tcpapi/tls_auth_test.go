@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net"
 	"os"
@@ -16,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	db "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
 	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -156,4 +157,83 @@ func writeTestCertificate(t *testing.T) (string, string, *x509.CertPool) {
 	roots := x509.NewCertPool()
 	require.True(t, roots.AppendCertsFromPEM(certPEM))
 	return certFile, keyFile, roots
+}
+
+func TestTLSIdleTimeoutIsPerConnection(t *testing.T) {
+	const idle = 1200 * time.Millisecond
+	ctx := context.Background()
+	srv, err := dbserver.OpenWithOptions(db.Options{DataDir: t.TempDir()}, dbserver.ServerOptions{
+		AuthEnabled: true, SessionIdleTimeout: idle,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, srv.Close()) })
+	accounts, err := srv.AccountAuth()
+	require.NoError(t, err)
+	user, err := accounts.CreateUser(ctx, "idle-admin", "correct-password", true)
+	require.NoError(t, err)
+	certFile, keyFile, roots := writeTestCertificate(t)
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	require.NoError(t, err)
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+	require.NoError(t, err)
+	server := tcpapi.NewTCPServer(bootstrap.NewDatabaseServiceResolver(srv), tcpapi.TCPServerConfig{ReadTimeout: 200 * time.Millisecond}, nil)
+	stopped := make(chan error, 1)
+	go func() { stopped <- server.Serve(ln) }()
+	t.Cleanup(func() {
+		require.NoError(t, server.Stop())
+		require.NoError(t, <-stopped)
+	})
+	token, claims, err := accounts.Login(ctx, user.Username, "correct-password")
+	require.NoError(t, err)
+	connect := func() (*tls.Conn, *tcpapi.ProtobufFrameReader) {
+		t.Helper()
+		conn, err := tls.Dial("tcp", ln.Addr().String(), &tls.Config{RootCAs: roots, ServerName: "localhost", MinVersion: tls.VersionTLS12})
+		require.NoError(t, err)
+		t.Cleanup(func() { conn.Close() })
+		require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+		reader := tcpapi.NewProtobufFrameReader(conn)
+		require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, envelope(1, &protocolv1.Envelope{Body: &protocolv1.Envelope_HandshakeRequest{HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: "idle-test"}}})))
+		_, err = reader.ReadEnvelope()
+		require.NoError(t, err)
+		require.NoError(t, tcpapi.WriteProtobufEnvelope(conn, envelope(2, &protocolv1.Envelope{Body: &protocolv1.Envelope_AuthRequest{AuthRequest: &protocolv1.AuthRequest{AccessToken: token}}})))
+		response, err := reader.ReadEnvelope()
+		require.NoError(t, err)
+		require.True(t, response.GetAuthResponse().GetAuthenticated())
+		return conn, reader
+	}
+	_, inactive := connect()
+	active, reader := connect()
+	created := exchange(t, active, reader, envelope(3, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_CreateStudyRequest{CreateStudyRequest: &protocolv1.CreateStudyRequest{
+			Name: "continuous upload", Channels: []*protocolv1.ChannelDefinition{
+				{Label: "F3", SampleRate: 100, DataType: protocolv1.DataType_DATA_TYPE_INT16},
+			},
+		}},
+	}))
+	studyID := created.GetCreateStudyResponse().GetStudy().GetStudyId()
+	require.NotEmpty(t, studyID)
+	for i := uint64(0); i < 4; i++ {
+		time.Sleep(idle / 3)
+		response := exchange(t, active, reader, envelope(4+i, &protocolv1.Envelope{
+			Body: &protocolv1.Envelope_WriteBatchRequest{WriteBatchRequest: &protocolv1.WriteBatchRequest{
+				StudyId: studyID, DataType: protocolv1.DataType_DATA_TYPE_INT16,
+				StartIndex: i, SampleCount: 1, SamplesLe: []byte{byte(i), 0},
+			}},
+		}))
+		require.Equal(t, uint32(1), response.GetWriteBatchResponse().GetWritten())
+	}
+	read := exchange(t, active, reader, envelope(8, &protocolv1.Envelope{
+		Body: &protocolv1.Envelope_ReadBatchRequest{ReadBatchRequest: &protocolv1.ReadBatchRequest{
+			StudyId: studyID, DataType: protocolv1.DataType_DATA_TYPE_INT16, SampleCount: 4,
+		}},
+	}))
+	require.Equal(t, []byte{0, 0, 1, 0, 2, 0, 3, 0}, read.GetReadBatchResponse().GetSamplesLe())
+	_, err = inactive.ReadEnvelope()
+	require.ErrorIs(t, err, io.EOF)
+	require.NoError(t, accounts.RevokeSession(ctx, claims.SessionID))
+	request := envelope(9, &protocolv1.Envelope{Body: &protocolv1.Envelope_ListStudiesRequest{ListStudiesRequest: &protocolv1.ListStudiesRequest{}}})
+	require.NoError(t, tcpapi.WriteProtobufEnvelope(active, request))
+	response, err := reader.ReadEnvelope()
+	require.NoError(t, err)
+	require.Equal(t, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, response.GetErrorResponse().GetCode())
 }

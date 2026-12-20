@@ -119,14 +119,18 @@ The command defaults to `../eegdb_client_py`. Use `PYTHON_CLIENT_DIR=/path/to/ee
 
 1. 客户端通过 TLS 连接 TCP 端口，并发送带 `database_id` 的 `HandshakeRequest`。<br>Client connects TCP port via TLS and sends `HandshakeRequest` with `database_id`.
 2. 服务端获取该数据库租约，返回 `HandshakeResponse`。<br>The service takes the database lease and returns `HandshakeResponse`.
-3. 若 `auth_required=true`，客户端先通过全局 HTTPS `/api/v1/auth/login` 取得短期 token，再发送 `AuthRequest.access_token`。<br>If `auth_required=true`, the client first gets short-term token through HTTPS `/api/v1/auth/login` and then sends `AuthRequest.access_token`.
+3. 若 `auth_required=true`，客户端先通过全局 HTTPS `/api/v1/auth/login` 取得会话 token，再发送 `AuthRequest.access_token`。<br>If `auth_required=true`, the client first gets a session token through HTTPS `/api/v1/auth/login` and then sends `AuthRequest.access_token`.
 4. 认证完成后，同一连接的每个请求必须重复相同的 `database_id`。<br>Once authentication is completed, each request for the same connection must repeat the same `database_id`.
 5. 客户端按上传、查询或下载流程交换 Envelope。<br>Client exchanges Envelope for upload, query or download process.
 6. 客户端发送 `CloseRequest` 或直接关闭 socket；服务端释放数据库租约。<br>Client sends `CloseRequest` or closes the socket directly; service-end release database lease.
 
-握手读取超时固定为 5 秒。握手后使用 `server.read_timeout` 和 `server.write_timeout`。切换 `database_id` 会返回 `ERROR_CODE_INVALID_REQUEST`，但不会切换会话所持有的数据库。token 标识全局用户，握手时按目标数据库读取当前 read/write 授权；无授权、过期或账户已禁用时认证失败，admin 可连接任意数据库。
+握手读取超时为 5 秒。握手后，`server.read_timeout` 和 `server.write_timeout` 控制网络读写。启用认证时，服务端单独跟踪每条 TCP 连接的空闲时间。超过 `auth.session_idle_timeout` 后关闭空闲连接并释放数据库租约。其他连接使用同一 token 不会延长本连接的空闲期限。
 
-Shake your hand to read the timeout fixed at 5 seconds. The handshake is followed by `server.read_timeout` and `server.write_timeout`. Toggle `database_id` returns `ERROR_CODE_INVALID_REQUEST`, but does not switch the database held by the session. Token identifies the global user, reading the current read/write authorization on the target database when you shake your hand; authentication failed if no authorization, expiry or account has been disabled, admin can connect to any database.
+The handshake read timeout is five seconds. After the handshake, `server.read_timeout` and `server.write_timeout` govern network I/O. With authentication enabled, each TCP connection has its own `auth.session_idle_timeout`. The server closes idle sockets and releases their database leases even when other connections use the same token.
+
+服务端在握手时验证 token，在每次请求前重新检查账户、会话和数据库权限。通过授权的请求（包括心跳）完成后重新计时，执行期间不计为空闲。切换 `database_id` 返回 `ERROR_CODE_INVALID_REQUEST`。无效帧或权限不足的请求不续期。
+
+The server verifies the token at handshake and rechecks account status, session and database grants on every request. Authorized requests, including heartbeats, restart the idle timer on completion. Processing time is excluded. Changing `database_id` returns `ERROR_CODE_INVALID_REQUEST`. Invalid frames and forbidden requests do not renew the session.
 
 <a id="上传流程"></a>
 

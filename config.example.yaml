@@ -20,13 +20,13 @@ storage:
   memtable_size: 67108864
   # Total MemTables per study: one active plus immutable flush buffers (default 2)
   memtable_count: 2
-  # Maximum storage-window span (ms); index gaps start a new window.
-  max_window_duration_ms: 60000        # realtime memtable flush
-  flush_auto_window_duration: false   # signal-driven blocks up to max_window_duration_ms
+  # Maximum signal duration per SSTable block written during Flush (ms).
+  max_block_duration_ms: 60000
+  flush_auto_window_duration: false   # signal-driven blocks up to max_block_duration_ms
   import_max_window_duration_ms: 10000  # EDF import: maximum 10s storage window
   import_auto_window_duration: true     # signal-driven blocks up to import_max_window_duration_ms
   segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
-  flush_interval: 5m
+  flush_interval: 5m                  # periodic MemTable flush interval
   # Background L0→L1 compaction (0 disables)
   compaction_interval: 1h
   compaction_target_file_size: 268435456 # 256 MiB per compacted SSTable
@@ -68,11 +68,11 @@ cold_storage:
     # access_key / secret_key optional (uses default AWS credential chain)
 
 # Account/password authentication (enabled by default). Password login is HTTPS
-# only; HTTP and TLS TCP requests use the returned short-lived Bearer token.
+# only. HTTP and TLS TCP use the returned session token.
 auth:
   enabled: true
-  # Short-lived access tokens; maximum 24h.
-  access_token_ttl: 15m
+  # Close idle sessions and idle TCP connections after this interval (maximum 24h).
+  session_idle_timeout: 15m
 
 cluster:
   # Snowflake node ID per process (0–1023); must be unique per machine in a cluster

@@ -24,14 +24,14 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	assert.False(t, options.FlushAutoWindowDuration)
 	cfg := config.Default()
 	cfg.Storage.FlushAutoWindowDuration = true
-	cfg.Storage.MaxWindowDurationMs = 30000
+	cfg.Storage.MaxBlockDurationMs = 30000
 	adaptive, err := DBOptions(cfg)
 	require.NoError(t, err)
 	assert.True(t, adaptive.FlushAutoWindowDuration)
 	assert.Equal(t, uint32(30000), adaptive.WindowDurationMs)
 	serverOptions, err := ServerOptions(config.Default())
 	require.NoError(t, err)
-	assert.Equal(t, 15*time.Minute, serverOptions.AuthTokenTTL)
+	assert.Equal(t, 15*time.Minute, serverOptions.SessionIdleTimeout)
 	assert.Equal(t, eegcodec.BlockCodecBalanced, options.ImportBlockCodec)
 	assert.Equal(t, eegcodec.BlockCodecSmallest, options.CompactL2BlockCodec)
 }

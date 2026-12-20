@@ -84,3 +84,54 @@ func TestDisabledAuthBypassesMiddleware(t *testing.T) {
 	handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
 	assert.Equal(t, http.StatusNoContent, rr.Code)
 }
+
+func TestHTTPSessionActivity(t *testing.T) {
+	ctx := context.Background()
+	const idle = 900 * time.Millisecond
+	service := newAccountService(t, idle)
+	user, err := service.CreateUser(ctx, "active-user", "correct-password", false)
+	require.NoError(t, err)
+	require.NoError(t, service.SetDatabasePermission(ctx, user.ID, "test", auth.RoleRead))
+	token, claims, err := service.Login(ctx, user.Username, "correct-password")
+	require.NoError(t, err)
+	expiry := func() time.Time {
+		sessions, err := service.ListSessions(ctx, user.ID)
+		require.NoError(t, err)
+		require.Len(t, sessions, 1)
+		return sessions[0].ExpiresAt
+	}
+	request := func(permission auth.Permission, work func()) int {
+		handler := auth.HTTPMiddlewareForPermission(service.DatabaseAuthorizer("test"), permission, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if work != nil {
+				work()
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		return rr.Code
+	}
+	first := expiry()
+	require.Equal(t, http.StatusForbidden, request(auth.PermissionWrite, nil))
+	require.Equal(t, first, expiry())
+	// Each request starts within the idle interval, but the whole sequence
+	// outlasts the initial deadline.
+	for i := 0; i < 3; i++ {
+		time.Sleep(idle * 2 / 5)
+		require.Equal(t, http.StatusNoContent, request(auth.PermissionRead, nil))
+	}
+	require.True(t, time.Now().After(first))
+	require.True(t, expiry().After(first))
+	require.Equal(t, http.StatusNoContent, request(auth.PermissionRead, func() {
+		time.Sleep(idle + idle/4)
+		_, err := service.ValidateAccessToken(ctx, token)
+		require.NoError(t, err)
+	}))
+	require.Greater(t, time.Until(expiry()), idle*3/4)
+	require.Equal(t, http.StatusNoContent, request(auth.PermissionRead, func() {
+		require.NoError(t, service.RevokeSession(ctx, claims.SessionID))
+	}))
+	require.Equal(t, http.StatusUnauthorized, request(auth.PermissionRead, nil))
+}

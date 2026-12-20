@@ -20,8 +20,7 @@ var (
 	dummyPasswordHash = encodedPasswordHash("invalid-password-placeholder", make([]byte, 16))
 )
 
-// UserRepository persists global user accounts and the signing key for
-// short-lived access tokens.
+// UserRepository persists global accounts, login sessions and the signing key.
 type UserRepository interface {
 	LookupUser(ctx context.Context, username string) (UserRecord, string, error)
 	CreateUser(ctx context.Context, username, passwordHash string, isAdmin bool, createdAt time.Time) (int64, error)
@@ -38,37 +37,39 @@ type UserRepository interface {
 	SessionSigningKey(ctx context.Context) ([]byte, error)
 	RotateSessionSigningKey(ctx context.Context) error
 	CreateSession(ctx context.Context, session SessionRecord) error
-	SessionActive(ctx context.Context, sessionID string, userID int64, now time.Time) (bool, error)
+	SessionExpiry(ctx context.Context, sessionID string, userID int64) (time.Time, error)
+	ExtendSession(ctx context.Context, sessionID string, userID int64, tokenVersion int, now, expires time.Time) (bool, error)
 	ListSessions(ctx context.Context, userID int64) ([]SessionRecord, error)
 	RevokeSession(ctx context.Context, sessionID string, revokedAt time.Time) (bool, error)
 }
 
-// AccessClaims are signed into a global access token.
+// AccessClaims identifies a login. Version 4 signed a fixed expiry. Version 5
+// returns the initial idle deadline to the caller but keeps it out of the token.
 type AccessClaims struct {
 	Version      int    `json:"v"`
 	Subject      string `json:"sub"`
 	TokenVersion int    `json:"tv"`
 	SessionID    string `json:"sid"`
-	ExpiresAt    int64  `json:"exp"`
+	ExpiresAt    int64  `json:"exp,omitempty"`
 }
 
-// AccountService authenticates passwords and signs/verifies short-lived
+// AccountService authenticates passwords and signs/verifies session
 // access tokens. Passwords never leave this service except at login time over
 // TLS; they are stored using Argon2id.
 type AccountService struct {
-	users   UserRepository
-	enabled bool
-	ttl     time.Duration
-	audit   *audit.Logger
+	users       UserRepository
+	enabled     bool
+	idleTimeout time.Duration
+	audit       *audit.Logger
 }
 
 const maxAccessTokenSize = 4096
 
-func NewAccountService(users UserRepository, enabled bool, ttl time.Duration) *AccountService {
-	if ttl <= 0 {
-		ttl = 8 * time.Hour
+func NewAccountService(users UserRepository, enabled bool, idleTimeout time.Duration) *AccountService {
+	if idleTimeout <= 0 {
+		idleTimeout = 15 * time.Minute
 	}
-	return &AccountService{users: users, enabled: enabled, ttl: ttl}
+	return &AccountService{users: users, enabled: enabled, idleTimeout: idleTimeout}
 }
 
 func (s *AccountService) Enabled() bool { return s != nil && s.enabled }
@@ -173,8 +174,9 @@ func (s *AccountService) Login(ctx context.Context, username, password string) (
 	if err != nil {
 		return "", AccessClaims{}, err
 	}
-	claims := AccessClaims{Version: 4, Subject: rec.Username, TokenVersion: rec.TokenVersion, SessionID: sessionID, ExpiresAt: now.Add(s.ttl).Unix()}
-	if err := s.users.CreateSession(ctx, SessionRecord{ID: sessionID, UserID: rec.ID, CreatedAt: now, ExpiresAt: time.Unix(claims.ExpiresAt, 0).UTC()}); err != nil {
+	expires := now.Add(s.idleTimeout)
+	claims := AccessClaims{Version: 5, Subject: rec.Username, TokenVersion: rec.TokenVersion, SessionID: sessionID}
+	if err := s.users.CreateSession(ctx, SessionRecord{ID: sessionID, UserID: rec.ID, CreatedAt: now, ExpiresAt: expires}); err != nil {
 		return "", AccessClaims{}, err
 	}
 	token, err := s.sign(ctx, claims)
@@ -183,6 +185,7 @@ func (s *AccountService) Login(ctx context.Context, username, password string) (
 		return "", AccessClaims{}, err
 	}
 	s.auditEvent(ctx, audit.ActionLoginSuccess, map[string]interface{}{"user_id": rec.ID, "username": rec.Username, "session_id": sessionID})
+	claims.ExpiresAt = expires.Unix()
 	return token, claims, nil
 }
 
@@ -191,18 +194,26 @@ func (s *AccountService) ValidateAccessToken(ctx context.Context, token string) 
 		return UserRecord{Username: "anonymous", Role: RoleAdmin}, nil
 	}
 	claims, err := s.verify(ctx, token)
-	if err != nil || claims.ExpiresAt <= time.Now().UTC().Unix() {
+	if err != nil {
+		return UserRecord{}, fmt.Errorf("invalid or expired access token")
+	}
+	return s.validateSession(ctx, claims)
+}
+
+func (s *AccountService) validateSession(ctx context.Context, claims AccessClaims) (UserRecord, error) {
+	if claims.Version == 4 && claims.ExpiresAt <= time.Now().Unix() {
 		return UserRecord{}, fmt.Errorf("invalid or expired access token")
 	}
 	rec, _, err := s.users.LookupUser(ctx, claims.Subject)
 	if err != nil || rec.DisabledAt != nil || rec.TokenVersion != claims.TokenVersion {
 		return UserRecord{}, fmt.Errorf("invalid or expired access token")
 	}
-	active, err := s.users.SessionActive(ctx, claims.SessionID, rec.ID, time.Now().UTC())
-	if err != nil || !active {
+	expires, err := s.users.SessionExpiry(ctx, claims.SessionID, rec.ID)
+	if err != nil || !time.Now().Before(expires) {
 		return UserRecord{}, fmt.Errorf("invalid or expired access token")
 	}
 	rec.SessionID = claims.SessionID
+	rec.Session = &Session{accounts: s, claims: claims, userID: rec.ID, expires: expires}
 	if rec.IsAdmin {
 		rec.Role = RoleAdmin
 	}
@@ -213,8 +224,16 @@ func (s *AccountService) ValidateAccessToken(ctx context.Context, token string) 
 // database. The token carries identity only; grants are never cached in it.
 func (s *AccountService) ValidateAccessTokenForDatabase(ctx context.Context, token, databaseID string) (UserRecord, error) {
 	rec, err := s.ValidateAccessToken(ctx, token)
-	if err != nil || rec.IsAdmin {
+	if err != nil || rec.Session == nil {
 		return rec, err
+	}
+	return s.authorizeDatabase(ctx, rec, databaseID)
+}
+
+func (s *AccountService) authorizeDatabase(ctx context.Context, rec UserRecord, databaseID string) (UserRecord, error) {
+	rec.Session.databaseID = databaseID
+	if rec.IsAdmin {
+		return rec, nil
 	}
 	permission, err := s.users.DatabasePermission(ctx, rec.ID, strings.TrimSpace(databaseID))
 	if errors.Is(err, ErrDatabasePermissionNotFound) {
@@ -431,7 +450,7 @@ func (s *AccountService) verify(ctx context.Context, token string) (AccessClaims
 	}
 	var claims AccessClaims
 	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil || json.Unmarshal(payload, &claims) != nil || claims.Version != 4 || claims.Subject == "" || claims.TokenVersion < 1 || claims.SessionID == "" {
+	if err != nil || json.Unmarshal(payload, &claims) != nil || (claims.Version != 4 && claims.Version != 5) || claims.Subject == "" || claims.TokenVersion < 1 || claims.SessionID == "" {
 		return AccessClaims{}, errors.New("invalid access token claims")
 	}
 	return claims, nil

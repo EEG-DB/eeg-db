@@ -390,9 +390,13 @@ func (r *userRepository) RotateSessionSigningKey(ctx context.Context) error {
 	})
 }
 
+// Use fixed-width UTC fractions so deadlines sort chronologically in SQLite.
+// Version 4 sessions used whole seconds and keep their signed expiration.
+const sessionTime = "2006-01-02T15:04:05.000000000Z"
+
 func (r *userRepository) CreateSession(ctx context.Context, session auth.SessionRecord) error {
 	return r.db.Update(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM account_sessions WHERE expires_at <= ?`, session.CreatedAt.Format(time.RFC3339)); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM account_sessions WHERE expires_at <= ?`, session.CreatedAt.UTC().Format(sessionTime)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM account_sessions
@@ -402,16 +406,32 @@ WHERE user_id = ? AND id NOT IN (
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO account_sessions(id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-			session.ID, session.UserID, session.CreatedAt.Format(time.RFC3339), session.ExpiresAt.Format(time.RFC3339))
+			session.ID, session.UserID, session.CreatedAt.Format(time.RFC3339), session.ExpiresAt.UTC().Format(sessionTime))
 		return err
 	})
 }
 
-func (r *userRepository) SessionActive(ctx context.Context, sessionID string, userID int64, now time.Time) (bool, error) {
-	var count int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?`,
-		sessionID, userID, now.Format(time.RFC3339)).Scan(&count)
-	return count == 1, err
+func (r *userRepository) SessionExpiry(ctx context.Context, sessionID string, userID int64) (time.Time, error) {
+	var expires string
+	err := r.db.QueryRowContext(ctx, `SELECT expires_at FROM account_sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL`, sessionID, userID).Scan(&expires)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(time.RFC3339Nano, expires)
+}
+
+// Concurrent requests can finish out of order. Never move the deadline back,
+// revive a logged-out session, or extend a superseded account credential.
+func (r *userRepository) ExtendSession(ctx context.Context, sessionID string, userID int64, tokenVersion int, now, expires time.Time) (bool, error) {
+	result, err := r.db.ExecContext(ctx, `UPDATE account_sessions SET expires_at = MAX(expires_at, ?)
+WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?
+AND EXISTS (SELECT 1 FROM users WHERE id = ? AND token_version = ? AND disabled_at IS NULL)`,
+		expires.UTC().Format(sessionTime), sessionID, userID, now.UTC().Format(sessionTime), userID, tokenVersion)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
 }
 
 func (r *userRepository) ListSessions(ctx context.Context, userID int64) ([]auth.SessionRecord, error) {

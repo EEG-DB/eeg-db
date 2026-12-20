@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func TestGlobalAccountLoginAndDisable(t *testing.T) {
 
 	token, claims, err := service.Login(ctx, "lab-user", "correct-password")
 	require.NoError(t, err)
-	require.Equal(t, 4, claims.Version)
+	require.Equal(t, 5, claims.Version)
 	record, err := service.ValidateAccessTokenForDatabase(ctx, token, "lab-a")
 	require.NoError(t, err)
 	require.Equal(t, auth.RoleWrite, record.Role)
@@ -228,4 +229,45 @@ func TestConcurrentDisablePreservesAnAdministrator(t *testing.T) {
 	admins, err := service.ActiveAdminCount(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, admins)
+}
+
+func TestSessionCredentialVersions(t *testing.T) {
+	ctx := context.Background()
+	store, err := accountstore.NewAccountStore(t.TempDir())
+	require.NoError(t, err)
+	defer store.Close()
+	repo := store.UserRepository()
+	service := auth.NewAccountService(repo, true, time.Minute)
+	user, err := service.CreateUser(ctx, "version-user", "correct-password", false)
+	require.NoError(t, err)
+	token, claims, err := service.Login(ctx, user.Username, "correct-password")
+	require.NoError(t, err)
+	body, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[0])
+	require.NoError(t, err)
+	require.NotContains(t, string(body), `"exp":`)
+	require.Positive(t, claims.ExpiresAt)
+	key, err := repo.SessionSigningKey(ctx)
+	require.NoError(t, err)
+	legacy := func(until int64) string {
+		c := claims
+		c.Version, c.ExpiresAt = 4, until
+		payload, err := json.Marshal(c)
+		require.NoError(t, err)
+		encoded := base64.RawURLEncoding.EncodeToString(payload)
+		mac := hmac.New(sha256.New, key)
+		_, _ = mac.Write([]byte(encoded))
+		return encoded + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	}
+	_, err = service.ValidateAccessToken(ctx, legacy(time.Now().Add(-time.Second).Unix()))
+	require.Error(t, err)
+	before, err := repo.SessionExpiry(ctx, claims.SessionID, user.ID)
+	require.NoError(t, err)
+	rec, err := service.ValidateAccessToken(ctx, legacy(claims.ExpiresAt))
+	require.NoError(t, err)
+	finish, err := rec.Session.BeginRequest(ctx)
+	require.NoError(t, err)
+	finish()
+	after, err := repo.SessionExpiry(ctx, claims.SessionID, user.ID)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
 }

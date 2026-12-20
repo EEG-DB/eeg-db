@@ -62,9 +62,9 @@ When the audit log reaches `max_size_mb`, a copy of `audit.log.1` and `audit.log
 - `GET /api/v1/process/admin/logging`：查看进程级运行时日志设置。<br>`GET /api/v1/process/admin/logging`: View the running time log settings at the process level.
 - `PUT` 或 `PATCH /api/v1/process/admin/logging`：动态调整整个进程的日志等级、性能日志和慢操作阈值。<br>`PUT` or `PATCH /api/v1/process/admin/logging`: The log level, performance log and slow-action threshold for dynamically adjusting the entire process.
 
-全局账户独立存放在 `<storage.data_dir>/accounts`，通过 `POST /api/v1/auth/login` 获取短期 Bearer token。只有 `admin` token 可访问这些端点；`read`、`write` token 会被拒绝。
+全局账户独立存放在 `<storage.data_dir>/accounts`，通过 `POST /api/v1/auth/login` 获取会话 Bearer token。只有 `admin` token 可访问这些端点；`read`、`write` token 会被拒绝。
 
-Global accounts are stored independently `<storage.data_dir>/accounts` Pass. `POST /api/v1/auth/login` Get short-term Bearer token. Only `admin` Token has access to these ends; `read` 、 `write` Token will be rejected.
+Global accounts are stored independently `<storage.data_dir>/accounts` Pass. `POST /api/v1/auth/login` Get a session Bearer token. Only `admin` Token has access to these ends; `read` 、 `write` Token will be rejected.
 
 生产环境建议保持 pprof 关闭，只在受限网络中临时启用。抓取 `/metrics` 时应使用管理员 Bearer token，并继续通过网络策略限制来源。
 

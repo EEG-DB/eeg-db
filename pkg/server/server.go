@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	db "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/pkg/accountstore"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
+	db "github.com/EEG-DB/eegdb-storage"
 )
 
 const (
@@ -78,9 +78,10 @@ type Server struct {
 
 // ServerOptions configures account authentication and its server-owned audit sink.
 type ServerOptions struct {
-	AuthEnabled  bool
-	AuthTokenTTL time.Duration
-	AuditLogger  *audit.Logger
+	AuthEnabled        bool
+	SessionIdleTimeout time.Duration
+	AuthTokenTTL       time.Duration // Deprecated: use SessionIdleTimeout.
+	AuditLogger        *audit.Logger
 }
 
 // Open opens the server catalog and the default database instance.
@@ -103,12 +104,15 @@ func OpenWithOptions(opts db.Options, serverOpts ServerOptions) (*Server, error)
 	if err != nil {
 		return nil, fmt.Errorf("open global account metadata: %w", err)
 	}
+	if serverOpts.SessionIdleTimeout == 0 {
+		serverOpts.SessionIdleTimeout = serverOpts.AuthTokenTTL
+	}
 	s := &Server{
 		rootDir:            rootDir,
 		template:           opts,
 		defaultName:        defaultDatabaseName,
 		catalog:            catalog,
-		accountAuth:        auth.NewAccountService(accountMeta.UserRepository(), serverOpts.AuthEnabled, serverOpts.AuthTokenTTL),
+		accountAuth:        auth.NewAccountService(accountMeta.UserRepository(), serverOpts.AuthEnabled, serverOpts.SessionIdleTimeout),
 		accountMeta:        accountMeta,
 		registry:           make(map[string]*registryEntry),
 		closeDone:          make(chan struct{}),

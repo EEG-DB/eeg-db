@@ -280,7 +280,7 @@ TCPServer.Start
           -> DatabaseServiceResolver.AcquireTCP
           -> 会话持有 lease
       -> 可选 auth_request
-          -> 校验短期 token 和当前数据库权限
+          -> 校验会话 token 和当前数据库权限
       -> dispatchProtobufEnvelope
           -> 检查 read/write 权限
           -> handleProtobuf* 方法
@@ -312,14 +312,15 @@ The type is determined by `Envelope.body` oneof `proto/eegdb/v1/protocol.proto`.
 
 ```text
 login
-  -> AccountService.Authenticate
-  -> AccountStore 校验密码、token version 和 session
-  -> 签发短期 token
+  -> AccountService.Login 校验密码
+  -> CreateSession 保存空闲截止时间
+  -> 签发会话 token
 
 数据库作用域请求
-  -> 校验 token/session
-  -> AccountService.ResolvePermission(databaseID)
-  -> 管理员直接通过；普通用户检查当前 read/write grant
+  -> HTTP 校验 token 或 TCP 调用 Session.Revalidate
+  -> 校验账户状态、token 版本、会话期限和当前逐库授权
+  -> 通过授权后调用 Session.BeginRequest
+  -> 完成请求后更新会话空闲截止时间
 ```
 
 授权在每次请求时解析，权限不固化在 token 中。持久化调用链位于 `pkg/accountstore`。

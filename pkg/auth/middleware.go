@@ -85,6 +85,12 @@ func httpMiddleware(svc HTTPAuthenticator, permission Permission, enforcePermiss
 			writeForbidden(w)
 			return
 		}
+		finish, err := rec.Session.BeginRequest(r.Context())
+		if err != nil {
+			writeUnauthorized(w)
+			return
+		}
+		defer finish()
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey, p)))
 	})
 }

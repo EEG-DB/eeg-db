@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	domain "github.com/EEG-DB/eegdb-storage"
 	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/logging"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -54,7 +54,6 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
 	principal := auth.UserRecord{Username: "anonymous", Role: auth.RoleAdmin}
-	accessToken := ""
 	var authEnvelope *protocolv1.Envelope
 	var readErr error
 	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
@@ -85,7 +84,6 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			}))
 			return
 		}
-		accessToken = authRequest.GetAccessToken()
 		role = record.Role
 		principal = record
 	}
@@ -103,12 +101,19 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	defer release()
 	session := &protobufSession{TCPServer: s, services: services, databaseID: databaseID, userID: principal.ID, username: principal.Username, role: role}
 	if authRequired {
-		if err := s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
+		finish, err := principal.Session.BeginRequest(ctx)
+		if err != nil {
+			_ = s.writeProtobufError(conn, authEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "session unavailable", false)
+			return
+		}
+		err = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 			Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{
 				Authenticated: true,
 				Role:          string(role),
 			}},
-		})); err != nil {
+		}))
+		finish()
+		if err != nil {
 			return
 		}
 	}
@@ -121,6 +126,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		"database_id", databaseID,
 		"version", ProtobufProtocolVersion)
 
+	idleDeadline := principal.Session.IdleDeadline()
 	consecutiveInvalid := 0
 	for {
 		select {
@@ -129,8 +135,11 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		default:
 		}
 
-		s.setProtobufReadDeadline(conn)
+		s.setProtobufReadDeadline(conn, idleDeadline)
 		envelope, readErr := reader.ReadEnvelope()
+		if !idleDeadline.IsZero() && !time.Now().Before(idleDeadline) {
+			return
+		}
 		if readErr != nil {
 			if isNetworkTimeout(readErr) {
 				s.readTimeouts.Add(1)
@@ -170,11 +179,12 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			continue
 		}
 		if authRequired {
-			record, authErr := authService.ValidateAccessToken(ctx, accessToken)
+			record, authErr := principal.Session.Revalidate(ctx)
 			if authErr != nil {
-				_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "access token expired or account disabled", false)
+				_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "session expired or revoked", false)
 				return
 			}
+			principal = record
 			role = record.Role
 			session.role = record.Role
 		}
@@ -184,6 +194,15 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			continue
 		}
 
+		if protobufPermission(envelope) == 0 {
+			_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNSUPPORTED_MESSAGE, "unsupported request body", false)
+			continue
+		}
+		finish, err := principal.Session.BeginRequest(ctx)
+		if err != nil {
+			_ = s.writeProtobufError(conn, envelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "session unavailable", false)
+			return
+		}
 		response, closeConnection := session.dispatchProtobufEnvelope(ctx, conn, envelope)
 		outcome := "handled"
 		if response != nil {
@@ -199,6 +218,8 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 				outcome = "error"
 			}
 		}
+		finish()
+		idleDeadline = principal.Session.IdleDeadline()
 		s.logProtobufRequest(connectionID, envelope.GetRequestId(), databaseID, remoteAddr, handshake.GetClientName(), messageName, proto.Size(envelope), outcome, requestStarted)
 		if closeConnection {
 			return
@@ -206,12 +227,14 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	}
 }
 
-func (s *TCPServer) setProtobufReadDeadline(conn net.Conn) {
+func (s *TCPServer) setProtobufReadDeadline(conn net.Conn, deadline time.Time) {
 	if s.readTimeout > 0 {
-		_ = conn.SetReadDeadline(time.Now().Add(s.readTimeout))
-	} else {
-		_ = conn.SetReadDeadline(time.Time{})
+		readDeadline := time.Now().Add(s.readTimeout)
+		if deadline.IsZero() || readDeadline.Before(deadline) {
+			deadline = readDeadline
+		}
 	}
+	_ = conn.SetReadDeadline(deadline)
 }
 
 func (s *TCPServer) writeProtobufEnvelope(conn net.Conn, envelope *protocolv1.Envelope) error {

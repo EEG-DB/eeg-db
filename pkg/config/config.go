@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
-	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/pkg/ipallow"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"gopkg.in/yaml.v3"
 )
 
-const MaxAccessTokenTTL = 24 * time.Hour
+const MaxSessionIdleTimeout = 24 * time.Hour
 
 // Config is the root EEGDB configuration file schema.
 type Config struct {
@@ -43,9 +43,9 @@ type StorageConfig struct {
 	DataDir       string `yaml:"data_dir"`
 	MemTableSize  int64  `yaml:"memtable_size"`
 	MemTableCount int    `yaml:"memtable_count"`
-	// Storage windows bound the realtime and import write batches.
-	MaxWindowDurationMs       uint32 `yaml:"max_window_duration_ms"`        // max realtime storage-window span (ms)
-	FlushAutoWindowDuration   bool   `yaml:"flush_auto_window_duration"`    // select a flush window within the realtime cap
+	// Block durations bound the signal time span of SSTable blocks.
+	MaxBlockDurationMs        uint32 `yaml:"max_block_duration_ms"`         // maximum block duration during flush (ms)
+	FlushAutoWindowDuration   bool   `yaml:"flush_auto_window_duration"`    // adapt block durations within the flush cap
 	ImportMaxWindowDurationMs uint32 `yaml:"import_max_window_duration_ms"` // max import storage-window span (ms)
 	ImportAutoWindowDuration  bool   `yaml:"import_auto_window_duration"`   // adapt EDF windows to signal changes within the import cap
 	FlushInterval             string `yaml:"flush_interval"`
@@ -85,8 +85,9 @@ type S3StorageConfig struct {
 }
 
 type AuthConfig struct {
-	Enabled        bool   `yaml:"enabled"`
-	AccessTokenTTL string `yaml:"access_token_ttl"`
+	Enabled            bool   `yaml:"enabled"`
+	SessionIdleTimeout string `yaml:"session_idle_timeout"`
+	AccessTokenTTL     string `yaml:"access_token_ttl,omitempty"` // deprecated YAML alias
 }
 
 type GCConfig struct {
@@ -152,7 +153,7 @@ func Default() Config {
 			SnowflakeNodeID: 1,
 		},
 		Auth: AuthConfig{
-			Enabled: true, AccessTokenTTL: "15m",
+			Enabled: true, SessionIdleTimeout: "15m",
 		},
 		Logging: LoggingConfig{
 			Level:           "info",
@@ -173,7 +174,7 @@ func defaultStorageConfig() StorageConfig {
 		DataDir:                   "./data",
 		MemTableSize:              64 * 1024 * 1024,
 		MemTableCount:             2,
-		MaxWindowDurationMs:       domain.DefaultWindowDurationMs,
+		MaxBlockDurationMs:        domain.DefaultWindowDurationMs,
 		ImportMaxWindowDurationMs: domain.DefaultImportWindowDurationMs,
 		ImportAutoWindowDuration:  true,
 		SegmentDurationSec:        domain.DefaultSegmentDurationSec,
@@ -199,10 +200,22 @@ func Load(path string) (Config, error) {
 		return Config{}, fmt.Errorf("read config: %w", err)
 	}
 	cfg := Default()
+	defaultIdle := cfg.Auth.SessionIdleTimeout
+	cfg.Auth.SessionIdleTimeout = ""
 	dec := yaml.NewDecoder(strings.NewReader(string(data)))
 	dec.KnownFields(true)
 	if err := dec.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config: %w", err)
+	}
+	if cfg.Auth.AccessTokenTTL != "" {
+		if cfg.Auth.SessionIdleTimeout != "" {
+			return Config{}, fmt.Errorf("configure only auth.session_idle_timeout, not both it and auth.access_token_ttl")
+		}
+		cfg.Auth.SessionIdleTimeout = cfg.Auth.AccessTokenTTL
+		cfg.Auth.AccessTokenTTL = ""
+	}
+	if cfg.Auth.SessionIdleTimeout == "" {
+		cfg.Auth.SessionIdleTimeout = defaultIdle
 	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
@@ -220,8 +233,8 @@ func (c *Config) validate() error {
 	if c.Auth.Enabled && (strings.TrimSpace(c.Server.TLSCertFile) == "" || strings.TrimSpace(c.Server.TLSKeyFile) == "") {
 		return fmt.Errorf("server.tls_cert_file and server.tls_key_file are required when auth is enabled")
 	}
-	if ttl, err := time.ParseDuration(c.Auth.AccessTokenTTL); err != nil || ttl <= 0 || ttl > MaxAccessTokenTTL {
-		return fmt.Errorf("auth.access_token_ttl must be a positive duration no greater than %s", MaxAccessTokenTTL)
+	if ttl, err := time.ParseDuration(c.Auth.SessionIdleTimeout); err != nil || ttl <= 0 || ttl > MaxSessionIdleTimeout {
+		return fmt.Errorf("auth.session_idle_timeout must be a positive duration no greater than %s", MaxSessionIdleTimeout)
 	}
 	if c.Storage.DataDir == "" {
 		return fmt.Errorf("storage.data_dir is required")
@@ -241,8 +254,8 @@ func (c *Config) validate() error {
 	if c.Query.MaxConcurrent < 0 {
 		return fmt.Errorf("query.max_concurrent must be non-negative")
 	}
-	if c.Storage.MaxWindowDurationMs == 0 {
-		c.Storage.MaxWindowDurationMs = domain.DefaultWindowDurationMs
+	if c.Storage.MaxBlockDurationMs == 0 {
+		c.Storage.MaxBlockDurationMs = domain.DefaultWindowDurationMs
 	}
 	if c.Storage.ImportMaxWindowDurationMs == 0 {
 		c.Storage.ImportMaxWindowDurationMs = domain.DefaultImportWindowDurationMs
