@@ -6,6 +6,7 @@
 - [独立标注、多人盲标及共识发布](ANNOTATIONS.md)
 - [数据集冻结、人员划分和交叉检查](DATASETS.md) · [跨记录批量窗口](windows.md)
 
+- [自动证书、自定义证书与 Nginx / TLS deployment](TLS.md)
 - [HTTP API 与账户认证](API.md)，包括账户管理和请求示例。<br>[HTTP API and authentication](API.md), including account management and request examples.
 - [TCP Protobuf v1](TCP_PROTOBUF_V1.md)，包括帧格式、上传下载流程、Envelope 字段号和生成步骤。<br>[TCP Protobuf v1](TCP_PROTOBUF_V1.md), including framing, upload/download flows, Envelope field numbers, and code generation.
 - [架构与包边界](ARCHITECTURE.md) · [代码调用链](CODE_CALL_CHAIN.zh-CN.md)<br>[Architecture and package boundaries](ARCHITECTURE.md) · [Code call chains](CODE_CALL_CHAIN.zh-CN.md)

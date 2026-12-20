@@ -16,21 +16,19 @@ The HTTP API supports administrator-reviewed identity links, independent annotat
 
 ## 快速开始 / Quick start
 
-以下命令在 Bash 中运行。需要 Go 1.25、C 编译器、Make、OpenSSL、curl 和 jq。构建使用 `go.mod` 中的版本化依赖。
+以下命令在 Bash 中运行。需要 Go 1.25、C 编译器、Make、curl 和 jq。构建使用 `go.mod` 中的版本化依赖。
 
-Run these commands in Bash with Go 1.25, a C compiler, Make, OpenSSL, curl, and jq installed. The build uses the dependency versions declared in `go.mod`.
+Run these commands in Bash with Go 1.25, a C compiler, Make, curl, and jq installed. The build uses the dependency versions declared in `go.mod`.
 
 ```bash
 make build
 cp config.example.yaml eegdb.yaml
-openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt \
-  -days 30 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
-首次交互启动会提示创建全局管理员，并创建 `default` 数据库。示例配置允许本机通过 HTTPS 8080 和 TLS TCP 8081 访问。此自签名证书用于本地开发。配置路径依次取 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml`。无交互部署的账号初始化见 [API 认证说明](docs/API.md#认证默认开启)。
+首次交互启动会提示创建全局管理员，并创建 `default` 数据库。示例配置允许本机通过 HTTPS 8080 和 TLS TCP 8081 访问。首次启动自动生成证书，之后复用。使用自定义证书或 Nginx 时参见 [TLS 部署](docs/TLS.md)。配置路径依次取 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml`。无交互部署的账号初始化见 [API 认证说明](docs/API.md#认证默认开启)。
 
-The first interactive startup prompts you to create a global administrator and creates the `default` database. The example configuration permits local access over HTTPS on port 8080 and TLS TCP on port 8081. The self-signed certificate is for local development. Configuration lookup follows `--config`, `EEGDB_CONFIG`, then `./eegdb.yaml`. For unattended account setup, see [API authentication](docs/API.md#认证默认开启).
+The first interactive startup prompts you to create a global administrator and creates the `default` database. The example configuration permits local access over HTTPS on port 8080 and TLS TCP on port 8081. The server creates its TLS identity on first start and reuses it. See [TLS deployment](docs/TLS.md) for custom certificates and Nginx. Configuration lookup follows `--config`, `EEGDB_CONFIG`, then `./eegdb.yaml`. For unattended account setup, see [API authentication](docs/API.md#认证默认开启).
 
 在另一个终端中，从服务端仓库根目录生成合成 EDF、安装客户端并上传。示例假定 `eegdb_client_py` 与服务端仓库同级。将 `admin` 换成启动时创建的用户名。
 
@@ -44,7 +42,6 @@ python -m pip install ../eegdb_client_py
 
 EEGDB_USER=admin
 read -rsp 'EEGDB password: ' EEGDB_PASSWORD; printf '\n'
-export SSL_CERT_FILE="$PWD/tls.crt"
 eegdb-client --database default --username "$EEGDB_USER" \
   --password "$EEGDB_PASSWORD" upload testdata/sample.edf --lab demo
 ```
@@ -58,12 +55,12 @@ HTTP_URL=https://localhost:8080
 ACCESS_TOKEN=$(
   jq -n --arg username "$EEGDB_USER" --arg password "$EEGDB_PASSWORD" \
     '{username: $username, password: $password}' |
-  curl --fail --silent --show-error --cacert ./tls.crt \
+  curl --fail --silent --show-error --cacert ./data/tls/ca.crt \
     -H 'Content-Type: application/json' --data-binary @- "$HTTP_URL/api/v1/auth/login" |
   jq -er .access_token
 )
 unset EEGDB_PASSWORD
-curl --fail --cacert ./tls.crt -H "Authorization: Bearer $ACCESS_TOKEN" \
+curl --fail --cacert ./data/tls/ca.crt -H "Authorization: Bearer $ACCESS_TOKEN" \
   "$HTTP_URL/api/v1/databases/default/studies"
 ```
 

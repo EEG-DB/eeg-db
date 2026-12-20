@@ -33,7 +33,6 @@ const (
 	ActionQueryQualityScores        = storage.AuditActionQueryQualityScores
 	ActionExportArrow               = storage.AuditActionExportArrow
 	ActionExportEDF                 = storage.AuditActionExportEDF
-	ActionImportEDF                 = storage.AuditActionImportEDF
 	ActionAddQuality                = storage.AuditActionAddQuality
 	ActionUpdateQuality             = storage.AuditActionUpdateQuality
 	ActionDeleteQuality             = storage.AuditActionDeleteQuality

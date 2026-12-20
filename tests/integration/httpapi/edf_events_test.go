@@ -3,26 +3,20 @@
 package httpapi_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
 
 	domain "github.com/EEG-DB/eegdb-storage"
-	edffixture "github.com/EEG-DB/eeg-db/internal/testutil/edf"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestAPIImportEDFPlusEventsQuery(t *testing.T) {
-	server, tmpDir := setupTestServer(t)
-	edfPath, _, err := edffixture.CreateAnnotatedEDFForTest(tmpDir)
-	require.NoError(t, err)
-
-	study, err := server.Database.Imports().ImportEDF(context.Background(), edfPath, domain.StudyAttrs{Lab: "annot_api"})
-	require.NoError(t, err)
-	require.NotEmpty(t, study.Events)
-
+func TestAPIUploadedEventsQuery(t *testing.T) {
+	server, _ := setupTestServer(t)
+	study := &domain.Study{Attributes: domain.StudyAttrs{Lab: "annot_api"}}
+	require.NoError(t, server.Database.CreateStudy(t.Context(), study))
+	require.NoError(t, server.Database.Events().AppendEvents(t.Context(), study.StudyID, []domain.Event{{Type: "marker", Onset: 1000, Code: "stimulus", ChannelID: 0xffff, Source: "edf+"}}))
 	rr := makeRequest(t, server, http.MethodGet,
 		"/api/v1/studies/"+study.StudyID+"/events", nil)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())

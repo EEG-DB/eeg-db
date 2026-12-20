@@ -37,14 +37,11 @@ Builds a server from [服务端快速开始](../README.md#快速开始), generat
 
 ### 认证（默认开启） / Authentication (default open)
 
-认证默认开启。HTTPS 和 TCP 共用 TLS 证书。首次交互式启动时，服务端提示创建初始管理员。非交互部署可以使用下方的一次性引导命令。
+认证默认开启。HTTPS 和 TCP 默认共用自动生成的证书。参见 [TLS 部署](TLS.md)。首次交互式启动时，服务端提示创建初始管理员。非交互部署可以使用下方的一次性引导命令。
 
-Authentication is enabled by default. HTTPS and TCP share a TLS certificate. The server prompts for an initial administrator on the first interactive start. For unattended deployment, use the one-time bootstrap command below.
+Authentication is enabled by default. HTTPS and TCP share an automatically generated certificate by default. See [TLS deployment](TLS.md). The server prompts for an initial administrator on the first interactive start. For unattended deployment, use the one-time bootstrap command below.
 
 ```yaml
-server:
-  tls_cert_file: ./tls.crt
-  tls_key_file: ./tls.key
 auth:
   enabled: true
   session_idle_timeout: 15m
@@ -87,10 +84,10 @@ The same user can have `read`, `write` or no access to the database.
 **HTTP**
 
 ```bash
-ACCESS_TOKEN=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/auth/login \
+ACCESS_TOKEN=$(curl --fail --cacert ./data/tls/ca.crt https://localhost:8080/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"change-this-admin-password"}' | jq -r .access_token)
-curl --cacert ./tls.crt https://localhost:8080/api/v1/databases/default/studies \
+curl --cacert ./data/tls/ca.crt https://localhost:8080/api/v1/databases/default/studies \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
@@ -127,10 +124,10 @@ User identity and token are global, with normal user privileges configured by da
 Create normal users and configure library-by-pool privileges:
 
 ```bash
-USER_ID=$(curl --fail --cacert ./tls.crt https://localhost:8080/api/v1/admin/users \
+USER_ID=$(curl --fail --cacert ./data/tls/ca.crt https://localhost:8080/api/v1/admin/users \
   -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
   -d '{"username":"analyst","password":"change-this-user-password","is_admin":false}' | jq -r .id)
-curl --fail --cacert ./tls.crt -X PUT \
+curl --fail --cacert ./data/tls/ca.crt -X PUT \
   "https://localhost:8080/api/v1/admin/users/$USER_ID/permissions/default" \
   -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
   -d '{"permission":"read"}'
@@ -141,15 +138,15 @@ curl --fail --cacert ./tls.crt -X PUT \
 The account must submit the current password when it changes its own password; the administrator can reset the password and restore the disabled account. Reclassify or reset the account immediately invalidates the old token:
 
 ```bash
-curl --fail --cacert ./tls.crt -X PUT https://localhost:8080/api/v1/account/password \
+curl --fail --cacert ./data/tls/ca.crt -X PUT https://localhost:8080/api/v1/account/password \
   -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' \
   -d '{"current_password":"old-password","new_password":"new-secure-password"}'
 
-curl --fail --cacert ./tls.crt -X PUT \
+curl --fail --cacert ./data/tls/ca.crt -X PUT \
   "https://localhost:8080/api/v1/admin/users/$USER_ID/password" \
   -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
   -d '{"password":"replacement-password"}'
-curl --fail --cacert ./tls.crt -X POST \
+curl --fail --cacert ./data/tls/ca.crt -X POST \
   "https://localhost:8080/api/v1/admin/users/$USER_ID/enable" \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
@@ -159,7 +156,7 @@ curl --fail --cacert ./tls.crt -X POST \
 In an emergency, the administrator can rotate the signing key so that all tokens issued by the current service are invalidated immediately; a successful call must also be re-logged in:
 
 ```bash
-curl --fail --cacert ./tls.crt -X POST \
+curl --fail --cacert ./data/tls/ca.crt -X POST \
   https://localhost:8080/api/v1/admin/auth/rotate-signing-key \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
@@ -403,19 +400,19 @@ PATCH /api/v1/process/admin/logging
 **Typical line-on-line check:**
 ```bash
 # 只看慢请求 / 慢操作
-curl --fail --cacert ./tls.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
+curl --fail --cacert ./data/tls/ca.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"perf_enabled":true,"perf_verbose":false,"slow_threshold_ms":200}'
 
 # 打开完整 Debug + 全量性能日志
-curl --fail --cacert ./tls.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
+curl --fail --cacert ./data/tls/ca.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"level":"debug","perf_enabled":true,"perf_verbose":true}'
 
 # 恢复安静模式
-curl --fail --cacert ./tls.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
+curl --fail --cacert ./data/tls/ca.crt -X PUT https://localhost:8080/api/v1/process/admin/logging \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"level":"info","perf_enabled":true,"perf_verbose":false}'
@@ -893,7 +890,7 @@ The following examples are used for `ACCESS_TOKEN` and local certificates obtain
 ```bash
 DB_API=https://localhost:8080/api/v1/databases/default
 eegdb_api() {
-  curl --fail --silent --show-error --cacert ./tls.crt \
+  curl --fail --silent --show-error --cacert ./data/tls/ca.crt \
     -H "Authorization: Bearer $ACCESS_TOKEN" "$@"
 }
 ```

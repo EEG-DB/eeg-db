@@ -6,9 +6,7 @@ server:
   tcp_port: 8081
   read_timeout: 30s
   write_timeout: 30s
-  # Generate a development certificate with: openssl req -x509 -newkey rsa:4096 -nodes -keyout tls.key -out tls.crt -days 30 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
-  tls_cert_file: ./tls.crt
-  tls_key_file: ./tls.key
+  # TLS is automatic. See docs/TLS.md for custom certificates and proxy mode.
   # Local quickstart. Applies to HTTP and TCP; an empty list allows all IPs.
   allowed_ips:
     - 127.0.0.1
@@ -23,8 +21,6 @@ storage:
   # Maximum signal duration per SSTable block written during Flush (ms).
   max_block_duration_ms: 60000
   flush_auto_window_duration: false   # signal-driven blocks up to max_block_duration_ms
-  import_max_window_duration_ms: 10000  # EDF import: maximum 10s storage window
-  import_auto_window_duration: true     # signal-driven blocks up to import_max_window_duration_ms
   segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
   flush_interval: 5m                  # periodic MemTable flush interval
   # Background L0→L1 compaction (0 disables)
@@ -32,8 +28,6 @@ storage:
   compaction_target_file_size: 268435456 # 256 MiB per compacted SSTable
   # Block-level compression selector (signal-level Delta+BitPack/Gorilla always on)
   flush_block_codec: lz4    # hot memtable flush
-  import_block_codec: balanced # EDF import: balance compression ratio and encoding time
-  import_lossy_codec: none   # none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001; uv* is FLOAT precision in µV
   compact_block_codec: zstd # L0 -> L1 balanced compaction
   compact_l2_block_codec: smallest # L2 archive: maximize compression
 

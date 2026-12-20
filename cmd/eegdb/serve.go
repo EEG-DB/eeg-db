@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strings"
 
@@ -71,6 +72,17 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		return err
 	}
 
+	if err := bootstrap.PrepareTLS(&cfg); err != nil {
+		return fmt.Errorf("prepare TLS: %w", err)
+	}
+	proxies, err := cfg.Server.ProxyList()
+	if err != nil {
+		return err
+	}
+	if proxies.Enabled() {
+		log.Info("TLS terminated by trusted proxy", "bind_address", cfg.Server.BindAddress)
+	}
+
 	processes := make([]serverProcess, 0, 2)
 
 	if cfg.Server.HTTPEnabled {
@@ -95,6 +107,8 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 			ReadTimeout:           httpCfg.ReadTimeout,
 			WriteTimeout:          httpCfg.WriteTimeout,
 			AllowedIPs:            allowed,
+			BindAddress:           cfg.Server.BindAddress,
+			TrustedProxies:        proxies,
 			MaxQuerySamples:       httpCfg.MaxQuerySamples,
 			MaxReadSamples:        httpCfg.MaxReadSamples,
 			MaxQueryConcurrent:    httpCfg.MaxQueryConcurrent,
@@ -116,8 +130,13 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		if httpCfg.TLSCertFile != "" {
 			scheme = "https"
 		}
-		log.Info("starting HTTP API server", "addr", fmt.Sprintf("%s://localhost:%d", scheme, httpCfg.Port))
-		fmt.Printf("EEGDB HTTP API server running on %s://localhost:%d\n", scheme, httpCfg.Port)
+		host := cfg.Server.BindAddress
+		if host == "" {
+			host = "localhost"
+		}
+		addr := scheme + "://" + net.JoinHostPort(host, fmt.Sprint(httpCfg.Port))
+		log.Info("starting HTTP API server", "addr", addr)
+		fmt.Printf("EEGDB HTTP API server running on %s\n", addr)
 		fmt.Println("Endpoints:")
 		fmt.Println("  GET    /health")
 		fmt.Println("  GET    /metrics")
@@ -147,6 +166,8 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		port := tcpCfg.Port
 		tcpSrv := tcpapi.NewTCPServer(serviceResolver, tcpapi.TCPServerConfig{
 			AllowedIPs:       allowed,
+			BindAddress:      cfg.Server.BindAddress,
+			TrustedProxies:   proxies,
 			AccessLogEnabled: cfg.Logging.AccessLog.Enabled,
 			ReadTimeout:      tcpCfg.ReadTimeout,
 			WriteTimeout:     tcpCfg.WriteTimeout,

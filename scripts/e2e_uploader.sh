@@ -57,9 +57,6 @@ fi
 
 echo "Starting EEGDB server (HTTP ${HTTP_PORT}, TCP ${TCP_PORT})..."
 CONFIG_YAML="${DATA_DIR}/eegdb.yaml"
-openssl req -x509 -newkey rsa:2048 -nodes \
-  -keyout "${DATA_DIR}/tls.key" -out "${DATA_DIR}/tls.crt" \
-  -days 1 -subj /CN=localhost >/dev/null 2>&1
 cat >"${CONFIG_YAML}" <<EOF
 server:
   http_enabled: true
@@ -68,8 +65,7 @@ server:
   tcp_port: ${TCP_PORT}
   read_timeout: 30s
   write_timeout: 30s
-  tls_cert_file: ${DATA_DIR}/tls.crt
-  tls_key_file: ${DATA_DIR}/tls.key
+  bind_address: 127.0.0.1
 storage:
   data_dir: ${DATA_DIR}/db
   flush_interval: 0
@@ -87,13 +83,15 @@ logging:
   level: info
   format: text
 EOF
-go run ./cmd/eegdb serve --config "${CONFIG_YAML}" \
+go build -o "${DATA_DIR}/eegdb" ./cmd/eegdb
+export EEGDB_CA_FILE="${DATA_DIR}/db/tls/ca.crt"
+HOME="${DATA_DIR}" "${DATA_DIR}/eegdb" serve --config "${CONFIG_YAML}" \
   >"${DATA_DIR}/server.log" 2>&1 &
 SERVER_PID=$!
 
 ready=0
 for _ in $(seq 1 60); do
-  if curl -skf "https://127.0.0.1:${HTTP_PORT}/health" >/dev/null 2>&1 \
+  if curl -sf --cacert "${EEGDB_CA_FILE}" "https://127.0.0.1:${HTTP_PORT}/health" >/dev/null 2>&1 \
      && ${PYTHON} -c "import socket; socket.create_connection(('127.0.0.1',${TCP_PORT}),1).close()" 2>/dev/null; then
     ready=1
     break
@@ -113,12 +111,12 @@ run_edf_e2e() {
   echo "Uploading ${src}..."
   local study_id
   study_id=$(${PYTHON} -m eegdb_client --host 127.0.0.1 --port "${TCP_PORT}" \
-    --http-url "https://127.0.0.1:${HTTP_PORT}" --insecure-skip-tls-verify upload \
+    --http-url "https://127.0.0.1:${HTTP_PORT}" upload \
     --lab e2e --paradigm edf-roundtrip --device test-edf \
     "${src}")
   echo "Study ID: ${study_id}"
   ${PYTHON} -m eegdb_client --host 127.0.0.1 --port "${TCP_PORT}" \
-    --http-url "https://127.0.0.1:${HTTP_PORT}" --insecure-skip-tls-verify download \
+    --http-url "https://127.0.0.1:${HTTP_PORT}" download \
     "${study_id}" -o "${out}" -f edf
   ${PYTHON} - <<PY
 import pyedflib
@@ -149,7 +147,7 @@ from eegdb_client.analysis import EEGDBTrials
 
 port, study_id = int(sys.argv[1]), sys.argv[2]
 client = EEGDBQueryClient(
-    f"https://127.0.0.1:{port}", database="default", tls_verify=False
+    f"https://127.0.0.1:{port}", database="default"
 )
 study_ids = client.list_studies().get("study_ids", [])
 assert study_id in study_ids
@@ -204,7 +202,7 @@ source_path, checkpoint = sys.argv[3], sys.argv[4]
 def client():
     return EEGDBTCPClient(
         "127.0.0.1", tcp_port, database="default",
-        http_url=f"https://127.0.0.1:{http_port}", tls_verify=False,
+        http_url=f"https://127.0.0.1:{http_port}",
     )
 
 class Interrupted:
@@ -255,12 +253,12 @@ run_fif_e2e() {
   echo "Uploading ${src}..."
   local study_id
   study_id=$(${PYTHON} -m eegdb_client --host 127.0.0.1 --port "${TCP_PORT}" \
-    --http-url "https://127.0.0.1:${HTTP_PORT}" --insecure-skip-tls-verify upload \
+    --http-url "https://127.0.0.1:${HTTP_PORT}" upload \
     --lab e2e --paradigm fif-roundtrip --device test-fif \
     "${src}")
   echo "Study ID: ${study_id}"
   ${PYTHON} -m eegdb_client --host 127.0.0.1 --port "${TCP_PORT}" \
-    --http-url "https://127.0.0.1:${HTTP_PORT}" --insecure-skip-tls-verify download \
+    --http-url "https://127.0.0.1:${HTTP_PORT}" download \
     "${study_id}" -o "${out}" -f fif
   ${PYTHON} - <<PY
 import mne

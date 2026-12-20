@@ -62,7 +62,7 @@ func logoutWithAccountService(w http.ResponseWriter, r *http.Request, service ap
 }
 
 func (s *HTTPServer) loginWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
-	if r.TLS == nil {
+	if !secureRequest(r) {
 		writeError(w, http.StatusUpgradeRequired, "TLS is required for password login")
 		return
 	}
@@ -104,7 +104,7 @@ func listUsersWithAccountService(w http.ResponseWriter, r *http.Request, service
 }
 
 func createUserWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
-	if r.TLS == nil {
+	if !secureRequest(r) {
 		writeError(w, http.StatusUpgradeRequired, "TLS is required for account management")
 		return
 	}
@@ -151,7 +151,7 @@ func enableUserWithAccountService(w http.ResponseWriter, r *http.Request, servic
 }
 
 func resetPasswordWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
-	if r.TLS == nil {
+	if !secureRequest(r) {
 		writeError(w, http.StatusUpgradeRequired, "TLS is required for account management")
 		return
 	}
@@ -227,7 +227,7 @@ func accountUserID(r *http.Request) (int64, error) {
 }
 
 func changeOwnPasswordWithAccountService(w http.ResponseWriter, r *http.Request, service application.HTTPAuthService) {
-	if r.TLS == nil {
+	if !secureRequest(r) {
 		writeError(w, http.StatusUpgradeRequired, "TLS is required for account management")
 		return
 	}

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -23,6 +24,8 @@ type HTTPServerConfig struct {
 	ReadTimeout           time.Duration
 	WriteTimeout          time.Duration
 	AllowedIPs            ipallow.List
+	BindAddress           string
+	TrustedProxies        ipallow.List
 	MaxQuerySamples       int
 	MaxReadSamples        int
 	MaxQueryConcurrent    int
@@ -94,6 +97,9 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 	s.registerRoutes(mux, cfg)
 
 	handler := http.Handler(mux)
+	if cfg.TrustedProxies.Enabled() {
+		handler = proxyTLSMiddleware(cfg.TrustedProxies, handler)
+	}
 	handler = ipAllowMiddleware(cfg.AllowedIPs, handler)
 	handler = s.loggingMiddleware(handler)
 	handler = requestIDMiddleware(handler)
@@ -102,7 +108,7 @@ func NewHTTPServer(serviceResolver application.DatabaseServiceResolver, cfg HTTP
 	}
 
 	s.httpServer = &http.Server{
-		Addr:         fmt.Sprintf(":%d", cfg.Port),
+		Addr:         net.JoinHostPort(cfg.BindAddress, fmt.Sprint(cfg.Port)),
 		Handler:      handler,
 		ReadTimeout:  readTO,
 		WriteTimeout: writeTO,

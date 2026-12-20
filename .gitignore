@@ -84,3 +84,7 @@ python_client/venv/
 .env
 .env.local
 eegdb.yaml
+/tls.key
+/tls.crt
+**/tls/server.key
+**/tls/ca.key

@@ -19,6 +19,8 @@ import (
 // TCPServerConfig configures the TCP server.
 type TCPServerConfig struct {
 	AllowedIPs       ipallow.List
+	BindAddress      string
+	TrustedProxies   ipallow.List
 	AccessLogEnabled bool
 	ReadTimeout      time.Duration
 	WriteTimeout     time.Duration
@@ -30,6 +32,8 @@ type TCPServerConfig struct {
 type TCPServer struct {
 	serviceResolver application.DatabaseServiceResolver
 	allowed         ipallow.List
+	bindAddress     string
+	trustedProxies  ipallow.List
 	listener        net.Listener
 	listenerMu      sync.Mutex
 	stopped         bool
@@ -64,6 +68,8 @@ func NewTCPServer(serviceResolver application.DatabaseServiceResolver, cfg TCPSe
 	return &TCPServer{
 		serviceResolver: serviceResolver,
 		allowed:         cfg.AllowedIPs,
+		bindAddress:     cfg.BindAddress,
+		trustedProxies:  cfg.TrustedProxies,
 		logger:          logger,
 		accessLogger:    accessLogger,
 		accessLog:       cfg.AccessLogEnabled,
@@ -91,7 +97,7 @@ func (s *TCPServer) servicesForDatabase(databaseID string) (application.TCPServi
 
 // Start starts the TCP server (blocking).
 func (s *TCPServer) Start(port int) error {
-	addr := fmt.Sprintf(":%d", port)
+	addr := net.JoinHostPort(s.bindAddress, fmt.Sprint(port))
 	var ln net.Listener
 	var err error
 	if s.tlsCertFile != "" {
@@ -138,7 +144,7 @@ func (s *TCPServer) Serve(ln net.Listener) error {
 			}
 		}
 
-		if !s.allowed.HostAllowed(conn.RemoteAddr().String()) {
+		if !s.allowed.HostAllowed(conn.RemoteAddr().String()) || !s.trustedProxies.HostAllowed(conn.RemoteAddr().String()) {
 			s.logger.Warn("connection rejected by IP allowlist", "remote", conn.RemoteAddr())
 			conn.Close()
 			continue

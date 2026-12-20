@@ -22,8 +22,6 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
 	assert.Equal(t, uint32(1000), cfg.Storage.MaxBlockDurationMs)
-	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxWindowDurationMs)
-	assert.True(t, cfg.Storage.ImportAutoWindowDuration)
 	assert.Equal(t, 1.0, cfg.Storage.SegmentDurationSec)
 	assert.Equal(t, "5m", cfg.Storage.FlushInterval)
 }
@@ -41,8 +39,6 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 8081, cfg.Server.TCPPort)
 	assert.Equal(t, int64(67108864), cfg.Storage.MemTableSize)
 	assert.Equal(t, uint32(60000), cfg.Storage.MaxBlockDurationMs)
-	assert.Equal(t, uint32(10000), cfg.Storage.ImportMaxWindowDurationMs)
-	assert.True(t, cfg.Storage.ImportAutoWindowDuration)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
 	assert.Equal(t, "1h", cfg.Storage.CompactionInterval)
 	assert.Equal(t, domain.DefaultCompactionTargetFileSize, cfg.Storage.CompactionTargetFileSize)

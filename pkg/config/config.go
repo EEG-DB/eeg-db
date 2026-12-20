@@ -28,15 +28,18 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	HTTPEnabled  bool     `yaml:"http_enabled"`
-	TCPEnabled   bool     `yaml:"tcp_enabled"`
-	HTTPPort     int      `yaml:"http_port"`
-	TCPPort      int      `yaml:"tcp_port"`
-	ReadTimeout  string   `yaml:"read_timeout"`
-	WriteTimeout string   `yaml:"write_timeout"`
-	AllowedIPs   []string `yaml:"allowed_ips"`
-	TLSCertFile  string   `yaml:"tls_cert_file"`
-	TLSKeyFile   string   `yaml:"tls_key_file"`
+	HTTPEnabled    bool     `yaml:"http_enabled"`
+	TCPEnabled     bool     `yaml:"tcp_enabled"`
+	HTTPPort       int      `yaml:"http_port"`
+	TCPPort        int      `yaml:"tcp_port"`
+	ReadTimeout    string   `yaml:"read_timeout"`
+	WriteTimeout   string   `yaml:"write_timeout"`
+	AllowedIPs     []string `yaml:"allowed_ips"`
+	BindAddress    string   `yaml:"bind_address"`
+	TLSMode        string   `yaml:"tls_mode"`
+	TrustedProxies []string `yaml:"trusted_proxies"`
+	TLSCertFile    string   `yaml:"tls_cert_file"`
+	TLSKeyFile     string   `yaml:"tls_key_file"`
 }
 
 type StorageConfig struct {
@@ -44,19 +47,15 @@ type StorageConfig struct {
 	MemTableSize  int64  `yaml:"memtable_size"`
 	MemTableCount int    `yaml:"memtable_count"`
 	// Block durations bound the signal time span of SSTable blocks.
-	MaxBlockDurationMs        uint32 `yaml:"max_block_duration_ms"`         // maximum block duration during flush (ms)
-	FlushAutoWindowDuration   bool   `yaml:"flush_auto_window_duration"`    // adapt block durations within the flush cap
-	ImportMaxWindowDurationMs uint32 `yaml:"import_max_window_duration_ms"` // max import storage-window span (ms)
-	ImportAutoWindowDuration  bool   `yaml:"import_auto_window_duration"`   // adapt EDF windows to signal changes within the import cap
-	FlushInterval             string `yaml:"flush_interval"`
-	CompactionInterval        string `yaml:"compaction_interval"`
-	CompactionTargetFileSize  int64  `yaml:"compaction_target_file_size"`
+	MaxBlockDurationMs       uint32 `yaml:"max_block_duration_ms"`      // maximum block duration during flush (ms)
+	FlushAutoWindowDuration  bool   `yaml:"flush_auto_window_duration"` // adapt block durations within the flush cap
+	FlushInterval            string `yaml:"flush_interval"`
+	CompactionInterval       string `yaml:"compaction_interval"`
+	CompactionTargetFileSize int64  `yaml:"compaction_target_file_size"`
 	// Secondary block codecs: lz4 | zstd | flac | wavpack | fast | balanced | smallest
 	FlushBlockCodec     string  `yaml:"flush_block_codec"`
-	ImportBlockCodec    string  `yaml:"import_block_codec"`
 	CompactBlockCodec   string  `yaml:"compact_block_codec"`
 	CompactL2BlockCodec string  `yaml:"compact_l2_block_codec"`
-	ImportLossyCodec    string  `yaml:"import_lossy_codec"`   // none | dwt | dct | uv1 | uv0.1 | uv0.01 | uv0.001
 	SegmentDurationSec  float64 `yaml:"segment_duration_sec"` // delta+bitpack window (seconds)
 }
 
@@ -171,16 +170,14 @@ func Default() Config {
 
 func defaultStorageConfig() StorageConfig {
 	return StorageConfig{
-		DataDir:                   "./data",
-		MemTableSize:              64 * 1024 * 1024,
-		MemTableCount:             2,
-		MaxBlockDurationMs:        domain.DefaultWindowDurationMs,
-		ImportMaxWindowDurationMs: domain.DefaultImportWindowDurationMs,
-		ImportAutoWindowDuration:  true,
-		SegmentDurationSec:        domain.DefaultSegmentDurationSec,
-		FlushInterval:             "5m",
-		CompactionInterval:        "1h",
-		CompactionTargetFileSize:  domain.DefaultCompactionTargetFileSize,
+		DataDir:                  "./data",
+		MemTableSize:             64 * 1024 * 1024,
+		MemTableCount:            2,
+		MaxBlockDurationMs:       domain.DefaultWindowDurationMs,
+		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
+		FlushInterval:            "5m",
+		CompactionInterval:       "1h",
+		CompactionTargetFileSize: domain.DefaultCompactionTargetFileSize,
 	}
 }
 
@@ -230,8 +227,8 @@ func (c *Config) validate() error {
 	if c.Server.TCPPort <= 0 || c.Server.TCPPort > 65535 {
 		return fmt.Errorf("server.tcp_port must be 1-65535")
 	}
-	if c.Auth.Enabled && (strings.TrimSpace(c.Server.TLSCertFile) == "" || strings.TrimSpace(c.Server.TLSKeyFile) == "") {
-		return fmt.Errorf("server.tls_cert_file and server.tls_key_file are required when auth is enabled")
+	if err := c.Server.ValidateTLS(); err != nil {
+		return err
 	}
 	if ttl, err := time.ParseDuration(c.Auth.SessionIdleTimeout); err != nil || ttl <= 0 || ttl > MaxSessionIdleTimeout {
 		return fmt.Errorf("auth.session_idle_timeout must be a positive duration no greater than %s", MaxSessionIdleTimeout)
@@ -256,9 +253,6 @@ func (c *Config) validate() error {
 	}
 	if c.Storage.MaxBlockDurationMs == 0 {
 		c.Storage.MaxBlockDurationMs = domain.DefaultWindowDurationMs
-	}
-	if c.Storage.ImportMaxWindowDurationMs == 0 {
-		c.Storage.ImportMaxWindowDurationMs = domain.DefaultImportWindowDurationMs
 	}
 	if c.Storage.CompactionTargetFileSize == 0 {
 		c.Storage.CompactionTargetFileSize = domain.DefaultCompactionTargetFileSize

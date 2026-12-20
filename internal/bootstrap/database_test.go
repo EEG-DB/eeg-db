@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EEG-DB/eeg-db/pkg/config"
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
 	domain "github.com/EEG-DB/eegdb-storage"
-	"github.com/EEG-DB/eeg-db/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,7 +16,6 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "./data", options.DataDir)
 	assert.Equal(t, uint32(1000), options.WindowDurationMs)
-	assert.Equal(t, uint32(10000), options.ImportWindowDurationMs)
 	assert.Equal(t, domain.DefaultCompactionTargetFileSize, options.CompactionTargetFileSize)
 	assert.Equal(t, 5*time.Minute, options.FlushInterval)
 	assert.Equal(t, time.Hour, options.GCInterval)
@@ -32,6 +31,5 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	serverOptions, err := ServerOptions(config.Default())
 	require.NoError(t, err)
 	assert.Equal(t, 15*time.Minute, serverOptions.SessionIdleTimeout)
-	assert.Equal(t, eegcodec.BlockCodecBalanced, options.ImportBlockCodec)
 	assert.Equal(t, eegcodec.BlockCodecSmallest, options.CompactL2BlockCodec)
 }

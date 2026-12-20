@@ -14,12 +14,11 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/EEG-DB/eegdb-storage"
 	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
-	edffixture "github.com/EEG-DB/eeg-db/internal/testutil/edf"
 	httpapitest "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
 	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -600,15 +599,6 @@ func TestAPIHealth(t *testing.T) {
 	assert.Equal(t, "ok", resp["status"])
 }
 
-// --- Import/Export Tests ---
-
-func createTestEDFFile(t *testing.T, dir string, numSignals, numRecords, samplesPerRecord int) string {
-	t.Helper()
-	path, err := edffixture.CreateEDFFileForTest(dir, numSignals, numRecords, samplesPerRecord)
-	require.NoError(t, err)
-	return path
-}
-
 func TestAPIStudyMutationProducesOneCallerAuditRecord(t *testing.T) {
 	server, dataDir := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{
@@ -664,8 +654,13 @@ func TestAPIMutationsHaveRequestAuditCoverage(t *testing.T) {
 
 func TestAPIExportEDF(t *testing.T) {
 	server, _ := setupTestServer(t)
-	path := createTestEDFFile(t, t.TempDir(), 1, 2, 256)
-	study, err := server.Database.Imports().ImportEDF(context.Background(), path, domain.StudyAttrs{})
+	study := &domain.Study{
+		RecordStartTime:  time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+		SourceFileFormat: "edfplus", DataRecordDurSec: 1,
+		Channels: []domain.ChannelDef{{Label: "C3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 256, SamplesPerRecord: 256, PhysicalMin: -100, PhysicalMax: 100, DigitalMin: -32768, DigitalMax: 32767}},
+	}
+	require.NoError(t, server.Database.CreateStudy(t.Context(), study))
+	_, err := server.Database.WriteContinuousBatch(t.Context(), study.StudyID, 0, 0, domain.SampleBatch{DataType: domain.DataTypeADC_RAW_INT16, Int16: make([]int16, 512)})
 	require.NoError(t, err)
 	rr := makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/export", nil)
 	assert.Equal(t, http.StatusOK, rr.Code, rr.Body.String())

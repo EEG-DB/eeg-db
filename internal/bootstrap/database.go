@@ -34,10 +34,6 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
-	importCodec, err := blockCodec(cfg.Storage.ImportBlockCodec, eegcodec.BlockCodecBalanced, "storage.import_block_codec")
-	if err != nil {
-		return db.Options{}, err
-	}
 	compactCodec, err := blockCodec(cfg.Storage.CompactBlockCodec, eegcodec.BlockCodecZstd, "storage.compact_block_codec")
 	if err != nil {
 		return db.Options{}, err
@@ -45,10 +41,6 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 	compactL2Codec, err := blockCodec(cfg.Storage.CompactL2BlockCodec, eegcodec.BlockCodecSmallest, "storage.compact_l2_block_codec")
 	if err != nil {
 		return db.Options{}, err
-	}
-	lossyCodec, lossyParams, err := lossyCodec(cfg.Storage.ImportLossyCodec)
-	if err != nil {
-		return db.Options{}, fmt.Errorf("storage.import_lossy_codec: %w", err)
 	}
 	segmentDuration := cfg.Storage.SegmentDurationSec
 	if segmentDuration <= 0 {
@@ -68,20 +60,15 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		MemTableCount:            cfg.Storage.MemTableCount,
 		WindowDurationMs:         cfg.Storage.MaxBlockDurationMs,
 		FlushAutoWindowDuration:  cfg.Storage.FlushAutoWindowDuration,
-		ImportWindowDurationMs:   cfg.Storage.ImportMaxWindowDurationMs,
-		ImportAutoWindowDuration: cfg.Storage.ImportAutoWindowDuration,
 		FlushInterval:            flush,
 		GCInterval:               gcInterval,
 		GCGracePeriod:            gcGrace,
 		RetentionDays:            cfg.GC.RetentionDays,
 		CompactionInterval:       compaction,
 		FlushBlockCodec:          flushCodec,
-		ImportBlockCodec:         importCodec,
 		CompactBlockCodec:        compactCodec,
 		CompactL2BlockCodec:      compactL2Codec,
 		CompactionTargetFileSize: cfg.Storage.CompactionTargetFileSize,
-		ImportLossyCodec:         lossyCodec,
-		ImportLossyParams:        lossyParams,
 		SegmentDurationSec:       segmentDuration,
 		ColdStorage: db.ColdStorageOptions{
 			Enabled:      cfg.ColdStorage.Enabled,
@@ -170,11 +157,4 @@ func blockCodec(value string, fallback eegcodec.BlockCodec, field string) (eegco
 		return fallback, fmt.Errorf("%s: %w", field, err)
 	}
 	return codec, nil
-}
-
-func lossyCodec(value string) (eegcodec.LossyCodec, eegcodec.LossyParams, error) {
-	if value == "" {
-		return eegcodec.LossyCodecNone, eegcodec.DefaultLossyParams(), nil
-	}
-	return eegcodec.ParseLossyCodecConfig(value)
 }
