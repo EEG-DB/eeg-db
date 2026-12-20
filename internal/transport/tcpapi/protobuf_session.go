@@ -2,6 +2,7 @@ package tcpapi
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -54,6 +55,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
 	principal := auth.UserRecord{Username: "anonymous", Role: auth.RoleAdmin}
+	var issuedToken, issuedSessionID string
 	var authEnvelope *protocolv1.Envelope
 	var readErr error
 	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
@@ -76,7 +78,32 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			_ = s.writeProtobufError(conn, authEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "expected auth request for the selected database", false)
 			return
 		}
-		record, authErr := authService.ValidateAccessToken(ctx, authRequest.GetAccessToken())
+		token := authRequest.GetAccessToken()
+		if authRequest.Username != "" || authRequest.Password != "" {
+			_, secure := conn.(*tls.Conn)
+			if token != "" || authRequest.Username == "" || authRequest.Password == "" || (!secure && !s.trustedProxies.Enabled()) {
+				_ = s.writeProtobufError(conn, authEnvelope.RequestId, databaseID, protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "password login requires TLS and exclusive credentials", false)
+				return
+			}
+			loginCtx := auth.WithAuditMetadata(ctx, auth.AuditMetadata{RemoteAddr: remoteAddr, RequestID: connectionID})
+			issuedToken, issuedSessionID, err = s.passwordLogin(loginCtx, authRequest)
+			if err != nil {
+				_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.RequestId, databaseID, &protocolv1.Envelope{Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{}}}))
+				return
+			}
+			token = issuedToken
+			// Revoke an undelivered token if authorization or database acquisition fails.
+			defer func() {
+				if issuedToken != "" {
+					lease, e := s.serviceResolver.AcquireProcess()
+					if e == nil {
+						defer lease.Release()
+						_ = lease.Services.AuthService.RevokeSession(context.WithoutCancel(loginCtx), issuedSessionID)
+					}
+				}
+			}()
+		}
+		record, authErr := authService.ValidateAccessToken(ctx, token)
 		if authErr != nil || record.Role == "" {
 			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "err", authErr)
 			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
@@ -108,8 +135,8 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		}
 		err = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 			Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{
-				Authenticated: true,
-				Role:          string(role),
+				Authenticated: true, AccessToken: issuedToken,
+				Role: string(role),
 			}},
 		}))
 		finish()
@@ -118,6 +145,7 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		}
 	}
 
+	issuedToken = ""
 	_ = conn.SetReadDeadline(time.Time{})
 	s.logger.Info("handshake complete",
 		"connection_id", connectionID,
@@ -279,4 +307,23 @@ func protobufResponse(requestID uint64, databaseID string, envelope *protocolv1.
 	envelope.RequestId = requestID
 	envelope.DatabaseId = databaseID
 	return envelope
+}
+
+// Bound concurrent Argon2 work independently of the number of open sockets.
+func (s *TCPServer) passwordLogin(ctx context.Context, req *protocolv1.AuthRequest) (string, string, error) {
+	select {
+	case s.passwordSlots <- struct{}{}:
+		defer func() { <-s.passwordSlots }()
+	case <-ctx.Done():
+		return "", "", ctx.Err()
+	default:
+		return "", "", domain.Busy("login capacity reached")
+	}
+	lease, err := s.serviceResolver.AcquireProcess()
+	if err != nil {
+		return "", "", err
+	}
+	defer lease.Release()
+	token, claims, err := lease.Services.AuthService.Login(ctx, req.Username, req.Password)
+	return token, claims.SessionID, err
 }

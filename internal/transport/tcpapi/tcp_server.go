@@ -3,8 +3,10 @@ package tcpapi
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/EEG-DB/eeg-db/internal/platform"
 	"log/slog"
 	"net"
 	"sync"
@@ -18,18 +20,24 @@ import (
 
 // TCPServerConfig configures the TCP server.
 type TCPServerConfig struct {
-	AllowedIPs       ipallow.List
-	BindAddress      string
-	TrustedProxies   ipallow.List
-	AccessLogEnabled bool
-	ReadTimeout      time.Duration
-	WriteTimeout     time.Duration
-	TLSCertFile      string
-	TLSKeyFile       string
+	PlatformDB                                *sql.DB
+	Archive                                   *platform.Archive
+	MaxSamples, MaxReadSamples, MaxConcurrent int
+	AllowedIPs                                ipallow.List
+	BindAddress                               string
+	TrustedProxies                            ipallow.List
+	AccessLogEnabled                          bool
+	ReadTimeout                               time.Duration
+	WriteTimeout                              time.Duration
+	TLSCertFile                               string
+	TLSKeyFile                                string
 }
 
 // TCPServer is a TCP server for high-throughput EEG data ingestion.
 type TCPServer struct {
+	passwordSlots   chan struct{}
+	research        TCPServerConfig
+	querySlots      chan struct{}
 	serviceResolver application.DatabaseServiceResolver
 	allowed         ipallow.List
 	bindAddress     string
@@ -60,12 +68,19 @@ type TCPServer struct {
 
 // NewTCPServer creates a new TCP server.
 func NewTCPServer(serviceResolver application.DatabaseServiceResolver, cfg TCPServerConfig, accessLogger *slog.Logger) *TCPServer {
+	var slots chan struct{}
+	if cfg.MaxConcurrent > 0 {
+		slots = make(chan struct{}, cfg.MaxConcurrent)
+	}
 	logger := logging.L("tcp")
 	if accessLogger == nil {
 		accessLogger = logging.L("tcp.access")
 	}
 	lifecycleCtx, lifecycleStop := context.WithCancel(context.Background())
 	return &TCPServer{
+		research:        cfg,
+		querySlots:      slots,
+		passwordSlots:   make(chan struct{}, 4), // Each password verification needs 64 MiB.
 		serviceResolver: serviceResolver,
 		allowed:         cfg.AllowedIPs,
 		bindAddress:     cfg.BindAddress,

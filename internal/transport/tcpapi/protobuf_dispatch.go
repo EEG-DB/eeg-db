@@ -76,6 +76,8 @@ func (s *protobufSession) dispatchProtobufEnvelope(ctx context.Context, conn net
 		err      error
 	)
 	switch body := request.GetBody().(type) {
+	case *protocolv1.Envelope_PersonRequest, *protocolv1.Envelope_AnnotationRequest, *protocolv1.Envelope_DuplicatesRequest, *protocolv1.Envelope_DatasetRequest, *protocolv1.Envelope_WindowsRequest:
+		response, err = s.handleResearch(ctx, conn, request)
 	case *protocolv1.Envelope_HeartbeatRequest:
 		response = &protocolv1.Envelope{Body: &protocolv1.Envelope_HeartbeatResponse{
 			HeartbeatResponse: &protocolv1.HeartbeatResponse{ServerTimeUnixMs: time.Now().UnixMilli()},
@@ -140,6 +142,28 @@ func allowsProtobufMessage(role auth.Role, envelope *protocolv1.Envelope) bool {
 }
 
 func protobufPermission(envelope *protocolv1.Envelope) auth.Permission {
+	if envelope.GetPersonRequest() != nil {
+		return auth.PermissionAdmin
+	}
+	if a := envelope.GetAnnotationRequest(); a != nil {
+		switch a.Operation {
+		case protocolv1.AnnotationRequest_HISTORY, protocolv1.AnnotationRequest_GET, protocolv1.AnnotationRequest_GET_TASK, protocolv1.AnnotationRequest_LIST_TASKS:
+			return auth.PermissionRead
+		default:
+			return auth.PermissionWrite
+		}
+	}
+	if d := envelope.GetDatasetRequest(); d != nil {
+		switch d.Operation {
+		case protocolv1.DatasetRequest_GET, protocolv1.DatasetRequest_LIST, protocolv1.DatasetRequest_CHECK:
+			return auth.PermissionRead
+		default:
+			return auth.PermissionWrite
+		}
+	}
+	if envelope.GetWindowsRequest() != nil || envelope.GetDuplicatesRequest() != nil {
+		return auth.PermissionRead
+	}
 	switch envelope.GetBody().(type) {
 	case *protocolv1.Envelope_HeartbeatRequest,
 		*protocolv1.Envelope_CloseRequest,
@@ -167,6 +191,17 @@ func protobufPermission(envelope *protocolv1.Envelope) auth.Permission {
 
 func protobufMessageName(envelope *protocolv1.Envelope) string {
 	switch envelope.GetBody().(type) {
+	case *protocolv1.Envelope_PersonRequest:
+		return "person"
+	case *protocolv1.Envelope_AnnotationRequest:
+		return "annotation"
+	case *protocolv1.Envelope_DuplicatesRequest:
+		return "duplicates"
+	case *protocolv1.Envelope_DatasetRequest:
+		return "dataset"
+	case *protocolv1.Envelope_WindowsRequest:
+		return "windows"
+
 	case *protocolv1.Envelope_HeartbeatRequest:
 		return "heartbeat"
 	case *protocolv1.Envelope_CloseRequest:

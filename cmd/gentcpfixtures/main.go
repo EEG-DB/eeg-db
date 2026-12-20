@@ -62,6 +62,13 @@ func main() {
 				Code: protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, Message: "golden error",
 			},
 		}})},
+		{"createstudy_request", envelope(11, &protocolv1.Envelope{Body: &protocolv1.Envelope_CreateStudyRequest{CreateStudyRequest: &protocolv1.CreateStudyRequest{Name: "geometry", AcquisitionMetadata: &protocolv1.AcquisitionMetadata{Version: 1, Modalities: []string{"eeg"}, Sensors: []*protocolv1.AcquisitionSensor{{Location: []*protocolv1.Coordinate{{}, {Value: ptr(0.0)}}}}}}}})},
+		{"windows_request", envelope(10, &protocolv1.Envelope{Body: &protocolv1.Envelope_WindowsRequest{WindowsRequest: &protocolv1.WindowsRequest{Windows: []*protocolv1.SignalWindow{{StudyId: "study-golden", Channels: []uint32{0}, IdxStart: ptr(uint64(0)), IdxEnd: ptr(uint64(10))}}}}})},
+		{"duplicates_request", envelope(9, &protocolv1.Envelope{Body: &protocolv1.Envelope_DuplicatesRequest{DuplicatesRequest: &protocolv1.DuplicatesRequest{StudyIds: []string{"a", "b"}, Mode: "both"}}})},
+		{"dataset_request", envelope(8, &protocolv1.Envelope{Body: &protocolv1.Envelope_DatasetRequest{DatasetRequest: &protocolv1.DatasetRequest{Operation: protocolv1.DatasetRequest_FREEZE, Name: "test", Version: "1", Members: []*protocolv1.DatasetSelection{{StudyId: "study-golden"}}}}})},
+		{"annotation_request", envelope(7, &protocolv1.Envelope{Body: &protocolv1.Envelope_AnnotationRequest{AnnotationRequest: &protocolv1.AnnotationRequest{Operation: protocolv1.AnnotationRequest_CREATE, StudyId: "study-golden", Name: "review", Labels: []*protocolv1.AnnotationLabel{{Label: "alpha", StartUs: ptr(int64(0)), EndUs: ptr(int64(10))}}}}})},
+		{"person_request", envelope(6, &protocolv1.Envelope{Body: &protocolv1.Envelope_PersonRequest{PersonRequest: &protocolv1.PersonRequest{Operation: protocolv1.PersonRequest_LINK, StudyId: "study-golden", Issuer: "lab", Identifier: "p1"}}})},
+		{"auth_request", envelope(5, &protocolv1.Envelope{Body: &protocolv1.Envelope_AuthRequest{AuthRequest: &protocolv1.AuthRequest{Username: "fixture", Password: "fixture-only"}}})},
 	}
 
 	output := fixtureFile{

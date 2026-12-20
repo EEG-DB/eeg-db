@@ -8,17 +8,17 @@ This repository provides the EEG/MEG database server, command-line tools, HTTP/T
 
 ## 科研数据服务 / Research data services
 
-服务端 HTTP 接口支持[人员登记和复核](docs/PEOPLE.md)、[独立标注、多人盲标和共识发布](docs/ANNOTATIONS.md)、[文件与波形查重](docs/DUPLICATES.md)、[按人员划分和冻结数据集](docs/DATASETS.md)以及[跨记录窗口读取](docs/windows.md)。管理人员先登记已核验的人员编号。数据集可选择精确的已发布标注版本，也可只冻结波形。
+服务端默认通过 [TCP Protobuf](docs/TCP_PROTOBUF_V1.md#research) 提供以下功能。可选的 HTTP 接口也支持[人员登记和复核](docs/PEOPLE.md)、[独立标注、多人盲标和共识发布](docs/ANNOTATIONS.md)、[文件与波形查重](docs/DUPLICATES.md)、[按人员划分和冻结数据集](docs/DATASETS.md)以及[跨记录窗口读取](docs/windows.md)。管理人员先登记已核验的人员编号。数据集可选择精确的已发布标注版本，也可只冻结波形。
 
-The HTTP API supports administrator-reviewed identity links, independent annotation revisions, blinded review, duplicate checks, subject-level dataset splits, and batched reads. An explicit snapshot ID reads frozen signals even if the live study changes.
+TCP Protobuf and the optional HTTP API support administrator-reviewed identity links, independent annotation revisions, blinded review, duplicate checks, subject-level dataset splits, and batched reads. An explicit snapshot ID reads frozen signals even if the live study changes.
 
 <a id="快速开始"></a>
 
 ## 快速开始 / Quick start
 
-以下命令在 Bash 中运行。需要 Go 1.25、C 编译器、Make、curl 和 jq。构建使用 `go.mod` 中的版本化依赖。
+以下命令在 Bash 中运行。需要 Go 1.25、C 编译器和 Make。构建使用 `go.mod` 中的版本化依赖。
 
-Run these commands in Bash with Go 1.25, a C compiler, Make, curl, and jq installed. The build uses the dependency versions declared in `go.mod`.
+Run these commands in Bash with Go 1.25, a C compiler, and Make installed. The build uses the dependency versions declared in `go.mod`.
 
 ```bash
 make build
@@ -26,9 +26,9 @@ cp config.example.yaml eegdb.yaml
 ./bin/eegdb serve --config eegdb.yaml
 ```
 
-首次交互启动会提示创建全局管理员，并创建 `default` 数据库。示例配置允许本机通过 HTTPS 8080 和 TLS TCP 8081 访问。首次启动自动生成证书，之后复用。使用自定义证书或 Nginx 时参见 [TLS 部署](docs/TLS.md)。配置路径依次取 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml`。无交互部署的账号初始化见 [API 认证说明](docs/API.md#认证默认开启)。
+首次交互启动会提示创建全局管理员，并创建 `default` 数据库。默认只开启 TLS TCP 8081。需要 HTTPS 8080 时，在配置文件的 `server` 下设置 `http_enabled: true` 并重启。首次启动自动生成证书，之后复用。使用自定义证书或 Nginx 时参见 [TLS 部署](docs/TLS.md)。配置路径依次取 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml`。无交互部署的账号初始化见 [API 认证说明](docs/API.md#认证默认开启)。
 
-The first interactive startup prompts you to create a global administrator and creates the `default` database. The example configuration permits local access over HTTPS on port 8080 and TLS TCP on port 8081. The server creates its TLS identity on first start and reuses it. See [TLS deployment](docs/TLS.md) for custom certificates and Nginx. Configuration lookup follows `--config`, `EEGDB_CONFIG`, then `./eegdb.yaml`. For unattended account setup, see [API authentication](docs/API.md#认证默认开启).
+The first interactive startup prompts you to create a global administrator and creates the `default` database. Only TLS TCP on port 8081 is enabled by default. To enable HTTPS on port 8080, set `server.http_enabled: true` and restart. The server creates its TLS identity on first start and reuses it. See [TLS deployment](docs/TLS.md) for custom certificates and Nginx. Configuration lookup follows `--config`, `EEGDB_CONFIG`, then `./eegdb.yaml`. For unattended account setup, see [API authentication](docs/API.md#认证默认开启).
 
 在另一个终端中，从服务端仓库根目录生成合成 EDF、安装客户端并上传。示例假定 `eegdb_client_py` 与服务端仓库同级。将 `admin` 换成启动时创建的用户名。
 
@@ -46,27 +46,16 @@ eegdb-client --database default --username "$EEGDB_USER" \
   --password "$EEGDB_PASSWORD" upload testdata/sample.edf --lab demo
 ```
 
-用同一账户通过 HTTP 登录并查询刚上传的记录。返回的 `study_ids` 列表包含后续查询所需的 Study ID。
+通过同一 TCP 端口列出记录。登录和查询都使用 Protobuf。
 
-Log in over HTTP with the same account and query the uploaded recording. The returned `study_ids` list contains the Study IDs used by subsequent queries.
+List studies over the same TCP port. Login and queries both use Protobuf.
 
 ```bash
-HTTP_URL=https://localhost:8080
-ACCESS_TOKEN=$(
-  jq -n --arg username "$EEGDB_USER" --arg password "$EEGDB_PASSWORD" \
-    '{username: $username, password: $password}' |
-  curl --fail --silent --show-error --cacert ./data/tls/ca.crt \
-    -H 'Content-Type: application/json' --data-binary @- "$HTTP_URL/api/v1/auth/login" |
-  jq -er .access_token
-)
+eegdb-client --database default --username "$EEGDB_USER" --password "$EEGDB_PASSWORD" list
 unset EEGDB_PASSWORD
-curl --fail --cacert ./data/tls/ca.crt -H "Authorization: Bearer $ACCESS_TOKEN" \
-  "$HTTP_URL/api/v1/databases/default/studies"
 ```
 
-更多查询、写入和导出示例见 [HTTP API](docs/API.md)，TCP 格式见 [TCP 上传与下载](docs/TCP_PROTOBUF_V1.md)，开发和运维资料见 [文档索引](docs/README.md)。
-
-See the [HTTP API](docs/API.md) for query, write, and export examples, the [TCP protocol](docs/TCP_PROTOBUF_V1.md) for upload and download, and the [documentation index](docs/README.md) for development and operations guides.
+[TCP Protobuf](docs/TCP_PROTOBUF_V1.md) · [可选 HTTP API / Optional HTTP API](docs/API.md) · [文档索引 / Documentation](docs/README.md)
 
 <a id="架构设计"></a>
 

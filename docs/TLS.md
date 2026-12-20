@@ -21,6 +21,7 @@ Automatic certificates last five years and cover localhost, both loopback addres
 The Python client discovers a per-port public CA at `~/.eegdb/tls/localhost-<port>.crt` for loopback connections under the same OS account. System trust settings stay unchanged. For another account or host, obtain `ca.crt` through a trusted channel, use a name or IP covered by the certificate, and check `server.allowed_ips`. The example allows local clients only.
 
 ```bash
+# Optional HTTPS only (server.http_enabled: true)
 curl --cacert ./data/tls/ca.crt https://localhost:8080/health
 eegdb-client --host db.example.org --http-url https://db.example.org:8080 \
   --ca-file /path/to/ca.crt --username admin --password "$EEGDB_PASSWORD" health

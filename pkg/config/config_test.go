@@ -14,8 +14,8 @@ import (
 
 func TestDefaultMatchesDBDefaults(t *testing.T) {
 	cfg := Default()
-	assert.True(t, cfg.Server.HTTPEnabled)
-	assert.False(t, cfg.Server.TCPEnabled)
+	assert.False(t, cfg.Server.HTTPEnabled)
+	assert.True(t, cfg.Server.TCPEnabled)
 	assert.True(t, cfg.Auth.Enabled)
 	assert.Equal(t, "0s", cfg.Auth.SessionIdleTimeout)
 	assert.Equal(t, "./data", cfg.Storage.DataDir)
@@ -33,7 +33,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	}
 	cfg, err := Load(path)
 	require.NoError(t, err)
-	assert.True(t, cfg.Server.HTTPEnabled)
+	assert.False(t, cfg.Server.HTTPEnabled)
 	assert.True(t, cfg.Server.TCPEnabled)
 	assert.Equal(t, 8080, cfg.Server.HTTPPort)
 	assert.Equal(t, 8081, cfg.Server.TCPPort)

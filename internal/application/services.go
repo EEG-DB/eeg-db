@@ -29,6 +29,7 @@ type CommandServices struct {
 type TCPServices struct {
 	StudyService
 	SignalReadService
+	MultiSignalQueryService
 	SignalQueryService
 	TCPSignalWriteService
 	TCPEventService

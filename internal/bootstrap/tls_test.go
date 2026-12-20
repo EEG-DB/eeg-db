@@ -19,7 +19,7 @@ func localTLSConfig(t *testing.T) (config.Config, string) {
 	t.Setenv("USERPROFILE", home)
 	cfg := config.Default()
 	cfg.Storage.DataDir = filepath.Join(t.TempDir(), "database")
-	cfg.Server.TCPEnabled = true
+	cfg.Server.HTTPEnabled = true
 	return cfg, home
 }
 

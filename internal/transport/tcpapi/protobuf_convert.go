@@ -2,14 +2,13 @@ package tcpapi
 
 import (
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
 	"math"
 	"time"
 
+	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
 	domain "github.com/EEG-DB/eegdb-storage"
-	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 )
 
 func channelToProto(channel domain.ChannelDef) *protocolv1.ChannelDefinition {
@@ -151,26 +150,22 @@ func studyToProto(study *domain.StudyMetadata) *protocolv1.Study {
 	for _, channel := range study.Channels {
 		channels = append(channels, channelToProto(channel))
 	}
-	var acquisition []byte
-	if study.AcquisitionMetadata != nil {
-		acquisition, _ = json.Marshal(study.AcquisitionMetadata) // persisted metadata has already been validated
-	}
 	var start *int64
 	if !study.RecordStartTime.IsZero() {
 		us := study.RecordStartTime.UnixMicro()
 		start = &us
 	}
 	return &protocolv1.Study{RecordStartUnixUs: start, DataRecordDurSec: study.DataRecordDurSec,
-		AcquisitionMetadataJson: acquisition,
-		StudyId:                 study.StudyID,
-		Name:                    study.Name,
-		Attributes:              attrsToProto(study.Attributes),
-		Channels:                channels,
-		SourceFile:              sourceFileToProto(study.SourceFile),
-		StartIndex:              study.StartIndex,
-		EndIndex:                study.EndIndex,
-		NumSamples:              uint64(maxInt64(study.NumSamples, 0)),
-		CreatedAtUnixMs:         unixMilli(study.CreatedAt),
+		AcquisitionMetadata: acquisitionToProto(study.AcquisitionMetadata),
+		StudyId:             study.StudyID,
+		Name:                study.Name,
+		Attributes:          attrsToProto(study.Attributes),
+		Channels:            channels,
+		SourceFile:          sourceFileToProto(study.SourceFile),
+		StartIndex:          study.StartIndex,
+		EndIndex:            study.EndIndex,
+		NumSamples:          uint64(maxInt64(study.NumSamples, 0)),
+		CreatedAtUnixMs:     unixMilli(study.CreatedAt),
 	}
 }
 

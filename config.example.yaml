@@ -1,6 +1,6 @@
 # EEGDB configuration (copy to eegdb.yaml and run: eegdb serve --config eegdb.yaml)
 server:
-  http_enabled: true
+  http_enabled: false
   tcp_enabled: true
   http_port: 8080
   tcp_port: 8081
@@ -32,12 +32,12 @@ storage:
   compact_l2_block_codec: smallest # L2 archive: maximize compression
 
 query:
-  # Max total samples returned by one HTTP query (0 = unlimited).
+  # Max samples per HTTP query or TCP window batch (0 = unlimited).
   # Use idx_start/idx_end, downsample, or Arrow export for large reads.
   max_samples: 1000000
   # Raw samples (including references) per single-channel JSON query, before downsampling.
   max_read_samples: 0 # 0 = unlimited
-  # Max concurrent HTTP data queries (0 = unlimited).
+  # Max concurrent data queries per transport (0 = unlimited).
   max_concurrent: 16
   # HTTP request timeout for API requests (0 = disabled).
   timeout: 30s
@@ -61,8 +61,7 @@ cold_storage:
     endpoint: ""      # set for MinIO, e.g. http://127.0.0.1:9000
     # access_key / secret_key optional (uses default AWS credential chain)
 
-# Account/password authentication (enabled by default). Password login is HTTPS
-# only. HTTP and TLS TCP use the returned session token.
+# Account login uses Protobuf over TLS TCP. HTTPS is optional.
 auth:
   enabled: true
   # Close idle sessions and idle TCP connections after this interval (zero or negative disables expiry).

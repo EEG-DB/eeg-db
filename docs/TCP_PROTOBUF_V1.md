@@ -118,8 +118,8 @@ The command defaults to `../eegdb_client_py`. Use `PYTHON_CLIENT_DIR=/path/to/ee
 ## 连接流程 / Connect Processes
 
 1. 客户端通过 TLS 连接 TCP 端口，并发送带 `database_id` 的 `HandshakeRequest`。<br>Client connects TCP port via TLS and sends `HandshakeRequest` with `database_id`.
-2. 服务端获取该数据库租约，返回 `HandshakeResponse`。<br>The service takes the database lease and returns `HandshakeResponse`.
-3. 若 `auth_required=true`，客户端先通过全局 HTTPS `/api/v1/auth/login` 取得会话 token，再发送 `AuthRequest.access_token`。<br>If `auth_required=true`, the client first gets a session token through HTTPS `/api/v1/auth/login` and then sends `AuthRequest.access_token`.
+2. 服务端返回 `HandshakeResponse`，授权成功后才获取数据库租约。<br>The server returns `HandshakeResponse` and acquires the database lease after authorization.
+3. 若 `auth_required=true`，在 TLS TCP 连接上发送 `AuthRequest`。填写 `username` 和 `password`，或单独填写 `access_token`。密码登录成功后从 `AuthResponse.access_token` 取得令牌。<br>When authentication is required, send either username and password or an existing token over TLS TCP. Password login returns a reusable token in `AuthResponse.access_token`.
 4. 认证完成后，同一连接的每个请求必须重复相同的 `database_id`。<br>Once authentication is completed, each request for the same connection must repeat the same `database_id`.
 5. 客户端按上传、查询或下载流程交换 Envelope。<br>Client exchanges Envelope for upload, query or download process.
 6. 客户端发送 `CloseRequest` 或直接关闭 socket；服务端释放数据库租约。<br>Client sends `CloseRequest` or closes the socket directly; service-end release database lease.
@@ -255,6 +255,32 @@ The Python uploader staggers the channels by a shared time window, and the mixed
 The client downloads the default decoded service-end. `--local-decode` requires a separate and compatible `eegdb_codec` Python package to be installed.
 
 <a id="envelope-字段表"></a>
+
+<a id="research"></a>
+
+## 科研数据 / Research data
+
+默认使用 TLS TCP 8081，无需 HTTP。下表列出 Envelope 请求和响应字段号。操作名是对应请求的枚举值。人员和标注操作需要已认证账户，身份由当前会话提供。
+
+TLS TCP on port 8081 works independently of HTTP. Operations below are request enum values. Identity and annotation operations require a signed-in account.
+
+| 字段 / Fields | 请求 / Request | 操作 / Operations | 权限 / Permission |
+|---|---|---|---|
+| 80 / 81 | PersonRequest | LOOKUP, LINK, UNLINK, MERGE, DISTINCT, UNDO, HISTORY, STUDIES | admin |
+| 82 / 83 | AnnotationRequest | HISTORY, GET, LIST_TASKS, GET_TASK | read |
+| 82 / 83 | AnnotationRequest | CREATE, REVISE, PUBLISH, CREATE_TASK, SUBMIT, REVIEW, PUBLISH_CONSENSUS | write |
+| 84 / 85 | DatasetRequest | LIST, GET, CHECK | read |
+| 84 / 85 | DatasetRequest | FREEZE | write |
+| 86 / 87 | DuplicatesRequest | mode = file, signal, both | read |
+| 88 / 89 | WindowsRequest | windows, snapshot_id | read |
+
+窗口按请求顺序返回。使用 `idx_start/idx_end` 或 `start_us/end_us` 指定半开区间，每批最多 256 个窗口。省略 `snapshot_id` 读取当前记录。每个通道的 `samples_le` 按 `data_type` 解码，`spans` 标明有效区间。
+
+Windows preserve input order. Supply half-open sample indices or microseconds for up to 256 windows. Omit `snapshot_id` for live data. Decode each channel’s little-endian samples using its data type and spans.
+
+采集元数据使用 `AcquisitionMetadata` 消息。请同时更新服务端和 Python 客户端，旧版 JSON 字节字段已停用。
+
+Upgrade the server and Python client together. Acquisition metadata uses a typed Protobuf message and the former JSON byte fields are reserved.
 
 ## Envelope 字段表 / Envelope field table
 

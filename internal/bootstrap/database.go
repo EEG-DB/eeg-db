@@ -126,11 +126,12 @@ func TCPServices(database *db.Database) application.TCPServices {
 	runtime := database.Runtime()
 	eventService := application.NewEventService(database.Events())
 	return application.TCPServices{
-		StudyService:          database,
-		SignalReadService:     database,
-		SignalQueryService:    application.NewSignalQueryService(database, database),
-		TCPSignalWriteService: database,
-		TCPEventService:       eventService, RuntimeService: runtime,
+		StudyService:            database,
+		MultiSignalQueryService: application.NewMultiSignalQueryService(database, database),
+		SignalReadService:       database,
+		SignalQueryService:      application.NewSignalQueryService(database, database),
+		TCPSignalWriteService:   database,
+		TCPEventService:         eventService, RuntimeService: runtime,
 	}
 }
 

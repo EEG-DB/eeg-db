@@ -2,16 +2,16 @@ package tcpapi
 
 import (
 	"context"
-	"encoding/json"
+
 	"fmt"
 	"math"
 	"net"
 	"sort"
 	"time"
 
-	domain "github.com/EEG-DB/eegdb-storage"
 	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -23,14 +23,9 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn ne
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	var acquisition *domain.AcquisitionMetadata
-	if raw := request.GetAcquisitionMetadataJson(); len(raw) > 0 {
-		if len(raw) > 4<<20 {
-			return nil, invalidProtobufRequest("acquisition_metadata exceeds 4 MiB")
-		}
-		if err := json.Unmarshal(raw, &acquisition); err != nil || acquisition == nil {
-			return nil, invalidProtobufRequest("invalid acquisition_metadata JSON")
-		}
+	acquisition, err := acquisitionFromProto(request.AcquisitionMetadata)
+	if err != nil {
+		return nil, err
 	}
 	source := sourceFileFromProto(request.GetSourceFile())
 	var provenance *domain.SourceFileProvenance

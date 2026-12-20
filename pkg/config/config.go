@@ -129,8 +129,8 @@ func Default() Config {
 	perfVerbose := false
 	cfg := Config{
 		Server: ServerConfig{
-			HTTPEnabled:  true,
-			TCPEnabled:   false,
+			HTTPEnabled:  false,
+			TCPEnabled:   true,
 			HTTPPort:     8080,
 			TCPPort:      8081,
 			ReadTimeout:  "30s",

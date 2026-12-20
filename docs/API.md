@@ -10,9 +10,9 @@ EEGDB HTTP REST API 支持 Study 管理、通道数据查询和样本写入。
 
 The EEGDB HTTP REST API supports study management, channel queries and sample writes.
 
-默认 HTTPS 服务地址：`https://localhost:8080`
+HTTP 默认关闭。启用 `server.http_enabled` 后，默认地址为 `https://localhost:8080`
 
-Default HTTPS service address: `https://localhost:8080`
+HTTP is disabled by default. Enable `server.http_enabled` to use `https://localhost:8080`
 
 从 [服务端快速开始](../README.md#快速开始) 构建服务器、生成 TLS 证书并创建全局管理员。下文示例使用该证书、端口和默认数据库。
 
@@ -63,9 +63,9 @@ With authentication disabled, database data APIs remain available for developmen
 printf '%s\n' 'change-this-admin-password' | eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
 ```
 
-密码使用 Argon2id 保存，只允许通过 HTTPS 登录接口提交。登录返回的 Bearer token 可用于同一会话的 HTTP 请求和 TCP 握手。禁用账户后，后续请求会被拒绝。
+密码使用 Argon2id 保存，可在 TLS TCP 上通过 Protobuf 登录，也可通过已启用的 HTTPS 接口登录。登录返回的 Bearer token 可用于同一会话的 HTTP 请求和 TCP 握手。禁用账户后，后续请求会被拒绝。
 
-Passwords are stored using Argon2id and submitted only through HTTPS login. The returned Bearer token authenticates HTTP requests and TCP handshakes for the same session. Disabling the account blocks subsequent requests.
+Passwords are stored using Argon2id and submitted over TLS TCP or optional HTTPS. The returned Bearer token authenticates HTTP requests and TCP handshakes for the same session. Disabling the account blocks subsequent requests.
 
 权限语义：
 
@@ -179,7 +179,7 @@ TCP 仅支持 Protobuf v1，完整帧为：
 
 1. 客户端发送 `Envelope.handshake_request`。<br>Client sent `Envelope.handshake_request`.
 2. 服务端返回包含 `auth_required` 的 `handshake_response`。<br>The service returns `handshake_response`, which contains `auth_required`.
-3. 客户端通过全局 HTTPS 登录取得 token，再在 TLS TCP 连接中发送 `AuthRequest.access_token`。<br>Client gets token through global HTTPS login, then sends `AuthRequest.access_token` in TLS TCP connection.
+3. 若 `auth_required=true`，在 TLS TCP 连接上发送 `AuthRequest`。填写 `username` 和 `password`，或单独填写 `access_token`。密码登录成功后从 `AuthResponse.access_token` 取得令牌。<br>When authentication is required, send either username and password or an existing token over TLS TCP. Password login returns a reusable token in `AuthResponse.access_token`.
 4. 服务端返回 `auth_response`，之后所有请求和响应通过 `request_id` 关联。<br>The service returns `auth_response`, after which all requests and responses are linked through `request_id`.
 
 协议源为 `proto/eegdb/v1/protocol.proto`。Magic、Length、CRC 或 Protobuf 解析错误不会关闭已认证连接；服务端返回错误后重新搜索 `EDB` Magic。 详见 `docs/TCP_PROTOBUF_V1.md`。

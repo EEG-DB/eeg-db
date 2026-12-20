@@ -85,21 +85,21 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 
 	processes := make([]serverProcess, 0, 2)
 
+	catalog, err := platform.Open(cfg.Storage.DataDir)
+	if err != nil {
+		return fmt.Errorf("open platform metadata: %w", err)
+	}
+	defer catalog.Close()
+	archive, err := platform.OpenArchive(catalog, cfg.Storage.DataDir)
+	if err != nil {
+		return fmt.Errorf("open dataset archive: %w", err)
+	}
+	defer archive.Close()
 	if cfg.Server.HTTPEnabled {
 		httpCfg, err := cfg.HTTPServerSettings()
 		if err != nil {
 			return err
 		}
-		catalog, err := platform.Open(cfg.Storage.DataDir)
-		if err != nil {
-			return fmt.Errorf("open platform metadata: %w", err)
-		}
-		defer catalog.Close()
-		archive, err := platform.OpenArchive(catalog, cfg.Storage.DataDir)
-		if err != nil {
-			return fmt.Errorf("open dataset archive: %w", err)
-		}
-		defer archive.Close()
 		httpSrv := httpapi.NewHTTPServer(serviceResolver, httpapi.HTTPServerConfig{
 			Archive:               archive,
 			PlatformDB:            catalog,
@@ -164,6 +164,7 @@ func runServers(ctx context.Context, cfg config.Config, logFiles *logging.Manage
 		}
 		port := tcpCfg.Port
 		tcpSrv := tcpapi.NewTCPServer(serviceResolver, tcpapi.TCPServerConfig{
+			PlatformDB: catalog, Archive: archive, MaxSamples: cfg.Query.MaxSamples, MaxReadSamples: cfg.Query.MaxReadSamples, MaxConcurrent: cfg.Query.MaxConcurrent,
 			AllowedIPs:       allowed,
 			BindAddress:      cfg.Server.BindAddress,
 			TrustedProxies:   proxies,

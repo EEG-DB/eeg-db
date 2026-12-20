@@ -90,6 +90,16 @@ message Envelope {
 
     StatsRequest stats_request = 70;
     StatsResponse stats_response = 71;
+    PersonRequest person_request = 80;
+    PersonResponse person_response = 81;
+    AnnotationRequest annotation_request = 82;
+    AnnotationResponse annotation_response = 83;
+    DatasetRequest dataset_request = 84;
+    DatasetResponse dataset_response = 85;
+    DuplicatesRequest duplicates_request = 86;
+    DuplicatesResponse duplicates_response = 87;
+    WindowsRequest windows_request = 88;
+    WindowsResponse windows_response = 89;
     ErrorResponse error_response = 100;
   }
 }
@@ -105,11 +115,14 @@ message HandshakeResponse {
 
 message AuthRequest {
   string access_token = 1;
+  string username = 2;
+  string password = 3;
 }
 
 message AuthResponse {
   bool authenticated = 1;
   string role = 2;
+  string access_token = 3;
 }
 
 message HeartbeatRequest {}
@@ -186,8 +199,8 @@ message Study {
   uint64 num_samples = 8;
   int64 created_at_unix_ms = 9;
   int64 updated_at_unix_ms = 10;
-  // UTF-8 JSON matching the public acquisition_metadata schema.
-  bytes acquisition_metadata_json = 11;
+  reserved 11;
+  AcquisitionMetadata acquisition_metadata = 14;
   optional int64 record_start_unix_us = 12;
   double data_record_dur_sec = 13;
 }
@@ -197,7 +210,8 @@ message CreateStudyRequest {
   StudyAttributes attributes = 2;
   repeated ChannelDefinition channels = 3;
   SourceFileMetadata source_file = 4;
-  bytes acquisition_metadata_json = 5;
+  reserved 5;
+  AcquisitionMetadata acquisition_metadata = 8;
   optional int64 record_start_unix_us = 6;
   double data_record_dur_sec = 7;
 }
@@ -429,4 +443,288 @@ message ErrorResponse {
   ErrorCode code = 1;
   string message = 2;
   bool retryable = 3;
+}
+
+message PersonRequest {
+  enum Operation {
+    UNSPECIFIED = 0;
+    LOOKUP = 1;
+    LINK = 2;
+    UNLINK = 3;
+    MERGE = 4;
+    DISTINCT = 5;
+    UNDO = 6;
+    HISTORY = 7;
+    STUDIES = 8;
+  }
+  Operation operation = 1;
+  string study_id = 2;
+  string issuer = 3;
+  string identifier = 4;
+  string match_hint = 5;
+  bool use_patient_id = 6;
+  string person_id = 7;
+  string other_id = 8;
+  string reason = 9;
+  string merge_id = 10;
+}
+
+message PersonMerge {
+  string merge_id = 1;
+  string person_id = 2;
+  string other_id = 3;
+  string reason = 4;
+  string operator = 5;
+  string created = 6;
+  string undone_by = 7;
+  string undone = 8;
+}
+
+message PersonResponse {
+  string study_id = 1;
+  string person_id = 2;
+  string state = 3;
+  repeated string candidates = 4;
+  string merge_id = 5;
+  repeated PersonMerge history = 6;
+  repeated string study_ids = 7;
+}
+
+message AnnotationLabel {
+  string label_id = 1;
+  string label = 2;
+  optional int64 start_us = 3;
+  optional int64 end_us = 4;
+  optional uint32 channel_id = 5;
+  optional double confidence = 6;
+  map<string, string> attributes = 7;
+}
+
+message AnnotationRequest {
+  enum Operation {
+    UNSPECIFIED = 0;
+    CREATE = 1;
+    HISTORY = 2;
+    GET = 3;
+    REVISE = 4;
+    PUBLISH = 5;
+    CREATE_TASK = 6;
+    LIST_TASKS = 7;
+    GET_TASK = 8;
+    SUBMIT = 9;
+    REVIEW = 10;
+    PUBLISH_CONSENSUS = 11;
+  }
+  Operation operation = 1;
+  string study_id = 2;
+  string set_id = 3;
+  optional int64 revision = 4;
+  int64 base_revision = 5;
+  string name = 6;
+  repeated AnnotationLabel labels = 7;
+  string task_id = 8;
+  repeated string annotators = 9;
+  string note = 10;
+}
+
+message AnnotationVersion {
+  string set_id = 1;
+  int64 revision = 2;
+  string name = 3;
+  string owner = 4;
+  string created_at = 5;
+  string published_at = 6;
+  repeated AnnotationLabel labels = 7;
+}
+
+message Submission {
+  string annotator = 1;
+  string submitted_at = 2;
+  repeated AnnotationLabel labels = 3;
+}
+
+message ReviewTask {
+  string task_id = 1;
+  string name = 2;
+  string reviewer = 3;
+  string status = 4;
+  string created_at = 5;
+  repeated Submission submissions = 6;
+  string reviewed_at = 7;
+  string note = 8;
+  repeated AnnotationLabel consensus = 9;
+  string set_id = 10;
+  int64 revision = 11;
+}
+
+message AnnotationResponse {
+  AnnotationVersion version = 1;
+  repeated AnnotationVersion versions = 2;
+  ReviewTask task = 3;
+  repeated ReviewTask tasks = 4;
+  Submission submission = 5;
+}
+
+message DuplicatesRequest {
+  repeated string study_ids = 1;
+  string mode = 2;
+}
+
+message Fingerprint {
+  string study_id = 1;
+  string source_sha256 = 2;
+  string signal_sha256 = 3;
+  uint64 samples = 4;
+}
+
+message DuplicateGroup {
+  string sha256 = 1;
+  repeated string study_ids = 2;
+}
+
+message DuplicatesResponse {
+  string fingerprint_version = 1;
+  string mode = 2;
+  repeated Fingerprint fingerprints = 3;
+  repeated DuplicateGroup file_duplicates = 4;
+  repeated DuplicateGroup signal_duplicates = 5;
+}
+
+message DatasetSelection {
+  string study_id = 1;
+  string set_id = 2;
+  int64 revision = 3;
+}
+
+message DatasetRequest {
+  enum Operation {
+    UNSPECIFIED = 0;
+    FREEZE = 1;
+    LIST = 2;
+    GET = 3;
+    CHECK = 4;
+  }
+  Operation operation = 1;
+  string snapshot_id = 2;
+  string name = 3;
+  string version = 4;
+  int64 seed = 5;
+  repeated int32 weights = 6;
+  repeated DatasetSelection members = 7;
+}
+
+message FrozenChannel {
+  ChannelDefinition channel = 1;
+  uint64 end_index_exclusive = 2;
+}
+
+message DatasetMember {
+  string study_id = 1;
+  string set_id = 2;
+  int64 revision = 3;
+  string subject_id = 4;
+  string split = 5;
+  string signal_sha256 = 6;
+  string source_sha256 = 7;
+  repeated FrozenChannel channels = 8;
+  repeated AnnotationLabel labels = 9;
+}
+
+message Dataset {
+  string snapshot_id = 1;
+  string name = 2;
+  string version = 3;
+  string created = 4;
+  int64 seed = 5;
+  repeated int32 weights = 6;
+  string fingerprint_version = 7;
+  repeated DatasetMember members = 8;
+}
+
+message StudyGroup {
+  repeated string study_ids = 1;
+}
+
+message LeakageReport {
+  bool clear = 1;
+  repeated string unresolved = 2;
+  repeated StudyGroup overlap = 3;
+  repeated string assignment_changed = 4;
+}
+
+message DatasetResponse {
+  Dataset dataset = 1;
+  repeated Dataset datasets = 2;
+  LeakageReport check = 3;
+}
+
+message SignalWindow {
+  string study_id = 1;
+  repeated uint32 channels = 2;
+  repeated uint32 references = 3;
+  bool physical = 4;
+  optional uint64 idx_start = 5;
+  optional uint64 idx_end = 6;
+  optional int64 start_us = 7;
+  optional int64 end_us = 8;
+}
+
+message WindowsRequest {
+  string snapshot_id = 1;
+  repeated SignalWindow windows = 2;
+}
+
+message WindowResult {
+  string study_id = 1;
+  uint64 idx_start = 2;
+  uint64 idx_end = 3;
+  uint64 sample_count = 4;
+  double sample_rate = 5;
+  repeated string labels = 6;
+  repeated QueryChannelResponse channels = 7;
+}
+
+message WindowsResponse {
+  string snapshot_id = 1;
+  repeated WindowResult windows = 2;
+}
+
+// A missing coordinate preserves an undefined FIFF location component.
+message Coordinate {
+  optional double value = 1;
+}
+
+message AcquisitionSensor {
+  uint32 channel_id = 1;
+  int32 coil_type = 2;
+  int32 coordinate_frame = 3;
+  repeated Coordinate location = 4;
+  bool bad = 5;
+}
+
+message TransformRow {
+  repeated double values = 1;
+}
+
+message CoordinateTransform {
+  int32 from_frame = 1;
+  int32 to_frame = 2;
+  repeated TransformRow matrix = 3;
+}
+
+message DigitizationPoint {
+  int32 kind = 1;
+  int32 ident = 2;
+  int32 coordinate_frame = 3;
+  repeated double position = 4;
+}
+
+message AcquisitionMetadata {
+  int32 version = 1;
+  repeated string modalities = 2;
+  int64 first_sample = 3;
+  string measurement_time = 4;
+  repeated AcquisitionSensor sensors = 5;
+  CoordinateTransform device_to_head = 6;
+  repeated DigitizationPoint digitization = 7;
 }

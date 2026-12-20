@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	domain "github.com/EEG-DB/eegdb-storage"
+	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/EEG-DB/eeg-db/internal/platform"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/requestctx"
@@ -27,41 +27,8 @@ func (s *HTTPServer) createAnnotationTask(a platform.AnnotationStore, r *http.Re
 	if err := annotationBody(r, &body); err != nil {
 		return nil, err
 	}
-	// Resolve assignments against the live grant list. Never return usernames
-	// or permissions from the account directory to the caller.
-	lease, err := s.serviceResolver.AcquireProcess()
-	if err != nil {
-		return nil, domain.Busy("cannot check assignments")
-	}
-	defer lease.Release()
-	svc := lease.Services.AuthService
-	if svc == nil || !svc.Enabled() {
-		return nil, domain.Busy("account directory unavailable")
-	}
-	users, err := svc.ListUsers(r.Context())
-	if err != nil {
-		return nil, domain.Busy("cannot check assignments")
-	}
-	writers := make(map[string]bool)
-	database := requestctx.DatabaseID(r.Context())
-	for _, u := range users {
-		if u.DisabledAt != nil {
-			continue
-		}
-		if u.IsAdmin {
-			writers[u.Username] = true
-			continue
-		}
-		for _, grant := range u.Permissions {
-			if grant.DatabaseID == database && auth.Allows(grant.Permission, auth.PermissionWrite) {
-				writers[u.Username] = true
-			}
-		}
-	}
-	for _, name := range body.Annotators {
-		if !writers[name] {
-			return nil, domain.InvalidArgument("all assignees must be active database writers")
-		}
+	if err := application.ValidateAnnotators(r.Context(), s.serviceResolver, requestctx.DatabaseID(r.Context()), body.Annotators); err != nil {
+		return nil, err
 	}
 	return a.CreateTask(r.Context(), body.Name, body.Annotators)
 }
