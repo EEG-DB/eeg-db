@@ -24,6 +24,7 @@ const defaultDatabase = "default"
 type userAction string
 
 const (
+	userReset  userAction = "reset-password"
 	userCreate userAction = "create"
 )
 
@@ -117,7 +118,7 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 		cmd.kind = commandUser
 		cmd.userAction, cmd.username, cmd.userRole, cmd.password, cmd.passwordStdin, err = parseUserArgs(args[1:])
 		if err == nil && databaseSpecified {
-			return cliCommand{}, fmt.Errorf("--database is not valid with user bootstrap")
+			return cliCommand{}, fmt.Errorf("--database is not valid with user commands")
 		}
 	case "database":
 		if databaseSpecified {
@@ -136,7 +137,13 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 
 func parseUserArgs(args []string) (userAction, string, string, string, bool, error) {
 	if len(args) < 1 {
-		return "", "", "", "", false, fmt.Errorf("user: expected create")
+		return "", "", "", "", false, fmt.Errorf("user: expected create or reset-password")
+	}
+	if args[0] == "reset-password" {
+		if len(args) < 2 || strings.TrimSpace(args[1]) == "" || strings.HasPrefix(args[1], "--") || len(args) > 3 || (len(args) == 3 && args[2] != "--password-stdin") {
+			return "", "", "", "", false, fmt.Errorf("usage: user reset-password USERNAME [--password-stdin]")
+		}
+		return userReset, args[1], "", "", len(args) == 3, nil
 	}
 	if args[0] != "create" || len(args) < 2 {
 		return "", "", "", "", false, fmt.Errorf("user create: username is required")
@@ -328,6 +335,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] check")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] backup DEST")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] restore SOURCE")
+	fmt.Fprintln(w, "  eegdb [--config FILE] user reset-password USERNAME [--password-stdin] (offline)")
 	fmt.Fprintln(w, "  eegdb [--config FILE] user create ADMIN_NAME --password-stdin")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database create NAME")
 	fmt.Fprintln(w, "  eegdb [--config FILE] database list")

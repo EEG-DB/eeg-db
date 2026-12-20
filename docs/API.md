@@ -63,6 +63,18 @@ With authentication disabled, database data APIs remain available for developmen
 printf '%s\n' 'change-this-admin-password' | eegdb user create ADMIN_NAME --password-stdin --config eegdb.yaml
 ```
 
+忘记密码时，先停止所有使用该数据目录的 EEGDB 服务（包括未支持账户锁的旧版本），用服务的系统账户和原配置执行以下命令。将 ADMIN_NAME 换成已有用户名，在终端隐藏输入两次新密码，成功后正常启动服务。
+
+To recover an existing account, stop all EEGDB instances using the data directory, including older builds without locking. Run as the service OS user with the original configuration, enter the new password twice, then restart the service.
+
+```bash
+eegdb --config eegdb.yaml user reset-password ADMIN_NAME
+```
+
+自动化可加 `--password-stdin`，通过管道传入一行新密码。重置会撤销该账户的旧会话，保留权限和禁用状态。请限制账户目录的写权限，能写入该目录的本机用户可重置管理员密码。
+
+For automation, add `--password-stdin` and pipe one password line. Reset revokes existing sessions and preserves grants and disabled status. Restrict account directory access to trusted operators who may reset administrator credentials.
+
 密码使用 Argon2id 保存，可在 TLS TCP 上通过 Protobuf 登录，也可通过已启用的 HTTPS 接口登录。登录返回的 Bearer token 可用于同一会话的 HTTP 请求和 TCP 握手。禁用账户后，后续请求会被拒绝。
 
 Passwords are stored using Argon2id and submitted over TLS TCP or optional HTTPS. The returned Bearer token authenticates HTTP requests and TCP handshakes for the same session. Disabling the account blocks subsequent requests.

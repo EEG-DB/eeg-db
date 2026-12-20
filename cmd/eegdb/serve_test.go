@@ -5,8 +5,8 @@ import (
 	"context"
 	"testing"
 
-	db "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,6 +34,7 @@ func TestPromptInitialAdminCreatesRequestedAdministrator(t *testing.T) {
 	passwords := [][]byte{[]byte("secure-password"), []byte("secure-password")}
 	var output bytes.Buffer
 	err = promptInitialAdmin(context.Background(), accountAuth, bytes.NewBufferString("qiushui\n"), &output, func() ([]byte, error) {
+		require.Contains(t, output.String(), "Password requirements: 12-1024 bytes (UTF-8)")
 		password := passwords[0]
 		passwords = passwords[1:]
 		return password, nil
@@ -61,4 +62,14 @@ func TestPromptInitialAdminRejectsPasswordMismatch(t *testing.T) {
 		return password, nil
 	})
 	require.ErrorContains(t, err, "after 3 attempts")
+}
+
+func TestInvalidInitialPasswordSkipsConfirmation(t *testing.T) {
+	var output bytes.Buffer
+	err := promptInitialAdmin(t.Context(), nil, bytes.NewBufferString("\n\n\n"), &output, func() ([]byte, error) {
+		require.Contains(t, output.String(), "one repeated character.\nAdministrator password: ")
+		return []byte("short"), nil
+	})
+	require.ErrorContains(t, err, "after 3 attempts")
+	require.NotContains(t, output.String(), "Confirm administrator password")
 }

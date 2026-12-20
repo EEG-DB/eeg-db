@@ -103,7 +103,7 @@ func (s *AccountService) CreateUser(ctx context.Context, username, password stri
 	if err := validateUsername(username); err != nil {
 		return UserRecord{}, err
 	}
-	if err := validatePassword(password); err != nil {
+	if err := ValidatePassword(password); err != nil {
 		return UserRecord{}, err
 	}
 	hash, err := hashPassword(password)
@@ -133,7 +133,7 @@ func (s *AccountService) BootstrapAdmin(ctx context.Context, username, password 
 	if err := validateUsername(username); err != nil {
 		return UserRecord{}, err
 	}
-	if err := validatePassword(password); err != nil {
+	if err := ValidatePassword(password); err != nil {
 		return UserRecord{}, err
 	}
 	hash, err := hashPassword(password)
@@ -330,7 +330,7 @@ func (s *AccountService) EnableUser(ctx context.Context, id int64) error {
 }
 
 func (s *AccountService) ResetPassword(ctx context.Context, id int64, password string) error {
-	if err := validatePassword(password); err != nil {
+	if err := ValidatePassword(password); err != nil {
 		return err
 	}
 	hash, err := hashPassword(password)
@@ -477,9 +477,13 @@ func validateUsername(username string) error {
 	return nil
 }
 
-func validatePassword(password string) error {
+// PasswordRequirements describes the policy shown before interactive input.
+const PasswordRequirements = "Password requirements: 12-1024 bytes (UTF-8). Cannot consist solely of whitespace or one repeated character."
+
+// ValidatePassword checks a proposed password before confirmation or storage.
+func ValidatePassword(password string) error {
 	if len(password) < 12 || len(password) > 1024 {
-		return fmt.Errorf("%w: password must be 12-1024 characters", ErrInvalidInput)
+		return fmt.Errorf("%w: password must be 12-1024 bytes (UTF-8)", ErrInvalidInput)
 	}
 	if strings.TrimSpace(password) == "" {
 		return fmt.Errorf("%w: password must not be blank", ErrInvalidInput)

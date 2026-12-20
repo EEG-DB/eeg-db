@@ -2,6 +2,7 @@ package accountstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,11 +13,24 @@ const accountDBFile = "meta.db"
 
 // AccountStore owns global account persistence independently of database metadata.
 type AccountStore struct {
-	db *sqliteHandle
+	db   *sqliteHandle
+	lock *os.File
 }
 
 // NewAccountStore opens the global account SQLite store beneath basePath.
 func NewAccountStore(basePath string) (*AccountStore, error) {
+	return openAccountStore(basePath, false)
+}
+
+// OpenOffline requires an existing account database and excludes normal opens.
+func OpenOffline(basePath string) (*AccountStore, error) {
+	if _, err := os.Stat(filepath.Join(basePath, accountDBFile)); err != nil {
+		return nil, err
+	}
+	return openAccountStore(basePath, true)
+}
+
+func openAccountStore(basePath string, exclusive bool) (store *AccountStore, err error) {
 	if err := os.MkdirAll(basePath, 0o700); err != nil {
 		return nil, fmt.Errorf("create account store directory: %w", err)
 	}
@@ -24,6 +38,18 @@ func NewAccountStore(basePath string) (*AccountStore, error) {
 		if err := os.Chmod(basePath, 0o700); err != nil {
 			return nil, fmt.Errorf("secure account store directory: %w", err)
 		}
+	}
+	lock, err := os.OpenFile(filepath.Join(basePath, "accounts.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if store == nil {
+			_ = lock.Close()
+		}
+	}()
+	if err := lockAccounts(lock, exclusive); err != nil {
+		return nil, fmt.Errorf("cannot lock accounts; stop EEGDB and other account commands: %w", err)
 	}
 	dbPath := filepath.Join(basePath, accountDBFile)
 	db, err := openSQLite(context.Background(), dbPath, sqliteOptions{ForeignKeys: true})
@@ -44,7 +70,7 @@ func NewAccountStore(basePath string) (*AccountStore, error) {
 			}
 		}
 	}
-	return &AccountStore{db: db}, nil
+	return &AccountStore{db: db, lock: lock}, nil
 }
 
 // Close releases the global account store.
@@ -52,5 +78,5 @@ func (s *AccountStore) Close() error {
 	if s == nil || s.db == nil {
 		return nil
 	}
-	return s.db.Close()
+	return errors.Join(s.db.Close(), s.lock.Close())
 }

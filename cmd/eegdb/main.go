@@ -10,12 +10,12 @@ import (
 	"strings"
 	"syscall"
 
-	db "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"github.com/EEG-DB/eeg-db/pkg/config"
 	"github.com/EEG-DB/eeg-db/pkg/logging"
 	"github.com/EEG-DB/eeg-db/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
 
 	_ "github.com/EEG-DB/eeg-db/docs"
 )
@@ -83,6 +83,15 @@ func main() {
 		os.Exit(code)
 	}
 
+	if cmd.userAction == userReset {
+		if err := resetOffline(ctx, filepath.Join(cfg.Storage.DataDir, "accounts"), cmd, logFiles.AuditLogger()); err != nil {
+			fmt.Fprintln(os.Stderr, "password reset:", err)
+			exit(1)
+			return
+		}
+		fmt.Println("Password reset successfully.")
+		return
+	}
 	if err := bootstrap.InitCluster(cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "cluster: %v\n", err)
 		exit(1)

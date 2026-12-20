@@ -268,11 +268,16 @@ func promptInitialAdmin(ctx context.Context, service *auth.AccountService, input
 		if username == "" {
 			username = "admin"
 		}
+		fmt.Fprintln(output, auth.PasswordRequirements)
 		fmt.Fprint(output, "Administrator password: ")
 		password, err := readPassword()
 		fmt.Fprintln(output)
 		if err != nil {
 			return fmt.Errorf("read administrator password: %w", err)
+		}
+		if err := auth.ValidatePassword(string(password)); err != nil {
+			fmt.Fprintf(output, "Administrator setup failed: %v\n", err)
+			continue
 		}
 		fmt.Fprint(output, "Confirm administrator password: ")
 		confirmation, err := readPassword()
