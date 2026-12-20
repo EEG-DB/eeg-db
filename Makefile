@@ -32,21 +32,21 @@ all: build
 generate: swagger proto-generate proto-fixtures
 
 proto-lint:
-	go run github.com/bufbuild/buf/cmd/buf@v1.72.0 lint
+	cd proto && go run github.com/bufbuild/buf/cmd/buf@v1.72.0 lint
 
 proto-generate: proto-lint
-	go run github.com/bufbuild/buf/cmd/buf@v1.72.0 generate
+	cd proto && go run github.com/bufbuild/buf/cmd/buf@v1.72.0 generate
 
 proto-fixtures:
-	go run ./cmd/gentcpfixtures
+	go run ./tests/gentcpfixtures
 
 # Copy the generated Python binding and golden TCP frames to eegdb_client_py.
 sync-python-protocol: proto-generate proto-fixtures
-	$(PYTHON) scripts/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)"
+	$(PYTHON) proto/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)"
 
 # Verify that the sibling Python client has the same committed artifacts.
 check-python-protocol:
-	$(PYTHON) scripts/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)" --check
+	$(PYTHON) proto/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)" --check
 
 # Regenerate docs/docs.go, docs/swagger.json, docs/swagger.yaml from handler annotations.
 swagger:
@@ -98,12 +98,12 @@ script-test-protocol-windows:
 script-clean-windows:
 	$(PS) -File scripts/eegdb.ps1 clean
 
-# Generate testdata/*.edf and testdata/*.bdf (gitignored; required before test)
+# Generate tests/testdata/*.edf and tests/testdata/*.bdf (gitignored; required before test)
 test-fixtures:
 ifeq ($(OS),Windows_NT)
-	$(PS) -Command "$$env:CGO_ENABLED='1'; go run ./cmd/gentestfixtures"
+	$(PS) -Command "$$env:CGO_ENABLED='1'; go run ./tests/gentestfixtures"
 else
-	CGO_ENABLED=1 go run ./cmd/gentestfixtures
+	CGO_ENABLED=1 go run ./tests/gentestfixtures
 endif
 
 # Run all tests (requires gcc for EDFlib/cgo).
@@ -211,8 +211,8 @@ run-query: build
 # Development helpers
 dev-setup:
 ifeq ($(OS),Windows_NT)
-	$(PS) -Command "New-Item -ItemType Directory -Force -Path 'testdata/edf' | Out-Null"
+	$(PS) -Command "New-Item -ItemType Directory -Force -Path 'tests/testdata/edf' | Out-Null"
 else
-	mkdir -p testdata/edf
+	mkdir -p tests/testdata/edf
 endif
-	@echo "Place EDF files in testdata/edf/ for testing"
+	@echo "Place EDF files in tests/testdata/edf/ for testing"

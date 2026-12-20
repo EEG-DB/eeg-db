@@ -54,8 +54,8 @@ benchmark-results/
 *.bdf
 
 # Test artifacts
-testdata/tmp/
-testdata/output/
+tests/testdata/tmp/
+tests/testdata/output/
 *.log
 
 # Build artifacts

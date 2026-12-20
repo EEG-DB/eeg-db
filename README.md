@@ -30,31 +30,6 @@ cp config.example.yaml eegdb.yaml
 
 The first interactive startup prompts you to create a global administrator and creates the `default` database. Only TLS TCP on port 8081 is enabled by default. To enable HTTPS on port 8080, set `server.http_enabled: true` and restart. The server creates its TLS identity on first start and reuses it. See [TLS deployment](docs/TLS.md) for custom certificates and Nginx. Configuration lookup follows `--config`, `EEGDB_CONFIG`, then `./eegdb.yaml`. For unattended account setup, see [API authentication](docs/API.md#认证默认开启).
 
-在另一个终端中，从服务端仓库根目录生成合成 EDF、安装客户端并上传。示例假定 `eegdb_client_py` 与服务端仓库同级。将 `admin` 换成启动时创建的用户名。
-
-In another terminal, generate a synthetic EDF file from the server repository root, install the client, and upload the file. This example assumes `eegdb_client_py` is a sibling checkout. Replace `admin` with the username created during startup.
-
-```bash
-CGO_ENABLED=1 go run ./cmd/gentestfixtures
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install ../eegdb_client_py
-
-EEGDB_USER=admin
-read -rsp 'EEGDB password: ' EEGDB_PASSWORD; printf '\n'
-eegdb-client --database default --username "$EEGDB_USER" \
-  --password "$EEGDB_PASSWORD" upload testdata/sample.edf --lab demo
-```
-
-通过同一 TCP 端口列出记录。登录和查询都使用 Protobuf。
-
-List studies over the same TCP port. Login and queries both use Protobuf.
-
-```bash
-eegdb-client --database default --username "$EEGDB_USER" --password "$EEGDB_PASSWORD" list
-unset EEGDB_PASSWORD
-```
-
 [TCP Protobuf](docs/TCP_PROTOBUF_V1.md) · [可选 HTTP API / Optional HTTP API](docs/API.md) · [文档索引 / Documentation](docs/README.md)
 
 <a id="架构设计"></a>
@@ -70,9 +45,9 @@ cmd/eegdb（CLI、进程生命周期）
   → eegdb-storage 公共 API（持久化）
 ```
 
-`pkg/auth` 管理密码、会话和逐库授权，`pkg/accountstore` 持久化账户；`pkg/logging` 和 `pkg/audit` 处理日志与审计。TCP 消息定义在 `proto/eegdb/v1/protocol.proto`，生成代码在 `internal/gen`。包边界详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+`pkg/auth` 管理密码、会话和逐库授权，`pkg/accountstore` 持久化账户；`pkg/logging` 和 `pkg/audit` 处理日志与审计。TCP 消息定义在 `proto/eegdb/v1/protocol.proto`，生成代码在 `proto/gen/go`。包边界详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
-`pkg/auth` manages passwords, sessions, and per-database permissions. `pkg/accountstore` persists accounts, while `pkg/logging` and `pkg/audit` handle logging and audit records. TCP messages are defined in `proto/eegdb/v1/protocol.proto`, with generated Go code in `internal/gen`. See [architecture](docs/ARCHITECTURE.md) for package boundaries.
+`pkg/auth` manages passwords, sessions, and per-database permissions. `pkg/accountstore` persists accounts, while `pkg/logging` and `pkg/audit` handle logging and audit records. TCP messages are defined in `proto/eegdb/v1/protocol.proto`, with generated Go code in `proto/gen/go`. See [architecture](docs/ARCHITECTURE.md) for package boundaries.
 
 <a id="服务端存储结构"></a>
 

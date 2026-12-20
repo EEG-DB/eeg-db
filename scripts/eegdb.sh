@@ -81,19 +81,19 @@ cmd_swagger() {
 cmd_generate() {
   setup_go
   cmd_swagger
-  ./scripts/proto.sh generate
-  go run ./cmd/gentcpfixtures
+  ./proto/proto.sh generate
+  go run ./tests/gentcpfixtures
 }
 
 cmd_sync_python_protocol() {
   setup_go
-  ./scripts/proto.sh generate
-  go run ./cmd/gentcpfixtures
-  python3 scripts/sync_python_protocol.py --client-dir "$PYTHON_CLIENT_DIR"
+  ./proto/proto.sh generate
+  go run ./tests/gentcpfixtures
+  python3 proto/sync_python_protocol.py --client-dir "$PYTHON_CLIENT_DIR"
 }
 
 cmd_check_python_protocol() {
-  python3 scripts/sync_python_protocol.py \
+  python3 proto/sync_python_protocol.py \
     --client-dir "$PYTHON_CLIENT_DIR" --check
 }
 
@@ -203,8 +203,8 @@ cmd_run() {
 
 cmd_test() {
   setup_go
-  echo ">> generate test fixtures (testdata/)"
-  CGO_ENABLED=1 go run ./cmd/gentestfixtures
+  echo ">> generate test fixtures (tests/testdata/)"
+  CGO_ENABLED=1 go run ./tests/gentestfixtures
   echo ">> go test ./..."
   CGO_ENABLED=1 go test ./... -count=1 "$@"
 }

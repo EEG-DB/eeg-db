@@ -8,7 +8,7 @@ Generate files (requires CGO + gcc):
 
 ```bash
 cd /path/to/EEGDB
-CGO_ENABLED=1 go run ./cmd/gentestfixtures
+CGO_ENABLED=1 go run ./tests/gentestfixtures
 ```
 
 <a id="sampleedf--samplebdf"></a>
@@ -45,5 +45,5 @@ The service 's [快速开始](../README.md#快速开始) shows how to upload EDF
 The end-to-end test also uses synthetic FIF. `sample.fif` is the same as `sample_eeg.fif` and contains 4 256 Hz channels, a random sample of 5 seconds fixed seed and two event labels. The generation command in [Python 客户端的脚本](https://github.com/EEG-DB/eegdb_client_py/blob/main/scripts/gen_fif_fixture.py) specifies an output path when running from service-level repository root directory:
 
 ```bash
-python ../eegdb_client_py/scripts/gen_fif_fixture.py -o testdata/sample_eeg.fif
+python ../eegdb_client_py/scripts/gen_fif_fixture.py -o tests/testdata/sample_eeg.fif
 ```

@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
-	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
@@ -79,6 +79,33 @@ func TestTLSTCPGlobalAccountAuthorization(t *testing.T) {
 		require.NoError(t, err)
 		return nil
 	}
+
+	catalog := func(token string, valid bool, names ...string) {
+		t.Helper()
+		conn := dial()
+		defer conn.Close()
+		reader := tcpapi.NewProtobufFrameReader(conn)
+		hello := envelope(1, &protocolv1.Envelope{Body: &protocolv1.Envelope_HandshakeRequest{
+			HandshakeRequest: &protocolv1.HandshakeRequest{ClientName: "catalog-test", CatalogOnly: true},
+		}})
+		hello.DatabaseId = ""
+		reply := exchange(t, conn, reader, hello).GetHandshakeResponse()
+		require.True(t, reply.GetAuthRequired())
+		require.Empty(t, reply.GetDatabases())
+		login := envelope(2, &protocolv1.Envelope{Body: &protocolv1.Envelope_AuthRequest{
+			AuthRequest: &protocolv1.AuthRequest{AccessToken: token},
+		}})
+		login.DatabaseId = ""
+		result := exchange(t, conn, reader, login).GetAuthResponse()
+		require.Equal(t, valid, result.GetAuthenticated())
+		require.ElementsMatch(t, names, result.GetDatabases())
+	}
+	catalog("invalid", false)
+	catalog(noAccessToken, true)
+	catalog(writerToken, true, "default", "lab")
+	require.NoError(t, accountAuth.RevokeDatabasePermission(context.Background(), writer.ID, "default"))
+	catalog(writerToken, true, "lab")
+	require.NoError(t, accountAuth.SetDatabasePermission(context.Background(), writer.ID, "default", auth.RoleWrite))
 
 	for _, scenario := range []struct {
 		databaseID    string

@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
-Set-Location $Root
+Set-Location $PSScriptRoot
 $BufPackage = "github.com/bufbuild/buf/cmd/buf@v1.72.0"
 
 switch ($Command) {

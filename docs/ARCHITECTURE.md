@@ -7,9 +7,8 @@ This document describes the current package boundaries. New code must preserve t
 ## Entry points / 程序入口
 
 - `cmd/eegdb`：CLI 参数解析和进程启动。<br>`cmd/eegdb`: CLI parsing and process startup.
-- `cmd/gentestfixtures`：生成开发和测试 fixture。<br>`cmd/gentestfixtures`: development and test fixture generation.
+- `tests/gentestfixtures`：生成开发和测试 fixture。<br>`tests/gentestfixtures`: development and test fixture generation.
 - `internal/bootstrap`：把配置映射为运行时选项并组装服务。<br>`internal/bootstrap`: runtime option mapping and service composition.
-- 其他 `cmd/*` 程序是独立的诊断或基准测试工具。<br>Other `cmd/*` programs are standalone diagnostics or benchmarks.
 
 命令包应保持轻量。对象创建和生命周期管理属于应用 bootstrap 代码，不应放在传输层 handler 中。
 
@@ -20,7 +19,7 @@ Command packages should stay thin. Object construction and lifecycle belong in a
 - `internal/transport/httpapi`：负责 HTTP 路由、中间件、请求解码和响应编码；API 版本路由统一在 `routes.go` 注册。<br>`internal/transport/httpapi`: HTTP routing, middleware, request decoding, and response encoding. `routes.go` owns API version registration.
 - `internal/transport/tcpapi`：负责 TCP 监听器、会话生命周期和协议分发；`protobuf_dispatch.go` 把已认证的帧映射到对应 handler。<br>`internal/transport/tcpapi`: TCP listener/session lifecycle and protocol dispatch. `protobuf_dispatch.go` maps authenticated frames to handlers.
 - `internal/application`：定义传输层使用的用例和分析逻辑，不导入数据库实现包。<br>`internal/application`: transport-facing use cases and analysis logic. It does not import the database package.
-- `internal/gen/eegdb/v1`：TCP 协议使用的 Protobuf 生成代码。<br>`internal/gen/eegdb/v1`: generated Protobuf messages used by the TCP protocol.
+- `proto/gen/go/eegdb/v1`：TCP 协议使用的 Protobuf 生成代码。<br>`proto/gen/go/eegdb/v1`: generated Protobuf messages used by the TCP protocol.
 
 EDF/BDF 文件解析和生成由客户端负责。服务端传输层从 bootstrap 获取日志和应用服务。
 
@@ -72,7 +71,7 @@ consumes its public API through a versioned Go module.
 - `eegdb-storage/internal/meta`：持久化元数据和索引。<br>`eegdb-storage/internal/meta`: durable metadata and indexes.
 - `eegdb-storage/internal/engine`：WAL、MemTable 和热写入机制。<br>`eegdb-storage/internal/engine`: WAL, memtable, and hot-write machinery.
 - `eegdb-storage/internal/sstable`：不可变存储格式及其 reader/writer。<br>`eegdb-storage/internal/sstable`: immutable storage format and readers/writers.
-- `eegdb-storage/internal/ingest`：EDF/BDF 导出。<br>`eegdb-storage/internal/ingest`: EDF/BDF export.
+- `eegdb-storage/test/bench/internal` 下的 `ingest` 和 `edf` 仅用于基准测试和往返验证。Python 客户端处理 EDF/BDF 导入与导出。<br>The Python client imports and exports EDF/BDF. Storage keeps file conversion under `test/bench/internal` for benchmarks and round-trip tests.
 - `eegdb-storage/internal/query`：可复用查询算法。<br>`eegdb-storage/internal/query`: reusable query algorithms.
 - `eegdb-storage/internal/quality`：信号质量分析。<br>`eegdb-storage/internal/quality`: signal-quality analysis.
 - `eegdb-storage/internal/coldstorage`：冷存储后端。<br>`eegdb-storage/internal/coldstorage`: cold-storage backends.
@@ -85,13 +84,13 @@ The storage `Database` owns storage resources and implements storage operations 
 
 At the composition root, storage operations and the runtime view are assigned to the narrow interfaces in `application.HTTPServices` and `application.TCPServices`. Transports receive these explicit service collections rather than a raw database handle.
 
-长时间运行的应用操作接收 `context.Context`。HTTP handler 传递请求 context，管理任务传递可取消的任务 context，冷存储后端则把 context 继续传给本地复制和 AWS SDK 调用。
+长时间运行的应用操作接收 `context.Context`。HTTP handler 传递请求 context，管理任务传递可取消的任务 context，冷存储后端则把 context 继续传给本地文件复制操作。
 
-Long-running application operations accept `context.Context`. HTTP handlers pass the request context, admin jobs pass their cancelable job context, and cold-storage backends pass it to local copies and AWS SDK calls.
+Long-running application operations accept `context.Context`. HTTP handlers pass the request context, admin jobs pass their cancelable job context, and cold-storage backends pass it to local file copies.
 
-异步完整性检查和质量扫描由 `application.AdminJobService` 管理。HTTP 包只校验请求并序列化任务响应；任务状态、执行、取消和关闭清理由应用层负责。
+异步完整性检查和质量扫描由 `application.AdminJobService` 管理。每个数据库默认最多同时执行两个任务，支持列出任务、按 ID 查询结果和取消任务。任务历史保存在内存中。HTTP 包只校验请求并序列化任务响应；任务状态、执行、取消和关闭清理由应用层负责。
 
-Asynchronous integrity checks and quality scans are owned by `application.AdminJobService`. The HTTP package only validates requests and serializes job responses; task state, execution, cancellation, and shutdown cleanup remain inside the application layer.
+Asynchronous integrity checks and quality scans are owned by `application.AdminJobService`. Each database runs up to two jobs concurrently by default. The service keeps history in memory and supports listing jobs, retrieving results by ID, and cancellation. The HTTP package only validates requests and serializes job responses; task state, execution, cancellation, and shutdown cleanup remain inside the application layer.
 
 公开的 Study payload 是传输 DTO，不是存储模型的直接序列化。Event 使用独立接口；SSTable 路径、远端 key 和本地源文件路径不会出现在 Study 响应中。
 
@@ -120,9 +119,9 @@ PSD 和质量辅助逻辑位于 `internal/application/analysis.go`；完整的 E
 
 PSD and quality helpers live in `internal/application/analysis.go`; complete epoch and ERP use cases live in `analysis_queries.go`. HTTP handlers retain only transport validation, auditing, error mapping, and response serialization.
 
-客户端负责解析 EDF/BDF。网络上传与本地 SDK 共享 `eegdb-storage/internal/db/signal_write.go` 中的写入逻辑，经 WAL 和 MemTable 进入 `flush.go`。直导工具位于 Storage 的 `test/bench/internal/ingest`，服务端无法引用该包。
+网络上传与本地 SDK 共享 `eegdb-storage/internal/db/signal_write.go` 中的写入逻辑，经 WAL 和 MemTable 进入 `flush.go`。直导工具位于 Storage 的 `test/bench/internal/ingest`，服务端无法引用该包。
 
-Clients decode EDF/BDF. Remote and embedded uploads share the sample write path in `eegdb-storage/internal/db/signal_write.go` through WAL, MemTable and `flush.go`. The server cannot import the benchmark-only direct writer.
+Remote and embedded uploads share the sample write path in `eegdb-storage/internal/db/signal_write.go` through WAL, MemTable and `flush.go`. The server cannot import the benchmark-only direct writer.
 
 ## Cross-cutting services / 横切服务
 
@@ -147,7 +146,7 @@ Avoid adding unrelated shared helpers. Prefer a focused package and keep depende
 - 单位测试在他们测试的包裹旁边进行.<br>Unit tests live beside the package they test.
 - HTTP 和 TCP 黑盒测试位于 `tests/integration`。<br>Black-box HTTP and TCP tests live under `tests/integration`.
 - 共享 HTTP 测试 helper 位于 `internal/testutil`；黑盒测试 helper 与使用它们的集成测试放在一起。<br>Shared HTTP test helpers live under `internal/testutil`; black-box helpers are kept beside the integration tests that consume them.
-- 测试输入位于 `testdata`。<br>Test inputs live under `testdata`.
+- 测试输入位于 `tests/testdata`。<br>Test inputs live under `tests/testdata`.
 - `docs` 下的 Swagger 文件通过 `make generate` 生成。<br>Swagger files under `docs` are generated with `make generate`.
 
 - 单元测试与被测试包放在同一目录。<br>The unit test is placed in the same directory as the tested package.

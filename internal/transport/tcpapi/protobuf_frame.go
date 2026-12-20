@@ -8,7 +8,7 @@ import (
 	"hash/crc32"
 	"io"
 
-	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"google.golang.org/protobuf/proto"
 )
 

@@ -65,6 +65,6 @@ CI对生产包实行60%的总覆盖率。
 
 CI enforces a 60% aggregate coverage floor for the production packages.
 
-静态二进制固定器仍保存在 `testdata` 根目录下。测试应更倾向于 `t.TempDir()` 生成的数据库和临时文物 。
+共享测试样本保存在 `tests/testdata`。测试创建的数据库和临时文件使用 `t.TempDir()`。
 
-Static binary fixtures remain under the root `testdata` directory. Tests should prefer `t.TempDir()` for generated databases and temporary artifacts.
+Static binary fixtures remain under the `tests/testdata` directory. Tests should prefer `t.TempDir()` for generated databases and temporary artifacts.

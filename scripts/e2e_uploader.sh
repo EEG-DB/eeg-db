@@ -46,13 +46,13 @@ if ! ${PYTHON} -c "import numpy, pyedflib, mne" 2>/dev/null; then
     "${PY}"
 fi
 
-if [[ ! -f "${ROOT}/testdata/sample.edf" ]]; then
+if [[ ! -f "${ROOT}/tests/testdata/sample.edf" ]]; then
   echo "Generating EDF fixtures..."
-  CGO_ENABLED=1 go run ./cmd/gentestfixtures ./testdata
+  CGO_ENABLED=1 go run ./tests/gentestfixtures ./tests/testdata
 fi
-if [[ ! -f "${ROOT}/testdata/sample_eeg.fif" ]]; then
+if [[ ! -f "${ROOT}/tests/testdata/sample_eeg.fif" ]]; then
   echo "Generating FIF fixture..."
-  ${PYTHON} "${PY}/scripts/gen_fif_fixture.py" -o "${ROOT}/testdata/sample_eeg.fif"
+  ${PYTHON} "${PY}/scripts/gen_fif_fixture.py" -o "${ROOT}/tests/testdata/sample_eeg.fif"
 fi
 
 echo "Starting EEGDB server (HTTP ${HTTP_PORT}, TCP ${TCP_PORT})..."
@@ -105,7 +105,7 @@ if [[ "${ready}" -ne 1 ]]; then
 fi
 
 run_edf_e2e() {
-  local src="${ROOT}/testdata/sample.edf"
+  local src="${ROOT}/tests/testdata/sample.edf"
   local out="${DATA_DIR}/roundtrip.edf"
   echo "=== EDF round-trip ==="
   echo "Uploading ${src}..."
@@ -247,7 +247,7 @@ PY
 }
 
 run_fif_e2e() {
-  local src="${ROOT}/testdata/sample_eeg.fif"
+  local src="${ROOT}/tests/testdata/sample_eeg.fif"
   local out="${DATA_DIR}/roundtrip_eeg.fif"
   echo "=== FIF round-trip ==="
   echo "Uploading ${src}..."

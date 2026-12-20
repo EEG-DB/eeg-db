@@ -69,13 +69,13 @@ try {
     }
 
     $env:CGO_ENABLED = "1"
-    if (-not (Test-Path (Join-Path $Root "testdata/sample.edf"))) {
+    if (-not (Test-Path (Join-Path $Root "tests/testdata/sample.edf"))) {
         Write-Host "Generating EDF fixtures..."
-        & go run ./cmd/gentestfixtures ./testdata
+        & go run ./tests/gentestfixtures ./tests/testdata
     }
-    if (-not (Test-Path (Join-Path $Root "testdata/sample_eeg.fif"))) {
+    if (-not (Test-Path (Join-Path $Root "tests/testdata/sample_eeg.fif"))) {
         Write-Host "Generating FIF fixture..."
-        & $Python (Join-Path $PyRoot "scripts/gen_fif_fixture.py") -o (Join-Path $Root "testdata/sample_eeg.fif")
+        & $Python (Join-Path $PyRoot "scripts/gen_fif_fixture.py") -o (Join-Path $Root "tests/testdata/sample_eeg.fif")
     }
 
     $HttpPort = Get-FreePort
@@ -138,7 +138,7 @@ logging:
     }
 
     function Invoke-EdfE2E {
-        $src = Join-Path $Root "testdata/sample.edf"
+        $src = Join-Path $Root "tests/testdata/sample.edf"
         $out = Join-Path $DataDir "roundtrip.edf"
         Write-Host "=== EDF round-trip ==="
         $studyId = (& $Python -m eegdb_client --host 127.0.0.1 --tcp-port $TcpPort upload --lab e2e --paradigm edf-roundtrip --device test-edf $src).Trim()
@@ -163,7 +163,7 @@ finally:
     }
 
     function Invoke-FifE2E {
-        $src = Join-Path $Root "testdata/sample_eeg.fif"
+        $src = Join-Path $Root "tests/testdata/sample_eeg.fif"
         $out = Join-Path $DataDir "roundtrip.fif"
         Write-Host "=== FIF round-trip ==="
         $studyId = (& $Python -m eegdb_client --host 127.0.0.1 --tcp-port $TcpPort upload --lab e2e --paradigm fif-roundtrip --device test-fif $src).Trim()

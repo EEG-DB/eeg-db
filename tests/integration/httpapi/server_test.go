@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	httpapitest "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
 	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
 	"github.com/EEG-DB/eeg-db/pkg/audit"

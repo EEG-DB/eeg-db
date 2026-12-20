@@ -3,7 +3,7 @@ package tcpapi_test
 import (
 	"crypto/tls"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
-	pb "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/internal/platform"
 	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
 	"github.com/EEG-DB/eeg-db/pkg/auth"

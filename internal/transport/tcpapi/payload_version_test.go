@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
-	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/stretchr/testify/require"
 )
 

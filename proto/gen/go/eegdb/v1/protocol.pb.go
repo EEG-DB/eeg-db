@@ -1256,8 +1256,10 @@ func (*Envelope_WindowsResponse) isEnvelope_Body() {}
 func (*Envelope_ErrorResponse) isEnvelope_Body() {}
 
 type HandshakeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ClientName    string                 `protobuf:"bytes,1,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ClientName string                 `protobuf:"bytes,1,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
+	// One-shot catalog discovery. No database lease or database_id.
+	CatalogOnly   bool `protobuf:"varint,2,opt,name=catalog_only,json=catalogOnly,proto3" json:"catalog_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1299,10 +1301,18 @@ func (x *HandshakeRequest) GetClientName() string {
 	return ""
 }
 
+func (x *HandshakeRequest) GetCatalogOnly() bool {
+	if x != nil {
+		return x.CatalogOnly
+	}
+	return false
+}
+
 type HandshakeResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ServerVersion string                 `protobuf:"bytes,1,opt,name=server_version,json=serverVersion,proto3" json:"server_version,omitempty"`
 	AuthRequired  bool                   `protobuf:"varint,2,opt,name=auth_required,json=authRequired,proto3" json:"auth_required,omitempty"`
+	Databases     []string               `protobuf:"bytes,3,rep,name=databases,proto3" json:"databases,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1349,6 +1359,13 @@ func (x *HandshakeResponse) GetAuthRequired() bool {
 		return x.AuthRequired
 	}
 	return false
+}
+
+func (x *HandshakeResponse) GetDatabases() []string {
+	if x != nil {
+		return x.Databases
+	}
+	return nil
 }
 
 type AuthRequest struct {
@@ -1416,6 +1433,7 @@ type AuthResponse struct {
 	Authenticated bool                   `protobuf:"varint,1,opt,name=authenticated,proto3" json:"authenticated,omitempty"`
 	Role          string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
 	AccessToken   string                 `protobuf:"bytes,3,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
+	Databases     []string               `protobuf:"bytes,4,rep,name=databases,proto3" json:"databases,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1469,6 +1487,13 @@ func (x *AuthResponse) GetAccessToken() string {
 		return x.AccessToken
 	}
 	return ""
+}
+
+func (x *AuthResponse) GetDatabases() []string {
+	if x != nil {
+		return x.Databases
+	}
+	return nil
 }
 
 type HeartbeatRequest struct {
@@ -6935,21 +6960,24 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x0fwindows_request\x18X \x01(\v2\x18.eegdb.v1.WindowsRequestH\x00R\x0ewindowsRequest\x12F\n" +
 	"\x10windows_response\x18Y \x01(\v2\x19.eegdb.v1.WindowsResponseH\x00R\x0fwindowsResponse\x12@\n" +
 	"\x0eerror_response\x18d \x01(\v2\x17.eegdb.v1.ErrorResponseH\x00R\rerrorResponseB\x06\n" +
-	"\x04body\"3\n" +
+	"\x04body\"V\n" +
 	"\x10HandshakeRequest\x12\x1f\n" +
 	"\vclient_name\x18\x01 \x01(\tR\n" +
-	"clientName\"_\n" +
+	"clientName\x12!\n" +
+	"\fcatalog_only\x18\x02 \x01(\bR\vcatalogOnly\"}\n" +
 	"\x11HandshakeResponse\x12%\n" +
 	"\x0eserver_version\x18\x01 \x01(\tR\rserverVersion\x12#\n" +
-	"\rauth_required\x18\x02 \x01(\bR\fauthRequired\"h\n" +
+	"\rauth_required\x18\x02 \x01(\bR\fauthRequired\x12\x1c\n" +
+	"\tdatabases\x18\x03 \x03(\tR\tdatabases\"h\n" +
 	"\vAuthRequest\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
-	"\bpassword\x18\x03 \x01(\tR\bpassword\"k\n" +
+	"\bpassword\x18\x03 \x01(\tR\bpassword\"\x89\x01\n" +
 	"\fAuthResponse\x12$\n" +
 	"\rauthenticated\x18\x01 \x01(\bR\rauthenticated\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12!\n" +
-	"\faccess_token\x18\x03 \x01(\tR\vaccessToken\"\x12\n" +
+	"\faccess_token\x18\x03 \x01(\tR\vaccessToken\x12\x1c\n" +
+	"\tdatabases\x18\x04 \x03(\tR\tdatabases\"\x12\n" +
 	"\x10HeartbeatRequest\"B\n" +
 	"\x11HeartbeatResponse\x12-\n" +
 	"\x13server_time_unix_ms\x18\x01 \x01(\x03R\x10serverTimeUnixMs\"&\n" +
@@ -7580,7 +7608,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x13ERROR_CODE_CONFLICT\x10\x06\x12\x1d\n" +
 	"\x19ERROR_CODE_LIMIT_EXCEEDED\x10\a\x12\"\n" +
 	"\x1eERROR_CODE_UNSUPPORTED_MESSAGE\x10\b\x12\x17\n" +
-	"\x13ERROR_CODE_INTERNAL\x10\tB;Z9github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1;protocolv1b\x06proto3"
+	"\x13ERROR_CODE_INTERNAL\x10\tB;Z9github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1;protocolv1b\x06proto3"
 
 var (
 	file_eegdb_v1_protocol_proto_rawDescOnce sync.Once

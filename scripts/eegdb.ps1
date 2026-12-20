@@ -46,14 +46,14 @@ function Invoke-Swagger {
 function Invoke-ProtocolFixtures {
     Require-Go
     Write-Host ">> generate Protobuf v1 TCP fixtures"
-    & go run ./cmd/gentcpfixtures
+    & go run ./tests/gentcpfixtures
     if ($LASTEXITCODE -ne 0) {
         throw "TCP protocol fixture generation failed"
     }
 }
 
 function Invoke-ProtocolGenerate {
-    & (Join-Path $PSScriptRoot "proto.ps1") generate
+    & (Join-Path $PSScriptRoot "../proto/proto.ps1") generate
     if ($LASTEXITCODE -ne 0) {
         throw "Protobuf generation failed"
     }
@@ -68,14 +68,14 @@ function Invoke-Generate {
 function Invoke-SyncPythonProtocol {
     Invoke-ProtocolGenerate
     Invoke-ProtocolFixtures
-    & python scripts/sync_python_protocol.py --client-dir $PythonClientDir
+    & python proto/sync_python_protocol.py --client-dir $PythonClientDir
     if ($LASTEXITCODE -ne 0) {
         throw "Python protocol artifact synchronization failed"
     }
 }
 
 function Invoke-CheckPythonProtocol {
-    & python scripts/sync_python_protocol.py --client-dir $PythonClientDir --check
+    & python proto/sync_python_protocol.py --client-dir $PythonClientDir --check
     if ($LASTEXITCODE -ne 0) {
         throw "Python protocol artifacts are stale"
     }
@@ -83,7 +83,7 @@ function Invoke-CheckPythonProtocol {
 
 function Invoke-VerifyGenerated {
     Invoke-Generate
-    & git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml testdata/tcp_protobuf_v1/frames.json
+    & git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml tests/testdata/tcp_protobuf_v1/frames.json
     if ($LASTEXITCODE -ne 0) {
         throw "generated files are stale; review and commit the diff"
     }
@@ -197,8 +197,8 @@ function Invoke-Run([string[]]$Args) {
 function Invoke-Test([string[]]$Args) {
     Require-Go
     $env:CGO_ENABLED = "1"
-    Write-Host ">> generate test fixtures (testdata/)"
-    & go run ./cmd/gentestfixtures
+    Write-Host ">> generate test fixtures (tests/testdata/)"
+    & go run ./tests/gentestfixtures
     if ($LASTEXITCODE -ne 0) {
         throw "test fixture generation failed"
     }

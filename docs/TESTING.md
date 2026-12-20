@@ -121,7 +121,7 @@ Run binding checks on the root directory in the storeage repository. C SDK scrip
 
 ```bash
 EEGDB_BINDING_TMP="$(mktemp -d)"
-export EEGDB_REAL_EDF="$(go run ./cmd/gentestbindingfixture "$EEGDB_BINDING_TMP/fixture")"
+export EEGDB_REAL_EDF="$(go run ./tests/gentestbindingfixture "$EEGDB_BINDING_TMP/fixture")"
 ./scripts/test_c_sdk.sh
 ./scripts/build_c_sdk.sh "$EEGDB_BINDING_TMP/c-sdk"
 export EEGDB_STORAGE_LIB="$EEGDB_BINDING_TMP/c-sdk/libeegdb-storage.so"

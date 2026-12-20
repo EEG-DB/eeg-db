@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	"github.com/EEG-DB/eeg-db/internal/application"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/logging"
 	domain "github.com/EEG-DB/eegdb-storage"
@@ -43,14 +44,34 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 		return
 	}
 	databaseID := strings.TrimSpace(handshakeEnvelope.GetDatabaseId())
-	if databaseID == "" {
-		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), "", protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "database_id is required", false)
-		return
-	}
-	authService, err := s.serviceResolver.DatabaseAuth(databaseID)
-	if err != nil {
-		_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_INTERNAL, "authentication service unavailable", true)
-		return
+	catalog := handshake.GetCatalogOnly()
+	var authService application.AccessTokenValidator
+	if catalog {
+		if databaseID != "" {
+			_ = s.writeProtobufError(conn, handshakeEnvelope.RequestId, databaseID, protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "catalog requests must omit database_id", false)
+			return
+		}
+		lease, e := s.serviceResolver.AcquireProcess()
+		if e != nil {
+			_ = s.writeProtobufError(conn, handshakeEnvelope.RequestId, "", protocolv1.ErrorCode_ERROR_CODE_INTERNAL, "account service unavailable", true)
+			return
+		}
+		defer lease.Release()
+		authService = lease.Services.AuthService
+		if authService == nil {
+			_ = s.writeProtobufError(conn, handshakeEnvelope.RequestId, "", protocolv1.ErrorCode_ERROR_CODE_INTERNAL, "account service unavailable", true)
+			return
+		}
+	} else {
+		if databaseID == "" {
+			_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), "", protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, "database_id is required", false)
+			return
+		}
+		authService, err = s.serviceResolver.DatabaseAuth(databaseID)
+		if err != nil {
+			_ = s.writeProtobufError(conn, handshakeEnvelope.GetRequestId(), databaseID, protocolv1.ErrorCode_ERROR_CODE_INTERNAL, "authentication service unavailable", true)
+			return
+		}
 	}
 	authRequired := authService != nil && authService.Enabled()
 	role := auth.RoleAdmin
@@ -58,15 +79,27 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	var issuedToken, issuedSessionID string
 	var authEnvelope *protocolv1.Envelope
 	var readErr error
+	var names []string
+	if catalog && !authRequired {
+		names, err = s.serviceResolver.ListDatabases()
+		if err != nil {
+			_ = s.writeProtobufError(conn, handshakeEnvelope.RequestId, "", protocolv1.ErrorCode_ERROR_CODE_INTERNAL, "catalog unavailable", true)
+			return
+		}
+	}
 	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_HandshakeResponse{HandshakeResponse: &protocolv1.HandshakeResponse{
 			ServerVersion: domain.EEGDBVersion,
 			AuthRequired:  authRequired,
+			Databases:     names,
 		}},
 	})); err != nil {
 		return
 	}
 
+	if catalog && !authRequired {
+		return
+	}
 	if authRequired {
 		authEnvelope, readErr = reader.ReadEnvelope()
 		if readErr != nil {
@@ -104,11 +137,29 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 			}()
 		}
 		record, authErr := authService.ValidateAccessToken(ctx, token)
-		if authErr != nil || record.Role == "" {
+		if authErr != nil || (!catalog && record.Role == "") {
 			s.logger.Warn("tcp auth failed", "remote", remoteAddr, "client", handshake.GetClientName(), "err", authErr)
 			_ = s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 				Body: &protocolv1.Envelope_AuthResponse{AuthResponse: &protocolv1.AuthResponse{Authenticated: false}},
 			}))
+			return
+		}
+		if catalog {
+			finish, e := record.Session.BeginRequest(ctx)
+			if e != nil {
+				_ = s.writeProtobufError(conn, authEnvelope.RequestId, "", protocolv1.ErrorCode_ERROR_CODE_UNAUTHENTICATED, "session unavailable", false)
+				return
+			}
+			defer finish()
+			names, e = s.readableDatabases(ctx, token)
+			if e != nil {
+				_ = s.writeProtobufError(conn, authEnvelope.RequestId, "", protocolv1.ErrorCode_ERROR_CODE_INTERNAL, "catalog unavailable", true)
+				return
+			}
+			reply := &protocolv1.AuthResponse{Authenticated: true, AccessToken: issuedToken, Databases: names}
+			if s.writeProtobufEnvelope(conn, protobufResponse(authEnvelope.RequestId, "", &protocolv1.Envelope{Body: &protocolv1.Envelope_AuthResponse{AuthResponse: reply}})) == nil {
+				issuedToken = ""
+			}
 			return
 		}
 		role = record.Role
@@ -326,4 +377,30 @@ func (s *TCPServer) passwordLogin(ctx context.Context, req *protocolv1.AuthReque
 	defer lease.Release()
 	token, claims, err := lease.Services.AuthService.Login(ctx, req.Username, req.Password)
 	return token, claims.SessionID, err
+}
+
+// Catalog entries are names, never grants. Database sessions authorize again on open.
+func (s *TCPServer) readableDatabases(ctx context.Context, token string) ([]string, error) {
+	names, err := s.serviceResolver.ListDatabases()
+	if err != nil {
+		return nil, err
+	}
+	var visible []string
+	for _, name := range names {
+		svc, err := s.serviceResolver.DatabaseAuth(name)
+		if err != nil {
+			return nil, err
+		}
+		if svc == nil || !svc.Enabled() {
+			continue
+		}
+		record, err := svc.ValidateAccessToken(ctx, token)
+		if err != nil {
+			return nil, err
+		}
+		if auth.Allows(record.Role, auth.PermissionRead) {
+			visible = append(visible, name)
+		}
+	}
+	return visible, nil
 }

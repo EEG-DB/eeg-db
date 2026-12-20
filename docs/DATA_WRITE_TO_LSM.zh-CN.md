@@ -160,7 +160,7 @@ flowchart TD
     S1 --> T[原子发布新文件并 tombstone 旧文件]
     S2 --> T
     S2 --> O{启用且达到 offload level?}
-    O -- 是 --> CS[复制到 local/S3 冷存储并记录 RemoteKey]
+    O -- 是 --> CS[复制到 本地 冷存储并记录 RemoteKey]
     T --> GC[宽限期后 GC 物理删除旧文件]
 
     E[EDF/BDF] --> EB[客户端解析并按通道分批]
@@ -578,7 +578,7 @@ Smallest will still try no-loss integer if the impaired mode is not enabled. Onl
 | L0 | MemTable Flush | `<data_dir>/sstables/*.edb` | 可有多个时间范围相邻或重叠的不可变文件<br>There may be multiple non-variable documents with multiple time frames adjacent or overlapping | Flush/导入配置的 codec；可 bundle/有损<br>Flush/import configuration codec;can bookle/depreciation | 同一 Study 至少 2 个活动 L0 时可合并到 L1<br>The same Study at least 2 activities L0 can be merged to L1 |
 | L1 | 合并至少 2 个活动 L0<br>Merge at least 2 activities L0 | `<data_dir>/sstables/<study>_L1_*.edb` | 读取源文件，按通道合并、重新分块并写成单文件<br>Read source files, merge and split into one file by channel | `compact_block_codec`，默认 Zstd；compaction 不延续有损模式，但源数据若已是有损则无法恢复精度<br>`compact_block_codec`, default Zstd;compation does not continue damage mode, but source data cannot recover accuracy if damaged | 至少 2 个活动 L1 时可合并到 L2<br>At least 2 activities L1 can be merged to L2 |
 | L2 | 合并至少 2 个活动 L1<br>Merge at least 2 activities L1 | `<data_dir>/sstables/<study>_L2_*.edb` | 当前最高稳定层，格式与其他层相同<br>Current highest level of stability, same format as other layers | 同 L1，重新编码<br>L1, recode | 当前没有 L2→L3 compaction；可进入冷存储<br>No L2<unk>L3 command; access to cold storage |
-| 冷副本<br>Cold Copy | 新 compaction 输出达到 offload level<br>New command output reaches offload level | local 目录或 S3 兼容对象，key 为 `<study_id>/<filename>`<br>Local directory or S3 compatible object, key is `<study_id>/<filename>` | 保存完整 `.edb` 对象，SQLite 记录 `RemoteKey`<br>Save complete `.edb` object, SQLite record `RemoteKey` | 不再次压缩<br>Do Not Compress Again | 本地缺失时下载到 SSTable/cache 路径后读取<br>Download to STtable/cache path after reading when local is missing |
+| 冷副本<br>Cold Copy | 新 compaction 输出达到 offload level<br>New command output reaches offload level | local 目录，key 为 `<study_id>/<filename>`<br>Local directory, key is `<study_id>/<filename>` | 保存完整 `.edb` 对象，SQLite 记录 `RemoteKey`<br>Save complete `.edb` object, SQLite record `RemoteKey` | 不再次压缩<br>Do Not Compress Again | 本地缺失时下载到 SSTable/cache 路径后读取<br>Download to STtable/cache path after reading when local is missing |
 
 ### 7.1 L0
 
@@ -614,9 +614,9 @@ Once the new file is fully undone, L1 will be published in a SQLite service, all
 
 Same one. `CompactStudy` L0<unk>L1, then L1<unk>L2. Generates an L2 when at least two activities L1 are in L2. There is no higher-level scalding policy until L2.
 
-启用冷存储且新文件 Level 达到 `offload_level`（默认 2）时，compaction 在提交元数据前先把 `.edb` 上传/复制到 local 或 S3 后端并写入 `RemoteKey`。当前实现不会在上传成功后立即删除本地热副本；“远端拉回”仅在本地文件已经不存在时发生。
+启用冷存储且新文件 Level 达到 `offload_level`（默认 2）时，compaction 在提交元数据前先把 `.edb` 复制到本地冷存储目录并写入 `RemoteKey`。当前实现不会在上传成功后立即删除本地热副本；“远端拉回”仅在本地文件已经不存在时发生。
 
-Enables cold storage and new file Level to `offload_level` (default 2), command uploading/ copying `.edb` to local or S3 backend and writing to `RemoteKey` before submitting metadata. Current realization does not remove local thermal copy immediately after upload success; " Remote Pullback" only occurs when local files are no longer available.
+Enables cold storage and new file Level to `offload_level` (default 2), command copying `.edb` to the local cold directory and writing to `RemoteKey` before submitting metadata. Current realization does not remove local thermal copy immediately after upload success; " Remote Pullback" only occurs when local files are no longer available.
 
 <a id="8-客户端文件上传"></a>
 

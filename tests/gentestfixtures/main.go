@@ -1,6 +1,6 @@
 //go:build cgo
 
-// gentestfixtures generates sample EDF/BDF files under testdata/ for manual import/export tests.
+// gentestfixtures generates sample EDF/BDF files under tests/testdata/ for manual import/export tests.
 package main
 
 import (
@@ -12,7 +12,7 @@ import (
 )
 
 func main() {
-	dir := "testdata"
+	dir := "tests/testdata"
 	if len(os.Args) > 1 {
 		dir = os.Args[1]
 	}

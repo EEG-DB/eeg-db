@@ -65,20 +65,10 @@ type QueryConfig struct {
 }
 
 type ColdStorageConfig struct {
-	Enabled      bool            `yaml:"enabled"`
-	Provider     string          `yaml:"provider"` // local | s3
-	OffloadLevel int             `yaml:"offload_level"`
-	LocalDir     string          `yaml:"local_dir"`
-	S3           S3StorageConfig `yaml:"s3"`
-}
-
-type S3StorageConfig struct {
-	Bucket    string `yaml:"bucket"`
-	Region    string `yaml:"region"`
-	Prefix    string `yaml:"prefix"`
-	Endpoint  string `yaml:"endpoint"`
-	AccessKey string `yaml:"access_key"`
-	SecretKey string `yaml:"secret_key"`
+	Enabled      bool   `yaml:"enabled"`
+	Provider     string `yaml:"provider"` // local
+	OffloadLevel int    `yaml:"offload_level"`
+	LocalDir     string `yaml:"local_dir"`
 }
 
 type AuthConfig struct {

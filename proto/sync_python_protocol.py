@@ -12,11 +12,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = (
     (
-        Path("gen/python/eegdb/v1/protocol_pb2.py"),
+        Path("proto/eegdb/v1/protocol_pb2.py"),
         Path("eegdb_client/protocol/v1/protocol_pb2.py"),
     ),
     (
-        Path("testdata/tcp_protobuf_v1/frames.json"),
+        Path("tests/testdata/tcp_protobuf_v1/frames.json"),
         Path("tests/fixtures/tcp_protobuf_v1_frames.json"),
     ),
 )

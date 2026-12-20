@@ -47,7 +47,7 @@ jobs:
         working-directory: eegdb
         env:
           CGO_ENABLED: '1'
-        run: go run ./cmd/gentestfixtures
+        run: go run ./tests/gentestfixtures
 
       - name: Protocol tests
         working-directory: eegdb
@@ -57,13 +57,13 @@ jobs:
         working-directory: eegdb
         run: |
           make proto-generate
-          git diff --exit-code -- internal/gen/eegdb/v1/protocol.pb.go gen/python/eegdb/v1/protocol_pb2.py
+          git diff --exit-code -- proto/gen/go/eegdb/v1/protocol.pb.go proto/eegdb/v1/protocol_pb2.py
 
       - name: Verify Protobuf golden frames
         working-directory: eegdb
         run: |
-          go run ./cmd/gentcpfixtures
-          git diff --exit-code -- testdata/tcp_protobuf_v1/frames.json
+          go run ./tests/gentcpfixtures
+          git diff --exit-code -- tests/testdata/tcp_protobuf_v1/frames.json
 
       - name: Verify Python protocol artifacts are synchronized
         working-directory: eegdb

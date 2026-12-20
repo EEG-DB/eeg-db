@@ -7,7 +7,7 @@
 `frames.json` is generated from the canonical `proto/eegdb/v1/protocol.proto` contract and the Go EDB frame writer:
 
 ```sh
-go run ./cmd/gentcpfixtures
+go run ./tests/gentcpfixtures
 ```
 
 Go 服务器和 Python 客户端都测试精确的决定性信封和帧字节。 当未发布的 v1 合同更改时, 重新生成固定字节 。

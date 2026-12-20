@@ -14,7 +14,7 @@ import (
 	db "github.com/EEG-DB/eegdb-storage"
 	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
-	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/ipallow"

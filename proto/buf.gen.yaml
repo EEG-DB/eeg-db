@@ -1,9 +1,10 @@
 version: v2
-clean: true
+# Python output shares the schema directory. Never clean it before generation.
+clean: false
 plugins:
   - remote: buf.build/protocolbuffers/go:v1.36.10
-    out: internal/gen
+    out: gen/go
     opt:
       - paths=source_relative
   - remote: buf.build/protocolbuffers/python:v31.1
-    out: gen/python
+    out: .

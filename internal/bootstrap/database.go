@@ -75,11 +75,6 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 			Provider:     cfg.ColdStorage.Provider,
 			LocalDir:     localDir,
 			OffloadLevel: offloadLevel,
-			S3: domain.S3Config{
-				Bucket: cfg.ColdStorage.S3.Bucket, Region: cfg.ColdStorage.S3.Region,
-				Prefix: cfg.ColdStorage.S3.Prefix, Endpoint: cfg.ColdStorage.S3.Endpoint,
-				AccessKey: cfg.ColdStorage.S3.AccessKey, SecretKey: cfg.ColdStorage.S3.SecretKey,
-			},
 		},
 	}, nil
 }

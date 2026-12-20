@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	protocolv1 "github.com/EEG-DB/eeg-db/internal/gen/eegdb/v1"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
 	"google.golang.org/protobuf/proto"
 )
@@ -89,7 +89,7 @@ func main() {
 	data, err := json.MarshalIndent(output, "", "  ")
 	must(err)
 	data = append(data, '\n')
-	path := filepath.Join("testdata", "tcp_protobuf_v1", "frames.json")
+	path := filepath.Join("tests/testdata", "tcp_protobuf_v1", "frames.json")
 	must(os.MkdirAll(filepath.Dir(path), 0o755))
 	must(os.WriteFile(path, data, 0o644))
 	fmt.Println(path)
