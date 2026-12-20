@@ -163,13 +163,13 @@ flowchart TD
     O -- 是 --> CS[复制到 local/S3 冷存储并记录 RemoteKey]
     T --> GC[宽限期后 GC 物理删除旧文件]
 
-    E[EDF/BDF 文件导入] --> EB[按 EDF Data Record 聚合时间块]
-    EB --> C
+    E[EDF/BDF] --> EB[客户端解析并按通道分批]
+    EB --> A
 ```
 
-EDF/BDF 导入从“按时间块编码”处接入：它直接生成 L0 SSTable，不写实时 WAL，也不进入 MemTable。
+客户端先解析文件，样本经过与实时采集相同的 WAL、MemTable 和 Flush 流程。
 
-EDF/BDF import access from "Coding by Time Block": it directly generates L0 SSTable, does not write real time WAL and does not enter MemTable.
+Clients decode files and send batches through the same WAL, MemTable and Flush stages as live samples.
 
 <a id="3-实时写入从接口到-wal-和-memtable"></a>
 
@@ -365,8 +365,8 @@ SSTable File
 
 | 名称<br>Name | 决定参数<br>Decision parameters | 典型默认值<br>Typical Defaults | 主要目的<br>Main purpose |
 | --- | --- | --- | --- |
-| 自动分块<br>Adaptive blocks | `flush_auto_window_duration` / `import_auto_window_duration` | 实时默认关闭，EDF/BDF 导入默认开启。每 250 毫秒分析一次信号变化，按通道投票和预计大小提出分块方案，试压后含索引和模型的总字节数更少才切块。<br>Off by default for flushes and on for EDF/BDF import. Evaluate signal changes every 250 ms and propose cuts by channel votes and estimated size. Split only if trial encoding saves bytes including indexes and models. | 实时可启用自动分块并设置 `max_block_duration_ms: 30000`。1 秒上限不会产生多秒块。不会推迟刷盘。<br>For realtime use, enable adaptive block sizing and set `max_block_duration_ms: 30000`. A 1-second cap prevents longer blocks. Flush timing stays unchanged. |
-| SSTable Block | `max_block_duration_ms` 或 `import_max_window_duration_ms`<br>`max_block_duration_ms` or `import_max_window_duration_ms` | 代码默认实时 1 秒、导入 10 秒<br>Code default in real time 1 second, import 10 seconds | 文件索引、按存储时间窗口定位、多通道对齐<br>File index, location by storage time window, multi-channel alignment |
+| 自动分块<br>Adaptive blocks | `flush_auto_window_duration` | 默认关闭。每 250 毫秒分析一次信号变化，按通道投票和预计大小提出分块方案，试压后含索引和模型的总字节数更少才切块。<br>Off by default. Evaluate signal changes every 250 ms and propose cuts by channel votes and estimated size. Split only if trial encoding saves bytes including indexes and models. | 实时可启用自动分块并设置 `max_block_duration_ms: 30000`。1 秒上限不会产生多秒块。不会推迟刷盘。<br>For realtime use, enable adaptive block sizing and set `max_block_duration_ms: 30000`. A 1-second cap prevents longer blocks. Flush timing stays unchanged. |
+| SSTable Block | `max_block_duration_ms` | 默认 1 秒<br>1 second by default | 按时间定位与多通道对齐<br>Time-based lookup and channel alignment |
 | ColumnChunk | Block、通道采样率、索引连续性<br>Block, channel sampling rate, index continuity | 一个 Block 内每通道一个或多个 Chunk<br>One or more Chunk per channel in a Block | 保存通道类型、起点、样本数和最终 codec<br>Save channel type, starting point, sample number and final codec |
 | Codec Segment | `segment_duration_sec × sample_rate` | 1 秒对应的样本数<br>Number of samples in 1 second | 限制局部统计范围，避免一个异常跳变影响整个 Chunk，并支持范围解码<br>Limit the range of local statistics to avoid an abnormal jump affecting the whole of Chunk and support the decodement of ranges |
 | Rice Partition | codec 内固定值<br>Fixed value within codec | 256 样本<br>256 Samples | 独立选择 predictor 和 Rice 参数，独立解码<br>Independent selection of predictor and Rice parameters, independent decode |
@@ -559,17 +559,9 @@ Only the bundle plus each channel reference description is used more hourly. Eac
 
 ### 6.4 可选有损压缩 / 6.4 Optimal impairment compression
 
-`import_lossy_codec` 可配置：
+正式样本写入使用无损刷盘。有损编码可在 Storage 仓库的 `test/bench/cmd/compare-lossy` 工具中比较。
 
-`import_lossy_codec` can be configured:
-
-- `dwt`：Haar DWT、阈值和量化，适用于 `int16/int24`；<br>`dwt`: Haar DWT, threshold and quantification, applicable to `int16/int24`;
-- `dct`：DCT-II 后保留部分系数，适用于 `int16/int24`；<br>`dct`: partially retained after DCT-II, applicable to `int16/int24`;
-- `uv1`、`uv0.1`、`uv0.01`、`uv0.001`：把指定值作为 µV 量化精度，自动以其一半作为最大绝对误差，确定居中偏移、量化步长和 INT16/INT24 表示，支持 `float32` 与 `float64`。<br>`uv1`, `uv0.1`, `uv0.01`, `uv0.001`: Use the specified value as a μV quantitative accuracy, automatically using half of it as the maximum absolute error, determine middle deviation, quantify step length and INT16/INT24 indicate support for `float32` and `float64`.
-
-启用有损模式会关闭跨通道 bundle。UV 量化只接受 `FLOAT32/FLOAT64` 导联；整数 ADC 导联不能使用 UV 模式。默认是 `none`，即全链路无损。
-
-Enables damage mode to close cross-channel bundle. The UV quantification accepts only `FLOAT32/FLOAT64`; the integer ADC link cannot use UV mode. Default is `none`, which means that the whole chain is intact.
+Production sample writes use lossless flushes. Compare lossy codecs with the Storage benchmark tool in `test/bench/cmd/compare-lossy`.
 
 未启用有损模式时，Smallest 仍会优先尝试无损浮点整数化。只有当 `ScaleFactor/Offset` 映射对本 Chunk 的每个样本都能逐位还原且整数载荷小于原始浮点载荷时才采用；否则自动回退 Gorilla/raw，不改变数据精度。
 
@@ -583,16 +575,16 @@ Smallest will still try no-loss integer if the impaired mode is not enabled. Onl
 | --- | --- | --- | --- | --- | --- |
 | WAL | 实时写入先行追加<br>Add before writing in real time | `<data_dir>/wal/<study_id>/*.wal` | 单点记录或带 CRC 的批量帧<br>Scalar records or checksummed batch frames | 不压缩<br>Do Not Compress | SSTable 发布、MemTable 清空后 Checkpoint 并清理<br>Checkpoint after release of STtable, emptying of MemTable |
 | MemTable | WAL 成功后写入<br>WAL write after success | 进程内存，按 Study 独立<br>Process memory, press Study independent | 默认 1 active + 1 immutable；每表为 `channel_id -> records/typed batch skip list`<br>Default 1 action + 1 immutable; `channel_id -> records/typed batch skip list` for each table | 不压缩<br>Do Not Compress | active 达容量后切换，immutable 后台 Flush；槽位耗尽时写入背压<br>Active toggle, immutable backstage Flush; write back pressure when slots run out |
-| L0 | MemTable Flush；EDF/BDF 直接导入<br>MemTable Flush;EDF/BDF Direct Import | `<data_dir>/sstables/*.edb` | 可有多个时间范围相邻或重叠的不可变文件<br>There may be multiple non-variable documents with multiple time frames adjacent or overlapping | Flush/导入配置的 codec；可 bundle/有损<br>Flush/import configuration codec;can bookle/depreciation | 同一 Study 至少 2 个活动 L0 时可合并到 L1<br>The same Study at least 2 activities L0 can be merged to L1 |
+| L0 | MemTable Flush | `<data_dir>/sstables/*.edb` | 可有多个时间范围相邻或重叠的不可变文件<br>There may be multiple non-variable documents with multiple time frames adjacent or overlapping | Flush/导入配置的 codec；可 bundle/有损<br>Flush/import configuration codec;can bookle/depreciation | 同一 Study 至少 2 个活动 L0 时可合并到 L1<br>The same Study at least 2 activities L0 can be merged to L1 |
 | L1 | 合并至少 2 个活动 L0<br>Merge at least 2 activities L0 | `<data_dir>/sstables/<study>_L1_*.edb` | 读取源文件，按通道合并、重新分块并写成单文件<br>Read source files, merge and split into one file by channel | `compact_block_codec`，默认 Zstd；compaction 不延续有损模式，但源数据若已是有损则无法恢复精度<br>`compact_block_codec`, default Zstd;compation does not continue damage mode, but source data cannot recover accuracy if damaged | 至少 2 个活动 L1 时可合并到 L2<br>At least 2 activities L1 can be merged to L2 |
 | L2 | 合并至少 2 个活动 L1<br>Merge at least 2 activities L1 | `<data_dir>/sstables/<study>_L2_*.edb` | 当前最高稳定层，格式与其他层相同<br>Current highest level of stability, same format as other layers | 同 L1，重新编码<br>L1, recode | 当前没有 L2→L3 compaction；可进入冷存储<br>No L2<unk>L3 command; access to cold storage |
 | 冷副本<br>Cold Copy | 新 compaction 输出达到 offload level<br>New command output reaches offload level | local 目录或 S3 兼容对象，key 为 `<study_id>/<filename>`<br>Local directory or S3 compatible object, key is `<study_id>/<filename>` | 保存完整 `.edb` 对象，SQLite 记录 `RemoteKey`<br>Save complete `.edb` object, SQLite record `RemoteKey` | 不再次压缩<br>Do Not Compress Again | 本地缺失时下载到 SSTable/cache 路径后读取<br>Download to STtable/cache path after reading when local is missing |
 
 ### 7.1 L0
 
-L0 是所有新 SSTable 的入口层：实时 Flush 明确写 `Level=0`；EDF/BDF 初次导入的引用默认也是 0。多个 L0 允许索引范围重叠，查询时按起始索引排序并用高水位去重。
+L0 是所有新 SSTable 的入口层：实时 Flush 明确写 `Level=0`。多个 L0 允许索引范围重叠，查询时按起始索引排序并用高水位去重。
 
-L0 is the entrance level for all new SSTables: Frush in real time clearly writes `Level=0`, and EDF/BDF defaults for initial import are 0. Multiple L0 allow index ranges to overlap, sorting by starting index and weighting with a high water level when searching.
+Flush publishes L0 files. Their index ranges can overlap.
 
 ### 7.2 L1
 
@@ -678,13 +670,12 @@ storage:
   memtable_size: 67108864
   memtable_count: 2
   flush_block_codec: lz4
-  import_block_codec: best
   compact_block_codec: zstd
 ```
 
-`db.Open` 构造 MemTableManager 时传入 `WindowDurationMs` 和 `FlushBlockCodec`；EDF/BDF 导入独立使用 `ImportWindowDurationMs`、`ImportBlockCodec` 和导入有损配置。实时 TCP Flush 默认保持无损，不会继承文件导入的有损设置。
+`db.Open` 使用 `WindowDurationMs` 和 `FlushBlockCodec` 配置所有样本写入。
 
-`db.Open` constructs the MemTableManager enter `WindowDurationMs` and `FlushBlockCodec`; EDF/BDF import independently using `ImportWindowDurationMs`, `ImportBlockCodec` and import damage configuration. Real-time TCP Flush default remains intact and does not inherit damaging settings for file import.
+`db.Open` configures all sample writes with `WindowDurationMs` and `FlushBlockCodec`.
 
 `memtable_count` 统计 active 和 immutable 的总数，默认值 2 与常见 LSM 的双 write-buffer 配置一致。增加数量可以吸收更长的 flush 尾延迟，但每个 Study 的内存上限也会近似按 `memtable_size * memtable_count` 增长。
 

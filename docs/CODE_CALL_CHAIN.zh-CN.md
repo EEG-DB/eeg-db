@@ -50,7 +50,6 @@ main
 One-time orders:
 
 ```text
-import   -> withCommandDatabase -> runImport  -> CommandServices.ImportEDF
 query    -> withCommandDatabase -> runQuery   -> CommandServices.QueryChannelByIndex
 check    -> withCommandDatabase -> runCheck   -> MaintenanceService.CheckWithOptions
 backup   -> withCommandDatabase -> runBackup  -> MaintenanceService.CreateBackup
@@ -159,7 +158,7 @@ events/trials  -> EventService
 epochs / ERP   -> AnalysisService
 PSD            -> AnalysisService.QueryPSD
 quality        -> QualityService / AnalysisService.QueryQualityScores
-import/export  -> FileTransferService
+export         -> FileTransferService
 check/scan job -> AdminJobService
 ```
 

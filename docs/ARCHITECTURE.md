@@ -72,7 +72,7 @@ consumes its public API through a versioned Go module.
 - `eegdb-storage/internal/meta`：持久化元数据和索引。<br>`eegdb-storage/internal/meta`: durable metadata and indexes.
 - `eegdb-storage/internal/engine`：WAL、MemTable 和热写入机制。<br>`eegdb-storage/internal/engine`: WAL, memtable, and hot-write machinery.
 - `eegdb-storage/internal/sstable`：不可变存储格式及其 reader/writer。<br>`eegdb-storage/internal/sstable`: immutable storage format and readers/writers.
-- `eegdb-storage/internal/ingest`：文件导入和导出流程。<br>`eegdb-storage/internal/ingest`: file import/export workflows.
+- `eegdb-storage/internal/ingest`：EDF/BDF 导出。<br>`eegdb-storage/internal/ingest`: EDF/BDF export.
 - `eegdb-storage/internal/query`：可复用查询算法。<br>`eegdb-storage/internal/query`: reusable query algorithms.
 - `eegdb-storage/internal/quality`：信号质量分析。<br>`eegdb-storage/internal/quality`: signal-quality analysis.
 - `eegdb-storage/internal/coldstorage`：冷存储后端。<br>`eegdb-storage/internal/coldstorage`: cold-storage backends.
@@ -103,7 +103,7 @@ Metadata mutations are ownership-oriented and transactional:
 
 - 目录编辑仅更新用户管理的研究字段;<br>catalog edits update only user-managed Study fields;
 - 事件附加/替换操作仅更新事件行;<br>event append/replace operations update only event rows;
-- a. 冲洗/进口出版物在解剖学上更新了SSTable参考文献和高水分;<br>flush/import publication atomically updates SSTable references and high-water marks;
+- Flush 原子更新 SSTable 引用和写入高水位。<br>Flush atomically updates SSTable references and high-water marks.
 - 压缩原子公布其输出,退出输入,并排队GC;<br>compaction atomically publishes its output, retires inputs, and queues GC;
 - 删除遵循 `active -> deleting -> gc_pending -> removed` 状态机，并可在重启后继续。<br>deletion follows `active -> deleting -> gc_pending -> removed` and resumes after restart.
 
@@ -113,20 +113,16 @@ Metadata modifications are divided by field ownership and use to ensure consiste
 
 - catalog 编辑只更新由用户管理的 Study 字段；<br>Catalog edits only to update a user-managed Study field;
 - Event 追加和替换只更新事件记录；<br>Event add and replace only updates the event record;
-- flush/import 发布会原子更新 SSTable 引用和写入高水位；<br>Flush/import release atom update STtable quotes and writes to high water levels;
+- Flush 原子更新 SSTable 引用和写入高水位。<br>Flush atomically updates SSTable references and high-water marks.
 - compaction 原子发布输出、停用输入并加入 GC 队列；<br>Commaction Atomic Release Output, Disable Input and Add GC Queue;
 
 PSD 和质量辅助逻辑位于 `internal/application/analysis.go`；完整的 Epoch 和 ERP 用例位于 `analysis_queries.go`。HTTP handler 只保留传输参数校验、审计、错误映射和响应序列化。
 
 PSD and quality helpers live in `internal/application/analysis.go`; complete epoch and ERP use cases live in `analysis_queries.go`. HTTP handlers retain only transport validation, auditing, error mapping, and response serialization.
 
-`eegdb-storage/internal/db`的存储执行套件在`options.go`中保持配置,`runtime.go`中运行统计,`channel_metadata.go`中通道目录助手,`recovery.go`中WAL恢复协调,`flush.go`中清晰的冲浪管弦. `study_catalog.go`中运行了研究编目操作. `db.go`拥有数据库寿命周期并读取了紧凑的核心信号集. EDF导入管弦活于`edf_import.go`中,流/批回写活于`signal_write.go`中. 输入的询问,事件,导入的恢复,收缩,保存,存储GC都有自己的焦点文件.
+客户端负责解析 EDF/BDF。网络上传与本地 SDK 共享 `eegdb-storage/internal/db/signal_write.go` 中的写入逻辑，经 WAL 和 MemTable 进入 `flush.go`。直导工具位于 Storage 的 `test/bench/internal/ingest`，服务端无法引用该包。
 
-The storage implementation package `eegdb-storage/internal/db` keeps configuration in `options.go`, operational statistics in `runtime.go`, channel catalog helpers in `channel_metadata.go`, WAL recovery coordination in `recovery.go`, and explicit flush orchestration in `flush.go`. Study catalog operations live in `study_catalog.go`. `db.go` owns the database lifecycle and the compact set of core signal reads. EDF import orchestration lives in `edf_import.go`, and streaming/batch writes live in `signal_write.go`. Typed queries, events, import resume, compaction, retention, and storage GC have their own focused files.
-
-数据库包将配置放在 `options.go`，运行统计放在 `runtime.go`，通道目录辅助逻辑放在 `channel_metadata.go`，WAL 恢复协调放在 `recovery.go`，显式 flush 编排放在 `flush.go`。Study catalog 操作位于 `study_catalog.go`；`db.go` 负责数据库生命周期和精简的核心信号读取；EDF 导入编排位于 `edf_import.go`；流式和批量写入位于 `signal_write.go`。类型化查询、事件、导入恢复、compaction、保留策略和存储 GC 分别使用独立文件。
-
-The database package is configured in `options.go`, running statistics in `runtime.go`, the channel directory aid logic is in `channel_metadata.go`, WAL restores coordination in `recovery.go`, with a graphic flush organized in `flush.go`.Study catalog operations are in `study_catalog.go`; `db.go` are responsible for the life cycle of the database and streamlined core signal reading; EDF imports are organized in `edf_import.go`; current and batch writing at `signal_write.go`.
+Clients decode EDF/BDF. Remote and embedded uploads share the sample write path in `eegdb-storage/internal/db/signal_write.go` through WAL, MemTable and `flush.go`. The server cannot import the benchmark-only direct writer.
 
 ## Cross-cutting services / 横切服务
 

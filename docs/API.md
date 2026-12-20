@@ -6,9 +6,9 @@
 
 ## 概述 / Overview
 
-EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF 文件的导入导出、通道数据查询与写入等功能。
+EEGDB 提供 HTTP REST API 用于管理 EEG 研究数据（Study），支持 EDF/BDF 文件导出、通道数据查询与写入等功能。
 
-EEGDB provides HTTP REST API for managing EEG research data (Study), supporting the import export, channel data query and writing functions of EDF files.
+EEGDB provides HTTP REST API for managing EEG research data (Study), supporting EDF/BDF export, channel queries and sample writes.
 
 默认 HTTPS 服务地址：`https://localhost:8080`
 
@@ -613,9 +613,9 @@ Service maintains export interface:
 POST /api/v1/databases/{databaseID}/studies/{id}/export
 ```
 
-响应为 `application/octet-stream`，下载 EDF/BDF 文件。该接口要求 Study 带有存储层记录的 `source_file_format`，例如通过 `eegdb-storage` 的 EDF/BDF 导入创建的 Study。对由客户端上传的 Study，使用 `eegdb-client download` 按通道读取并生成目标文件。
+响应为 `application/octet-stream`。导出优先使用 Study 的 `source_file_format`，该字段为空时使用上传元数据 `source_file.format`。导出需要有效的 EDF/BDF 格式、记录起点、数据记录时长及通道校准参数。
 
-Downloads the EDF/BDF file in response to `application/octet-stream`. The interface requires that Study's `source_file_format` with memory records, e.g. created through EDF/BDF import of `eegdb-storage`. For Study uploaded by client, read and generate target files using `eegdb-client download` as a channel.
+The response contains an EDF/BDF file. Export uses `source_file_format` first and falls back to `source_file.format`. It requires valid recording timing and channel calibration metadata.
 
 ---
 

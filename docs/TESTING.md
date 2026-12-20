@@ -56,9 +56,9 @@ From the `eegdb-storage` repository:
 go test ./... -count=1
 ```
 
-存储测试覆盖模块- root Store 外观以及内部数据库、 元数据、 WAL/ MemTable、 SSTable、 EDF 导入/ 输出、 质量、 冷存储、 维护、 记录执行。 在检查同时的存储更改时使用 `go test -race ./...` 。 如 `internal/db` 等执行软件包路径是模块- 私有的, 不支持客户的导入路径 。
+存储测试覆盖模块- root Store 外观以及内部数据库、 元数据、 WAL/ MemTable、 SSTable、 EDF/BDF 导出、 质量、 冷存储、 维护、 记录执行。 在检查同时的存储更改时使用 `go test -race ./...` 。 如 `internal/db` 等执行软件包路径是模块- 私有的, 不支持客户的导入路径 。
 
-Storage tests cover the module-root Store facade and the internal database, metadata, WAL/MemTable, SSTable, EDF import/export, quality, cold-storage, maintenance, and logging implementations. Use `go test -race ./...` when checking concurrent storage changes. Implementation package paths such as `internal/db` are module-private and are not supported import paths for clients.
+Storage tests cover the module-root Store facade and the internal database, metadata, WAL/MemTable, SSTable, EDF/BDF export, quality, cold-storage, maintenance, and logging implementations. Use `go test -race ./...` when checking concurrent storage changes. Implementation package paths such as `internal/db` are module-private and are not supported import paths for clients.
 
 <a id="python-protocol-and-end-to-end-checks"></a>
 
@@ -88,9 +88,9 @@ cd /path/to/eegdb-storage
 python3 scripts/benchmark.py --output /tmp/storage-bench --count 3
 ```
 
-存储基准覆盖公共 API 的写入落盘、读取、导入和合并。计时边界、真实 EDF/BDF 输入和报告格式见 `eegdb-storage/docs/BENCHMARK.md`。
+存储基准覆盖公共 API 的写入落盘、读取和合并。文件直导仅供压缩基准使用。计时边界、真实 EDF/BDF 输入和报告格式见 `eegdb-storage/docs/BENCHMARK.md`。
 
-The storage suite measures public write/flush, read, import and compaction APIs. See `eegdb-storage/docs/BENCHMARK.md` for timing boundaries, real EDF/BDF inputs and report formats.
+The storage suite measures public write/flush, read and compaction APIs. Direct file import is confined to compression benchmarks. See `eegdb-storage/docs/BENCHMARK.md` for timing boundaries, real EDF/BDF inputs and report formats.
 
 ## Test ownership
 
