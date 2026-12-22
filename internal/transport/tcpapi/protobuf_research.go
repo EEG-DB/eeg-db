@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Only metadata uses the platform's JSON field mapping (including stored
+// Only metadata uses Storage's JSON field mapping (including stored
 // label arrays). Samples go straight from typed slices to little-endian bytes.
 func researchMetadata(src any, dst proto.Message) error {
 	data, err := json.Marshal(src)
@@ -27,7 +27,7 @@ func researchMetadata(src any, dst proto.Message) error {
 }
 
 func (s *protobufSession) handleResearch(ctx context.Context, conn net.Conn, r *pb.Envelope) (*pb.Envelope, error) {
-	if r.GetAnnotationRequest() != nil || r.GetPersonRequest() != nil {
+	if r.GetAnnotationRequest() != nil || r.GetPersonRequest() != nil || r.GetDatasetRequest().GetOperation() == pb.DatasetRequest_FREEZE {
 		if s.userID == 0 {
 			return nil, &protobufRequestError{code: pb.ErrorCode_ERROR_CODE_UNAUTHENTICATED, message: "authenticated account required"}
 		}

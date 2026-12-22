@@ -2,11 +2,11 @@
 
 每条记录可以有多个标注集，名称可以重复。标注集、工作标签和不可变版本保存在所属数据库的 `meta/meta.db`，与采集事件、质量标记、原始采样分别保存。Studio 的 ERP 分析以采集事件为依据。服务端从 Storage 读取指定版本。冻结数据集时会把该已发布版本的标签复制入快照。
 
-`platform/platform.db` 保存标注集归属、发布记录、盲标提交与审核决定。新建标注集和发布共识时，先写入 Storage，再在平台事务中登记归属和可见性。登记失败会尝试删除新标注集。进程在两次提交间中断可能留下无归属标注集。服务端不会自动公开这些标注集，也不会自动认领本地创建的标注集。
+Storage 在 `meta/meta.db` 内以同一事务写入首版和归属。发布共识时，结果集、发布记录与任务状态同时生效。
 
-**备份和访问范围**　服务端权限仅约束 API 访问。单库文件和备份包含未发布标注，直接打开文件可读取这些内容。完整备份应停服并保留平台库、账户、各库目录及 `platform.id`。
+**备份和访问范围**　直接读取目录和备份可见私人标注。请限制文件权限，按[备份范围](ARCHITECTURE.md)执行恢复。
 
-以下路径相对于 `/api/v1/databases/{databaseID}/studies/{studyID}`。需要服务开启平台存储、账户认证，并使用有效的 Bearer 令牌。在数据库内，写入者只能编辑和发布自己的标注集，读取者能看到已发布版本。即使具有管理权限，其他账户也不能读取未发布的私人版本。
+以下路径相对于 `/api/v1/databases/{databaseID}/studies/{studyID}`。需要服务开启账户认证，并使用有效的 Bearer 令牌。在数据库内，写入者只能编辑和发布自己的标注集，读取者能看到已发布版本。即使具有管理权限，其他账户也不能读取未发布的私人版本。
 
 | 方法 / Method | 路径 / Path | 请求和响应 / Request and response |
 | --- | --- | --- |
@@ -44,9 +44,9 @@
 
 ## English
 
-Use the study-relative routes in the tables with platform storage and authenticated accounts. Writers own private sets. Other readers, including administrators, can read only published revisions. Storage holds working labels and snapshots in `meta/meta.db`. The platform database holds ownership, publication and review records. Registration follows storage creation with best-effort cleanup on failure. Sets without ownership remain private. Direct file access bypasses API permissions. Back up the entire stopped service including accounts, platform data and database IDs.
+Use the study-relative routes with authenticated accounts. Only owners can edit drafts. Other readers, including administrators, see only published revisions. Storage commits ownership with the first revision and consensus with task status in `meta/meta.db`. Protect files and backups against unauthorized access.
 
-Create with `name` and a `labels` array. TCP also accepts a layer defining scope, modes and vocabulary. Use a nonempty label and nonnegative relative microseconds with equal endpoints for a point or a half-open interval. Choose at most one of `channel_id`, `channel_ids` and `derivations`. Derived leads carry versioned inputs and weights. Preserve unique label IDs on edits. Confidence ranges from zero to one. Notes use `attributes.description`. An empty array records a review with no labels.
+Create with `name` and a `labels` array. HTTP and TCP accept a layer defining scope, modes and vocabulary. Use a nonempty label and nonnegative relative microseconds with equal endpoints for a point or a half-open interval. Choose at most one of `channel_id`, `channel_ids` and `derivations`. Derived leads carry versioned inputs and weights. Preserve unique label IDs on edits. Confidence ranges from zero to one. Notes use `attributes.description`. An empty array records a review with no labels.
 
 List versions by optional set ID. Read an explicit revision or the latest visible one. Creation returns revision 1. Append a full snapshot with `base_revision`. A stale base returns 409 and invisible sets return 404. Publish the latest draft and pin its exact revision in datasets. Request bodies are limited to 8 MiB.
 

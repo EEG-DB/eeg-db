@@ -1,6 +1,6 @@
 # 人员登记与身份复核 / Identity registration and review
 
-服务端在数据目录下单独维护 `platform/platform.db`。备份整套平台时应先停止服务，连同 accounts、平台目录和所有数据库一并保存。单库备份包含标注内容和历史版本，不含人员登记、标注归属与发布状态、审核任务或数据集版本。库内 `platform.id` 区分同名库的不同实例，请保留该文件。身份管理只允许通过账号验证的全局管理员操作。禁用认证时不可使用此功能。
+服务端为各数据库传入同一个 `catalog/catalog.db`，由 Storage 按持久化实例 ID 限定关联。全局管理员通过认证后可管理人员。禁用认证时不可使用此功能。单库备份保留本库科研数据和限定的人员分组。需要跨库复原时使用 `backup-all` 和 `restore-all`，账户和 TLS 另行保存。
 
 以下路径均以 `/api/v1/databases/{databaseID}` 开头。所有身份输入通过 POST 请求体传入，切勿写进 URL。请求示例只使用虚构编号。
 
@@ -21,4 +21,4 @@ These endpoints require an authenticated global administrator. Scope requests to
 
 Read the assignment to distinguish `unassigned`, `linked` and `needs_review`. Repeating the same link is idempotent. A conflicting assignment returns 409. Mark candidates distinct or merge after manual verification, preserving the first person ID. Keep cleartext identifiers out of reasons and URLs. Inspect history, undo a merge by ID or unlink a misassigned study using its expected person ID and a reason. Study deletion preserves registration history. Recheck frozen datasets after corrections.
 
-The platform database is separate from study storage. For recovery, stop the server and retain accounts, platform data, database directories and their `platform.id` files. Studio uses the same privileged lookup over TCP for dataset creation.
+Storage scopes shared Catalog assignments by persistent database ID. Use `backup-all` and `restore-all` for coordinated recovery. Keep credentials and TLS material separately.

@@ -36,7 +36,7 @@ func (s *databaseScope) freezeDataset(w http.ResponseWriter, r *http.Request) {
 	}
 	snapshot, err := s.services.Freeze(r.Context(), actor.Username, req, s.maxReadSamples)
 	if err != nil {
-		if errors.Is(err, storage.ErrInvalidArgument) || errors.Is(err, storage.ErrConflict) || errors.Is(err, storage.ErrNotFound) || errors.Is(err, storage.ErrBusy) || errors.Is(err, storage.ErrLimitExceeded) {
+		if errors.Is(err, storage.ErrCatalogUnavailable) || errors.Is(err, storage.ErrCatalogMismatch) || errors.Is(err, storage.ErrInvalidArgument) || errors.Is(err, storage.ErrConflict) || errors.Is(err, storage.ErrNotFound) || errors.Is(err, storage.ErrBusy) || errors.Is(err, storage.ErrLimitExceeded) {
 			writeServiceError(w, err)
 		} else {
 			s.logger.Error("dataset publication failed", "error", err)

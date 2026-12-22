@@ -1,6 +1,11 @@
 package httpapi
 
-import storage "github.com/EEG-DB/eegdb-storage"
+import (
+	"github.com/EEG-DB/eeg-db/internal/application"
+	storage "github.com/EEG-DB/eegdb-storage"
+)
+
+type mergeHistoryEntry = application.Merge
 
 // The registry and annotation handlers dispatch several operations. Swaggo
 // reads one operation per function, so these methods describe the public wire
@@ -49,8 +54,9 @@ type annotationLabel struct {
 }
 
 type createSetRequest struct {
-	Name   string            `json:"name" binding:"required"`
-	Labels []annotationLabel `json:"labels" binding:"required"`
+	Layer  *storage.AnnotationLayer `json:"layer,omitempty"`
+	Name   string                   `json:"name" binding:"required"`
+	Labels []annotationLabel        `json:"labels" binding:"required"`
 }
 
 type reviseSetRequest struct {
@@ -208,7 +214,7 @@ func (platformAPI) undoMerge() {}
 // @Produce json
 // @Param databaseID path string true "Database ID"
 // @Param personID path string true "Person ID"
-// @Success 200 {array} application.Merge
+// @Success 200 {array} mergeHistoryEntry
 // @Failure 401,403,404 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/persons/{personID}/history [get]
 func (platformAPI) personHistory() {}

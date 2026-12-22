@@ -53,32 +53,23 @@ definitions:
     type: string
     x-enum-varnames:
     - AdminJobTypeCheck
-  application.DuplicateGroup:
-    properties:
-      sha256:
-        type: string
-      study_ids:
-        items:
-          type: string
-        type: array
-    type: object
   application.DuplicateReport:
     properties:
       file_duplicates:
         items:
-          $ref: '#/definitions/application.DuplicateGroup'
+          $ref: '#/definitions/db.DuplicateGroup'
         type: array
       fingerprint_version:
         type: string
       fingerprints:
         items:
-          $ref: '#/definitions/application.StudyFingerprint'
+          $ref: '#/definitions/db.StudyFingerprint'
         type: array
       mode:
         type: string
       signal_duplicates:
         items:
-          $ref: '#/definitions/application.DuplicateGroup'
+          $ref: '#/definitions/db.DuplicateGroup'
         type: array
     type: object
   application.SignalQueryResult:
@@ -117,7 +108,16 @@ definitions:
       study_id:
         type: string
     type: object
-  application.StudyFingerprint:
+  db.DuplicateGroup:
+    properties:
+      sha256:
+        type: string
+      study_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  db.StudyFingerprint:
     properties:
       samples:
         type: integer
@@ -663,6 +663,8 @@ definitions:
         items:
           $ref: '#/definitions/httpapi.annotationLabel'
         type: array
+      layer:
+        $ref: '#/definitions/storage.AnnotationLayer'
       name:
         type: string
     required:
@@ -711,12 +713,14 @@ definitions:
     properties:
       channels:
         items:
-          $ref: '#/definitions/platform.FrozenChannel'
+          $ref: '#/definitions/meta.FrozenChannel'
         type: array
       labels:
         items:
           $ref: '#/definitions/httpapi.annotationLabel'
         type: array
+      layer:
+        $ref: '#/definitions/domain.AnnotationLayer'
       revision:
         type: integer
       set_id:
@@ -795,6 +799,25 @@ definitions:
         type: boolean
       slow_threshold_ms:
         type: integer
+    type: object
+  httpapi.mergeHistoryEntry:
+    properties:
+      created:
+        type: string
+      merge_id:
+        type: string
+      operator:
+        type: string
+      other_id:
+        type: string
+      person_id:
+        type: string
+      reason:
+        type: string
+      undone:
+        type: string
+      undone_by:
+        type: string
     type: object
   httpapi.mergeResult:
     properties:
@@ -891,37 +914,7 @@ definitions:
       study_id:
         type: string
     type: object
-  platform.DatasetRequest:
-    properties:
-      members:
-        items:
-          $ref: '#/definitions/platform.Selection'
-        type: array
-      name:
-        type: string
-      seed:
-        type: integer
-      version:
-        type: string
-      weights:
-        description: Optional provenance supplied by Studio. The server never assigns
-          members.
-        items:
-          type: integer
-        type: array
-    type: object
-  platform.DatasetSummary:
-    properties:
-      created:
-        type: string
-      name:
-        type: string
-      snapshot_id:
-        type: string
-      version:
-        type: string
-    type: object
-  platform.FrozenChannel:
+  meta.FrozenChannel:
     properties:
       channel_id:
         description: 2 bytes
@@ -971,58 +964,7 @@ definitions:
         description: 8 bytes
         type: string
     type: object
-  platform.LeakageReport:
-    properties:
-      assignment_changed:
-        items:
-          type: string
-        type: array
-      clear:
-        type: boolean
-      overlap:
-        items:
-          items:
-            type: string
-          type: array
-        type: array
-      unresolved:
-        items:
-          type: string
-        type: array
-    type: object
-  platform.Merge:
-    properties:
-      created:
-        type: string
-      merge_id:
-        type: string
-      operator:
-        type: string
-      other_id:
-        type: string
-      person_id:
-        type: string
-      reason:
-        type: string
-      undone:
-        type: string
-      undone_by:
-        type: string
-    type: object
-  platform.PersonLink:
-    properties:
-      candidates:
-        items:
-          type: string
-        type: array
-      person_id:
-        type: string
-      state:
-        type: string
-      study_id:
-        type: string
-    type: object
-  platform.Selection:
+  meta.Selection:
     properties:
       revision:
         type: integer
@@ -1061,6 +1003,57 @@ definitions:
           type: integer
         type: array
     type: object
+  storage.AnnotationLayer:
+    properties:
+      epoch_us:
+        type: integer
+      exclusive:
+        type: boolean
+      labels:
+        items:
+          $ref: '#/definitions/domain.LabelDefinition'
+        type: array
+      layer_id:
+        type: string
+      modes:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      scope:
+        type: string
+    type: object
+  storage.DatasetRequest:
+    properties:
+      members:
+        items:
+          $ref: '#/definitions/meta.Selection'
+        type: array
+      name:
+        type: string
+      seed:
+        type: integer
+      version:
+        type: string
+      weights:
+        description: Optional provenance supplied by Studio. The server never assigns
+          members.
+        items:
+          type: integer
+        type: array
+    type: object
+  storage.DatasetSummary:
+    properties:
+      created:
+        type: string
+      name:
+        type: string
+      snapshot_id:
+        type: string
+      version:
+        type: string
+    type: object
   storage.IntegrityCheckResult:
     properties:
       block_index_gaps:
@@ -1097,6 +1090,38 @@ definitions:
         type: integer
       verified_checksum_blocks:
         type: integer
+    type: object
+  storage.LeakageReport:
+    properties:
+      assignment_changed:
+        items:
+          type: string
+        type: array
+      clear:
+        type: boolean
+      overlap:
+        items:
+          items:
+            type: string
+          type: array
+        type: array
+      unresolved:
+        items:
+          type: string
+        type: array
+    type: object
+  storage.PersonLink:
+    properties:
+      candidates:
+        items:
+          type: string
+        type: array
+      person_id:
+        type: string
+      state:
+        type: string
+      study_id:
+        type: string
     type: object
 host: localhost:8080
 info:
@@ -1470,7 +1495,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/platform.DatasetSummary'
+              $ref: '#/definitions/storage.DatasetSummary'
             type: array
         "401":
           description: Unauthorized
@@ -1514,7 +1539,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/platform.DatasetRequest'
+          $ref: '#/definitions/storage.DatasetRequest'
       produces:
       - application/json
       responses:
@@ -1641,7 +1666,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/platform.LeakageReport'
+            $ref: '#/definitions/storage.LeakageReport'
         "401":
           description: Unauthorized
           schema:
@@ -1766,7 +1791,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/platform.Merge'
+              $ref: '#/definitions/httpapi.mergeHistoryEntry'
             type: array
         "401":
           description: Unauthorized
@@ -3355,7 +3380,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/platform.PersonLink'
+            $ref: '#/definitions/storage.PersonLink'
         "401":
           description: Unauthorized
           schema:
@@ -3407,7 +3432,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/platform.PersonLink'
+            $ref: '#/definitions/storage.PersonLink'
         "400":
           description: Bad Request
           schema:
@@ -3472,7 +3497,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/platform.PersonLink'
+            $ref: '#/definitions/storage.PersonLink'
         "400":
           description: Bad Request
           schema:

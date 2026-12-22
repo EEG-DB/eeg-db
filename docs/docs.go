@@ -590,7 +590,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/platform.DatasetSummary"
+                                "$ref": "#/definitions/storage.DatasetSummary"
                             }
                         }
                     },
@@ -654,7 +654,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/platform.DatasetRequest"
+                            "$ref": "#/definitions/storage.DatasetRequest"
                         }
                     }
                 ],
@@ -843,7 +843,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/platform.LeakageReport"
+                            "$ref": "#/definitions/storage.LeakageReport"
                         }
                     },
                     "401": {
@@ -1299,7 +1299,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/platform.Merge"
+                                "$ref": "#/definitions/httpapi.mergeHistoryEntry"
                             }
                         }
                     },
@@ -3489,7 +3489,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/platform.PersonLink"
+                            "$ref": "#/definitions/storage.PersonLink"
                         }
                     },
                     "401": {
@@ -3567,7 +3567,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/platform.PersonLink"
+                            "$ref": "#/definitions/storage.PersonLink"
                         }
                     },
                     "400": {
@@ -3665,7 +3665,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/platform.PersonLink"
+                            "$ref": "#/definitions/storage.PersonLink"
                         }
                     },
                     "400": {
@@ -4276,27 +4276,13 @@ const docTemplate = `{
                 "AdminJobTypeCheck"
             ]
         },
-        "application.DuplicateGroup": {
-            "type": "object",
-            "properties": {
-                "sha256": {
-                    "type": "string"
-                },
-                "study_ids": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
         "application.DuplicateReport": {
             "type": "object",
             "properties": {
                 "file_duplicates": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/application.DuplicateGroup"
+                        "$ref": "#/definitions/db.DuplicateGroup"
                     }
                 },
                 "fingerprint_version": {
@@ -4305,7 +4291,7 @@ const docTemplate = `{
                 "fingerprints": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/application.StudyFingerprint"
+                        "$ref": "#/definitions/db.StudyFingerprint"
                     }
                 },
                 "mode": {
@@ -4314,7 +4300,7 @@ const docTemplate = `{
                 "signal_duplicates": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/application.DuplicateGroup"
+                        "$ref": "#/definitions/db.DuplicateGroup"
                     }
                 }
             }
@@ -4374,7 +4360,21 @@ const docTemplate = `{
                 }
             }
         },
-        "application.StudyFingerprint": {
+        "db.DuplicateGroup": {
+            "type": "object",
+            "properties": {
+                "sha256": {
+                    "type": "string"
+                },
+                "study_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "db.StudyFingerprint": {
             "type": "object",
             "properties": {
                 "samples": {
@@ -5188,6 +5188,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/httpapi.annotationLabel"
                     }
                 },
+                "layer": {
+                    "$ref": "#/definitions/storage.AnnotationLayer"
+                },
                 "name": {
                     "type": "string"
                 }
@@ -5256,7 +5259,7 @@ const docTemplate = `{
                 "channels": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/platform.FrozenChannel"
+                        "$ref": "#/definitions/meta.FrozenChannel"
                     }
                 },
                 "labels": {
@@ -5264,6 +5267,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/httpapi.annotationLabel"
                     }
+                },
+                "layer": {
+                    "$ref": "#/definitions/domain.AnnotationLayer"
                 },
                 "revision": {
                     "type": "integer"
@@ -5381,6 +5387,35 @@ const docTemplate = `{
                 },
                 "slow_threshold_ms": {
                     "type": "integer"
+                }
+            }
+        },
+        "httpapi.mergeHistoryEntry": {
+            "type": "object",
+            "properties": {
+                "created": {
+                    "type": "string"
+                },
+                "merge_id": {
+                    "type": "string"
+                },
+                "operator": {
+                    "type": "string"
+                },
+                "other_id": {
+                    "type": "string"
+                },
+                "person_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "undone": {
+                    "type": "string"
+                },
+                "undone_by": {
+                    "type": "string"
                 }
             }
         },
@@ -5528,51 +5563,7 @@ const docTemplate = `{
                 }
             }
         },
-        "platform.DatasetRequest": {
-            "type": "object",
-            "properties": {
-                "members": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/platform.Selection"
-                    }
-                },
-                "name": {
-                    "type": "string"
-                },
-                "seed": {
-                    "type": "integer"
-                },
-                "version": {
-                    "type": "string"
-                },
-                "weights": {
-                    "description": "Optional provenance supplied by Studio. The server never assigns members.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                }
-            }
-        },
-        "platform.DatasetSummary": {
-            "type": "object",
-            "properties": {
-                "created": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "snapshot_id": {
-                    "type": "string"
-                },
-                "version": {
-                    "type": "string"
-                }
-            }
-        },
-        "platform.FrozenChannel": {
+        "meta.FrozenChannel": {
             "type": "object",
             "properties": {
                 "channel_id": {
@@ -5640,85 +5631,7 @@ const docTemplate = `{
                 }
             }
         },
-        "platform.LeakageReport": {
-            "type": "object",
-            "properties": {
-                "assignment_changed": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "clear": {
-                    "type": "boolean"
-                },
-                "overlap": {
-                    "type": "array",
-                    "items": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    }
-                },
-                "unresolved": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "platform.Merge": {
-            "type": "object",
-            "properties": {
-                "created": {
-                    "type": "string"
-                },
-                "merge_id": {
-                    "type": "string"
-                },
-                "operator": {
-                    "type": "string"
-                },
-                "other_id": {
-                    "type": "string"
-                },
-                "person_id": {
-                    "type": "string"
-                },
-                "reason": {
-                    "type": "string"
-                },
-                "undone": {
-                    "type": "string"
-                },
-                "undone_by": {
-                    "type": "string"
-                }
-            }
-        },
-        "platform.PersonLink": {
-            "type": "object",
-            "properties": {
-                "candidates": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "person_id": {
-                    "type": "string"
-                },
-                "state": {
-                    "type": "string"
-                },
-                "study_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "platform.Selection": {
+        "meta.Selection": {
             "type": "object",
             "properties": {
                 "revision": {
@@ -5775,6 +5688,82 @@ const docTemplate = `{
                 }
             }
         },
+        "storage.AnnotationLayer": {
+            "type": "object",
+            "properties": {
+                "epoch_us": {
+                    "type": "integer"
+                },
+                "exclusive": {
+                    "type": "boolean"
+                },
+                "labels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.LabelDefinition"
+                    }
+                },
+                "layer_id": {
+                    "type": "string"
+                },
+                "modes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                }
+            }
+        },
+        "storage.DatasetRequest": {
+            "type": "object",
+            "properties": {
+                "members": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/meta.Selection"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "seed": {
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "string"
+                },
+                "weights": {
+                    "description": "Optional provenance supplied by Studio. The server never assigns members.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "storage.DatasetSummary": {
+            "type": "object",
+            "properties": {
+                "created": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "snapshot_id": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
         "storage.IntegrityCheckResult": {
             "type": "object",
             "properties": {
@@ -5828,6 +5817,55 @@ const docTemplate = `{
                 },
                 "verified_checksum_blocks": {
                     "type": "integer"
+                }
+            }
+        },
+        "storage.LeakageReport": {
+            "type": "object",
+            "properties": {
+                "assignment_changed": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "clear": {
+                    "type": "boolean"
+                },
+                "overlap": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "unresolved": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "storage.PersonLink": {
+            "type": "object",
+            "properties": {
+                "candidates": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "person_id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "study_id": {
+                    "type": "string"
                 }
             }
         }

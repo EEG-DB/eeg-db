@@ -56,6 +56,7 @@ func (l *Lease) Release() {
 
 // Server separates the persistent database catalog from the runtime handle registry.
 type Server struct {
+	deploymentMu sync.RWMutex
 	ownedCatalog *db.Catalog
 	rootDir      string
 	template     db.Options
@@ -149,6 +150,8 @@ func OpenWithOptions(opts db.Options, serverOpts ServerOptions) (*Server, error)
 }
 
 func (s *Server) CreateDatabase(name string) error {
+	s.deploymentMu.RLock()
+	defer s.deploymentMu.RUnlock()
 	name = strings.TrimSpace(name)
 	if !validDatabaseName(name) {
 		return ErrInvalidDatabaseName
@@ -202,6 +205,8 @@ func (s *Server) ListDatabases() ([]string, error) {
 
 // DeleteDatabase refuses deletion while a request/session lease is active.
 func (s *Server) DeleteDatabase(name string) error {
+	s.deploymentMu.RLock()
+	defer s.deploymentMu.RUnlock()
 	name = strings.TrimSpace(name)
 	if !validDatabaseName(name) {
 		return ErrInvalidDatabaseName
@@ -485,4 +490,24 @@ func ValidateDatabaseName(name string) error {
 		return ErrInvalidDatabaseName
 	}
 	return nil
+}
+
+// Backup pins database membership and leases until Storage finishes the group.
+func (s *Server) Backup(ctx context.Context, dest string) error {
+	s.deploymentMu.Lock()
+	defer s.deploymentMu.Unlock()
+	names, err := s.ListDatabases()
+	if err != nil {
+		return err
+	}
+	databases := map[string]*db.Database{}
+	for _, name := range names {
+		l, err := s.AcquireDatabase(name)
+		if err != nil {
+			return err
+		}
+		defer l.Release()
+		databases[name] = l.Database
+	}
+	return db.BackupDeployment(ctx, s.template.Catalog, databases, dest)
 }

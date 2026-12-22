@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	db "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
+	db "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -237,4 +237,45 @@ func TestAcquireRejectedAfterCloseStarts(t *testing.T) {
 	require.True(t, errors.Is(err, ErrServerClosed))
 	lease.Release()
 	require.NoError(t, srv.Close())
+}
+
+func TestDeploymentRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	s, err := Open(db.Options{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	defer s.Close()
+	require.NoError(t, s.CreateDatabase("lab"))
+	ids := map[string]db.DatabaseIdentity{}
+	var person string
+	for _, name := range []string{"default", "lab"} {
+		l, err := s.AcquireDatabase(name)
+		require.NoError(t, err)
+		d := l.Database
+		ids[name] = d.Identity()
+		require.NoError(t, d.CreateStudy(ctx, &db.Study{StudyID: "one"}))
+		link, err := d.People().LinkStudy(ctx, "one", "test", db.Identifier{Issuer: "site", Value: "1"})
+		require.NoError(t, err)
+		person = link.PersonID
+		l.Release()
+	}
+	backup, dest := t.TempDir(), t.TempDir()
+	require.NoError(t, s.Backup(ctx, backup))
+	require.NoDirExists(t, filepath.Join(backup, "accounts"))
+	require.NoError(t, db.RestoreDeployment(ctx, backup, dest))
+	r, err := Open(db.Options{DataDir: dest})
+	require.NoError(t, err)
+	defer r.Close()
+	for name, id := range ids {
+		l, err := r.AcquireDatabase(name)
+		require.NoError(t, err)
+		defer l.Release()
+		require.Equal(t, id, l.Database.Identity())
+		got, err := l.Database.People().LookupPerson(ctx, "one")
+		require.NoError(t, err)
+		require.Equal(t, person, got.PersonID)
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(backup, "catalog", "catalog.db"), []byte("corrupt"), 0600))
+	empty := t.TempDir()
+	require.ErrorContains(t, db.RestoreDeployment(ctx, backup, empty), "catalog/catalog.db")
+	require.NoDirExists(t, filepath.Join(empty, "databases"))
 }

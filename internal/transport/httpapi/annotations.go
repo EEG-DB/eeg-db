@@ -80,13 +80,14 @@ func annotationBody(r *http.Request, dest any) error {
 
 func createAnnotationSet(a domain.Reviews, r *http.Request) (any, error) {
 	var body struct {
-		Name   string              `json:"name"`
-		Labels []domain.Annotation `json:"labels"`
+		Layer  *domain.AnnotationLayer `json:"layer,omitempty"`
+		Name   string                  `json:"name"`
+		Labels []domain.Annotation     `json:"labels"`
 	}
 	if err := annotationBody(r, &body); err != nil {
 		return nil, err
 	}
-	return a.Create(r.Context(), body.Name, body.Labels)
+	return a.CreateInLayer(r.Context(), body.Name, body.Labels, body.Layer)
 }
 
 func annotationHistory(a domain.Reviews, r *http.Request) (any, error) {

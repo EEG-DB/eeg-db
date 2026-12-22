@@ -84,7 +84,7 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	call("admin", "GET", "default/persons/"+people[0]+"/studies", "", 200)
 	admin("datasets", `{"name":"set","version":"1","members":[{"split":"train","study_id":"a"},{"split":"train","study_id":"duplicate"}]}`, 409)
 	var revision storage.AnnotationVersion
-	raw := admin("studies/a/annotation-sets", `{"name":"marks","labels":[{"label":"ok","start_us":0,"end_us":100}]}`, 201)
+	raw := admin("studies/a/annotation-sets", `{"name":"marks","layer":{"layer_id":"art","name":"Artifacts","scope":"global","modes":["interval"],"labels":[{"id":"ok","name":"ok"}]},"labels":[{"label":"ok","definition_id":"ok","time_kind":"interval","start_us":0,"end_us":100}]}`, 201)
 	require.NoError(t, json.Unmarshal([]byte(raw), &revision))
 	body := fmt.Sprintf(`{"name":"set","version":"1","weights":[1,0,1],"members":[{"split":"train","study_id":"a","set_id":"%s","revision":1},{"split":"train","study_id":"b"},{"split":"test","study_id":"c"}]}`, revision.SetID)
 	admin("datasets", strings.Replace(body, `"split":"train","study_id":"b"`, `"split":"test","study_id":"b"`, 1), 409)
@@ -98,6 +98,8 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	var frozen storage.Dataset
 	require.NoError(t, json.Unmarshal([]byte(raw), &frozen))
 	require.Len(t, frozen.Members, 3)
+	require.NotNil(t, frozen.Members[0].Layer)
+	require.Equal(t, "art", frozen.Members[0].Layer.ID)
 	require.Equal(t, frozen.Members[0].Split, frozen.Members[1].Split)
 	require.NotEqual(t, frozen.Members[0].Split, frozen.Members[2].Split)
 	require.Contains(t, string(frozen.Members[0].Labels), "ok")

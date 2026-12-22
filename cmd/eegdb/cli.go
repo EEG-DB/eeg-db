@@ -9,14 +9,16 @@ import (
 type commandKind string
 
 const (
-	commandHelp     commandKind = "help"
-	commandServe    commandKind = "serve"
-	commandQuery    commandKind = "query"
-	commandCheck    commandKind = "check"
-	commandBackup   commandKind = "backup"
-	commandRestore  commandKind = "restore"
-	commandUser     commandKind = "user"
-	commandDatabase commandKind = "database"
+	commandHelp       commandKind = "help"
+	commandServe      commandKind = "serve"
+	commandQuery      commandKind = "query"
+	commandCheck      commandKind = "check"
+	commandBackupAll  commandKind = "backup-all"
+	commandRestoreAll commandKind = "restore-all"
+	commandBackup     commandKind = "backup"
+	commandRestore    commandKind = "restore"
+	commandUser       commandKind = "user"
+	commandDatabase   commandKind = "database"
 )
 
 const defaultDatabase = "default"
@@ -108,6 +110,12 @@ func parseCLI(args []string, getenv func(string) string) (cliCommand, error) {
 	case "check":
 		cmd.kind = commandCheck
 		err = requireNoArgs("check", args[1:])
+	case "backup-all", "restore-all":
+		if databaseSpecified {
+			return cliCommand{}, fmt.Errorf("--database is not valid for %s", args[0])
+		}
+		cmd.kind = commandKind(args[0])
+		cmd.path, err = requireOneArg(args[0], "directory", args[1:])
 	case "backup":
 		cmd.kind = commandBackup
 		cmd.path, err = requireOneArg("backup", "destination", args[1:])
@@ -333,6 +341,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  eegdb [--config FILE] [serve]")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] query --study ID --channel LABEL")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] check")
+	fmt.Fprintln(w, "  eegdb [--config FILE] backup-all DEST")
+	fmt.Fprintln(w, "  eegdb [--config FILE] restore-all SOURCE")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] backup DEST")
 	fmt.Fprintln(w, "  eegdb [--config FILE] [--database NAME] restore SOURCE")
 	fmt.Fprintln(w, "  eegdb [--config FILE] user reset-password USERNAME [--password-stdin] (offline)")

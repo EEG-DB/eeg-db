@@ -62,6 +62,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	if cmd.kind == commandRestoreAll {
+		if err := db.RestoreDeployment(ctx, cmd.path, cfg.Storage.DataDir); err != nil {
+			fmt.Fprintln(os.Stderr, "restore-all:", err)
+			os.Exit(1)
+		}
+		fmt.Println("Restored databases and catalog. Restore accounts and TLS separately.")
+		return
+	}
 	bootstrap.ApplyLogging(cfg)
 
 	logFiles, err := logging.NewManager(logging.Config{
@@ -160,6 +168,12 @@ func main() {
 		if !ok {
 			exit(2)
 		}
+	case commandBackupAll:
+		if err := withCommandServer(cfg, logFiles, func(s *server.Server) error { return s.Backup(ctx, cmd.path) }); err != nil {
+			log.Error("backup-all failed", "err", err)
+			exit(1)
+		}
+		fmt.Println("Backed up databases and catalog. Back up accounts and TLS separately.")
 	case commandBackup:
 		var manifest *db.BackupManifest
 		err := withCommandDatabase(cfg, logFiles, cmd.databaseName, func(database *db.Database) error {

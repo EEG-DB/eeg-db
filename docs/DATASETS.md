@@ -36,7 +36,7 @@
 
 ## 存储和恢复
 
-首次冻结需要在 `platform/signals` 写入一份无损压缩副本并回读校验。相同库内相同信号的后续版本复用副本。发布后修改或删除原 Study 不会修改快照。未发布的中间数据不对外可见。预留额外空间，制定独立的归档保留策略。API 不提供版本删除。停机备份时连同 `platform/platform.db`、`platform/signals`、各库的 `platform.id` 和服务端其余目录一起备份。
+首次冻结需要在 `snapshots/` 写入一份无损压缩副本并回读校验。相同库内相同信号的后续版本复用副本。发布后修改或删除原 Study 不会修改快照。未发布的中间数据不对外可见。预留额外空间，制定独立的归档保留策略。API 不提供版本删除。用 `backup-all` 保存各库和共享登记，账户、配置和 TLS 另存。
 
 ## English
 
@@ -46,4 +46,4 @@ Every member must specify `train`, `validation` or `test`. Studio’s Python `Se
 
 Invalid fields return 400. Unavailable published labels return 404. Unresolved people, cross-split identity, duplicate files or signals, empty studies, conflicting versions and concurrent source changes can produce 409. The synchronous request is limited to 1 MiB, HTTP timeouts and `query.max_read_samples` across members. Only one freeze runs per process (503 when busy). After a timeout list versions before retrying.
 
-A snapshot contains channel definitions, end indices, signal fingerprints, splits, pseudonyms and selected labels. It excludes source files, registry identifiers, events and quality records. Verified lossless signal copies in `platform/signals` can be reused within a database. Live edits and deletion leave the snapshot intact. Use `snapshot_id` for batch reads. Check `clear`, `unresolved`, `overlap` and `assignment_changed` before reuse. Resolve discrepancies and freeze a distinct version when necessary. Budget space for retention. Back up the stopped service, including the platform database, signals and per-database `platform.id` files.
+A snapshot contains channel definitions, end indices, signal fingerprints, splits, pseudonyms and selected labels. It excludes source files, registry identifiers, events and quality records. Verified lossless signal copies in `snapshots/` can be reused within a database. Live edits and deletion leave the snapshot intact. Use `snapshot_id` for batch reads. Check `clear`, `unresolved`, `overlap` and `assignment_changed` before reuse. Resolve discrepancies and freeze a distinct version when necessary. Budget space for retention. Use `backup-all` for databases and Catalog. Keep accounts, TLS and configuration separately.
