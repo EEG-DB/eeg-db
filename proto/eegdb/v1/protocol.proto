@@ -494,6 +494,36 @@ message PersonResponse {
   repeated string study_ids = 7;
 }
 
+message LabelDefinition {
+  string id = 1;
+  string name = 2;
+  string color = 3;
+  string key = 4;
+}
+
+message AnnotationLayer {
+  string layer_id = 1;
+  string name = 2;
+  string scope = 3;
+  repeated string modes = 4;
+  int64 epoch_us = 5;
+  bool exclusive = 6;
+  repeated LabelDefinition labels = 7;
+}
+
+message SignalWeight {
+  uint32 channel_id = 1;
+  double weight = 2;
+}
+
+message Derivation {
+  string montage_id = 1;
+  int32 version = 2;
+  string id = 3;
+  string name = 4;
+  repeated SignalWeight inputs = 5;
+}
+
 message AnnotationLabel {
   string label_id = 1;
   string label = 2;
@@ -502,6 +532,10 @@ message AnnotationLabel {
   optional uint32 channel_id = 5;
   optional double confidence = 6;
   map<string, string> attributes = 7;
+  string definition_id = 8;
+  string time_kind = 9;
+  repeated uint32 channel_ids = 10;
+  repeated Derivation derivations = 11;
 }
 
 message AnnotationRequest {
@@ -529,6 +563,7 @@ message AnnotationRequest {
   string task_id = 8;
   repeated string annotators = 9;
   string note = 10;
+  AnnotationLayer layer = 11;
 }
 
 message AnnotationVersion {
@@ -539,6 +574,7 @@ message AnnotationVersion {
   string created_at = 5;
   string published_at = 6;
   repeated AnnotationLabel labels = 7;
+  AnnotationLayer layer = 8;
 }
 
 message Submission {

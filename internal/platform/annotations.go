@@ -26,13 +26,14 @@ type AnnotationStore struct {
 type Label = domain.Annotation
 
 type AnnotationVersion struct {
-	SetID       string          `json:"set_id"`
-	Revision    int64           `json:"revision"`
-	Name        string          `json:"name"`
-	Owner       string          `json:"owner"`
-	CreatedAt   string          `json:"created_at"`
-	PublishedAt string          `json:"published_at,omitempty"`
-	Labels      json.RawMessage `json:"labels,omitempty"`
+	Layer       *domain.AnnotationLayer `json:"layer,omitempty"`
+	SetID       string                  `json:"set_id"`
+	Revision    int64                   `json:"revision"`
+	Name        string                  `json:"name"`
+	Owner       string                  `json:"owner"`
+	CreatedAt   string                  `json:"created_at"`
+	PublishedAt string                  `json:"published_at,omitempty"`
+	Labels      json.RawMessage         `json:"labels,omitempty"`
 }
 
 func InitAnnotations(db *sql.DB) error {
@@ -80,7 +81,7 @@ func marshalLabels(labels []Label) (json.RawMessage, error) {
 }
 
 func version(r domain.AnnotationRevision, owner, published string) (AnnotationVersion, error) {
-	v := AnnotationVersion{SetID: r.SetID, Revision: r.Revision, Name: r.Name, CreatedAt: r.CreatedAt, Owner: owner, PublishedAt: published}
+	v := AnnotationVersion{Layer: r.Layer, SetID: r.SetID, Revision: r.Revision, Name: r.Name, CreatedAt: r.CreatedAt, Owner: owner, PublishedAt: published}
 	if r.Labels != nil {
 		raw, err := marshalLabels(r.Labels)
 		if err != nil {
@@ -98,7 +99,14 @@ func (a AnnotationStore) Create(ctx context.Context, name string, labels []Label
 // Storage commits first. Only a committed platform owner makes a set visible
 // remotely. A failed registration removes the newly allocated set.
 func (a AnnotationStore) create(ctx context.Context, name string, labels []Label, task string) (AnnotationVersion, error) {
-	r, err := a.Storage.CreateAnnotationSet(ctx, a.StudyID, domain.AnnotationSetInfo{Name: name}, labels)
+	return a.createSet(ctx, name, labels, task, nil)
+}
+
+func (a AnnotationStore) CreateInLayer(ctx context.Context, name string, labels []Label, layer *domain.AnnotationLayer) (AnnotationVersion, error) {
+	return a.createSet(ctx, name, labels, "", layer)
+}
+func (a AnnotationStore) createSet(ctx context.Context, name string, labels []Label, task string, layer *domain.AnnotationLayer) (AnnotationVersion, error) {
+	r, err := a.Storage.CreateAnnotationSet(ctx, a.StudyID, domain.AnnotationSetInfo{Name: name, Layer: layer}, labels)
 	if err != nil {
 		return AnnotationVersion{}, err
 	}

@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/EEG-DB/eeg-db/internal/application"
-	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/internal/platform"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
+	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	storage "github.com/EEG-DB/eegdb-storage"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -194,7 +194,23 @@ func (s *protobufSession) annotation(ctx context.Context, key string, q *pb.Anno
 	a := platform.AnnotationStore{Storage: s.services.AnnotationService, DB: s.research.PlatformDB, Database: key, StudyID: q.StudyId, Actor: s.username, Channels: meta.Channels}
 	labels := make([]platform.Label, len(q.Labels))
 	for i, l := range q.Labels {
-		labels[i] = platform.Label{ID: l.LabelId, Label: l.Label, StartUS: l.StartUs, EndUS: l.EndUs, Confidence: l.Confidence, Attributes: l.Attributes}
+		labels[i] = platform.Label{DefinitionID: l.DefinitionId, TimeKind: l.TimeKind, ID: l.LabelId, Label: l.Label, StartUS: l.StartUs, EndUS: l.EndUs, Confidence: l.Confidence, Attributes: l.Attributes}
+		for _, c := range l.ChannelIds {
+			if c > 65535 {
+				return storage.InvalidArgument("channel id out of range")
+			}
+			labels[i].ChannelIDs = append(labels[i].ChannelIDs, uint16(c))
+		}
+		for _, d := range l.Derivations {
+			ref := storage.Derivation{MontageID: d.MontageId, ID: d.Id, Name: d.Name, Version: d.Version}
+			for _, w := range d.Inputs {
+				if w.ChannelId > 65535 {
+					return storage.InvalidArgument("channel id out of range")
+				}
+				ref.Inputs = append(ref.Inputs, storage.SignalWeight{ChannelID: uint16(w.ChannelId), Weight: w.Weight})
+			}
+			labels[i].Derivations = append(labels[i].Derivations, ref)
+		}
 		if l.ChannelId != nil {
 			if *l.ChannelId > 65535 {
 				return storage.InvalidArgument("channel id out of range")
@@ -207,7 +223,14 @@ func (s *protobufSession) annotation(ctx context.Context, key string, q *pb.Anno
 	field := "version"
 	switch q.Operation {
 	case pb.AnnotationRequest_CREATE:
-		result, err = a.Create(ctx, q.Name, labels)
+		var layer *storage.AnnotationLayer
+		if l := q.Layer; l != nil {
+			layer = &storage.AnnotationLayer{ID: l.LayerId, Name: l.Name, Scope: l.Scope, Modes: l.Modes, EpochUS: l.EpochUs, Exclusive: l.Exclusive}
+			for _, d := range l.Labels {
+				layer.Labels = append(layer.Labels, storage.LabelDefinition{ID: d.Id, Name: d.Name, Color: d.Color, Key: d.Key})
+			}
+		}
+		result, err = a.CreateInLayer(ctx, q.Name, labels, layer)
 	case pb.AnnotationRequest_HISTORY:
 		field = "versions"
 		result, err = a.History(ctx, q.SetId)

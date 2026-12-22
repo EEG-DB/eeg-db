@@ -353,7 +353,7 @@ func (x AnnotationRequest_Operation) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AnnotationRequest_Operation.Descriptor instead.
 func (AnnotationRequest_Operation) EnumDescriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{51, 0}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{55, 0}
 }
 
 type DatasetRequest_Operation int32
@@ -408,7 +408,7 @@ func (x DatasetRequest_Operation) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DatasetRequest_Operation.Descriptor instead.
 func (DatasetRequest_Operation) EnumDescriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{61, 0}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{65, 0}
 }
 
 type Envelope struct {
@@ -4827,6 +4827,294 @@ func (x *PersonResponse) GetStudyIds() []string {
 	return nil
 }
 
+type LabelDefinition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Color         string                 `protobuf:"bytes,3,opt,name=color,proto3" json:"color,omitempty"`
+	Key           string                 `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LabelDefinition) Reset() {
+	*x = LabelDefinition{}
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LabelDefinition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LabelDefinition) ProtoMessage() {}
+
+func (x *LabelDefinition) ProtoReflect() protoreflect.Message {
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LabelDefinition.ProtoReflect.Descriptor instead.
+func (*LabelDefinition) Descriptor() ([]byte, []int) {
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *LabelDefinition) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *LabelDefinition) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *LabelDefinition) GetColor() string {
+	if x != nil {
+		return x.Color
+	}
+	return ""
+}
+
+func (x *LabelDefinition) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+type AnnotationLayer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LayerId       string                 `protobuf:"bytes,1,opt,name=layer_id,json=layerId,proto3" json:"layer_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Scope         string                 `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
+	Modes         []string               `protobuf:"bytes,4,rep,name=modes,proto3" json:"modes,omitempty"`
+	EpochUs       int64                  `protobuf:"varint,5,opt,name=epoch_us,json=epochUs,proto3" json:"epoch_us,omitempty"`
+	Exclusive     bool                   `protobuf:"varint,6,opt,name=exclusive,proto3" json:"exclusive,omitempty"`
+	Labels        []*LabelDefinition     `protobuf:"bytes,7,rep,name=labels,proto3" json:"labels,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationLayer) Reset() {
+	*x = AnnotationLayer{}
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationLayer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationLayer) ProtoMessage() {}
+
+func (x *AnnotationLayer) ProtoReflect() protoreflect.Message {
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationLayer.ProtoReflect.Descriptor instead.
+func (*AnnotationLayer) Descriptor() ([]byte, []int) {
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *AnnotationLayer) GetLayerId() string {
+	if x != nil {
+		return x.LayerId
+	}
+	return ""
+}
+
+func (x *AnnotationLayer) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AnnotationLayer) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *AnnotationLayer) GetModes() []string {
+	if x != nil {
+		return x.Modes
+	}
+	return nil
+}
+
+func (x *AnnotationLayer) GetEpochUs() int64 {
+	if x != nil {
+		return x.EpochUs
+	}
+	return 0
+}
+
+func (x *AnnotationLayer) GetExclusive() bool {
+	if x != nil {
+		return x.Exclusive
+	}
+	return false
+}
+
+func (x *AnnotationLayer) GetLabels() []*LabelDefinition {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
+}
+
+type SignalWeight struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChannelId     uint32                 `protobuf:"varint,1,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	Weight        float64                `protobuf:"fixed64,2,opt,name=weight,proto3" json:"weight,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignalWeight) Reset() {
+	*x = SignalWeight{}
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignalWeight) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignalWeight) ProtoMessage() {}
+
+func (x *SignalWeight) ProtoReflect() protoreflect.Message {
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignalWeight.ProtoReflect.Descriptor instead.
+func (*SignalWeight) Descriptor() ([]byte, []int) {
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *SignalWeight) GetChannelId() uint32 {
+	if x != nil {
+		return x.ChannelId
+	}
+	return 0
+}
+
+func (x *SignalWeight) GetWeight() float64 {
+	if x != nil {
+		return x.Weight
+	}
+	return 0
+}
+
+type Derivation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MontageId     string                 `protobuf:"bytes,1,opt,name=montage_id,json=montageId,proto3" json:"montage_id,omitempty"`
+	Version       int32                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	Id            string                 `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Inputs        []*SignalWeight        `protobuf:"bytes,5,rep,name=inputs,proto3" json:"inputs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Derivation) Reset() {
+	*x = Derivation{}
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Derivation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Derivation) ProtoMessage() {}
+
+func (x *Derivation) ProtoReflect() protoreflect.Message {
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Derivation.ProtoReflect.Descriptor instead.
+func (*Derivation) Descriptor() ([]byte, []int) {
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *Derivation) GetMontageId() string {
+	if x != nil {
+		return x.MontageId
+	}
+	return ""
+}
+
+func (x *Derivation) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *Derivation) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Derivation) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Derivation) GetInputs() []*SignalWeight {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
 type AnnotationLabel struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	LabelId       string                 `protobuf:"bytes,1,opt,name=label_id,json=labelId,proto3" json:"label_id,omitempty"`
@@ -4836,13 +5124,17 @@ type AnnotationLabel struct {
 	ChannelId     *uint32                `protobuf:"varint,5,opt,name=channel_id,json=channelId,proto3,oneof" json:"channel_id,omitempty"`
 	Confidence    *float64               `protobuf:"fixed64,6,opt,name=confidence,proto3,oneof" json:"confidence,omitempty"`
 	Attributes    map[string]string      `protobuf:"bytes,7,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	DefinitionId  string                 `protobuf:"bytes,8,opt,name=definition_id,json=definitionId,proto3" json:"definition_id,omitempty"`
+	TimeKind      string                 `protobuf:"bytes,9,opt,name=time_kind,json=timeKind,proto3" json:"time_kind,omitempty"`
+	ChannelIds    []uint32               `protobuf:"varint,10,rep,packed,name=channel_ids,json=channelIds,proto3" json:"channel_ids,omitempty"`
+	Derivations   []*Derivation          `protobuf:"bytes,11,rep,name=derivations,proto3" json:"derivations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AnnotationLabel) Reset() {
 	*x = AnnotationLabel{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[50]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4854,7 +5146,7 @@ func (x *AnnotationLabel) String() string {
 func (*AnnotationLabel) ProtoMessage() {}
 
 func (x *AnnotationLabel) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[50]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4867,7 +5159,7 @@ func (x *AnnotationLabel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnnotationLabel.ProtoReflect.Descriptor instead.
 func (*AnnotationLabel) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{50}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *AnnotationLabel) GetLabelId() string {
@@ -4919,6 +5211,34 @@ func (x *AnnotationLabel) GetAttributes() map[string]string {
 	return nil
 }
 
+func (x *AnnotationLabel) GetDefinitionId() string {
+	if x != nil {
+		return x.DefinitionId
+	}
+	return ""
+}
+
+func (x *AnnotationLabel) GetTimeKind() string {
+	if x != nil {
+		return x.TimeKind
+	}
+	return ""
+}
+
+func (x *AnnotationLabel) GetChannelIds() []uint32 {
+	if x != nil {
+		return x.ChannelIds
+	}
+	return nil
+}
+
+func (x *AnnotationLabel) GetDerivations() []*Derivation {
+	if x != nil {
+		return x.Derivations
+	}
+	return nil
+}
+
 type AnnotationRequest struct {
 	state         protoimpl.MessageState      `protogen:"open.v1"`
 	Operation     AnnotationRequest_Operation `protobuf:"varint,1,opt,name=operation,proto3,enum=eegdb.v1.AnnotationRequest_Operation" json:"operation,omitempty"`
@@ -4931,13 +5251,14 @@ type AnnotationRequest struct {
 	TaskId        string                      `protobuf:"bytes,8,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
 	Annotators    []string                    `protobuf:"bytes,9,rep,name=annotators,proto3" json:"annotators,omitempty"`
 	Note          string                      `protobuf:"bytes,10,opt,name=note,proto3" json:"note,omitempty"`
+	Layer         *AnnotationLayer            `protobuf:"bytes,11,opt,name=layer,proto3" json:"layer,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AnnotationRequest) Reset() {
 	*x = AnnotationRequest{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[51]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4949,7 +5270,7 @@ func (x *AnnotationRequest) String() string {
 func (*AnnotationRequest) ProtoMessage() {}
 
 func (x *AnnotationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[51]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4962,7 +5283,7 @@ func (x *AnnotationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnnotationRequest.ProtoReflect.Descriptor instead.
 func (*AnnotationRequest) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{51}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *AnnotationRequest) GetOperation() AnnotationRequest_Operation {
@@ -5035,6 +5356,13 @@ func (x *AnnotationRequest) GetNote() string {
 	return ""
 }
 
+func (x *AnnotationRequest) GetLayer() *AnnotationLayer {
+	if x != nil {
+		return x.Layer
+	}
+	return nil
+}
+
 type AnnotationVersion struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SetId         string                 `protobuf:"bytes,1,opt,name=set_id,json=setId,proto3" json:"set_id,omitempty"`
@@ -5044,13 +5372,14 @@ type AnnotationVersion struct {
 	CreatedAt     string                 `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	PublishedAt   string                 `protobuf:"bytes,6,opt,name=published_at,json=publishedAt,proto3" json:"published_at,omitempty"`
 	Labels        []*AnnotationLabel     `protobuf:"bytes,7,rep,name=labels,proto3" json:"labels,omitempty"`
+	Layer         *AnnotationLayer       `protobuf:"bytes,8,opt,name=layer,proto3" json:"layer,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AnnotationVersion) Reset() {
 	*x = AnnotationVersion{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[52]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5062,7 +5391,7 @@ func (x *AnnotationVersion) String() string {
 func (*AnnotationVersion) ProtoMessage() {}
 
 func (x *AnnotationVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[52]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5075,7 +5404,7 @@ func (x *AnnotationVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnnotationVersion.ProtoReflect.Descriptor instead.
 func (*AnnotationVersion) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{52}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *AnnotationVersion) GetSetId() string {
@@ -5127,6 +5456,13 @@ func (x *AnnotationVersion) GetLabels() []*AnnotationLabel {
 	return nil
 }
 
+func (x *AnnotationVersion) GetLayer() *AnnotationLayer {
+	if x != nil {
+		return x.Layer
+	}
+	return nil
+}
+
 type Submission struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Annotator     string                 `protobuf:"bytes,1,opt,name=annotator,proto3" json:"annotator,omitempty"`
@@ -5138,7 +5474,7 @@ type Submission struct {
 
 func (x *Submission) Reset() {
 	*x = Submission{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[53]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5150,7 +5486,7 @@ func (x *Submission) String() string {
 func (*Submission) ProtoMessage() {}
 
 func (x *Submission) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[53]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5163,7 +5499,7 @@ func (x *Submission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Submission.ProtoReflect.Descriptor instead.
 func (*Submission) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{53}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *Submission) GetAnnotator() string {
@@ -5206,7 +5542,7 @@ type ReviewTask struct {
 
 func (x *ReviewTask) Reset() {
 	*x = ReviewTask{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[54]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5218,7 +5554,7 @@ func (x *ReviewTask) String() string {
 func (*ReviewTask) ProtoMessage() {}
 
 func (x *ReviewTask) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[54]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5231,7 +5567,7 @@ func (x *ReviewTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewTask.ProtoReflect.Descriptor instead.
 func (*ReviewTask) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{54}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ReviewTask) GetTaskId() string {
@@ -5324,7 +5660,7 @@ type AnnotationResponse struct {
 
 func (x *AnnotationResponse) Reset() {
 	*x = AnnotationResponse{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[55]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5336,7 +5672,7 @@ func (x *AnnotationResponse) String() string {
 func (*AnnotationResponse) ProtoMessage() {}
 
 func (x *AnnotationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[55]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5349,7 +5685,7 @@ func (x *AnnotationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnnotationResponse.ProtoReflect.Descriptor instead.
 func (*AnnotationResponse) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{55}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *AnnotationResponse) GetVersion() *AnnotationVersion {
@@ -5397,7 +5733,7 @@ type DuplicatesRequest struct {
 
 func (x *DuplicatesRequest) Reset() {
 	*x = DuplicatesRequest{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[56]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5409,7 +5745,7 @@ func (x *DuplicatesRequest) String() string {
 func (*DuplicatesRequest) ProtoMessage() {}
 
 func (x *DuplicatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[56]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5422,7 +5758,7 @@ func (x *DuplicatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DuplicatesRequest.ProtoReflect.Descriptor instead.
 func (*DuplicatesRequest) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{56}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *DuplicatesRequest) GetStudyIds() []string {
@@ -5451,7 +5787,7 @@ type Fingerprint struct {
 
 func (x *Fingerprint) Reset() {
 	*x = Fingerprint{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[57]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5463,7 +5799,7 @@ func (x *Fingerprint) String() string {
 func (*Fingerprint) ProtoMessage() {}
 
 func (x *Fingerprint) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[57]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5476,7 +5812,7 @@ func (x *Fingerprint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Fingerprint.ProtoReflect.Descriptor instead.
 func (*Fingerprint) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{57}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *Fingerprint) GetStudyId() string {
@@ -5517,7 +5853,7 @@ type DuplicateGroup struct {
 
 func (x *DuplicateGroup) Reset() {
 	*x = DuplicateGroup{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[58]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5529,7 +5865,7 @@ func (x *DuplicateGroup) String() string {
 func (*DuplicateGroup) ProtoMessage() {}
 
 func (x *DuplicateGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[58]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5542,7 +5878,7 @@ func (x *DuplicateGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DuplicateGroup.ProtoReflect.Descriptor instead.
 func (*DuplicateGroup) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{58}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *DuplicateGroup) GetSha256() string {
@@ -5572,7 +5908,7 @@ type DuplicatesResponse struct {
 
 func (x *DuplicatesResponse) Reset() {
 	*x = DuplicatesResponse{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[59]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5584,7 +5920,7 @@ func (x *DuplicatesResponse) String() string {
 func (*DuplicatesResponse) ProtoMessage() {}
 
 func (x *DuplicatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[59]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5597,7 +5933,7 @@ func (x *DuplicatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DuplicatesResponse.ProtoReflect.Descriptor instead.
 func (*DuplicatesResponse) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{59}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *DuplicatesResponse) GetFingerprintVersion() string {
@@ -5646,7 +5982,7 @@ type DatasetSelection struct {
 
 func (x *DatasetSelection) Reset() {
 	*x = DatasetSelection{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[60]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5658,7 +5994,7 @@ func (x *DatasetSelection) String() string {
 func (*DatasetSelection) ProtoMessage() {}
 
 func (x *DatasetSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[60]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5671,7 +6007,7 @@ func (x *DatasetSelection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatasetSelection.ProtoReflect.Descriptor instead.
 func (*DatasetSelection) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{60}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *DatasetSelection) GetStudyId() string {
@@ -5710,7 +6046,7 @@ type DatasetRequest struct {
 
 func (x *DatasetRequest) Reset() {
 	*x = DatasetRequest{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[61]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5722,7 +6058,7 @@ func (x *DatasetRequest) String() string {
 func (*DatasetRequest) ProtoMessage() {}
 
 func (x *DatasetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[61]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5735,7 +6071,7 @@ func (x *DatasetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatasetRequest.ProtoReflect.Descriptor instead.
 func (*DatasetRequest) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{61}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *DatasetRequest) GetOperation() DatasetRequest_Operation {
@@ -5797,7 +6133,7 @@ type FrozenChannel struct {
 
 func (x *FrozenChannel) Reset() {
 	*x = FrozenChannel{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[62]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5809,7 +6145,7 @@ func (x *FrozenChannel) String() string {
 func (*FrozenChannel) ProtoMessage() {}
 
 func (x *FrozenChannel) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[62]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5822,7 +6158,7 @@ func (x *FrozenChannel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FrozenChannel.ProtoReflect.Descriptor instead.
 func (*FrozenChannel) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{62}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *FrozenChannel) GetChannel() *ChannelDefinition {
@@ -5856,7 +6192,7 @@ type DatasetMember struct {
 
 func (x *DatasetMember) Reset() {
 	*x = DatasetMember{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[63]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5868,7 +6204,7 @@ func (x *DatasetMember) String() string {
 func (*DatasetMember) ProtoMessage() {}
 
 func (x *DatasetMember) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[63]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5881,7 +6217,7 @@ func (x *DatasetMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatasetMember.ProtoReflect.Descriptor instead.
 func (*DatasetMember) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{63}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *DatasetMember) GetStudyId() string {
@@ -5963,7 +6299,7 @@ type Dataset struct {
 
 func (x *Dataset) Reset() {
 	*x = Dataset{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[64]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5975,7 +6311,7 @@ func (x *Dataset) String() string {
 func (*Dataset) ProtoMessage() {}
 
 func (x *Dataset) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[64]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5988,7 +6324,7 @@ func (x *Dataset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Dataset.ProtoReflect.Descriptor instead.
 func (*Dataset) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{64}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *Dataset) GetSnapshotId() string {
@@ -6056,7 +6392,7 @@ type StudyGroup struct {
 
 func (x *StudyGroup) Reset() {
 	*x = StudyGroup{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[65]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6068,7 +6404,7 @@ func (x *StudyGroup) String() string {
 func (*StudyGroup) ProtoMessage() {}
 
 func (x *StudyGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[65]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6081,7 +6417,7 @@ func (x *StudyGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StudyGroup.ProtoReflect.Descriptor instead.
 func (*StudyGroup) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{65}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *StudyGroup) GetStudyIds() []string {
@@ -6103,7 +6439,7 @@ type LeakageReport struct {
 
 func (x *LeakageReport) Reset() {
 	*x = LeakageReport{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[66]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6115,7 +6451,7 @@ func (x *LeakageReport) String() string {
 func (*LeakageReport) ProtoMessage() {}
 
 func (x *LeakageReport) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[66]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6128,7 +6464,7 @@ func (x *LeakageReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeakageReport.ProtoReflect.Descriptor instead.
 func (*LeakageReport) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{66}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *LeakageReport) GetClear() bool {
@@ -6170,7 +6506,7 @@ type DatasetResponse struct {
 
 func (x *DatasetResponse) Reset() {
 	*x = DatasetResponse{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[67]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6182,7 +6518,7 @@ func (x *DatasetResponse) String() string {
 func (*DatasetResponse) ProtoMessage() {}
 
 func (x *DatasetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[67]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6195,7 +6531,7 @@ func (x *DatasetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatasetResponse.ProtoReflect.Descriptor instead.
 func (*DatasetResponse) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{67}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *DatasetResponse) GetDataset() *Dataset {
@@ -6235,7 +6571,7 @@ type SignalWindow struct {
 
 func (x *SignalWindow) Reset() {
 	*x = SignalWindow{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[68]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6247,7 +6583,7 @@ func (x *SignalWindow) String() string {
 func (*SignalWindow) ProtoMessage() {}
 
 func (x *SignalWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[68]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6260,7 +6596,7 @@ func (x *SignalWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignalWindow.ProtoReflect.Descriptor instead.
 func (*SignalWindow) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{68}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *SignalWindow) GetStudyId() string {
@@ -6329,7 +6665,7 @@ type WindowsRequest struct {
 
 func (x *WindowsRequest) Reset() {
 	*x = WindowsRequest{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[69]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6341,7 +6677,7 @@ func (x *WindowsRequest) String() string {
 func (*WindowsRequest) ProtoMessage() {}
 
 func (x *WindowsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[69]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6354,7 +6690,7 @@ func (x *WindowsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WindowsRequest.ProtoReflect.Descriptor instead.
 func (*WindowsRequest) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{69}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *WindowsRequest) GetSnapshotId() string {
@@ -6386,7 +6722,7 @@ type WindowResult struct {
 
 func (x *WindowResult) Reset() {
 	*x = WindowResult{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[70]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6398,7 +6734,7 @@ func (x *WindowResult) String() string {
 func (*WindowResult) ProtoMessage() {}
 
 func (x *WindowResult) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[70]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6411,7 +6747,7 @@ func (x *WindowResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WindowResult.ProtoReflect.Descriptor instead.
 func (*WindowResult) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{70}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *WindowResult) GetStudyId() string {
@@ -6473,7 +6809,7 @@ type WindowsResponse struct {
 
 func (x *WindowsResponse) Reset() {
 	*x = WindowsResponse{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[71]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6485,7 +6821,7 @@ func (x *WindowsResponse) String() string {
 func (*WindowsResponse) ProtoMessage() {}
 
 func (x *WindowsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[71]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6498,7 +6834,7 @@ func (x *WindowsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WindowsResponse.ProtoReflect.Descriptor instead.
 func (*WindowsResponse) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{71}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *WindowsResponse) GetSnapshotId() string {
@@ -6525,7 +6861,7 @@ type Coordinate struct {
 
 func (x *Coordinate) Reset() {
 	*x = Coordinate{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[72]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6537,7 +6873,7 @@ func (x *Coordinate) String() string {
 func (*Coordinate) ProtoMessage() {}
 
 func (x *Coordinate) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[72]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6550,7 +6886,7 @@ func (x *Coordinate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Coordinate.ProtoReflect.Descriptor instead.
 func (*Coordinate) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{72}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *Coordinate) GetValue() float64 {
@@ -6573,7 +6909,7 @@ type AcquisitionSensor struct {
 
 func (x *AcquisitionSensor) Reset() {
 	*x = AcquisitionSensor{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[73]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6585,7 +6921,7 @@ func (x *AcquisitionSensor) String() string {
 func (*AcquisitionSensor) ProtoMessage() {}
 
 func (x *AcquisitionSensor) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[73]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6598,7 +6934,7 @@ func (x *AcquisitionSensor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcquisitionSensor.ProtoReflect.Descriptor instead.
 func (*AcquisitionSensor) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{73}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *AcquisitionSensor) GetChannelId() uint32 {
@@ -6645,7 +6981,7 @@ type TransformRow struct {
 
 func (x *TransformRow) Reset() {
 	*x = TransformRow{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[74]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6657,7 +6993,7 @@ func (x *TransformRow) String() string {
 func (*TransformRow) ProtoMessage() {}
 
 func (x *TransformRow) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[74]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6670,7 +7006,7 @@ func (x *TransformRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransformRow.ProtoReflect.Descriptor instead.
 func (*TransformRow) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{74}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *TransformRow) GetValues() []float64 {
@@ -6691,7 +7027,7 @@ type CoordinateTransform struct {
 
 func (x *CoordinateTransform) Reset() {
 	*x = CoordinateTransform{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[75]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6703,7 +7039,7 @@ func (x *CoordinateTransform) String() string {
 func (*CoordinateTransform) ProtoMessage() {}
 
 func (x *CoordinateTransform) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[75]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6716,7 +7052,7 @@ func (x *CoordinateTransform) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoordinateTransform.ProtoReflect.Descriptor instead.
 func (*CoordinateTransform) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{75}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *CoordinateTransform) GetFromFrame() int32 {
@@ -6752,7 +7088,7 @@ type DigitizationPoint struct {
 
 func (x *DigitizationPoint) Reset() {
 	*x = DigitizationPoint{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[76]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6764,7 +7100,7 @@ func (x *DigitizationPoint) String() string {
 func (*DigitizationPoint) ProtoMessage() {}
 
 func (x *DigitizationPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[76]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6777,7 +7113,7 @@ func (x *DigitizationPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DigitizationPoint.ProtoReflect.Descriptor instead.
 func (*DigitizationPoint) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{76}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *DigitizationPoint) GetKind() int32 {
@@ -6823,7 +7159,7 @@ type AcquisitionMetadata struct {
 
 func (x *AcquisitionMetadata) Reset() {
 	*x = AcquisitionMetadata{}
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[77]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6835,7 +7171,7 @@ func (x *AcquisitionMetadata) String() string {
 func (*AcquisitionMetadata) ProtoMessage() {}
 
 func (x *AcquisitionMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_eegdb_v1_protocol_proto_msgTypes[77]
+	mi := &file_eegdb_v1_protocol_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6848,7 +7184,7 @@ func (x *AcquisitionMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcquisitionMetadata.ProtoReflect.Descriptor instead.
 func (*AcquisitionMetadata) Descriptor() ([]byte, []int) {
-	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{77}
+	return file_eegdb_v1_protocol_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *AcquisitionMetadata) GetVersion() int32 {
@@ -7346,7 +7682,32 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"candidates\x12\x19\n" +
 	"\bmerge_id\x18\x05 \x01(\tR\amergeId\x12/\n" +
 	"\ahistory\x18\x06 \x03(\v2\x15.eegdb.v1.PersonMergeR\ahistory\x12\x1b\n" +
-	"\tstudy_ids\x18\a \x03(\tR\bstudyIds\"\x87\x03\n" +
+	"\tstudy_ids\x18\a \x03(\tR\bstudyIds\"]\n" +
+	"\x0fLabelDefinition\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05color\x18\x03 \x01(\tR\x05color\x12\x10\n" +
+	"\x03key\x18\x04 \x01(\tR\x03key\"\xd8\x01\n" +
+	"\x0fAnnotationLayer\x12\x19\n" +
+	"\blayer_id\x18\x01 \x01(\tR\alayerId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05scope\x18\x03 \x01(\tR\x05scope\x12\x14\n" +
+	"\x05modes\x18\x04 \x03(\tR\x05modes\x12\x19\n" +
+	"\bepoch_us\x18\x05 \x01(\x03R\aepochUs\x12\x1c\n" +
+	"\texclusive\x18\x06 \x01(\bR\texclusive\x121\n" +
+	"\x06labels\x18\a \x03(\v2\x19.eegdb.v1.LabelDefinitionR\x06labels\"E\n" +
+	"\fSignalWeight\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\x01 \x01(\rR\tchannelId\x12\x16\n" +
+	"\x06weight\x18\x02 \x01(\x01R\x06weight\"\x99\x01\n" +
+	"\n" +
+	"Derivation\x12\x1d\n" +
+	"\n" +
+	"montage_id\x18\x01 \x01(\tR\tmontageId\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12.\n" +
+	"\x06inputs\x18\x05 \x03(\v2\x16.eegdb.v1.SignalWeightR\x06inputs\"\xa2\x04\n" +
 	"\x0fAnnotationLabel\x12\x19\n" +
 	"\blabel_id\x18\x01 \x01(\tR\alabelId\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1e\n" +
@@ -7359,14 +7720,20 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"confidence\x88\x01\x01\x12I\n" +
 	"\n" +
 	"attributes\x18\a \x03(\v2).eegdb.v1.AnnotationLabel.AttributesEntryR\n" +
-	"attributes\x1a=\n" +
+	"attributes\x12#\n" +
+	"\rdefinition_id\x18\b \x01(\tR\fdefinitionId\x12\x1b\n" +
+	"\ttime_kind\x18\t \x01(\tR\btimeKind\x12\x1f\n" +
+	"\vchannel_ids\x18\n" +
+	" \x03(\rR\n" +
+	"channelIds\x126\n" +
+	"\vderivations\x18\v \x03(\v2\x14.eegdb.v1.DerivationR\vderivations\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\v\n" +
 	"\t_start_usB\t\n" +
 	"\a_end_usB\r\n" +
 	"\v_channel_idB\r\n" +
-	"\v_confidence\"\xa9\x04\n" +
+	"\v_confidence\"\xda\x04\n" +
 	"\x11AnnotationRequest\x12C\n" +
 	"\toperation\x18\x01 \x01(\x0e2%.eegdb.v1.AnnotationRequest.OperationR\toperation\x12\x19\n" +
 	"\bstudy_id\x18\x02 \x01(\tR\astudyId\x12\x15\n" +
@@ -7380,7 +7747,8 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"annotators\x18\t \x03(\tR\n" +
 	"annotators\x12\x12\n" +
 	"\x04note\x18\n" +
-	" \x01(\tR\x04note\"\xb5\x01\n" +
+	" \x01(\tR\x04note\x12/\n" +
+	"\x05layer\x18\v \x01(\v2\x19.eegdb.v1.AnnotationLayerR\x05layer\"\xb5\x01\n" +
 	"\tOperation\x12\x0f\n" +
 	"\vUNSPECIFIED\x10\x00\x12\n" +
 	"\n" +
@@ -7400,7 +7768,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x06REVIEW\x10\n" +
 	"\x12\x15\n" +
 	"\x11PUBLISH_CONSENSUS\x10\vB\v\n" +
-	"\t_revision\"\xe5\x01\n" +
+	"\t_revision\"\x96\x02\n" +
 	"\x11AnnotationVersion\x12\x15\n" +
 	"\x06set_id\x18\x01 \x01(\tR\x05setId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x12\n" +
@@ -7409,7 +7777,8 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x05 \x01(\tR\tcreatedAt\x12!\n" +
 	"\fpublished_at\x18\x06 \x01(\tR\vpublishedAt\x121\n" +
-	"\x06labels\x18\a \x03(\v2\x19.eegdb.v1.AnnotationLabelR\x06labels\"\x80\x01\n" +
+	"\x06labels\x18\a \x03(\v2\x19.eegdb.v1.AnnotationLabelR\x06labels\x12/\n" +
+	"\x05layer\x18\b \x01(\v2\x19.eegdb.v1.AnnotationLayerR\x05layer\"\x80\x01\n" +
 	"\n" +
 	"Submission\x12\x1c\n" +
 	"\tannotator\x18\x01 \x01(\tR\tannotator\x12!\n" +
@@ -7623,7 +7992,7 @@ func file_eegdb_v1_protocol_proto_rawDescGZIP() []byte {
 }
 
 var file_eegdb_v1_protocol_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_eegdb_v1_protocol_proto_msgTypes = make([]protoimpl.MessageInfo, 82)
+var file_eegdb_v1_protocol_proto_msgTypes = make([]protoimpl.MessageInfo, 86)
 var file_eegdb_v1_protocol_proto_goTypes = []any{
 	(DataType)(0),                       // 0: eegdb.v1.DataType
 	(BlockCodec)(0),                     // 1: eegdb.v1.BlockCodec
@@ -7681,38 +8050,42 @@ var file_eegdb_v1_protocol_proto_goTypes = []any{
 	(*PersonRequest)(nil),               // 53: eegdb.v1.PersonRequest
 	(*PersonMerge)(nil),                 // 54: eegdb.v1.PersonMerge
 	(*PersonResponse)(nil),              // 55: eegdb.v1.PersonResponse
-	(*AnnotationLabel)(nil),             // 56: eegdb.v1.AnnotationLabel
-	(*AnnotationRequest)(nil),           // 57: eegdb.v1.AnnotationRequest
-	(*AnnotationVersion)(nil),           // 58: eegdb.v1.AnnotationVersion
-	(*Submission)(nil),                  // 59: eegdb.v1.Submission
-	(*ReviewTask)(nil),                  // 60: eegdb.v1.ReviewTask
-	(*AnnotationResponse)(nil),          // 61: eegdb.v1.AnnotationResponse
-	(*DuplicatesRequest)(nil),           // 62: eegdb.v1.DuplicatesRequest
-	(*Fingerprint)(nil),                 // 63: eegdb.v1.Fingerprint
-	(*DuplicateGroup)(nil),              // 64: eegdb.v1.DuplicateGroup
-	(*DuplicatesResponse)(nil),          // 65: eegdb.v1.DuplicatesResponse
-	(*DatasetSelection)(nil),            // 66: eegdb.v1.DatasetSelection
-	(*DatasetRequest)(nil),              // 67: eegdb.v1.DatasetRequest
-	(*FrozenChannel)(nil),               // 68: eegdb.v1.FrozenChannel
-	(*DatasetMember)(nil),               // 69: eegdb.v1.DatasetMember
-	(*Dataset)(nil),                     // 70: eegdb.v1.Dataset
-	(*StudyGroup)(nil),                  // 71: eegdb.v1.StudyGroup
-	(*LeakageReport)(nil),               // 72: eegdb.v1.LeakageReport
-	(*DatasetResponse)(nil),             // 73: eegdb.v1.DatasetResponse
-	(*SignalWindow)(nil),                // 74: eegdb.v1.SignalWindow
-	(*WindowsRequest)(nil),              // 75: eegdb.v1.WindowsRequest
-	(*WindowResult)(nil),                // 76: eegdb.v1.WindowResult
-	(*WindowsResponse)(nil),             // 77: eegdb.v1.WindowsResponse
-	(*Coordinate)(nil),                  // 78: eegdb.v1.Coordinate
-	(*AcquisitionSensor)(nil),           // 79: eegdb.v1.AcquisitionSensor
-	(*TransformRow)(nil),                // 80: eegdb.v1.TransformRow
-	(*CoordinateTransform)(nil),         // 81: eegdb.v1.CoordinateTransform
-	(*DigitizationPoint)(nil),           // 82: eegdb.v1.DigitizationPoint
-	(*AcquisitionMetadata)(nil),         // 83: eegdb.v1.AcquisitionMetadata
-	nil,                                 // 84: eegdb.v1.StudyAttributes.CustomEntry
-	nil,                                 // 85: eegdb.v1.SearchStudiesRequest.AttributesEntry
-	nil,                                 // 86: eegdb.v1.Event.AttributesEntry
-	nil,                                 // 87: eegdb.v1.AnnotationLabel.AttributesEntry
+	(*LabelDefinition)(nil),             // 56: eegdb.v1.LabelDefinition
+	(*AnnotationLayer)(nil),             // 57: eegdb.v1.AnnotationLayer
+	(*SignalWeight)(nil),                // 58: eegdb.v1.SignalWeight
+	(*Derivation)(nil),                  // 59: eegdb.v1.Derivation
+	(*AnnotationLabel)(nil),             // 60: eegdb.v1.AnnotationLabel
+	(*AnnotationRequest)(nil),           // 61: eegdb.v1.AnnotationRequest
+	(*AnnotationVersion)(nil),           // 62: eegdb.v1.AnnotationVersion
+	(*Submission)(nil),                  // 63: eegdb.v1.Submission
+	(*ReviewTask)(nil),                  // 64: eegdb.v1.ReviewTask
+	(*AnnotationResponse)(nil),          // 65: eegdb.v1.AnnotationResponse
+	(*DuplicatesRequest)(nil),           // 66: eegdb.v1.DuplicatesRequest
+	(*Fingerprint)(nil),                 // 67: eegdb.v1.Fingerprint
+	(*DuplicateGroup)(nil),              // 68: eegdb.v1.DuplicateGroup
+	(*DuplicatesResponse)(nil),          // 69: eegdb.v1.DuplicatesResponse
+	(*DatasetSelection)(nil),            // 70: eegdb.v1.DatasetSelection
+	(*DatasetRequest)(nil),              // 71: eegdb.v1.DatasetRequest
+	(*FrozenChannel)(nil),               // 72: eegdb.v1.FrozenChannel
+	(*DatasetMember)(nil),               // 73: eegdb.v1.DatasetMember
+	(*Dataset)(nil),                     // 74: eegdb.v1.Dataset
+	(*StudyGroup)(nil),                  // 75: eegdb.v1.StudyGroup
+	(*LeakageReport)(nil),               // 76: eegdb.v1.LeakageReport
+	(*DatasetResponse)(nil),             // 77: eegdb.v1.DatasetResponse
+	(*SignalWindow)(nil),                // 78: eegdb.v1.SignalWindow
+	(*WindowsRequest)(nil),              // 79: eegdb.v1.WindowsRequest
+	(*WindowResult)(nil),                // 80: eegdb.v1.WindowResult
+	(*WindowsResponse)(nil),             // 81: eegdb.v1.WindowsResponse
+	(*Coordinate)(nil),                  // 82: eegdb.v1.Coordinate
+	(*AcquisitionSensor)(nil),           // 83: eegdb.v1.AcquisitionSensor
+	(*TransformRow)(nil),                // 84: eegdb.v1.TransformRow
+	(*CoordinateTransform)(nil),         // 85: eegdb.v1.CoordinateTransform
+	(*DigitizationPoint)(nil),           // 86: eegdb.v1.DigitizationPoint
+	(*AcquisitionMetadata)(nil),         // 87: eegdb.v1.AcquisitionMetadata
+	nil,                                 // 88: eegdb.v1.StudyAttributes.CustomEntry
+	nil,                                 // 89: eegdb.v1.SearchStudiesRequest.AttributesEntry
+	nil,                                 // 90: eegdb.v1.Event.AttributesEntry
+	nil,                                 // 91: eegdb.v1.AnnotationLabel.AttributesEntry
 }
 var file_eegdb_v1_protocol_proto_depIdxs = []int32{
 	7,   // 0: eegdb.v1.Envelope.handshake_request:type_name -> eegdb.v1.HandshakeRequest
@@ -7754,30 +8127,30 @@ var file_eegdb_v1_protocol_proto_depIdxs = []int32{
 	51,  // 36: eegdb.v1.Envelope.stats_response:type_name -> eegdb.v1.StatsResponse
 	53,  // 37: eegdb.v1.Envelope.person_request:type_name -> eegdb.v1.PersonRequest
 	55,  // 38: eegdb.v1.Envelope.person_response:type_name -> eegdb.v1.PersonResponse
-	57,  // 39: eegdb.v1.Envelope.annotation_request:type_name -> eegdb.v1.AnnotationRequest
-	61,  // 40: eegdb.v1.Envelope.annotation_response:type_name -> eegdb.v1.AnnotationResponse
-	67,  // 41: eegdb.v1.Envelope.dataset_request:type_name -> eegdb.v1.DatasetRequest
-	73,  // 42: eegdb.v1.Envelope.dataset_response:type_name -> eegdb.v1.DatasetResponse
-	62,  // 43: eegdb.v1.Envelope.duplicates_request:type_name -> eegdb.v1.DuplicatesRequest
-	65,  // 44: eegdb.v1.Envelope.duplicates_response:type_name -> eegdb.v1.DuplicatesResponse
-	75,  // 45: eegdb.v1.Envelope.windows_request:type_name -> eegdb.v1.WindowsRequest
-	77,  // 46: eegdb.v1.Envelope.windows_response:type_name -> eegdb.v1.WindowsResponse
+	61,  // 39: eegdb.v1.Envelope.annotation_request:type_name -> eegdb.v1.AnnotationRequest
+	65,  // 40: eegdb.v1.Envelope.annotation_response:type_name -> eegdb.v1.AnnotationResponse
+	71,  // 41: eegdb.v1.Envelope.dataset_request:type_name -> eegdb.v1.DatasetRequest
+	77,  // 42: eegdb.v1.Envelope.dataset_response:type_name -> eegdb.v1.DatasetResponse
+	66,  // 43: eegdb.v1.Envelope.duplicates_request:type_name -> eegdb.v1.DuplicatesRequest
+	69,  // 44: eegdb.v1.Envelope.duplicates_response:type_name -> eegdb.v1.DuplicatesResponse
+	79,  // 45: eegdb.v1.Envelope.windows_request:type_name -> eegdb.v1.WindowsRequest
+	81,  // 46: eegdb.v1.Envelope.windows_response:type_name -> eegdb.v1.WindowsResponse
 	52,  // 47: eegdb.v1.Envelope.error_response:type_name -> eegdb.v1.ErrorResponse
 	0,   // 48: eegdb.v1.ChannelDefinition.data_type:type_name -> eegdb.v1.DataType
 	14,  // 49: eegdb.v1.ChannelDefinition.spans:type_name -> eegdb.v1.SampleSpan
-	84,  // 50: eegdb.v1.StudyAttributes.custom:type_name -> eegdb.v1.StudyAttributes.CustomEntry
+	88,  // 50: eegdb.v1.StudyAttributes.custom:type_name -> eegdb.v1.StudyAttributes.CustomEntry
 	16,  // 51: eegdb.v1.Study.attributes:type_name -> eegdb.v1.StudyAttributes
 	15,  // 52: eegdb.v1.Study.channels:type_name -> eegdb.v1.ChannelDefinition
 	17,  // 53: eegdb.v1.Study.source_file:type_name -> eegdb.v1.SourceFileMetadata
-	83,  // 54: eegdb.v1.Study.acquisition_metadata:type_name -> eegdb.v1.AcquisitionMetadata
+	87,  // 54: eegdb.v1.Study.acquisition_metadata:type_name -> eegdb.v1.AcquisitionMetadata
 	16,  // 55: eegdb.v1.CreateStudyRequest.attributes:type_name -> eegdb.v1.StudyAttributes
 	15,  // 56: eegdb.v1.CreateStudyRequest.channels:type_name -> eegdb.v1.ChannelDefinition
 	17,  // 57: eegdb.v1.CreateStudyRequest.source_file:type_name -> eegdb.v1.SourceFileMetadata
-	83,  // 58: eegdb.v1.CreateStudyRequest.acquisition_metadata:type_name -> eegdb.v1.AcquisitionMetadata
+	87,  // 58: eegdb.v1.CreateStudyRequest.acquisition_metadata:type_name -> eegdb.v1.AcquisitionMetadata
 	18,  // 59: eegdb.v1.CreateStudyResponse.study:type_name -> eegdb.v1.Study
 	18,  // 60: eegdb.v1.ListStudiesResponse.studies:type_name -> eegdb.v1.Study
 	18,  // 61: eegdb.v1.GetStudyResponse.study:type_name -> eegdb.v1.Study
-	85,  // 62: eegdb.v1.SearchStudiesRequest.attributes:type_name -> eegdb.v1.SearchStudiesRequest.AttributesEntry
+	89,  // 62: eegdb.v1.SearchStudiesRequest.attributes:type_name -> eegdb.v1.SearchStudiesRequest.AttributesEntry
 	18,  // 63: eegdb.v1.SearchStudiesResponse.studies:type_name -> eegdb.v1.Study
 	16,  // 64: eegdb.v1.UpdateStudyRequest.attributes:type_name -> eegdb.v1.StudyAttributes
 	15,  // 65: eegdb.v1.UpdateStudyRequest.channels:type_name -> eegdb.v1.ChannelDefinition
@@ -7792,7 +8165,7 @@ var file_eegdb_v1_protocol_proto_depIdxs = []int32{
 	14,  // 74: eegdb.v1.ReadCompressedBatchResponse.spans:type_name -> eegdb.v1.SampleSpan
 	0,   // 75: eegdb.v1.QueryChannelResponse.data_type:type_name -> eegdb.v1.DataType
 	14,  // 76: eegdb.v1.QueryChannelResponse.spans:type_name -> eegdb.v1.SampleSpan
-	86,  // 77: eegdb.v1.Event.attributes:type_name -> eegdb.v1.Event.AttributesEntry
+	90,  // 77: eegdb.v1.Event.attributes:type_name -> eegdb.v1.Event.AttributesEntry
 	43,  // 78: eegdb.v1.WriteEventsRequest.events:type_name -> eegdb.v1.Event
 	44,  // 79: eegdb.v1.ReadEventsRequest.filter:type_name -> eegdb.v1.EventFilter
 	43,  // 80: eegdb.v1.ReadEventsResponse.events:type_name -> eegdb.v1.Event
@@ -7800,44 +8173,49 @@ var file_eegdb_v1_protocol_proto_depIdxs = []int32{
 	2,   // 82: eegdb.v1.ErrorResponse.code:type_name -> eegdb.v1.ErrorCode
 	3,   // 83: eegdb.v1.PersonRequest.operation:type_name -> eegdb.v1.PersonRequest.Operation
 	54,  // 84: eegdb.v1.PersonResponse.history:type_name -> eegdb.v1.PersonMerge
-	87,  // 85: eegdb.v1.AnnotationLabel.attributes:type_name -> eegdb.v1.AnnotationLabel.AttributesEntry
-	4,   // 86: eegdb.v1.AnnotationRequest.operation:type_name -> eegdb.v1.AnnotationRequest.Operation
-	56,  // 87: eegdb.v1.AnnotationRequest.labels:type_name -> eegdb.v1.AnnotationLabel
-	56,  // 88: eegdb.v1.AnnotationVersion.labels:type_name -> eegdb.v1.AnnotationLabel
-	56,  // 89: eegdb.v1.Submission.labels:type_name -> eegdb.v1.AnnotationLabel
-	59,  // 90: eegdb.v1.ReviewTask.submissions:type_name -> eegdb.v1.Submission
-	56,  // 91: eegdb.v1.ReviewTask.consensus:type_name -> eegdb.v1.AnnotationLabel
-	58,  // 92: eegdb.v1.AnnotationResponse.version:type_name -> eegdb.v1.AnnotationVersion
-	58,  // 93: eegdb.v1.AnnotationResponse.versions:type_name -> eegdb.v1.AnnotationVersion
-	60,  // 94: eegdb.v1.AnnotationResponse.task:type_name -> eegdb.v1.ReviewTask
-	60,  // 95: eegdb.v1.AnnotationResponse.tasks:type_name -> eegdb.v1.ReviewTask
-	59,  // 96: eegdb.v1.AnnotationResponse.submission:type_name -> eegdb.v1.Submission
-	63,  // 97: eegdb.v1.DuplicatesResponse.fingerprints:type_name -> eegdb.v1.Fingerprint
-	64,  // 98: eegdb.v1.DuplicatesResponse.file_duplicates:type_name -> eegdb.v1.DuplicateGroup
-	64,  // 99: eegdb.v1.DuplicatesResponse.signal_duplicates:type_name -> eegdb.v1.DuplicateGroup
-	5,   // 100: eegdb.v1.DatasetRequest.operation:type_name -> eegdb.v1.DatasetRequest.Operation
-	66,  // 101: eegdb.v1.DatasetRequest.members:type_name -> eegdb.v1.DatasetSelection
-	15,  // 102: eegdb.v1.FrozenChannel.channel:type_name -> eegdb.v1.ChannelDefinition
-	68,  // 103: eegdb.v1.DatasetMember.channels:type_name -> eegdb.v1.FrozenChannel
-	56,  // 104: eegdb.v1.DatasetMember.labels:type_name -> eegdb.v1.AnnotationLabel
-	69,  // 105: eegdb.v1.Dataset.members:type_name -> eegdb.v1.DatasetMember
-	71,  // 106: eegdb.v1.LeakageReport.overlap:type_name -> eegdb.v1.StudyGroup
-	70,  // 107: eegdb.v1.DatasetResponse.dataset:type_name -> eegdb.v1.Dataset
-	70,  // 108: eegdb.v1.DatasetResponse.datasets:type_name -> eegdb.v1.Dataset
-	72,  // 109: eegdb.v1.DatasetResponse.check:type_name -> eegdb.v1.LeakageReport
-	74,  // 110: eegdb.v1.WindowsRequest.windows:type_name -> eegdb.v1.SignalWindow
-	40,  // 111: eegdb.v1.WindowResult.channels:type_name -> eegdb.v1.QueryChannelResponse
-	76,  // 112: eegdb.v1.WindowsResponse.windows:type_name -> eegdb.v1.WindowResult
-	78,  // 113: eegdb.v1.AcquisitionSensor.location:type_name -> eegdb.v1.Coordinate
-	80,  // 114: eegdb.v1.CoordinateTransform.matrix:type_name -> eegdb.v1.TransformRow
-	79,  // 115: eegdb.v1.AcquisitionMetadata.sensors:type_name -> eegdb.v1.AcquisitionSensor
-	81,  // 116: eegdb.v1.AcquisitionMetadata.device_to_head:type_name -> eegdb.v1.CoordinateTransform
-	82,  // 117: eegdb.v1.AcquisitionMetadata.digitization:type_name -> eegdb.v1.DigitizationPoint
-	118, // [118:118] is the sub-list for method output_type
-	118, // [118:118] is the sub-list for method input_type
-	118, // [118:118] is the sub-list for extension type_name
-	118, // [118:118] is the sub-list for extension extendee
-	0,   // [0:118] is the sub-list for field type_name
+	56,  // 85: eegdb.v1.AnnotationLayer.labels:type_name -> eegdb.v1.LabelDefinition
+	58,  // 86: eegdb.v1.Derivation.inputs:type_name -> eegdb.v1.SignalWeight
+	91,  // 87: eegdb.v1.AnnotationLabel.attributes:type_name -> eegdb.v1.AnnotationLabel.AttributesEntry
+	59,  // 88: eegdb.v1.AnnotationLabel.derivations:type_name -> eegdb.v1.Derivation
+	4,   // 89: eegdb.v1.AnnotationRequest.operation:type_name -> eegdb.v1.AnnotationRequest.Operation
+	60,  // 90: eegdb.v1.AnnotationRequest.labels:type_name -> eegdb.v1.AnnotationLabel
+	57,  // 91: eegdb.v1.AnnotationRequest.layer:type_name -> eegdb.v1.AnnotationLayer
+	60,  // 92: eegdb.v1.AnnotationVersion.labels:type_name -> eegdb.v1.AnnotationLabel
+	57,  // 93: eegdb.v1.AnnotationVersion.layer:type_name -> eegdb.v1.AnnotationLayer
+	60,  // 94: eegdb.v1.Submission.labels:type_name -> eegdb.v1.AnnotationLabel
+	63,  // 95: eegdb.v1.ReviewTask.submissions:type_name -> eegdb.v1.Submission
+	60,  // 96: eegdb.v1.ReviewTask.consensus:type_name -> eegdb.v1.AnnotationLabel
+	62,  // 97: eegdb.v1.AnnotationResponse.version:type_name -> eegdb.v1.AnnotationVersion
+	62,  // 98: eegdb.v1.AnnotationResponse.versions:type_name -> eegdb.v1.AnnotationVersion
+	64,  // 99: eegdb.v1.AnnotationResponse.task:type_name -> eegdb.v1.ReviewTask
+	64,  // 100: eegdb.v1.AnnotationResponse.tasks:type_name -> eegdb.v1.ReviewTask
+	63,  // 101: eegdb.v1.AnnotationResponse.submission:type_name -> eegdb.v1.Submission
+	67,  // 102: eegdb.v1.DuplicatesResponse.fingerprints:type_name -> eegdb.v1.Fingerprint
+	68,  // 103: eegdb.v1.DuplicatesResponse.file_duplicates:type_name -> eegdb.v1.DuplicateGroup
+	68,  // 104: eegdb.v1.DuplicatesResponse.signal_duplicates:type_name -> eegdb.v1.DuplicateGroup
+	5,   // 105: eegdb.v1.DatasetRequest.operation:type_name -> eegdb.v1.DatasetRequest.Operation
+	70,  // 106: eegdb.v1.DatasetRequest.members:type_name -> eegdb.v1.DatasetSelection
+	15,  // 107: eegdb.v1.FrozenChannel.channel:type_name -> eegdb.v1.ChannelDefinition
+	72,  // 108: eegdb.v1.DatasetMember.channels:type_name -> eegdb.v1.FrozenChannel
+	60,  // 109: eegdb.v1.DatasetMember.labels:type_name -> eegdb.v1.AnnotationLabel
+	73,  // 110: eegdb.v1.Dataset.members:type_name -> eegdb.v1.DatasetMember
+	75,  // 111: eegdb.v1.LeakageReport.overlap:type_name -> eegdb.v1.StudyGroup
+	74,  // 112: eegdb.v1.DatasetResponse.dataset:type_name -> eegdb.v1.Dataset
+	74,  // 113: eegdb.v1.DatasetResponse.datasets:type_name -> eegdb.v1.Dataset
+	76,  // 114: eegdb.v1.DatasetResponse.check:type_name -> eegdb.v1.LeakageReport
+	78,  // 115: eegdb.v1.WindowsRequest.windows:type_name -> eegdb.v1.SignalWindow
+	40,  // 116: eegdb.v1.WindowResult.channels:type_name -> eegdb.v1.QueryChannelResponse
+	80,  // 117: eegdb.v1.WindowsResponse.windows:type_name -> eegdb.v1.WindowResult
+	82,  // 118: eegdb.v1.AcquisitionSensor.location:type_name -> eegdb.v1.Coordinate
+	84,  // 119: eegdb.v1.CoordinateTransform.matrix:type_name -> eegdb.v1.TransformRow
+	83,  // 120: eegdb.v1.AcquisitionMetadata.sensors:type_name -> eegdb.v1.AcquisitionSensor
+	85,  // 121: eegdb.v1.AcquisitionMetadata.device_to_head:type_name -> eegdb.v1.CoordinateTransform
+	86,  // 122: eegdb.v1.AcquisitionMetadata.digitization:type_name -> eegdb.v1.DigitizationPoint
+	123, // [123:123] is the sub-list for method output_type
+	123, // [123:123] is the sub-list for method input_type
+	123, // [123:123] is the sub-list for extension type_name
+	123, // [123:123] is the sub-list for extension extendee
+	0,   // [0:123] is the sub-list for field type_name
 }
 
 func init() { file_eegdb_v1_protocol_proto_init() }
@@ -7903,17 +8281,17 @@ func file_eegdb_v1_protocol_proto_init() {
 	file_eegdb_v1_protocol_proto_msgTypes[31].OneofWrappers = []any{}
 	file_eegdb_v1_protocol_proto_msgTypes[33].OneofWrappers = []any{}
 	file_eegdb_v1_protocol_proto_msgTypes[38].OneofWrappers = []any{}
-	file_eegdb_v1_protocol_proto_msgTypes[50].OneofWrappers = []any{}
-	file_eegdb_v1_protocol_proto_msgTypes[51].OneofWrappers = []any{}
-	file_eegdb_v1_protocol_proto_msgTypes[68].OneofWrappers = []any{}
+	file_eegdb_v1_protocol_proto_msgTypes[54].OneofWrappers = []any{}
+	file_eegdb_v1_protocol_proto_msgTypes[55].OneofWrappers = []any{}
 	file_eegdb_v1_protocol_proto_msgTypes[72].OneofWrappers = []any{}
+	file_eegdb_v1_protocol_proto_msgTypes[76].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_eegdb_v1_protocol_proto_rawDesc), len(file_eegdb_v1_protocol_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   82,
+			NumMessages:   86,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
