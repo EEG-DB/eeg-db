@@ -64,13 +64,7 @@ func (s *databaseScope) handleWindows(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	studies, signals, closeSource, err := s.resolveWindowSource(r.Context(), request.SnapshotID)
-	if err != nil {
-		writeServiceError(w, err)
-		return
-	}
-	defer closeSource()
-	results, err := application.QueryWindows(r.Context(), studies, signals, request.Windows, s.maxQuerySamples, s.maxReadSamples)
+	results, err := application.ReadWindows(r.Context(), s.services.ResearchService, s.services.StudyService, s.services.MultiSignalQueryService, request.SnapshotID, request.Windows, s.maxQuerySamples, s.maxReadSamples)
 	if err != nil {
 		writeServiceError(w, err)
 		return

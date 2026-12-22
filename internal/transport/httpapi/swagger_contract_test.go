@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EEG-DB/eeg-db/internal/platform"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,7 +75,7 @@ func TestSwaggerDocumentsEveryStaticHTTPRoute(t *testing.T) {
 
 	// Enable optional route groups. Handler only matches a pattern and never
 	// invokes a handler, so the registry and archive need no backing database.
-	server := &HTTPServer{platformDB: new(sql.DB), archive: new(platform.Archive)}
+	server := &HTTPServer{}
 	mux := http.NewServeMux()
 	server.registerRoutes(mux, HTTPServerConfig{})
 	pathParam := regexp.MustCompile(`\{[^}]+\}`)

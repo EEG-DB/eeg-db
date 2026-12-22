@@ -1,6 +1,6 @@
 package httpapi
 
-import "github.com/EEG-DB/eeg-db/internal/platform"
+import storage "github.com/EEG-DB/eegdb-storage"
 
 // The registry and annotation handlers dispatch several operations. Swaggo
 // reads one operation per function, so these methods describe the public wire
@@ -41,7 +41,7 @@ type duplicateCheckRequest struct {
 // Both endpoints are relative to the recording start. Equal endpoints mark
 // a point, and intervals have an exclusive end.
 type annotationLabel struct {
-	platform.Label
+	storage.Annotation
 	Text       string   `json:"label" binding:"required" example:"stimulus"`
 	StartUS    int64    `json:"start_us" binding:"required" minimum:"0" example:"1000000"`
 	EndUS      int64    `json:"end_us" binding:"required" minimum:"0" example:"1200000"`
@@ -79,7 +79,7 @@ type reviewTaskRequest struct {
 // Stored label lists are json.RawMessage. The HTTP response contains typed
 // JSON arrays, including empty arrays for explicitly reviewed negative cases.
 type annotationVersion struct {
-	platform.AnnotationVersion
+	storage.AnnotationVersion
 	Labels []annotationLabel `json:"labels,omitempty"`
 }
 
@@ -88,7 +88,7 @@ type annotationVersions struct {
 }
 
 type annotationSubmission struct {
-	platform.Submission
+	storage.Submission
 	Labels []annotationLabel `json:"labels,omitempty"`
 }
 
@@ -111,12 +111,12 @@ type annotationTasks struct {
 }
 
 type datasetMember struct {
-	platform.Member
+	storage.Member
 	Labels []annotationLabel `json:"labels"`
 }
 
 type datasetManifest struct {
-	platform.DatasetSummary
+	storage.DatasetSummary
 	Seed               int64           `json:"seed"`
 	Weights            []int           `json:"weights"`
 	FingerprintVersion string          `json:"fingerprint_version"`
@@ -130,7 +130,7 @@ type datasetManifest struct {
 // @Produce json
 // @Param databaseID path string true "Database ID"
 // @Param studyID path string true "Study ID"
-// @Success 200 {object} platform.PersonLink
+// @Success 200 {object} storage.PersonLink
 // @Failure 401,403,404 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/studies/{studyID}/person [get]
 func (platformAPI) getPerson() {}
@@ -144,7 +144,7 @@ func (platformAPI) getPerson() {}
 // @Param databaseID path string true "Database ID"
 // @Param studyID path string true "Study ID"
 // @Param request body linkPersonRequest true "Identifier source and optional matching hint"
-// @Success 200 {object} platform.PersonLink
+// @Success 200 {object} storage.PersonLink
 // @Failure 400,401,403,404,409 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/studies/{studyID}/person [post]
 func (platformAPI) linkPerson() {}
@@ -158,7 +158,7 @@ func (platformAPI) linkPerson() {}
 // @Param databaseID path string true "Database ID"
 // @Param studyID path string true "Study ID"
 // @Param request body unlinkPersonRequest true "Current assignment and correction reason"
-// @Success 200 {object} platform.PersonLink
+// @Success 200 {object} storage.PersonLink
 // @Failure 400,401,403,404,409 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/studies/{studyID}/person/unlink [post]
 func (platformAPI) unlinkPerson() {}
@@ -208,7 +208,7 @@ func (platformAPI) undoMerge() {}
 // @Produce json
 // @Param databaseID path string true "Database ID"
 // @Param personID path string true "Person ID"
-// @Success 200 {array} platform.Merge
+// @Success 200 {array} application.Merge
 // @Failure 401,403,404 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/persons/{personID}/history [get]
 func (platformAPI) personHistory() {}
@@ -398,7 +398,7 @@ func (platformAPI) publishTask() {}
 // @Accept json
 // @Produce json
 // @Param databaseID path string true "Database ID"
-// @Param request body platform.DatasetRequest true "Dataset name, version, members with explicit splits and optional provenance"
+// @Param request body storage.DatasetRequest true "Dataset name, version, members with explicit splits and optional provenance"
 // @Success 201 {object} datasetManifest
 // @Failure 400,401,403,404,409,413,429,503 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/datasets [post]
@@ -410,7 +410,7 @@ func (platformAPI) freezeDataset() {}
 // @Security BearerAuth
 // @Produce json
 // @Param databaseID path string true "Database ID"
-// @Success 200 {array} platform.DatasetSummary
+// @Success 200 {array} storage.DatasetSummary
 // @Failure 401,403,404 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/datasets [get]
 func (platformAPI) listDatasets() {}
@@ -434,7 +434,7 @@ func (platformAPI) getDataset() {}
 // @Produce json
 // @Param databaseID path string true "Database ID"
 // @Param snapshotID path string true "Snapshot ID"
-// @Success 200 {object} platform.LeakageReport
+// @Success 200 {object} storage.LeakageReport
 // @Failure 401,403,404 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/datasets/{snapshotID}/check [get]
 func (platformAPI) checkDataset() {}

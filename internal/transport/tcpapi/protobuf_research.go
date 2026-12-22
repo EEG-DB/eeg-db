@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/EEG-DB/eeg-db/internal/application"
-	"github.com/EEG-DB/eeg-db/internal/platform"
+
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	storage "github.com/EEG-DB/eegdb-storage"
@@ -47,18 +47,8 @@ func (s *protobufSession) handleResearch(ctx context.Context, conn net.Conn, r *
 			return nil, protobufServiceError(storage.Busy("query slots exhausted"))
 		}
 	}
-	key := s.databaseID
-	if r.GetDuplicatesRequest() == nil && (r.GetWindowsRequest() == nil || r.GetWindowsRequest().SnapshotId != "") {
-		if s.research.PlatformDB == nil {
-			return nil, protobufServiceError(storage.Busy("catalog unavailable"))
-		}
-		if rt, ok := s.services.RuntimeService.(interface{ DataDir() string }); ok {
-			var err error
-			key, err = platform.DatabaseKey(key, rt.DataDir())
-			if err != nil {
-				return nil, protobufServiceError(storage.Busy("database identity unavailable"))
-			}
-		}
+	if r.GetDuplicatesRequest() == nil && (r.GetWindowsRequest() == nil || r.GetWindowsRequest().SnapshotId != "") && s.services.ResearchService == nil {
+		return nil, protobufServiceError(storage.Busy("research unavailable"))
 	}
 	out := &pb.Envelope{}
 	var err error
@@ -68,19 +58,19 @@ func (s *protobufSession) handleResearch(ctx context.Context, conn net.Conn, r *
 		q := b.PersonRequest
 		study, op = q.StudyId, q.Operation.String()
 		v := &pb.PersonResponse{}
-		err = s.person(ctx, key, q, v)
+		err = s.person(ctx, q, v)
 		out.Body = &pb.Envelope_PersonResponse{PersonResponse: v}
 	case *pb.Envelope_AnnotationRequest:
 		q := b.AnnotationRequest
 		study, op = q.StudyId, q.Operation.String()
 		v := &pb.AnnotationResponse{}
-		err = s.annotation(ctx, key, q, v)
+		err = s.annotation(ctx, q, v)
 		out.Body = &pb.Envelope_AnnotationResponse{AnnotationResponse: v}
 	case *pb.Envelope_DatasetRequest:
 		q := b.DatasetRequest
 		op = q.Operation.String()
 		v := &pb.DatasetResponse{}
-		err = s.dataset(ctx, key, q, v)
+		err = s.dataset(ctx, q, v)
 		out.Body = &pb.Envelope_DatasetResponse{DatasetResponse: v}
 	case *pb.Envelope_DuplicatesRequest:
 		q := b.DuplicatesRequest
@@ -93,7 +83,7 @@ func (s *protobufSession) handleResearch(ctx context.Context, conn net.Conn, r *
 		out.Body = &pb.Envelope_DuplicatesResponse{DuplicatesResponse: v}
 	case *pb.Envelope_WindowsRequest:
 		v := &pb.WindowsResponse{}
-		err = s.windows(ctx, key, b.WindowsRequest, v)
+		err = s.windows(ctx, b.WindowsRequest, v)
 		out.Body = &pb.Envelope_WindowsResponse{WindowsResponse: v}
 	}
 	if err != nil {
@@ -133,20 +123,20 @@ func (s *protobufSession) handleResearch(ctx context.Context, conn net.Conn, r *
 	return out, nil
 }
 
-func (s *protobufSession) person(ctx context.Context, key string, q *pb.PersonRequest, out *pb.PersonResponse) error {
-	db := s.research.PlatformDB
+func (s *protobufSession) person(ctx context.Context, q *pb.PersonRequest, out *pb.PersonResponse) error {
+	db := s.services.People()
 	switch q.Operation {
 	case pb.PersonRequest_LINK, pb.PersonRequest_LOOKUP, pb.PersonRequest_UNLINK:
 		meta, err := s.services.GetStudyMetadata(ctx, q.StudyId)
 		if err != nil {
 			return err
 		}
-		var link platform.PersonLink
+		var link storage.PersonLink
 		switch q.Operation {
 		case pb.PersonRequest_LOOKUP:
-			link, err = platform.LookupPerson(ctx, db, key, q.StudyId)
+			link, err = db.LookupPerson(ctx, q.StudyId)
 		case pb.PersonRequest_UNLINK:
-			link, err = platform.UnlinkStudy(ctx, db, key, q.StudyId, q.PersonId, s.username, q.Reason)
+			link, err = db.UnlinkStudy(ctx, q.StudyId, q.PersonId, s.username, q.Reason)
 		default:
 			value := q.Identifier
 			if q.UsePatientId {
@@ -159,42 +149,41 @@ func (s *protobufSession) person(ctx context.Context, key string, q *pb.PersonRe
 					return storage.InvalidArgument("verified identifier required")
 				}
 			}
-			link, err = platform.LinkStudy(ctx, db, key, q.StudyId, s.username, platform.Identifier{Issuer: q.Issuer, Value: value, Hint: q.MatchHint})
+			link, err = db.LinkStudy(ctx, q.StudyId, s.username, storage.Identifier{Issuer: q.Issuer, Value: value, Hint: q.MatchHint})
 		}
 		if err != nil {
 			return err
 		}
 		return researchMetadata(link, out)
 	case pb.PersonRequest_MERGE, pb.PersonRequest_DISTINCT:
-		id, err := platform.ResolvePeople(ctx, db, s.username, platform.Resolution{Person: q.PersonId, Other: q.OtherId, Reason: q.Reason}, q.Operation == pb.PersonRequest_MERGE)
+		id, err := db.ResolvePeople(ctx, s.username, storage.Resolution{Person: q.PersonId, Other: q.OtherId, Reason: q.Reason}, q.Operation == pb.PersonRequest_MERGE)
 		out.MergeId = id
 		return err
 	case pb.PersonRequest_UNDO:
 		out.MergeId = q.MergeId
-		return platform.UndoMerge(ctx, db, q.MergeId, s.username)
+		return db.UndoMerge(ctx, q.MergeId, s.username, application.UndoReason(q.Reason))
 	case pb.PersonRequest_HISTORY:
-		h, err := platform.PersonHistory(ctx, db, q.PersonId)
+		h, err := application.MergeHistory(ctx, db, q.PersonId)
 		if err != nil {
 			return err
 		}
 		return researchMetadata(map[string]any{"history": h}, out)
 	case pb.PersonRequest_STUDIES:
-		ids, err := platform.PersonStudies(ctx, db, key, q.PersonId)
+		ids, err := db.PersonStudies(ctx, q.PersonId)
 		out.StudyIds = ids
 		return err
 	}
 	return storage.InvalidArgument("unknown person operation")
 }
 
-func (s *protobufSession) annotation(ctx context.Context, key string, q *pb.AnnotationRequest, out *pb.AnnotationResponse) error {
-	meta, err := s.services.GetStudyMetadata(ctx, q.StudyId)
+func (s *protobufSession) annotation(ctx context.Context, q *pb.AnnotationRequest, out *pb.AnnotationResponse) error {
+	a, err := application.ReviewScope(s.services.ResearchService, q.StudyId, s.username)
 	if err != nil {
 		return err
 	}
-	a := platform.AnnotationStore{Storage: s.services.AnnotationService, DB: s.research.PlatformDB, Database: key, StudyID: q.StudyId, Actor: s.username, Channels: meta.Channels}
-	labels := make([]platform.Label, len(q.Labels))
+	labels := make([]storage.Annotation, len(q.Labels))
 	for i, l := range q.Labels {
-		labels[i] = platform.Label{DefinitionID: l.DefinitionId, TimeKind: l.TimeKind, ID: l.LabelId, Label: l.Label, StartUS: l.StartUs, EndUS: l.EndUs, Confidence: l.Confidence, Attributes: l.Attributes}
+		labels[i] = storage.Annotation{DefinitionID: l.DefinitionId, TimeKind: l.TimeKind, ID: l.LabelId, Label: l.Label, StartUS: l.StartUs, EndUS: l.EndUs, Confidence: l.Confidence, Attributes: l.Attributes}
 		for _, c := range l.ChannelIds {
 			if c > 65535 {
 				return storage.InvalidArgument("channel id out of range")
@@ -272,34 +261,34 @@ func (s *protobufSession) annotation(ctx context.Context, key string, q *pb.Anno
 	return researchMetadata(map[string]any{field: result}, out)
 }
 
-func (s *protobufSession) dataset(ctx context.Context, key string, q *pb.DatasetRequest, out *pb.DatasetResponse) error {
-	a := s.research.Archive
+func (s *protobufSession) dataset(ctx context.Context, q *pb.DatasetRequest, out *pb.DatasetResponse) error {
+	a := s.services.ResearchService
 	if a == nil {
 		return storage.Busy("archive unavailable")
 	}
-	var d *platform.Dataset
+	var d *storage.Dataset
 	var err error
 	switch q.Operation {
 	case pb.DatasetRequest_FREEZE:
-		req := platform.DatasetRequest{Name: q.Name, Version: q.Version, Seed: q.Seed}
+		req := storage.DatasetRequest{Name: q.Name, Version: q.Version, Seed: q.Seed}
 		for _, w := range q.Weights {
 			req.Weights = append(req.Weights, int(w))
 		}
 		for _, m := range q.Members {
-			req.Members = append(req.Members, platform.Selection{Split: m.Split, StudyID: m.StudyId, SetID: m.SetId, Revision: m.Revision})
+			req.Members = append(req.Members, storage.Selection{Split: m.Split, StudyID: m.StudyId, SetID: m.SetId, Revision: m.Revision})
 		}
-		d, err = a.Freeze(ctx, key, s.username, s.services, req, s.research.MaxReadSamples)
+		d, err = a.Freeze(ctx, s.username, req, s.research.MaxReadSamples)
 	case pb.DatasetRequest_LIST:
-		list, e := a.List(ctx, key)
+		list, e := a.ListDatasets(ctx)
 		if e != nil {
 			return e
 		}
 		return researchMetadata(map[string]any{"datasets": list}, out)
 	case pb.DatasetRequest_GET:
-		data, e := a.Manifest(ctx, key, q.SnapshotId)
+		data, e := a.Manifest(ctx, q.SnapshotId)
 		d, err = &data, e
 	case pb.DatasetRequest_CHECK:
-		report, e := a.Check(ctx, key, q.SnapshotId)
+		report, e := a.CheckDataset(ctx, q.SnapshotId)
 		if e != nil {
 			return e
 		}
@@ -335,21 +324,8 @@ func (s *protobufSession) dataset(ctx context.Context, key string, q *pb.Dataset
 	return nil
 }
 
-func (s *protobufSession) windows(ctx context.Context, key string, q *pb.WindowsRequest, out *pb.WindowsResponse) error {
-	var studies application.StudyMetadataReader = s.services.StudyService
-	signals := s.services.MultiSignalQueryService
+func (s *protobufSession) windows(ctx context.Context, q *pb.WindowsRequest, out *pb.WindowsResponse) error {
 	out.SnapshotId = q.SnapshotId
-	if q.SnapshotId != "" {
-		if s.research.Archive == nil {
-			return storage.Busy("archive unavailable")
-		}
-		reader, err := s.research.Archive.Snapshot(ctx, key, q.SnapshotId)
-		if err != nil {
-			return err
-		}
-		studies = reader
-		signals = application.NewMultiSignalQueryService(reader, reader)
-	}
 	if len(q.Windows) > application.MaxWindows {
 		return storage.LimitExceeded("too many windows")
 	}
@@ -364,7 +340,7 @@ func (s *protobufSession) windows(ctx context.Context, key string, q *pb.Windows
 		}
 		windows[i] = application.SignalWindow{StudyID: w.StudyId, Channels: channels, Physical: w.Physical, IndexStart: w.IdxStart, IndexEnd: w.IdxEnd, StartUS: w.StartUs, EndUS: w.EndUs}
 	}
-	results, err := application.QueryWindows(ctx, studies, signals, windows, s.research.MaxSamples, s.research.MaxReadSamples)
+	results, err := application.ReadWindows(ctx, s.services.ResearchService, s.services.StudyService, s.services.MultiSignalQueryService, q.SnapshotId, windows, s.research.MaxSamples, s.research.MaxReadSamples)
 	if err != nil {
 		return err
 	}

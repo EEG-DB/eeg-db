@@ -3,11 +3,11 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"github.com/EEG-DB/eeg-db/internal/application"
 	"io"
 	"net/http"
 	"strconv"
 
-	"github.com/EEG-DB/eeg-db/internal/platform"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	domain "github.com/EEG-DB/eegdb-storage"
@@ -16,9 +16,7 @@ import (
 const annotationRoot = "/api/v1/databases/{databaseID}/studies/{studyID}/"
 
 func (s *HTTPServer) registerAnnotationRoutes(mux *http.ServeMux) {
-	if s.platformDB == nil {
-		return
-	}
+
 	s.registerReviewRoutes(mux)
 	const sets = annotationRoot + "annotation-sets"
 	s.annotationRoute(mux, "POST "+sets, auth.PermissionWrite, "create_annotation_set", http.StatusCreated, createAnnotationSet)
@@ -28,7 +26,7 @@ func (s *HTTPServer) registerAnnotationRoutes(mux *http.ServeMux) {
 	s.annotationRoute(mux, "POST "+sets+"/{setID}/publish", auth.PermissionWrite, "publish_annotation_set", http.StatusOK, publishAnnotationSet)
 }
 
-type annotationEndpoint func(platform.AnnotationStore, *http.Request) (any, error)
+type annotationEndpoint func(domain.Reviews, *http.Request) (any, error)
 
 func (s *HTTPServer) annotationRoute(mux *http.ServeMux, pattern string, permission auth.Permission, action audit.Action, status int, endpoint annotationEndpoint) {
 	mux.HandleFunc(pattern, s.platformHandler(permission, func(scope *databaseScope, w http.ResponseWriter, r *http.Request) {
@@ -39,12 +37,11 @@ func (s *HTTPServer) annotationRoute(mux *http.ServeMux, pattern string, permiss
 			return
 		}
 		studyID := r.PathValue("studyID")
-		study, err := scope.services.GetStudyMetadata(r.Context(), studyID)
+		store, err := application.ReviewScope(scope.services.ResearchService, studyID, actor.Username)
 		if err != nil {
 			writeServiceError(w, err)
 			return
 		}
-		store := platform.AnnotationStore{Storage: scope.services.AnnotationService, DB: s.platformDB, Database: scope.platformKey, StudyID: studyID, Actor: actor.Username, Channels: study.Channels}
 		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		result, err := endpoint(store, r)
 		if err != nil {
@@ -53,9 +50,9 @@ func (s *HTTPServer) annotationRoute(mux *http.ServeMux, pattern string, permiss
 		}
 		detail := map[string]interface{}{"set_id": r.PathValue("setID"), "task_id": r.PathValue("taskID")}
 		switch record := result.(type) {
-		case platform.AnnotationVersion:
+		case domain.AnnotationVersion:
 			detail["set_id"], detail["revision"] = record.SetID, record.Revision
-		case platform.ReviewTask:
+		case domain.ReviewTask:
 			detail["task_id"] = record.ID
 		}
 		scope.auditRequest(r, action, studyID, detail)
@@ -81,10 +78,10 @@ func annotationBody(r *http.Request, dest any) error {
 	return domain.InvalidArgument("expected one JSON object with valid annotation fields")
 }
 
-func createAnnotationSet(a platform.AnnotationStore, r *http.Request) (any, error) {
+func createAnnotationSet(a domain.Reviews, r *http.Request) (any, error) {
 	var body struct {
-		Name   string           `json:"name"`
-		Labels []platform.Label `json:"labels"`
+		Name   string              `json:"name"`
+		Labels []domain.Annotation `json:"labels"`
 	}
 	if err := annotationBody(r, &body); err != nil {
 		return nil, err
@@ -92,12 +89,12 @@ func createAnnotationSet(a platform.AnnotationStore, r *http.Request) (any, erro
 	return a.Create(r.Context(), body.Name, body.Labels)
 }
 
-func annotationHistory(a platform.AnnotationStore, r *http.Request) (any, error) {
+func annotationHistory(a domain.Reviews, r *http.Request) (any, error) {
 	versions, err := a.History(r.Context(), r.URL.Query().Get("set_id"))
 	return map[string]any{"versions": versions}, err
 }
 
-func getAnnotationVersion(a platform.AnnotationStore, r *http.Request) (any, error) {
+func getAnnotationVersion(a domain.Reviews, r *http.Request) (any, error) {
 	var revision int64
 	if q := r.URL.Query(); q.Has("revision") {
 		n, err := strconv.ParseInt(q.Get("revision"), 10, 64)
@@ -109,10 +106,10 @@ func getAnnotationVersion(a platform.AnnotationStore, r *http.Request) (any, err
 	return a.Version(r.Context(), r.PathValue("setID"), revision)
 }
 
-func reviseAnnotationSet(a platform.AnnotationStore, r *http.Request) (any, error) {
+func reviseAnnotationSet(a domain.Reviews, r *http.Request) (any, error) {
 	var body struct {
-		Base   int64            `json:"base_revision"`
-		Labels []platform.Label `json:"labels"`
+		Base   int64               `json:"base_revision"`
+		Labels []domain.Annotation `json:"labels"`
 	}
 	if err := annotationBody(r, &body); err != nil {
 		return nil, err
@@ -120,7 +117,7 @@ func reviseAnnotationSet(a platform.AnnotationStore, r *http.Request) (any, erro
 	return a.Revise(r.Context(), r.PathValue("setID"), body.Base, body.Labels)
 }
 
-func publishAnnotationSet(a platform.AnnotationStore, r *http.Request) (any, error) {
+func publishAnnotationSet(a domain.Reviews, r *http.Request) (any, error) {
 	var body struct {
 		Revision int64 `json:"revision"`
 	}

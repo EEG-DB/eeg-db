@@ -2,19 +2,18 @@ package httpapi
 
 import (
 	"encoding/json"
+	"github.com/EEG-DB/eeg-db/internal/application"
 	"io"
 	"net/http"
 	"strings"
 
 	storage "github.com/EEG-DB/eegdb-storage"
-	"github.com/EEG-DB/eeg-db/internal/platform"
+
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 )
 
 func (s *HTTPServer) registerPersonRoutes(mux *http.ServeMux) {
-	if s.platformDB == nil {
-		return
-	}
+
 	const root = "/api/v1/databases/{databaseID}"
 	for _, route := range []string{
 		"GET " + root + "/studies/{studyID}/person",
@@ -46,7 +45,7 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	db := s.platformDB
+	db := s.services.People()
 	study, id, edge := r.PathValue("studyID"), r.PathValue("personID"), r.PathValue("mergeID")
 	var result any
 	var err error
@@ -58,7 +57,7 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.Method == http.MethodGet {
-			result, err = platform.LookupPerson(ctx, db, s.platformKey, study)
+			result, err = db.LookupPerson(ctx, study)
 		} else if strings.HasSuffix(r.Pattern, "/unlink") {
 			var input struct {
 				Person string `json:"person_id"`
@@ -67,10 +66,10 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 			if err = platformBody(w, r, &input); err != nil {
 				break
 			}
-			result, err = platform.UnlinkStudy(ctx, db, s.platformKey, study, input.Person, actor.Username, input.Reason)
+			result, err = db.UnlinkStudy(ctx, study, input.Person, actor.Username, input.Reason)
 		} else {
 			var input struct {
-				platform.Identifier
+				storage.Identifier
 				UsePatientID bool `json:"use_patient_id"`
 			}
 			if err = platformBody(w, r, &input); err != nil {
@@ -90,24 +89,32 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 			}
-			result, err = platform.LinkStudy(ctx, db, s.platformKey, study, actor.Username, input.Identifier)
+			result, err = db.LinkStudy(ctx, study, actor.Username, input.Identifier)
 		}
 	case edge != "":
-		err = platform.UndoMerge(ctx, db, edge, actor.Username)
+		var input struct {
+			Reason string `json:"reason"`
+		}
+		if r.ContentLength != 0 {
+			if err = platformBody(w, r, &input); err != nil {
+				break
+			}
+		}
+		err = db.UndoMerge(ctx, edge, actor.Username, application.UndoReason(input.Reason))
 		result = map[string]string{"undone": edge}
 	case id != "":
 		if strings.HasSuffix(r.Pattern, "/studies") {
-			result, err = platform.PersonStudies(ctx, db, s.platformKey, id)
+			result, err = db.PersonStudies(ctx, id)
 		} else {
-			result, err = platform.PersonHistory(ctx, db, id)
+			result, err = application.MergeHistory(ctx, db, id)
 		}
 	default:
-		var res platform.Resolution
+		var res storage.Resolution
 		if err = platformBody(w, r, &res); err != nil {
 			break
 		}
 		var key string
-		key, err = platform.ResolvePeople(ctx, db, actor.Username, res, strings.HasSuffix(r.Pattern, "/merge"))
+		key, err = db.ResolvePeople(ctx, actor.Username, res, strings.HasSuffix(r.Pattern, "/merge"))
 		result = map[string]string{"merge_id": key}
 	}
 	if err != nil {

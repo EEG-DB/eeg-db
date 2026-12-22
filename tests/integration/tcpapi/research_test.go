@@ -4,7 +4,7 @@ import (
 	"crypto/tls"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
 	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
-	"github.com/EEG-DB/eeg-db/internal/platform"
+
 	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/server"
@@ -19,9 +19,6 @@ func TestProtobufBlindReview(t *testing.T) {
 	srv, err := server.OpenWithOptions(storage.Options{DataDir: root}, server.ServerOptions{AuthEnabled: true})
 	require.NoError(t, err)
 	defer srv.Close()
-	catalog, err := platform.Open(root)
-	require.NoError(t, err)
-	defer catalog.Close()
 	accounts, err := srv.AccountAuth()
 	require.NoError(t, err)
 	for _, name := range []string{"reviewer", "first", "second", "reader"} {
@@ -40,7 +37,7 @@ func TestProtobufBlindReview(t *testing.T) {
 	require.NoError(t, err)
 	resolver := bootstrap.NewDatabaseServiceResolver(srv)
 	defer resolver.Close()
-	api := tcpapi.NewTCPServer(resolver, tcpapi.TCPServerConfig{PlatformDB: catalog}, nil)
+	api := tcpapi.NewTCPServer(resolver, tcpapi.TCPServerConfig{}, nil)
 	cert, key, roots := writeTestCertificate(t)
 	pair, err := tls.LoadX509KeyPair(cert, key)
 	require.NoError(t, err)

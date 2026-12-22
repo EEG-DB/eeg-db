@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
-	"github.com/EEG-DB/eeg-db/internal/platform"
+
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
 	storage "github.com/EEG-DB/eegdb-storage"
@@ -23,12 +24,6 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	require.NoError(t, err)
 	defer srv.Close()
 	require.NoError(t, srv.CreateDatabase("second"))
-	db, err := platform.Open(root)
-	require.NoError(t, err)
-	defer db.Close()
-	archive, err := platform.OpenArchive(db, root)
-	require.NoError(t, err)
-	defer func() { archive.Close() }()
 	accounts, err := srv.AccountAuth()
 	require.NoError(t, err)
 	tokens := map[string]string{}
@@ -54,7 +49,7 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	resolver := bootstrap.NewDatabaseServiceResolver(srv)
 	defer resolver.Close()
 	start := func() *HTTPServer {
-		return NewHTTPServer(resolver, HTTPServerConfig{PlatformDB: db, Archive: archive}, nil)
+		return NewHTTPServer(resolver, HTTPServerConfig{}, nil)
 	}
 	api := start()
 	call := func(user, method, path, body string, status int) string {
@@ -76,7 +71,7 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	require.NoError(t, live.CreateStudy(ctx, &storage.Study{StudyID: "unverified", PatientID: " Unknown "}))
 	admin("studies/unverified/person", `{"issuer":"clinic","use_patient_id":true}`, 400)
 	for i, id := range []string{"a", "b", "c", "duplicate"} {
-		var link platform.PersonLink
+		var link storage.PersonLink
 		raw := admin("studies/"+id+"/person", fmt.Sprintf(`{"issuer":"lab","identifier":"secret-%d"}`, i/2), 200)
 		require.NoError(t, json.Unmarshal([]byte(raw), &link))
 		people = append(people, link.PersonID)
@@ -88,7 +83,7 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	admin("studies/duplicate/person", `{"issuer":"lab","identifier":"corrected"}`, 200)
 	call("admin", "GET", "default/persons/"+people[0]+"/studies", "", 200)
 	admin("datasets", `{"name":"set","version":"1","members":[{"split":"train","study_id":"a"},{"split":"train","study_id":"duplicate"}]}`, 409)
-	var revision platform.AnnotationVersion
+	var revision storage.AnnotationVersion
 	raw := admin("studies/a/annotation-sets", `{"name":"marks","labels":[{"label":"ok","start_us":0,"end_us":100}]}`, 201)
 	require.NoError(t, json.Unmarshal([]byte(raw), &revision))
 	body := fmt.Sprintf(`{"name":"set","version":"1","weights":[1,0,1],"members":[{"split":"train","study_id":"a","set_id":"%s","revision":1},{"split":"train","study_id":"b"},{"split":"test","study_id":"c"}]}`, revision.SetID)
@@ -100,7 +95,7 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	require.NotContains(t, raw, "secret-")
 	require.NotContains(t, raw, "private-original")
 	require.NotContains(t, raw, people[0])
-	var frozen platform.Dataset
+	var frozen storage.Dataset
 	require.NoError(t, json.Unmarshal([]byte(raw), &frozen))
 	require.Len(t, frozen.Members, 3)
 	require.Equal(t, frozen.Members[0].Split, frozen.Members[1].Split)
@@ -109,9 +104,9 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	require.EqualValues(t, 4, frozen.Members[0].Channels[0].End)
 	admin("datasets", body, 409)
 	admin("datasets", strings.Replace(body, `"version":"1"`, `"version":"2"`, 1), 201)
-	var n int
-	require.NoError(t, db.QueryRow("SELECT count(*) FROM archived_signals").Scan(&n))
-	require.Equal(t, 3, n)
+	copies, err := filepath.Glob(filepath.Join(live.Runtime().DataDir(), "snapshots", "*.edb"))
+	require.NoError(t, err)
+	require.Len(t, copies, 3)
 	path := "datasets/" + frozen.SnapshotID
 	call("admin", "GET", "second/"+path, "", 404)
 	require.JSONEq(t, raw, call("reader", "GET", "default/"+path, "", 200))
@@ -120,9 +115,6 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	require.Contains(t, call("reader", "GET", "default/"+path+"/check", "", 200), `"clear":false`)
 	require.NoError(t, live.WriteSample(ctx, "a", 1, 0, 99))
 	require.NoError(t, live.DeleteStudy(ctx, "b"))
-	require.NoError(t, archive.Close())
-	archive, err = platform.OpenArchive(db, root)
-	require.NoError(t, err)
 	api = start()
 	windows := fmt.Sprintf(`{"snapshot_id":"%s","windows":[{"study_id":"a","channels":[1],"idx_start":0,"idx_end":4},{"study_id":"b","channels":[1],"idx_start":0,"idx_end":4}]}`, frozen.SnapshotID)
 	call("admin", "POST", "second/windows", windows, 404)

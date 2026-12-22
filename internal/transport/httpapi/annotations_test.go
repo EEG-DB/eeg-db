@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"context"
-	"database/sql"
+
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,18 +10,18 @@ import (
 	"testing"
 
 	"github.com/EEG-DB/eeg-db/internal/application"
-	"github.com/EEG-DB/eeg-db/internal/platform"
+
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 type annotationResolver struct {
+	alt application.ResearchService
 	application.DatabaseServiceResolver
 	application.StudyService
-	application.AnnotationService
+	application.ResearchService
 	application.RuntimeService
 }
 
@@ -43,8 +43,11 @@ func (a annotationResolver) GetStudyMetadata(_ context.Context, id string) (*dom
 	return &domain.StudyMetadata{StudyID: id, Channels: []domain.ChannelDef{{ChannelID: 0}}}, nil
 }
 func (a annotationResolver) Audit(audit.Event) {}
-func (a annotationResolver) AcquireHTTP(string) (application.HTTPServiceLease, error) {
-	return application.HTTPServiceLease{Services: application.HTTPServices{StudyService: a, AnnotationService: a.AnnotationService, RuntimeService: a}, Release: func() {}}, nil
+func (a annotationResolver) AcquireHTTP(name string) (application.HTTPServiceLease, error) {
+	if name == "alt" {
+		a.ResearchService = a.alt
+	}
+	return application.HTTPServiceLease{Services: application.HTTPServices{StudyService: a, ResearchService: a.ResearchService, RuntimeService: a}, Release: func() {}}, nil
 }
 
 const studyRouteForLabels = "/api/v1/databases/lab/studies/s/"
@@ -55,12 +58,11 @@ func annotationRequests(t *testing.T) func(string, string, string, string, int) 
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	require.NoError(t, store.CreateStudy(t.Context(), &domain.Study{StudyID: "s", Channels: []domain.ChannelDef{{ChannelID: 0, Label: "C3", SampleRate: 256, DataType: 1}}}))
-	db, err := sql.Open("sqlite", ":memory:")
+	alt, err := domain.Open(t.TempDir())
 	require.NoError(t, err)
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	require.NoError(t, platform.InitAnnotations(db))
-	server := &HTTPServer{platformDB: db, serviceResolver: annotationResolver{AnnotationService: store}}
+	t.Cleanup(func() { require.NoError(t, alt.Close()) })
+	require.NoError(t, alt.CreateStudy(t.Context(), &domain.Study{StudyID: "s"}))
+	server := &HTTPServer{serviceResolver: annotationResolver{ResearchService: store, alt: alt}}
 	mux := http.NewServeMux()
 	server.registerAnnotationRoutes(mux)
 	return func(actor, method, path, body string, status int) string {
@@ -95,7 +97,7 @@ func TestAnnotationEndpoints(t *testing.T) {
 	} {
 		req("a", "POST", sets, bad, 400)
 	}
-	var v platform.AnnotationVersion
+	var v domain.AnnotationVersion
 	require.NoError(t, json.Unmarshal([]byte(req("a", "POST", sets, body, 201)), &v))
 	require.Equal(t, "a", v.Owner)
 	path := sets + "/" + v.SetID

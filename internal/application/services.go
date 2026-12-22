@@ -6,7 +6,7 @@ package application
 // HTTPServices groups the capabilities used by the HTTP transport.
 type HTTPServices struct {
 	StudyService
-	AnnotationService
+	ResearchService
 	SignalQueryService
 	MultiSignalQueryService
 	SignalWriteService
@@ -28,7 +28,7 @@ type CommandServices struct {
 // TCPServices groups only the capabilities used by the TCP transport.
 type TCPServices struct {
 	StudyService
-	AnnotationService
+	ResearchService
 	SignalReadService
 	MultiSignalQueryService
 	SignalQueryService

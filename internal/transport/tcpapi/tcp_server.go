@@ -3,10 +3,10 @@ package tcpapi
 import (
 	"context"
 	"crypto/tls"
-	"database/sql"
+
 	"errors"
 	"fmt"
-	"github.com/EEG-DB/eeg-db/internal/platform"
+
 	"log/slog"
 	"net"
 	"sync"
@@ -20,8 +20,6 @@ import (
 
 // TCPServerConfig configures the TCP server.
 type TCPServerConfig struct {
-	PlatformDB                                *sql.DB
-	Archive                                   *platform.Archive
 	MaxSamples, MaxReadSamples, MaxConcurrent int
 	AllowedIPs                                ipallow.List
 	BindAddress                               string

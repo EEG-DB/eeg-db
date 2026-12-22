@@ -5,10 +5,9 @@ import (
 	"net/http"
 
 	storage "github.com/EEG-DB/eegdb-storage"
-	"github.com/EEG-DB/eeg-db/internal/application"
+
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
-	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
 
 func (s *HTTPServer) registerDuplicateRoutes(mux *http.ServeMux) {
@@ -29,15 +28,11 @@ func (s *databaseScope) handleCheckDuplicates(w http.ResponseWriter, r *http.Req
 		return
 	}
 	defer release()
-	// Use the typed indexed reader for this same authorized database.
-	// HTTP's presentation queries may transform the original ADC values.
-	lease, err := s.serviceResolver.AcquireTCP(requestctx.DatabaseID(r.Context()))
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "database unavailable")
+	if s.services.ResearchService == nil {
+		writeError(w, http.StatusServiceUnavailable, "research unavailable")
 		return
 	}
-	defer lease.Release()
-	report, err := application.CheckDuplicates(r.Context(), lease.Services, req.StudyIDs, req.Mode, s.maxReadSamples)
+	report, err := s.services.CheckDuplicates(r.Context(), req.StudyIDs, req.Mode, s.maxReadSamples)
 	if err != nil {
 		switch {
 		case errors.Is(err, storage.ErrNotFound), errors.Is(err, storage.ErrInvalidArgument),

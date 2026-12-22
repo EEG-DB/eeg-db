@@ -52,7 +52,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case errors.Is(err, storageapi.ErrAlreadyExists), errors.Is(err, storageapi.ErrConflict):
 		status = http.StatusConflict
-	case errors.Is(err, storageapi.ErrBusy):
+	case errors.Is(err, storageapi.ErrBusy), errors.Is(err, storageapi.ErrCatalogUnavailable), errors.Is(err, storageapi.ErrCatalogMismatch):
 		status = http.StatusServiceUnavailable
 	case errors.Is(err, storageapi.ErrLimitExceeded):
 		status = http.StatusRequestEntityTooLarge

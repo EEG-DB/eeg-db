@@ -56,12 +56,13 @@ func (l *Lease) Release() {
 
 // Server separates the persistent database catalog from the runtime handle registry.
 type Server struct {
-	rootDir     string
-	template    db.Options
-	defaultName string
-	catalog     *catalog
-	accountAuth *auth.AccountService
-	accountMeta *accountstore.AccountStore
+	ownedCatalog *db.Catalog
+	rootDir      string
+	template     db.Options
+	defaultName  string
+	catalog      *catalog
+	accountAuth  *auth.AccountService
+	accountMeta  *accountstore.AccountStore
 
 	mu        sync.Mutex
 	cond      *sync.Cond
@@ -107,7 +108,17 @@ func OpenWithOptions(opts db.Options, serverOpts ServerOptions) (*Server, error)
 	if serverOpts.SessionIdleTimeout == 0 {
 		serverOpts.SessionIdleTimeout = serverOpts.AuthTokenTTL
 	}
+	var owned *db.Catalog
+	if opts.Catalog == nil {
+		owned, err = db.OpenCatalog(filepath.Join(rootDir, "catalog"))
+		if err != nil {
+			accountMeta.Close()
+			return nil, err
+		}
+		opts.Catalog = owned
+	}
 	s := &Server{
+		ownedCatalog:       owned,
 		rootDir:            rootDir,
 		template:           opts,
 		defaultName:        defaultDatabaseName,
@@ -122,7 +133,7 @@ func OpenWithOptions(opts db.Options, serverOpts ServerOptions) (*Server, error)
 	s.cond = sync.NewCond(&s.mu)
 	exists, err := catalog.Exists(defaultDatabaseName)
 	if err != nil {
-		_ = accountMeta.Close()
+		_ = s.Close()
 		return nil, err
 	}
 	if exists {
@@ -295,6 +306,9 @@ func (s *Server) finishClose() {
 		if err := database.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close database %s: %w", names[i], err))
 		}
+	}
+	if s.ownedCatalog != nil {
+		errs = append(errs, s.ownedCatalog.Close())
 	}
 	if err := s.accountMeta.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("close global account metadata: %w", err))

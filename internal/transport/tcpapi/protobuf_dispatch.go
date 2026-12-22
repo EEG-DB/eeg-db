@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/EEG-DB/eeg-db/internal/application"
-	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/logging"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 )
 
 type protobufRequestError struct {
@@ -58,7 +58,7 @@ func protobufServiceError(err error) error {
 	case errors.Is(err, storageapi.ErrInvalidArgument):
 		code = protocolv1.ErrorCode_ERROR_CODE_INVALID_REQUEST
 		retryable = false
-	case errors.Is(err, storageapi.ErrBusy):
+	case errors.Is(err, storageapi.ErrBusy), errors.Is(err, storageapi.ErrCatalogUnavailable), errors.Is(err, storageapi.ErrCatalogMismatch):
 		code = protocolv1.ErrorCode_ERROR_CODE_CONFLICT
 	}
 	return &protobufRequestError{

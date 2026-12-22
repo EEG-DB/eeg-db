@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/EEG-DB/eeg-db/internal/application"
-	"github.com/EEG-DB/eeg-db/internal/platform"
+
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
@@ -15,38 +15,21 @@ import (
 // routing never copies mutexes or atomic counters.
 type databaseScope struct {
 	*HTTPServer
-	platformKey string
-	services    application.HTTPServices
-	adminJobs   application.AdminJobController
+
+	services  application.HTTPServices
+	adminJobs application.AdminJobController
 }
 
 type databaseHandlerFunc func(*databaseScope, http.ResponseWriter, *http.Request)
 
-// A recreated database must never inherit the previous owner's platform data.
 func (s *HTTPServer) platformHandler(permission auth.Permission, handler databaseHandlerFunc) http.HandlerFunc {
 	return s.databaseHandler(permission, func(scope *databaseScope, w http.ResponseWriter, r *http.Request) {
-		if s.platformDB == nil {
-			writeError(w, http.StatusServiceUnavailable, "platform metadata unavailable")
-			return
-		}
-		if err := scope.setPlatformKey(requestctx.DatabaseID(r.Context())); err != nil {
-			writeError(w, http.StatusInternalServerError, "cannot identify database instance")
+		if scope.services.ResearchService == nil {
+			writeError(w, http.StatusServiceUnavailable, "research unavailable")
 			return
 		}
 		handler(scope, w, r)
 	})
-}
-
-func (s *databaseScope) setPlatformKey(database string) error {
-	s.platformKey = database
-	if runtime, ok := s.services.RuntimeService.(interface{ DataDir() string }); ok {
-		key, err := platform.DatabaseKey(database, runtime.DataDir())
-		if err != nil {
-			return err
-		}
-		s.platformKey = key
-	}
-	return nil
 }
 
 func (s *HTTPServer) databaseHandler(permission auth.Permission, handler databaseHandlerFunc) http.HandlerFunc {

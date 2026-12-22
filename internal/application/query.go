@@ -1,56 +1,30 @@
 package application
 
-import (
-	"fmt"
+import storage "github.com/EEG-DB/eegdb-storage"
 
-	domain "github.com/EEG-DB/eegdb-storage"
-)
+const MaxWindows = storage.MaxWindows
+const FingerprintVersion = storage.FingerprintVersion
 
-// QueryLimitError reports that a query exceeds its configured
-// sample budget.
-type QueryLimitError struct {
-	Requested int
-	Max       int
-}
+type SignalWindow = storage.SignalWindow
+type WindowResult = storage.WindowResult
+type StudyFingerprint = storage.StudyFingerprint
+type DuplicateReport = storage.DuplicateReport
+type DuplicateGroup = storage.DuplicateGroup
+type QueryLimitError = storage.QueryLimitError
+type SignalQuery = storage.SignalQuery
+type SignalQueryResult = storage.SignalQueryResult
+type SignalQueryService = storage.SignalQueryService
+type MultiSignalQuery = storage.MultiSignalQuery
+type MultiSignalQueryResult = storage.MultiSignalQueryResult
+type MultiSignalQueryService = storage.MultiSignalQueryService
+type BatchSignalReader = storage.BatchSignalReader
+type CoverageReader = storage.CoverageReader
 
-func (e *QueryLimitError) Error() string {
-	return fmt.Sprintf("query requests %d samples, exceeding query.max_samples=%d", e.Requested, e.Max)
-}
-
-func (e *QueryLimitError) Is(target error) bool {
-	return target == domain.ErrLimitExceeded
-}
-
-func enforceSampleLimit(width uint64, channels, maxSamples int) error {
-	if maxSamples <= 0 || channels <= 0 || width == 0 {
-		return nil
-	}
-	maxPerChannel := uint64(maxSamples) / uint64(channels)
-	if width <= maxPerChannel {
-		return nil
-	}
-	requested := width * uint64(channels)
-	if requested > uint64(^uint(0)>>1) {
-		requested = uint64(^uint(0) >> 1)
-	}
-	return &QueryLimitError{Requested: int(requested), Max: maxSamples}
-}
-
-func FindChannel(study *domain.StudyMetadata, channelID uint16) (domain.ChannelDef, bool) {
-	for _, channel := range study.Channels {
-		if channel.ChannelID == channelID {
-			return channel, true
-		}
-	}
-	return domain.ChannelDef{}, false
-}
-
-func channelUnit(channel domain.ChannelDef, physical bool) string {
-	if !physical {
-		return "digital"
-	}
-	if channel.Unit != "" {
-		return channel.Unit
-	}
-	return "uV"
-}
+var ErrStudyChanged = storage.ErrStudyChanged
+var NewSignalQueryService = storage.NewSignalQueryService
+var NewMultiSignalQueryService = storage.NewMultiSignalQueryService
+var FindChannel = storage.FindChannel
+var signalEnd = storage.SignalEnd
+var QueryWindows = storage.QueryWindows
+var CheckDuplicates = storage.CheckDuplicates
+var Fingerprint = storage.Fingerprint

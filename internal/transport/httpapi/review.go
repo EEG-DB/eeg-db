@@ -1,10 +1,11 @@
 package httpapi
 
 import (
+	domain "github.com/EEG-DB/eegdb-storage"
 	"net/http"
 
 	"github.com/EEG-DB/eeg-db/internal/application"
-	"github.com/EEG-DB/eeg-db/internal/platform"
+
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/requestctx"
 )
@@ -19,7 +20,7 @@ func (s *HTTPServer) registerReviewRoutes(mux *http.ServeMux) {
 	s.annotationRoute(mux, "POST "+tasks+"/{taskID}/publish", auth.PermissionWrite, "publish_consensus", http.StatusCreated, publishConsensus)
 }
 
-func (s *HTTPServer) createAnnotationTask(a platform.AnnotationStore, r *http.Request) (any, error) {
+func (s *HTTPServer) createAnnotationTask(a domain.Reviews, r *http.Request) (any, error) {
 	var body struct {
 		Name       string   `json:"name"`
 		Annotators []string `json:"annotators"`
@@ -33,18 +34,18 @@ func (s *HTTPServer) createAnnotationTask(a platform.AnnotationStore, r *http.Re
 	return a.CreateTask(r.Context(), body.Name, body.Annotators)
 }
 
-func listAnnotationTasks(a platform.AnnotationStore, r *http.Request) (any, error) {
+func listAnnotationTasks(a domain.Reviews, r *http.Request) (any, error) {
 	tasks, err := a.Tasks(r.Context())
 	return map[string]any{"tasks": tasks}, err
 }
 
-func getAnnotationTask(a platform.AnnotationStore, r *http.Request) (any, error) {
+func getAnnotationTask(a domain.Reviews, r *http.Request) (any, error) {
 	return a.Task(r.Context(), r.PathValue("taskID"))
 }
 
-func submitAnnotationTask(a platform.AnnotationStore, r *http.Request) (any, error) {
+func submitAnnotationTask(a domain.Reviews, r *http.Request) (any, error) {
 	var body struct {
-		Labels []platform.Label `json:"labels"`
+		Labels []domain.Annotation `json:"labels"`
 	}
 	if err := annotationBody(r, &body); err != nil {
 		return nil, err
@@ -52,10 +53,10 @@ func submitAnnotationTask(a platform.AnnotationStore, r *http.Request) (any, err
 	return a.SubmitLabels(r.Context(), r.PathValue("taskID"), body.Labels)
 }
 
-func reviewAnnotationTask(a platform.AnnotationStore, r *http.Request) (any, error) {
+func reviewAnnotationTask(a domain.Reviews, r *http.Request) (any, error) {
 	var body struct {
-		Note   string           `json:"note"`
-		Labels []platform.Label `json:"labels"`
+		Note   string              `json:"note"`
+		Labels []domain.Annotation `json:"labels"`
 	}
 	if err := annotationBody(r, &body); err != nil {
 		return nil, err
@@ -63,7 +64,7 @@ func reviewAnnotationTask(a platform.AnnotationStore, r *http.Request) (any, err
 	return a.ReviewLabels(r.Context(), r.PathValue("taskID"), body.Note, body.Labels)
 }
 
-func publishConsensus(a platform.AnnotationStore, r *http.Request) (any, error) {
+func publishConsensus(a domain.Reviews, r *http.Request) (any, error) {
 	if r.ContentLength != 0 {
 		if err := annotationBody(r, &struct{}{}); err != nil {
 			return nil, err
