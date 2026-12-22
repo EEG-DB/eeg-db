@@ -312,6 +312,12 @@ func (s *protobufSession) dataset(ctx context.Context, q *pb.DatasetRequest, out
 		for _, ch := range m.Channels {
 			member.Channels = append(member.Channels, &pb.FrozenChannel{Channel: channelToProto(ch.ChannelDef), EndIndexExclusive: ch.End})
 		}
+		if m.Layer != nil {
+			member.Layer = new(pb.AnnotationLayer)
+			if err := researchMetadata(m.Layer, member.Layer); err != nil {
+				return err
+			}
+		}
 		if len(m.Labels) > 0 {
 			var labels pb.AnnotationVersion
 			if err := researchMetadata(map[string]any{"labels": m.Labels}, &labels); err != nil {
