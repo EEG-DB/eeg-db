@@ -1,15 +1,7 @@
-<a id="tcp-protobuf-v1-golden-fixtures"></a>
+# 协议黄金帧 / Protocol golden frames
 
-# TCP Protobuf v1 黄金测试数据 / TCP Protobuf v1 golden fixtures
+[frames.json](frames.json) 保存确定性 Envelope 和完整 TCP 帧字节。Go 与 Studio 分别比较消息、长度和校验。协议定义见 [protocol.proto](../../../proto/eegdb/v1/protocol.proto)。从服务端根目录运行 `make proto-fixtures` 生成，运行 `make check-python-protocol` 比较两端文件。
 
-`frames.json` 由 Cononical 生成 `proto/eegdb/v1/protocol.proto` 合同和 Go EDB 帧写入器:
+## English
 
-`frames.json` is generated from the canonical `proto/eegdb/v1/protocol.proto` contract and the Go EDB frame writer:
-
-```sh
-go run ./tests/gentcpfixtures
-```
-
-Go 服务器和 Python 客户端都测试精确的决定性信封和帧字节。 当未发布的 v1 合同更改时, 重新生成固定字节 。
-
-Both the Go server and Python client test the exact deterministic Envelope and frame bytes. Regenerate the fixture whenever the unpublished v1 contract changes.
+The fixture contains deterministic envelope and framed bytes for Go and Studio. Generate it at the server root with `make proto-fixtures` and compare both copies with `make check-python-protocol`. See the [protocol guide](../../../docs/TCP_PROTOBUF_V1.md) for framing and coverage.

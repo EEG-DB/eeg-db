@@ -1,70 +1,9 @@
-# EEGDB test layout
+# 测试目录 / Test layout
 
-EEGDB采用了标准的Go混合测试布局.
+从仓库根目录运行 `make test`。包内测试与实现相邻。`tests/integration/httpapi` 验证路由、账户、读写和管理操作。`tests/integration/tcpapi` 验证握手、会话和 Protobuf 往返。单独执行集成测试使用 `make test-integration`。测试库与输出放入 `t.TempDir()`。
 
-EEGDB uses the standard Go hybrid test layout.
+[测试指南 / Guide](../docs/TESTING.md) · [HTTP 测试工具 / Harness](../internal/testutil/httpapi/README.md) · [样本 / Fixtures](testdata/README.md)
 
-<a id="unit-and-package-tests"></a>
+## English
 
-## 单元和包件测试 / Unit and package tests
-
-对一个软件包的测试停留在 `*_test.go` 执行边上。 这些测试覆盖解析器、 解码器、 算法、 内部状态过渡、 边界条件和软件包- 私人行为 。
-
-Tests for one package stay beside the implementation as `*_test.go`. These cover parsers, codecs, algorithms, internal state transitions, boundary conditions, and package-private behavior.
-
-运行方式 :
-
-Run them with:
-
-```bash
-go test ./pkg/... ./cmd/...
-```
-
-## Integration tests
-
-交叉组件和黑盒协议测试在 `tests/integration` 下进行:
-
-Cross-component and black-box protocol tests live under `tests/integration`:
-
-```text
-tests/integration/
-├── httpapi/   # HTTP CRUD, queries, import/export, metrics and diagnostics
-└── tcpapi/    # TCP connection and protocol round trips
-```
-
-共享的数据库,服务器,客户端,定着和日志捕获都属于`internal/testutil`,而不是被复制到每个测试套件.
-
-Shared databases, servers, clients, fixtures, and log capture belong under `internal/testutil` rather than being copied into each test suite.
-
-以 :
-
-Run integration tests with:
-
-```bash
-go test ./tests/integration/...
-```
-
-运行一切与:
-
-Run everything with:
-
-```bash
-go test ./...
-```
-
-要将黑盒集成覆盖归属到服务器包上,请使用:
-
-To attribute black-box integration coverage back to the server packages, use:
-
-```bash
-go test -covermode=atomic -coverpkg='./pkg/...,./cmd/eegdb' -coverprofile=coverage.out ./...
-go tool cover -func=coverage.out
-```
-
-CI对生产包实行60%的总覆盖率。
-
-CI enforces a 60% aggregate coverage floor for the production packages.
-
-共享测试样本保存在 `tests/testdata`。测试创建的数据库和临时文件使用 `t.TempDir()`。
-
-Static binary fixtures remain under the `tests/testdata` directory. Tests should prefer `t.TempDir()` for generated databases and temporary artifacts.
+Run `make test` from the repository root. Unit tests live next to their packages. Integration suites cover HTTP routing, grants and data operations, plus TCP sessions and message round trips. Use `make test-integration` to isolate them and `t.TempDir()` for test databases.

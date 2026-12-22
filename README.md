@@ -1,90 +1,37 @@
-<a id="eegdb-服务端"></a>
-
 # EEGDB 服务端 / EEGDB Server
 
-本仓库提供 EEG/MEG 数据库服务进程、命令行、HTTP/TCP 接口、多数据库管理、身份认证和后台任务。采样持久化通过版本化 Go 模块 `github.com/EEG-DB/eegdb-storage` 完成；本仓库只使用其公共 API。本项目采用 [PolyForm Noncommercial 1.0.0](LICENSE) 或[商业授权](COMMERCIAL_LICENSE.md)。
-
-This repository provides the EEG/MEG database server, command-line tools, HTTP/TCP interfaces, multi-database management, authentication, and background jobs. Sample persistence uses the versioned Go module `github.com/EEG-DB/eegdb-storage` through its public API. This project is available under [PolyForm Noncommercial 1.0.0](LICENSE) or a separate [Commercial License](COMMERCIAL_LICENSE.md).
-
-## 科研数据服务 / Research data services
-
-服务端默认通过 [TCP Protobuf](docs/TCP_PROTOBUF_V1.md#research) 提供以下功能。可选的 HTTP 接口也支持[人员登记和复核](docs/PEOPLE.md)、[独立标注、多人盲标和共识发布](docs/ANNOTATIONS.md)、[文件与波形查重](docs/DUPLICATES.md)、[按人员划分和冻结数据集](docs/DATASETS.md)以及[跨记录窗口读取](docs/windows.md)。管理人员先登记已核验的人员编号。数据集可选择精确的已发布标注版本，也可只冻结波形。
-
-TCP Protobuf and the optional HTTP API support administrator-reviewed identity links, independent annotation revisions, blinded review, duplicate checks, subject-level dataset splits, and batched reads. An explicit snapshot ID reads frozen signals even if the live study changes.
+EEGDB 管理多数据库、账户、信号、采集事件和科研数据。Studio 通过 TLS TCP 连接，也可以为其他应用启用 HTTPS。服务端提供原始或标定样本、真实覆盖区间、事件和标注。文件转换、滤波、重参考、频谱、ERP、质检和按人分组由 [Studio](https://github.com/EEG-DB/eegdb-studio) 执行。
 
 <a id="快速开始"></a>
 
 ## 快速开始 / Quick start
 
-以下命令在 Bash 中运行。需要 Go 1.25、C 编译器和 Make。当前开发版本需要同级 `eegdb-storage` 工作副本。在父目录运行 `go work init ./eeg-db ./eegdb-storage`，已有工作区使用 `go work use ./eeg-db ./eegdb-storage`。
+将三个 Go 仓库置于同一父目录，使用 Go 1.25、C 编译器和 Make。在父目录初始化工作区。已有 `go.work` 时将第一行换成 `go work use ./eeg-db ./eegdb-storage ./eegdb-codec`。配置文件已存在时直接使用。
 
-Run these commands in Bash with Go 1.25, a C compiler, and Make installed. Use a Go workspace with the sibling Storage checkout for this development version.
+Place the three Go checkouts under one parent and install Go 1.25, a C compiler and Make. Start in that parent. With an existing workspace replace the first command with `go work use ./eeg-db ./eegdb-storage ./eegdb-codec`. Skip the copy if you already have a configuration.
 
 ```bash
+go work init ./eeg-db ./eegdb-storage ./eegdb-codec
+cd eeg-db
 make build
 cp config.example.yaml eegdb.yaml
-./bin/eegdb serve --config eegdb.yaml
+./bin/eegdb --config eegdb.yaml serve
 ```
 
-首次交互启动会提示创建全局管理员，并创建 `default` 数据库。默认只开启 TLS TCP 8081。需要 HTTPS 8080 时，在配置文件的 `server` 下设置 `http_enabled: true` 并重启。首次启动自动生成证书，之后复用。使用自定义证书或 Nginx 时参见 [TLS 部署](docs/TLS.md)。配置路径依次取 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml`。无交互部署的账号初始化见 [API 认证说明](docs/API.md#认证默认开启)。
+首次交互启动按提示创建全局管理员。选择 `default` 库，使用本机 TCP 8081 连接。示例配置只允许回环地址。需要 HTTPS 时设置 `server.http_enabled: true` 并重启，默认端口 8080。配置路径按 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml` 的顺序选择。
 
-The first interactive startup prompts you to create a global administrator and creates the `default` database. Only TLS TCP on port 8081 is enabled by default. To enable HTTPS on port 8080, set `server.http_enabled: true` and restart. The server creates its TLS identity on first start and reuses it. See [TLS deployment](docs/TLS.md) for custom certificates and Nginx. Configuration lookup follows `--config`, `EEGDB_CONFIG`, then `./eegdb.yaml`. For unattended account setup, see [API authentication](docs/API.md#认证默认开启).
+## 使用路径
 
-[TCP Protobuf](docs/TCP_PROTOBUF_V1.md) · [可选 HTTP API / Optional HTTP API](docs/API.md) · [文档索引 / Documentation](docs/README.md)
+1. 通过 Studio 导入记录或使用 [TCP](docs/TCP_PROTOBUF_V1.md) 写入通道和事件。使用 [HTTP](docs/API.md) 管理账户、授权和运维。
+2. [登记受试者](docs/PEOPLE.md)，[核对重复信号](docs/DUPLICATES.md)，[提交和发布标注](docs/ANNOTATIONS.md)。
+3. 提交含明确分组的[数据集版本](docs/DATASETS.md)。指定快照 ID [批量读窗](docs/windows.md)，在客户端执行分析。
 
-<a id="架构设计"></a>
+## English
 
-## 架构设计 / Architecture
+EEGDB serves multiple databases with account and permission management, raw or calibrated samples, sparse coverage, acquisition events and research records. Studio handles file conversion, filtering, referencing, spectrum and ERP calculations, quality detection and subject assignment.
 
-```text
-cmd/eegdb（CLI、进程生命周期）
-  → pkg/config + internal/bootstrap（配置与依赖组装）
-  → internal/transport/httpapi、tcpapi（路由、协议、认证入口）
-  → internal/application（数据读写、查询限制、完整性检查）
-  → pkg/server（数据库目录、句柄及租约）
-  → eegdb-storage 公共 API（持久化）
-```
+Follow the quick start above. The first interactive launch prompts for a global administrator. Connect to `default` on TLS TCP port 8081. The example allows loopback only. Enable `server.http_enabled` and restart for HTTPS on port 8080. Configuration precedence is `--config`, `EEGDB_CONFIG`, then `./eegdb.yaml`.
 
-`pkg/auth` 管理密码、会话和逐库授权，`pkg/accountstore` 持久化账户；`pkg/logging` 和 `pkg/audit` 处理日志与审计。TCP 消息定义在 `proto/eegdb/v1/protocol.proto`，生成代码在 `proto/gen/go`。包边界详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+Import in Studio or write channels and events over TCP. Use HTTP for account administration. Register verified people, check duplicates and publish reviewed labels. Submit explicit splits to freeze a dataset. Read its windows by snapshot ID for reproducible analysis.
 
-`pkg/auth` manages passwords, sessions, and per-database permissions. `pkg/accountstore` persists accounts, while `pkg/logging` and `pkg/audit` handle logging and audit records. TCP messages are defined in `proto/eegdb/v1/protocol.proto`, with generated Go code in `proto/gen/go`. See [architecture](docs/ARCHITECTURE.md) for package boundaries.
-
-<a id="服务端存储结构"></a>
-
-## 服务端存储结构 / Service-end storage structure
-
-`storage.data_dir` 是服务进程的数据根目录：
-
-`storage.data_dir` is the server's data root directory.
-
-```text
-<data_dir>/
-  accounts/meta.db              全局账户、授权、会话
-  platform/platform.db          人员映射、标注归属与发布、审核任务和数据集清单
-  platform/signals/             已冻结的信号副本，同库版本间复用
-  databases/<name>/             每个数据库独立目录
-    platform.id                 区分同名数据库的不同实例
-    meta/meta.db                Study、通道、事件、质控、科研标注与版本、文件目录
-    wal/                        采样写入日志
-    sstables/                   不可变 .edb 段文件
-  trash/                        删除数据库时移出的目录
-```
-
-当前数据库使用 Storage 元数据格式 v3，不能直接打开 v2 数据库。标注的存储位置、权限与备份范围见[科研标注](docs/ANNOTATIONS.md)。
-
-新数据根目录会创建 `default` 数据库。`pkg/server/catalog.go` 管理数据库目录，`pkg/server/server.go` 管理句柄和租约。SQLite、WAL、SSTable 的内部格式由存储模块定义。
-
-A new data root includes a `default` database. `pkg/server/catalog.go` manages the database catalog, and `pkg/server/server.go` manages handles and leases. The storage module defines the internal SQLite, WAL, and SSTable formats.
-
-<a id="代码流程"></a>
-
-## 代码流程 / Code flow
-
-1. **启动：** `cmd/eegdb` 读取配置并初始化日志；`internal/bootstrap` 组装服务、数据库和监听器。<br>**Launch:** `cmd/eegdb` Read and initialize the configuration log; `internal/bootstrap` assembly services, databases and listeners.
-2. **请求：** HTTP/TCP 入口解析协议与认证信息，校验目标数据库权限，取得数据库租约后调用 `internal/application`，最后编码响应并释放租约。<br>**requests:** HTTP/TCP Access Analysis Protocol and Authentication Information; Validation of Target Database Permissions; Called `internal/application` upon acquisition of the database lease, final coding to respond to and release the lease.
-3. **写入：** CLI、HTTP 或 TCP 用例校验文件或批次，再通过存储 API 创建 Study、写入采样和事件。存储模块负责 WAL、flush 和段文件。<br>**writes:** CLI, HTTP or TCP. Creates Study, write sampling and events by storing API using case-checking files or batches. The storage module is for WAL, flush and paragraph files.
-4. **查询** 由服务端提供原始或标定样本、覆盖区间、事件和标注。Studio 执行信号处理、分析和数据集分组。服务端可异步运行完整性检查。
-
-配置字段见 [config.example.yaml](config.example.yaml)，接口详情见 [API.md](docs/API.md)。
-
-See [config.example.yaml](config.example.yaml) for configuration fields and [API.md](docs/API.md) for interface details.
+[文档 / Documentation](docs/README.md) · [配置 / Configuration](config.example.yaml) · [TLS](docs/TLS.md) · [PolyForm Noncommercial 1.0.0](LICENSE) · [商业授权 / Commercial license](COMMERCIAL_LICENSE.md)

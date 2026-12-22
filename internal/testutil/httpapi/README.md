@@ -1,15 +1,9 @@
-<a id="http-api-test-helpers"></a>
+# HTTP 测试工具 / HTTP test harness
 
-# HTTP API 测试助手 / HTTP API test helpers
+[http.go](http.go) 为测试创建临时数据库和 HTTP 服务，通过 `t.Cleanup` 释放资源。`NewHTTPHarness` 用于基础请求，`NewAuthenticatedHTTPHarness` 用于账户与授权，`NewHTTPHarnessWithAccessLogger` 用于验证访问日志。
 
-该套装包含可重复使用的测试基础设施,而不是测试案例.
+`Request` 返回 `httptest.ResponseRecorder`。`PostStudy` 创建记录，`WaitForAdminJob` 等待检查任务。`defaultDatabasePath` 为测试辅助路径补齐默认库，外部请求使用[完整 API 路径](../../../docs/API.md)。
 
-This package contains reusable test infrastructure rather than test cases.
+## English
 
-- `HTTPHarness`创建了孤立的数据库,审计记录器和HTTP处理器.<br>`HTTPHarness` creates an isolated database, audit logger, and HTTP handler.
-- 请求帮助者练习公共的 HTTP 中件堆栈 。<br>Request helpers exercise the public HTTP middleware stack.
-- 所有资源均在`testing.TB.Cleanup`注册.<br>All resources are registered with `testing.TB.Cleanup`.
-
-包装是内部的,因为任何生产消费者都不应依赖测试基础设施。
-
-The package is internal because no production consumer should depend on test infrastructure.
+The harness owns a temporary database and registers cleanup with the test. Select the plain, authenticated or access-logger constructor. Inspect the recorder returned by `Request`, create fixtures with `PostStudy` and wait for check jobs with `WaitForAdminJob`. The default database path helper is local to tests. Send full database paths in client code.

@@ -1,4 +1,4 @@
-# 核对重复文件和信号
+# 文件与信号查重 / Duplicate files and signals
 
 在同一数据库中，可以分别检查哪些 Study 来自同一份文件，以及哪些 Study 的现有信号完全相同。结果只供核对，不会合并记录、判定人员身份或删除数据。即使信号完全一致，事件和标注也可能不同。
 
@@ -16,11 +16,11 @@ Content-Type: application/json
 
 每次请求指定 1 至 32 个不重复的 ID，请求体最多 8 KiB。可选的 `mode` 有三种取值。
 
-| 模式 | 比较依据 | 适用情况 |
+| 模式 / Mode | 比较依据 / Comparison | 适用情况 / Usage |
 | --- | --- | --- |
-| `file` | 来源记录中的 SHA-256 | 快速筛查重复导入，不读波形 |
-| `signal` | 当前通道、标定、分段索引与样本 | 查找文件头不同、信号相同的记录 |
-| `both`（默认） | 分别执行上述两项 | 找出同源文件导入后波形又有改动的情况 |
+| `file` | 来源记录中的 SHA-256 / Source digest | 快速筛查重复导入，不读波形 |
+| `signal` | 通道、标定、分段索引与样本 / Channels, calibration, spans and samples | 查找文件头不同、信号相同的记录 |
+| `both`（默认） | 分别执行上述两项 / Both checks | 找出同源文件导入后波形又有改动的情况 |
 
 返回的 `fingerprints` 按请求顺序列出每个 `study_id`、读取的 `samples` 数量及可用的 `source_sha256`、`signal_sha256`。仅检查文件时 `samples` 为 0。响应还包含 `mode`、`fingerprint_version`、`file_duplicates` 和 `signal_duplicates`。每组重复项包含 `sha256` 和至少两个 `study_ids`。只按指定的 ID 比较，单个 ID 可用于获取摘要。
 
@@ -38,6 +38,12 @@ SHA-256 输入采用小端编码，无填充。字符串为 uint64 字节数和�
 2. 对每个通道写入标签、类型和单位字符串，然后依次写入通道 ID（uint16）、数据类型（uint8）、采样率与物理上下限（float64，先下限再上限）、数字下限及上限（int32）和连续区间数（uint64）。采用原始标定端点，省略由端点推导的 scale 和 offset。
 3. 按升序写入合并相邻区间后的每段起止索引（两个 uint64，左闭右开），随即写入该段原始样本。INT24 用符号扩展的 int32，其余类型用原始位宽。分块读取不引入额外分隔符。
 
-## English summary
+## English
 
-The read-only endpoint compares up to 32 study IDs in the authorized database. File groups use declared, well-formed source SHA-256 values. Signal groups use typed digital samples, channel metadata and sparse ranges. Empty recordings are excluded from signal groups. The response contains per-study fingerprints and separate groups for each kind of match. Compare signal digests only across the same fingerprint version. No identity linkage, merge or deletion occurs.
+The read-only request above compares 1–32 distinct study IDs in one database (8 KiB maximum). `file` groups valid declared SHA-256 digests without opening files. `signal` hashes visible samples including unflushed writes. `both` returns both groups. Ordered fingerprints include sample counts. Missing file digests and empty signals are excluded from the respective groups. Matching signals can differ in events and annotations. No records are merged or deleted.
+
+A source change during reading returns 409, unknown studies return 404 and exceeding `query.max_read_samples` returns 413. Smaller requests do not share a snapshot. Compare only matching fingerprint versions.
+
+### eegdb-signal-v1
+
+Use little-endian fields without padding and prefix UTF-8 strings with uint64 byte lengths. Write the version string and uint64 channel count. In ascending channel ID order write label, type, unit, uint16 ID, uint8 data type, float64 sample rate and physical bounds, int32 digital bounds and uint64 merged span count. For each span write its two uint64 half-open endpoints and raw values (sign-extended int32 for INT24). Reads of up to 65,536 samples add no separators. Gaps retain their positions. The fingerprint excludes origin, identity, paths, study names, events, quality marks and compression. Cropping or recalibration can change a match.

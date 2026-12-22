@@ -1,4 +1,4 @@
-# 人员登记与身份复核
+# 人员登记与身份复核 / Identity registration and review
 
 服务端在数据目录下单独维护 `platform/platform.db`。备份整套平台时应先停止服务，连同 accounts、平台目录和所有数据库一并保存。单库备份包含标注内容和历史版本，不含人员登记、标注归属与发布状态、审核任务或数据集版本。库内 `platform.id` 区分同名库的不同实例，请保留该文件。身份管理只允许通过账号验证的全局管理员操作。禁用认证时不可使用此功能。
 
@@ -13,4 +13,12 @@
 
 - `POST /studies/{studyID}/person/unlink` 接收 `{"person_id":"当前人员 ID","reason":"录入错误"}`。纠正单条记录误绑时先解除关联，再用已核验编号登记。当前归属不符将返回 409。历史归属和更正理由单独保存。冻结版本保持不变，建议重新检查人员交叉。
 
-将映射操作放在来源系统确认身份、上传成功之后。旧记录无需重新上传。Studio 使用 TCP PersonRequest 查询归属。
+将映射操作放在来源系统确认身份、上传成功之后。Studio 的 `Session.freeze` 使用 TCP `PersonRequest` 查询归属，调用账户须具备全局管理员权限。
+
+## English
+
+These endpoints require an authenticated global administrator. Scope requests to `/api/v1/databases/{databaseID}`. Register after upload using a verified issuer and identifier in the POST body. Case and leading zeros matter. Use `use_patient_id` only with a verified namespace. An issuer/identifier pair identifies one person across databases. The registry retains keyed digests. An optional opaque match hint supports review at registration and cannot merge people automatically.
+
+Read the assignment to distinguish `unassigned`, `linked` and `needs_review`. Repeating the same link is idempotent. A conflicting assignment returns 409. Mark candidates distinct or merge after manual verification, preserving the first person ID. Keep cleartext identifiers out of reasons and URLs. Inspect history, undo a merge by ID or unlink a misassigned study using its expected person ID and a reason. Study deletion preserves registration history. Recheck frozen datasets after corrections.
+
+The platform database is separate from study storage. For recovery, stop the server and retain accounts, platform data, database directories and their `platform.id` files. Studio uses the same privileged lookup over TCP for dataset creation.

@@ -16,9 +16,9 @@ With certificate settings omitted, the first `eegdb serve` creates these files i
 
 Automatic certificates last five years and cover localhost, both loopback addresses, the hostname and assigned global unicast addresses at issuance. The CA signing key stays in memory only during issuance. Missing, corrupt or expired identities block startup. Restore the set from a trusted backup or stop the server, securely move the old directory aside, start again and redistribute the new CA. Use a custom certificate for public DNS names or changing addresses.
 
-本机同一系统用户通过 Python 客户端连接 `localhost`、`127.0.0.1` 或 `::1`，可自动读取 `~/.eegdb/tls/localhost-<端口>.crt`。这里只保存公开 CA，不修改系统信任库。跨用户或远程访问时，通过可信渠道复制 `ca.crt`。连接地址必须匹配证书，同时检查 `server.allowed_ips` 是否允许客户端连接。示例配置仅允许本机。
+本机同一系统用户通过 Studio连接 `localhost`、`127.0.0.1` 或 `::1`，可自动读取 `~/.eegdb/tls/localhost-<端口>.crt`。这里只保存公开 CA，不修改系统信任库。跨用户或远程访问时，通过可信渠道复制 `ca.crt`。连接地址必须匹配证书，同时检查 `server.allowed_ips` 是否允许客户端连接。示例配置仅允许本机。
 
-The Python client discovers a per-port public CA at `~/.eegdb/tls/localhost-<port>.crt` for loopback connections under the same OS account. System trust settings stay unchanged. For another account or host, obtain `ca.crt` through a trusted channel, use a name or IP covered by the certificate, and check `server.allowed_ips`. The example allows local clients only.
+Studio discovers a per-port public CA at `~/.eegdb/tls/localhost-<port>.crt` for loopback connections under the same OS account. System trust settings stay unchanged. For another account or host, obtain `ca.crt` through a trusted channel, use a name or IP covered by the certificate, and check `server.allowed_ips`. The example allows local clients only.
 
 ```bash
 # Optional HTTPS only (server.http_enabled: true)
@@ -39,7 +39,7 @@ server:
 
 ## Nginx 终止 TLS / TLS termination at Nginx
 
-同机部署可把下面的设置合并到现有 `server` 段。此模式要求移除 EEGDB 证书路径。两个后端端口都使用明文，默认只绑定 `127.0.0.1`，只允许指定代理 IP。HTTP 必须由代理覆盖并发送唯一的 `X-Forwarded-Proto: https`。TCP 使用独立的 stream 代理。关闭不需要的协议。
+同机部署可把下面的设置合并到现有 `server` 段。此模式要求留空 EEGDB 证书路径。两个后端端口都使用明文，默认只绑定 `127.0.0.1`，只允许指定代理 IP。HTTP 必须由代理覆盖并发送唯一的 `X-Forwarded-Proto: https`。TCP 使用独立的 stream 代理。关闭不需要的协议。
 
 For a same-host deployment, merge the following settings into `server` and omit certificate paths in EEGDB. Both backend ports use plaintext and default to a loopback bind. Only listed direct peers are accepted. HTTP requires the proxy to overwrite the forwarded scheme with a single HTTPS value. TCP requires a separate stream listener. Disable any unused protocol.
 
@@ -77,8 +77,8 @@ stream {
 }
 ```
 
-客户端使用 `--http-url https://db.example.org --host db.example.org --port 8443`。跨主机回源只能使用隔离且受信任的私网，绑定指定私网地址，并在两个列表中填写代理实际来源 IP。后端按直接连接的 IP 授信，无法区分同一地址上的不同进程。不要将回源端口暴露给不受信任的主机或本机用户。
+Studio 连接 `db.example.org` 的 TCP 8443 端口，HTTP 调用方访问 `https://db.example.org`。跨主机回源只能使用隔离且受信任的私网，绑定指定私网地址，并在两个列表中填写代理实际来源 IP。后端按直接连接的 IP 授信，无法区分同一地址上的不同进程。不要将回源端口暴露给不受信任的主机或本机用户。
 
-Connect with `--http-url https://db.example.org --host db.example.org --port 8443`. For separate hosts, use an isolated trusted network, bind a specific private IP and list the proxy's actual source IP in both lists. Address checks cannot distinguish processes on the same host. Restrict backend access to trusted hosts and users.
+Connect Studio to `db.example.org` on TCP port 8443. Use `https://db.example.org` for HTTP clients. For separate hosts, use an isolated trusted network, bind a specific private IP and list the proxy's actual source IP in both lists. Address checks cannot distinguish processes on the same host. Restrict backend access to trusted hosts and users.
 
 [Nginx HTTP headers](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) · [Nginx stream TLS](https://nginx.org/en/docs/stream/ngx_stream_ssl_module.html)
