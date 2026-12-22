@@ -18,7 +18,7 @@ Command packages should stay thin. Object construction and lifecycle belong in a
 
 - `internal/transport/httpapi`：负责 HTTP 路由、中间件、请求解码和响应编码；API 版本路由统一在 `routes.go` 注册。<br>`internal/transport/httpapi`: HTTP routing, middleware, request decoding, and response encoding. `routes.go` owns API version registration.
 - `internal/transport/tcpapi`：负责 TCP 监听器、会话生命周期和协议分发；`protobuf_dispatch.go` 把已认证的帧映射到对应 handler。<br>`internal/transport/tcpapi`: TCP listener/session lifecycle and protocol dispatch. `protobuf_dispatch.go` maps authenticated frames to handlers.
-- `internal/application`：定义传输层使用的用例和分析逻辑，不导入数据库实现包。<br>`internal/application`: transport-facing use cases and analysis logic. It does not import the database package.
+- `internal/application`：定义传输层使用的读写用例，不导入数据库实现包。<br>`internal/application`: transport-facing data access use cases. It does not import the database package.
 - `proto/gen/go/eegdb/v1`：TCP 协议使用的 Protobuf 生成代码。<br>`proto/gen/go/eegdb/v1`: generated Protobuf messages used by the TCP protocol.
 
 EDF/BDF 文件解析和生成由客户端负责。服务端传输层从 bootstrap 获取日志和应用服务。
@@ -73,7 +73,6 @@ consumes its public API through a versioned Go module.
 - `eegdb-storage/internal/sstable`：不可变存储格式及其 reader/writer。<br>`eegdb-storage/internal/sstable`: immutable storage format and readers/writers.
 - `eegdb-storage/test/bench/internal` 下的 `ingest` 和 `edf` 仅用于基准测试和往返验证。Python 客户端处理 EDF/BDF 导入与导出。<br>The Python client imports and exports EDF/BDF. Storage keeps file conversion under `test/bench/internal` for benchmarks and round-trip tests.
 - `eegdb-storage/internal/query`：可复用查询算法。<br>`eegdb-storage/internal/query`: reusable query algorithms.
-- `eegdb-storage/internal/quality`：信号质量分析。<br>`eegdb-storage/internal/quality`: signal-quality analysis.
 - `eegdb-storage/internal/coldstorage`：冷存储后端。<br>`eegdb-storage/internal/coldstorage`: cold-storage backends.
 
 存储 `Database` 持有存储资源并实现存储操作，但不导入 application 包。认证选项属于 EEGDB 的 `server.ServerOptions`；存储选项只配置持久化和存储操作审计。模块根公开嵌入式 `Store` API 及服务端集成所需类型，实现包位于 Go `internal/` 边界内，只能由 storage 模块自身导入。打开失败时会释放所有已获取资源；Close 可重复调用并返回聚合错误；codec 的进程级分段设置只初始化一次。后台 GC 和 compaction 共用专门的 worker 生命周期组件。
@@ -88,9 +87,9 @@ At the composition root, storage operations and the runtime view are assigned to
 
 Long-running application operations accept `context.Context`. HTTP handlers pass the request context, admin jobs pass their cancelable job context, and cold-storage backends pass it to local file copies.
 
-异步完整性检查和质量扫描由 `application.AdminJobService` 管理。每个数据库默认最多同时执行两个任务，支持列出任务、按 ID 查询结果和取消任务。任务历史保存在内存中。HTTP 包只校验请求并序列化任务响应；任务状态、执行、取消和关闭清理由应用层负责。
+异步完整性检查由 `application.AdminJobService` 管理。每个数据库默认最多同时执行两个任务，支持列出任务、按 ID 查询结果和取消任务。任务历史保存在内存中。HTTP 包只校验请求并序列化任务响应；任务状态、执行、取消和关闭清理由应用层负责。
 
-Asynchronous integrity checks and quality scans are owned by `application.AdminJobService`. Each database runs up to two jobs concurrently by default. The service keeps history in memory and supports listing jobs, retrieving results by ID, and cancellation. The HTTP package only validates requests and serializes job responses; task state, execution, cancellation, and shutdown cleanup remain inside the application layer.
+Asynchronous integrity checks are owned by `application.AdminJobService`. Each database runs up to two jobs concurrently by default. The service keeps history in memory and supports listing jobs, retrieving results by ID, and cancellation. The HTTP package only validates requests and serializes job responses; task state, execution, cancellation, and shutdown cleanup remain inside the application layer.
 
 公开的 Study payload 是传输 DTO，不是存储模型的直接序列化。Event 使用独立接口；SSTable 路径、远端 key 和本地源文件路径不会出现在 Study 响应中。
 
@@ -115,9 +114,15 @@ Metadata modifications are divided by field ownership and use to ensure consiste
 - Flush 原子更新 SSTable 引用和写入高水位。<br>Flush atomically updates SSTable references and high-water marks.
 - compaction 原子发布输出、停用输入并加入 GC 队列；<br>Commaction Atomic Release Output, Disable Input and Add GC Queue;
 
-PSD 和质量辅助逻辑位于 `internal/application/analysis.go`；完整的 Epoch 和 ERP 用例位于 `analysis_queries.go`。HTTP handler 只保留传输参数校验、审计、错误映射和响应序列化。
+### 数据库与 Studio 的职责
 
-PSD and quality helpers live in `internal/application/analysis.go`; complete epoch and ERP use cases live in `analysis_queries.go`. HTTP handlers retain only transport validation, auditing, error mapping, and response serialization.
+| 组件 | 职责 |
+| --- | --- |
+| Storage | 样本与元数据持久化、压缩索引、稀疏区间、事件、标注和版本 |
+| EEGDB | 权限、审计、批量窗口、采样时钟与物理量标定、查询预算、完整性检查、快照冻结与一致性校验 |
+| EEGDB Studio | 重参考、滤波、降采样、PSD、Trial、Epoch、ERP、质量检测与评分、训练集划分 |
+
+新增算法在 Studio 的 Python 模块中实现，本地和 TCP 共用一套代码。检查新接口时，区分数据定位与分析策略。数据库可以按标签和区间取回已有事实，选择基线、解释试次、判断样本是否可用等决策留给调用方。批量窗口只接收显式区间。服务端只校验已提交的数据集分组。
 
 网络上传与本地 SDK 共享 `eegdb-storage/internal/db/signal_write.go` 中的写入逻辑，经 WAL 和 MemTable 进入 `flush.go`。直导工具位于 Storage 的 `test/bench/internal/ingest`，服务端无法引用该包。
 

@@ -67,40 +67,6 @@ func TestQualityServiceAttributesAndValidatesManualAnnotation(t *testing.T) {
 	}
 }
 
-func TestQualityServiceOwnsSignalFilterPolicy(t *testing.T) {
-	channelID := uint16(2)
-	operations := &qualityOperationsStub{annotations: []domain.QualityAnnotation{
-		{StudyID: "study", ChannelID: &channelID, StartIndex: 10, EndIndex: 20, Type: domain.QualityTypeFlatline, Severity: domain.QualitySeverityBad},
-		{StudyID: "study", ChannelID: &channelID, StartIndex: 30, EndIndex: 40, Type: domain.QualityTypeSpike, Severity: domain.QualitySeverityInfo},
-	}}
-	service := NewQualityService(
-		channelExportStudyStub{study: &domain.StudyMetadata{
-			StudyID: "study", Channels: []domain.ChannelDef{{ChannelID: 2}},
-		}},
-		operations,
-	)
-	start, end := uint64(0), uint64(50)
-	decision, err := service.ReviewSignalQuality(context.Background(), SignalQualityReview{
-		Filter: domain.QueryQualityFilter{
-			StudyID: "study", ChannelID: &channelID, StartIndex: &start, EndIndex: &end,
-		},
-		IncludeMarks: true, FilterMode: QualityFilterExcludeBad,
-	})
-	if err != nil {
-		t.Fatalf("ReviewSignalQuality: %v", err)
-	}
-	if len(decision.Annotations) != 2 || len(decision.Blocking) != 1 {
-		t.Fatalf("unexpected decision: %+v", decision)
-	}
-
-	_, err = service.ReviewSignalQuality(context.Background(), SignalQualityReview{
-		Filter: domain.QueryQualityFilter{StudyID: "study"}, FilterMode: "unknown",
-	})
-	if !errors.Is(err, domain.ErrInvalidArgument) {
-		t.Fatalf("error = %v, want invalid argument", err)
-	}
-}
-
 func TestQualityServiceReturnsOneOverviewSnapshot(t *testing.T) {
 	operations := &qualityOperationsStub{
 		annotations: []domain.QualityAnnotation{{StudyID: "study", Type: domain.QualityTypeFlatline}},

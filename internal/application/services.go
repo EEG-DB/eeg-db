@@ -14,7 +14,6 @@ type HTTPServices struct {
 	QualityService
 	MaintenanceService
 	RuntimeService
-	AnalysisService
 	ChannelExportService
 	AuthService AccessTokenValidator
 }

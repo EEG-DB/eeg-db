@@ -11,31 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAPIDownsampleQuery(t *testing.T) {
-	server, _ := setupTestServer(t)
-	study := postStudy(t, server, map[string]interface{}{
-		"channels": []map[string]interface{}{
-			{"channel_id": 0, "label": "F3", "sample_rate": 512, "data_type": 1},
-		},
-	})
-
-	values := make([]int16, 512)
-	for i := range values {
-		values[i] = int16(i)
-	}
-	_, err := server.Database.WriteSampleBatch(context.Background(), study.StudyID, 0, makeIndices(512), values)
-	require.NoError(t, err)
-
-	rr := makeRequest(t, server, http.MethodGet,
-		"/api/v1/studies/"+study.StudyID+"/channels/0/data?downsample=8&method=mean", nil)
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-
-	var resp map[string]interface{}
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	assert.Equal(t, float64(64), resp["sample_count"])
-	assert.Equal(t, float64(8), resp["downsample_factor"])
-}
-
 func TestAPIQueryEvents(t *testing.T) {
 	server, _ := setupTestServer(t)
 	study := postStudy(t, server, map[string]interface{}{})

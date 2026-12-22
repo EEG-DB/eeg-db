@@ -286,7 +286,7 @@ func (s *protobufSession) dataset(ctx context.Context, key string, q *pb.Dataset
 			req.Weights = append(req.Weights, int(w))
 		}
 		for _, m := range q.Members {
-			req.Members = append(req.Members, platform.Selection{StudyID: m.StudyId, SetID: m.SetId, Revision: m.Revision})
+			req.Members = append(req.Members, platform.Selection{Split: m.Split, StudyID: m.StudyId, SetID: m.SetId, Revision: m.Revision})
 		}
 		d, err = a.Freeze(ctx, key, s.username, s.services, req, s.research.MaxReadSamples)
 	case pb.DatasetRequest_LIST:
@@ -355,15 +355,14 @@ func (s *protobufSession) windows(ctx context.Context, key string, q *pb.Windows
 	}
 	windows := make([]application.SignalWindow, len(q.Windows))
 	for i, w := range q.Windows {
-		channels, err := protobufReferenceIDs(w.Channels)
+		channels, err := protobufChannelIDs(w.Channels)
 		if err != nil {
 			return err
 		}
-		refs, err := protobufReferenceIDs(w.References)
-		if err != nil {
-			return err
+		if len(w.References) > 0 {
+			return storage.InvalidArgument("apply references in Studio")
 		}
-		windows[i] = application.SignalWindow{StudyID: w.StudyId, Channels: channels, References: refs, Physical: w.Physical, IndexStart: w.IdxStart, IndexEnd: w.IdxEnd, StartUS: w.StartUs, EndUS: w.EndUs}
+		windows[i] = application.SignalWindow{StudyID: w.StudyId, Channels: channels, Physical: w.Physical, IndexStart: w.IdxStart, IndexEnd: w.IdxEnd, StartUS: w.StartUs, EndUS: w.EndUs}
 	}
 	results, err := application.QueryWindows(ctx, studies, signals, windows, s.research.MaxSamples, s.research.MaxReadSamples)
 	if err != nil {
@@ -377,9 +376,6 @@ func (s *protobufSession) windows(ctx context.Context, key string, q *pb.Windows
 				return err
 			}
 			channel := &pb.QueryChannelResponse{StudyId: w.StudyID, ChannelId: uint32(ch.ChannelID), StartIndex: w.StartIndex, DataType: typ, SampleCount: count, SamplesLe: data, Spans: protoSpans(ch.Spans), Unit: ch.Unit, Physical: windows[i].Physical, EffectiveSampleRate: w.SampleRate, DownsampleFactor: 1}
-			for _, id := range ch.References {
-				channel.ReferenceChannelIds = append(channel.ReferenceChannelIds, uint32(id))
-			}
 			result.Channels = append(result.Channels, channel)
 		}
 		out.Windows = append(out.Windows, result)

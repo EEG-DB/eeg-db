@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	db "github.com/EEG-DB/eegdb-storage"
-	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
+	db "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,11 +22,6 @@ type blockingAdminJobOperations struct{}
 func (blockingAdminJobOperations) CheckWithOptions(ctx context.Context, _ domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
-}
-
-func (blockingAdminJobOperations) ScanQuality(ctx context.Context, _ string, _ domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
-	<-ctx.Done()
-	return domain.QualityScanReport{}, ctx.Err()
 }
 
 type adminJobResolver struct {

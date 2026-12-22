@@ -25,19 +25,15 @@ type AdminJobStatus string
 type AdminJobType string
 
 const (
-	AdminJobTypeCheck       AdminJobType = "check"
-	AdminJobTypeQualityScan AdminJobType = "quality_scan"
+	AdminJobTypeCheck AdminJobType = "check"
 )
 
 type AdminJobParams struct {
-	Quick           *bool                          `json:"quick,omitempty"`
-	StudyID         string                         `json:"study_id,omitempty"`
-	DetectorOptions *domain.QualityDetectorOptions `json:"detector_options,omitempty"`
+	Quick *bool `json:"quick,omitempty"`
 }
 
 type AdminJobResult struct {
-	Check       *domain.IntegrityCheckResult `json:"check,omitempty"`
-	QualityScan *domain.QualityScanReport    `json:"quality_scan,omitempty"`
+	Check *domain.IntegrityCheckResult `json:"check,omitempty"`
 }
 
 // AdminJob describes one asynchronous administrative operation.
@@ -60,14 +56,12 @@ type AdminJob struct {
 // AdminJobOperations is the application subset used by background admin jobs.
 type AdminJobOperations interface {
 	CheckWithOptions(ctx context.Context, opts domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error)
-	ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error)
 }
 
 // AdminJobController is the transport-facing lifecycle for asynchronous
 // administrative work. Shutdown remains owned by the bootstrap registry.
 type AdminJobController interface {
 	SubmitCheck(quick bool) *AdminJob
-	SubmitQualityScan(studyID string, opts domain.QualityDetectorOptions) *AdminJob
 	Get(id string) (*AdminJob, bool)
 	List() []*AdminJob
 	Cancel(id string) (*AdminJob, bool)
@@ -102,16 +96,6 @@ func (s *AdminJobService) SubmitCheck(quick bool) *AdminJob {
 	return s.submit(AdminJobTypeCheck, AdminJobParams{Quick: &quick}, func(ctx context.Context) (AdminJobResult, error) {
 		result, err := s.operations.CheckWithOptions(ctx, domain.IntegrityCheckOptions{Quick: quick})
 		return AdminJobResult{Check: result}, err
-	})
-}
-
-func (s *AdminJobService) SubmitQualityScan(studyID string, opts domain.QualityDetectorOptions) *AdminJob {
-	normalized := opts.Normalize()
-	return s.submit(AdminJobTypeQualityScan, AdminJobParams{
-		StudyID: studyID, DetectorOptions: &normalized,
-	}, func(ctx context.Context) (AdminJobResult, error) {
-		report, err := s.operations.ScanQuality(ctx, studyID, normalized)
-		return AdminJobResult{QualityScan: &report}, err
 	})
 }
 
@@ -318,10 +302,6 @@ func cloneAdminJob(job *AdminJob) *AdminJob {
 	if job.Params.Quick != nil {
 		quick := *job.Params.Quick
 		copy.Params.Quick = &quick
-	}
-	if job.Params.DetectorOptions != nil {
-		options := *job.Params.DetectorOptions
-		copy.Params.DetectorOptions = &options
 	}
 	if job.Result != nil {
 		result := *job.Result

@@ -80,7 +80,7 @@ func (s *databaseScope) handleWindows(w http.ResponseWriter, r *http.Request) {
 		s.auditRequest(r, audit.ActionQueryChannels, result.StudyID, map[string]any{
 			"snapshot_id": request.SnapshotID, "window": i, "channel_ids": window.Channels,
 			"idx_start": result.StartIndex, "idx_end": result.EndIndex, "sample_count": result.SampleCount,
-			"physical": window.Physical, "reference_ids": window.References,
+			"physical": window.Physical,
 		})
 	}
 	writeJSON(w, http.StatusOK, windowsResponse{SnapshotID: request.SnapshotID, Windows: results})

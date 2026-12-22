@@ -398,7 +398,7 @@ func (platformAPI) publishTask() {}
 // @Accept json
 // @Produce json
 // @Param databaseID path string true "Database ID"
-// @Param request body platform.DatasetRequest true "Dataset name, version, members and split options"
+// @Param request body platform.DatasetRequest true "Dataset name, version, members with explicit splits and optional provenance"
 // @Success 201 {object} datasetManifest
 // @Failure 400,401,403,404,409,413,429,503 {object} map[string]string
 // @Router /api/v1/databases/{databaseID}/datasets [post]

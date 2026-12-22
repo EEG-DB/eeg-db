@@ -10,7 +10,7 @@ This document describes the tests that exist in the current repositories and how
 
 - 去1.25或更新。<br>Go 1.25 or newer.
 - `gcc`和`CGO_ENABLED=1`用于本土的EDF/WavPack属地.<br>`gcc` and `CGO_ENABLED=1` for native EDF/WavPack dependencies.
-- Python 3和Sibody `eegdb_client_py`对Python协议同步和上传器端到端测试的检出.<br>Python 3 and the sibling `eegdb_client_py` checkout for Python protocol synchronization and uploader end-to-end tests.
+- Python 3.12 和同级 `eegdb-studio` 工作副本用于协议同步和集成测试。
 
 ## Run EEGDB tests
 
@@ -70,7 +70,7 @@ The Python client contains generated Protobuf bindings and golden TCP frames tha
 
 ```sh
 make check-python-protocol
-make e2e-uploader-edf
+make test-studio
 ```
 
 只当有意再生并同步这些文物时使用 `make sync-python-protocol`。 端到端目标需要兄弟姐妹 Python 客户端环境和生成测试数据。 如果 Python 3 使用不同的可执行名称, 请为协议目标设置 `PYTHON` 。

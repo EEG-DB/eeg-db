@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -20,7 +21,6 @@ import (
 // @Param        idx_start query  int     false  "Start sample index"
 // @Param        idx_end   query  int     false  "End sample index"
 // @Param        physical  query  bool    false  "Return physical values"
-// @Param        reference query  string  false  "Comma-separated reference channel IDs"
 // @Success      200  {object}  map[string]interface{}
 // @Failure      400  {object}  map[string]string
 // @Param        databaseID  path  string  true  "Database ID"
@@ -68,16 +68,14 @@ func (s *databaseScope) handleQueryMultiChannel(w http.ResponseWriter, r *http.R
 		return
 	}
 	physical := q.Get("physical") == "1" || strings.EqualFold(q.Get("physical"), "true")
-	referenceIDs, err := parseReferenceQuery(q)
-	if err != nil {
+	if err := validateReadOptions(q); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-
 	result, err := s.services.QuerySignals(r.Context(), application.MultiSignalQuery{
 		StudyID: studyID, ChannelIDs: channelIDs,
 		StartIndex: startIndex, EndIndex: endIndex,
-		Physical: physical, References: referenceIDs,
+		Physical:   physical,
 		MaxSamples: s.maxQuerySamples,
 	})
 	if err != nil {
@@ -86,12 +84,11 @@ func (s *databaseScope) handleQueryMultiChannel(w http.ResponseWriter, r *http.R
 	}
 
 	s.auditRequest(r, audit.ActionQueryChannels, studyID, map[string]interface{}{
-		"channel_ids":   channelIDs,
-		"idx_start":     result.StartIndex,
-		"idx_end":       result.EndIndex,
-		"sample_count":  result.SampleCount,
-		"physical":      physical,
-		"reference_ids": referenceIDs,
+		"channel_ids":  channelIDs,
+		"idx_start":    result.StartIndex,
+		"idx_end":      result.EndIndex,
+		"sample_count": result.SampleCount,
+		"physical":     physical,
 	})
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"study_id": studyID,
@@ -124,35 +121,12 @@ func parseIndexRangeQuery(q url.Values) (startIndex, endIndex uint64, err error)
 	return startIndex, endIndex, nil
 }
 
-func parseReferenceQuery(q url.Values) ([]uint16, error) {
-	refStr := q.Get("reference")
-	if refStr == "" {
-		refStr = q.Get("ref")
-	}
-	if refStr == "" {
-		return nil, nil
-	}
-	parts := strings.Split(refStr, ",")
-	ids := make([]uint16, 0, len(parts))
-	seen := make(map[uint16]struct{}, len(parts))
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
+// Reject legacy transforms explicitly so callers never mistake raw data for processed samples.
+func validateReadOptions(q url.Values) error {
+	for _, key := range []string{"reference", "ref", "references", "downsample", "method", "quality_filter", "include_quality_marks"} {
+		if q.Has(key) {
+			return fmt.Errorf("%s is no longer supported on signal reads, use Studio or query quality annotations separately", key)
 		}
-		id, err := strconv.ParseUint(part, 10, 16)
-		if err != nil {
-			return nil, err
-		}
-		refID := uint16(id)
-		if _, ok := seen[refID]; ok {
-			continue
-		}
-		seen[refID] = struct{}{}
-		ids = append(ids, refID)
 	}
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	return ids, nil
+	return nil
 }

@@ -1,11 +1,11 @@
 package platform
 
 import (
-	storage "github.com/EEG-DB/eegdb-storage"
-	"github.com/EEG-DB/eeg-db/internal/application"
-	"github.com/stretchr/testify/require"
-	"slices"
 	"testing"
+
+	"github.com/EEG-DB/eeg-db/internal/application"
+	storage "github.com/EEG-DB/eegdb-storage"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFreezeChecksPreviousCopy(t *testing.T) {
@@ -25,7 +25,7 @@ func TestFreezeChecksPreviousCopy(t *testing.T) {
 	require.NoError(t, live.WriteSample(ctx, "s", 0, 2, 12))
 	_, err = LinkStudy(ctx, db, "scope", "s", "admin", Identifier{"lab", "p", ""})
 	require.NoError(t, err)
-	req := DatasetRequest{Name: "set", Version: "1", Members: []Selection{{StudyID: "s"}}}
+	req := DatasetRequest{Name: "set", Version: "1", Members: []Selection{{StudyID: "s", Split: "train"}}}
 	src := application.TCPServices{StudyService: live, SignalReadService: live}
 	_, err = a.Freeze(ctx, "scope", "writer", src, req, 1)
 	require.ErrorIs(t, err, storage.ErrLimitExceeded)
@@ -41,15 +41,7 @@ func TestFreezeChecksPreviousCopy(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, versions, 1)
 }
-func TestPartitionUsesPeopleNotRows(t *testing.T) {
-	persons := []string{"p", "p", "a", "b", "c", "d", "e", "f", "g", "h", "i"}
-	weights := []int{80, 10, 10}
-	plan := splitPeople(persons, 10, weights)
-	counts := map[string]int{}
-	for _, p := range plan {
-		counts[p]++
-	}
-	require.Equal(t, map[string]int{"train": 8, "validation": 1, "test": 1}, counts)
-	slices.Reverse(persons)
-	require.Equal(t, plan, splitPeople(persons, 10, weights))
+func TestFreezeRequiresExplicitSplits(t *testing.T) {
+	r := DatasetRequest{Name: "set", Version: "1", Members: []Selection{{StudyID: "s"}}}
+	require.ErrorIs(t, r.validate(), storage.ErrInvalidArgument)
 }

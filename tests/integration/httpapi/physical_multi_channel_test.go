@@ -90,33 +90,6 @@ func TestAPIMultiChannelQuerySupportsTypedChannels(t *testing.T) {
 	assert.Len(t, response.Channels[1].Samples, 2)
 }
 
-func TestAPIQueryChannelRereference(t *testing.T) {
-	server, _ := setupTestServer(t)
-	study := postStudy(t, server, map[string]interface{}{
-		"name": "reref",
-		"channels": []domain.ChannelDef{
-			{ChannelID: 0, Label: "F3", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
-			{ChannelID: 1, Label: "M1", DataType: domain.DataTypeADC_RAW_INT16, SampleRate: 512, PhysicalMin: -32768, PhysicalMax: 32767, Unit: "uV"},
-		},
-	})
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/channels/0/data", map[string]interface{}{
-		"sample_index": uint64(0), "value": int16(100),
-	})
-	makeRequest(t, server, http.MethodPost, "/api/v1/studies/"+study.StudyID+"/channels/1/data", map[string]interface{}{
-		"sample_index": uint64(0), "value": int16(25),
-	})
-
-	rr := makeRequest(t, server, http.MethodGet, "/api/v1/studies/"+study.StudyID+"/channels/0/data?reference=1&idx_start=0&idx_end=1", nil)
-	require.Equal(t, http.StatusOK, rr.Code)
-	var resp map[string]interface{}
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	assert.Equal(t, "rereferenced", resp["data_type"])
-	samples, ok := resp["samples"].([]interface{})
-	require.True(t, ok)
-	require.Len(t, samples, 1)
-	assert.InDelta(t, 75, samples[0].(float64), 0.01)
-}
-
 func TestBatchAndSingleChannelResultsAgreeAfterFlush(t *testing.T) {
 	server, _ := setupTestServer(t)
 	channels := make([]domain.ChannelDef, 4)
@@ -135,7 +108,7 @@ func TestBatchAndSingleChannelResultsAgreeAfterFlush(t *testing.T) {
 	}
 	require.NoError(t, server.Database.FlushMemTable(ctx, study.StudyID))
 	base := "/api/v1/studies/" + study.StudyID + "/channels/"
-	for _, suffix := range []string{"", "&physical=true", "&reference=2,3"} {
+	for _, suffix := range []string{"", "&physical=true"} {
 		q := "idx_start=117&idx_end=917" + suffix
 		rr := makeRequest(t, server, http.MethodGet, base+"data?ids=1,0,2&"+q, nil)
 		require.Equal(t, http.StatusOK, rr.Code)
@@ -149,7 +122,7 @@ func TestBatchAndSingleChannelResultsAgreeAfterFlush(t *testing.T) {
 			require.Equal(t, http.StatusOK, one.Code)
 			var want map[string]any
 			require.NoError(t, json.Unmarshal(one.Body.Bytes(), &want))
-			for _, key := range []string{"channel_id", "data_type", "unit", "sample_count", "samples", "references"} {
+			for _, key := range []string{"channel_id", "data_type", "unit", "sample_count", "samples"} {
 				require.Equal(t, want[key], result.Channels[i][key], "%s %s", suffix, key)
 			}
 		}

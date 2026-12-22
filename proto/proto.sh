@@ -12,7 +12,7 @@ case "${COMMAND}" in
     ;;
   generate)
     go run "${BUF_PACKAGE}" lint
-    go run "${BUF_PACKAGE}" generate
+    python3 generate.py
     ;;
   *)
     echo "usage: proto/proto.sh [lint|generate]" >&2

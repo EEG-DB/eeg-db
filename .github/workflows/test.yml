@@ -16,27 +16,34 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      GOWORK: "off"
       GOPROXY: https://proxy.golang.org
     steps:
       - uses: actions/checkout@v4
         with:
-          path: eegdb
+          path: eeg-db
 
       - uses: actions/checkout@v4
         with:
-          repository: EEG-DB/eegdb_client_py
-          path: eegdb_client_py
+          repository: EEG-DB/eegdb-studio
+          path: eegdb-studio
+
+      - uses: actions/checkout@v4
+        with:
+          repository: EEG-DB/eegdb-storage
+          path: eegdb-storage
 
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25'
 
+      - name: Use sibling Storage checkout
+        run: go work init ./eeg-db ./eegdb-storage
+
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
 
       - name: Enforce storage module-root dependency boundary
-        working-directory: eegdb
+        working-directory: eeg-db
         run: |
           if rg -n 'github\.com/EEG-DB/eegdb-storage/pkg/' --glob '*.go' .; then
             echo "EEGDB must consume eegdb-storage through its module-root API" >&2
@@ -44,71 +51,69 @@ jobs:
           fi
 
       - name: Generate test fixtures
-        working-directory: eegdb
+        working-directory: eeg-db
         env:
           CGO_ENABLED: '1'
         run: go run ./tests/gentestfixtures
 
       - name: Protocol tests
-        working-directory: eegdb
+        working-directory: eeg-db
         run: go test ./internal/transport/httpapi ./internal/transport/tcpapi
-
-      - name: Verify Protobuf schema and generated bindings
-        working-directory: eegdb
-        run: |
-          make proto-generate
-          git diff --exit-code -- proto/gen/go/eegdb/v1/protocol.pb.go proto/eegdb/v1/protocol_pb2.py
-
-      - name: Verify Protobuf golden frames
-        working-directory: eegdb
-        run: |
-          go run ./tests/gentcpfixtures
-          git diff --exit-code -- tests/testdata/tcp_protobuf_v1/frames.json
-
-      - name: Verify Python protocol artifacts are synchronized
-        working-directory: eegdb
-        run: make check-python-protocol
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Python protocol interoperability tests
-        working-directory: eegdb_client_py
+      - name: Verify Protobuf schema and generated bindings
+        working-directory: eeg-db
         run: |
-          python -m pip install -e '.[gui,dev]'
-          python -m pytest -q
+          python -m pip install grpcio-tools==1.73.1
+          make proto-generate
+          git diff --exit-code -- proto/gen/go/eegdb/v1/protocol.pb.go proto/eegdb/v1/protocol_pb2.py
+
+      - name: Verify Protobuf golden frames
+        working-directory: eeg-db
+        run: |
+          go run ./tests/gentcpfixtures
+          git diff --exit-code -- tests/testdata/tcp_protobuf_v1/frames.json
+
+      - name: Verify Python protocol artifacts are synchronized
+        working-directory: eeg-db
+        run: make check-python-protocol
+
+      - name: Python protocol interoperability tests
+        working-directory: eegdb-studio
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt pytest
+          make test-core
 
       - name: Verify Swagger output is current
-        working-directory: eegdb
+        working-directory: eeg-db
         run: |
           make swagger
           git diff --exit-code -- docs/docs.go docs/swagger.json docs/swagger.yaml
 
       - name: Vet
-        working-directory: eegdb
+        working-directory: eeg-db
         env:
           CGO_ENABLED: '1'
         run: go vet ./...
 
       - name: Tests with cross-package coverage
-        working-directory: eegdb
+        working-directory: eeg-db
         env:
           CGO_ENABLED: '1'
         run: go test -race -short -covermode=atomic -coverpkg='./pkg/...,./cmd/eegdb' -coverprofile=coverage.out ./...
 
       - name: Build server
-        working-directory: eegdb
+        working-directory: eeg-db
         env:
           CGO_ENABLED: '1'
         run: go build ./cmd/eegdb
 
-      - name: Python client end-to-end workflows
-        working-directory: eegdb
-        run: ./scripts/e2e_uploader.sh all
-
       - name: Coverage summary and threshold
-        working-directory: eegdb
+        working-directory: eeg-db
         run: |
           go tool cover -func=coverage.out | tee coverage.txt
           total="$(awk '/^total:/ {gsub(/%/, "", $3); print $3}' coverage.txt)"

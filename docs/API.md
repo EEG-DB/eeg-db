@@ -639,7 +639,6 @@ GET /api/v1/databases/{databaseID}/studies/{id}/channels/{ch}/data
 |---|---|---|
 | `start`, `end` | int64 | 时间范围（微秒）<br>Time range (microseconds) |
 | `idx_start`, `idx_end` | uint64 | 采样点索引范围<br>Sample Point Index Range |
-| `reference` / `ref` | string | 查询时重参考；如 `reference=1` 或 `reference=1,2`，返回目标通道物理值减去参考通道物理值均值<br>Re-reference when searching; e. g. `reference=1` or `reference=1,2`, return target channel physics value minus reference channel physics average |
 | （无）<br>(none) | - | 返回该通道全部数据<br>Returns all data from the channel |
 
 **响应：**
@@ -654,24 +653,7 @@ GET /api/v1/databases/{databaseID}/studies/{id}/channels/{ch}/data
 }
 ```
 
-**重参考响应示例：**
-
-**Rereference response example:**
-```json
-{
-  "study_id": "study-001",
-  "channel_id": 0,
-  "sample_count": 2560,
-  "data_type": "rereferenced",
-  "unit": "uV",
-  "references": [1, 2],
-  "samples": [12.3, 13.1, 11.8]
-}
-```
-
-重参考目前支持 int16 EEG 通道；计算在查询时完成，不修改原始存储数据。
-
-Rereferences the currently supported int16 EEG channel; calculates that the original stored data is completed when searching.
+信号读取支持原始值和物理量标定。旧参数 `ref`、`reference`、`downsample`、`method`、`quality_filter` 和 `include_quality_marks` 返回 400。质量标注通过 [quality](QUALITY.md) 单独读取。
 
 ---
 
@@ -908,13 +890,7 @@ eegdb_api "$DB_API/studies/$STUDY_ID"
 eegdb_api "$DB_API/studies/$STUDY_ID/channels/0/data?idx_start=100&idx_end=200"
 ```
 
-使用 [Python 客户端 CLI](https://github.com/EEG-DB/eegdb_client_py#cli) 在本地导出记录。
-
-Export the recording locally with the Python CLI.
-
-```sh
-eegdb-client download "$STUDY_ID" -o exported.edf
-```
+在 EEGDB Studio 中选择「导出当前 Study」保存到本地。
 
 <a id="创建-study-并写入样本"></a>
 
@@ -963,8 +939,8 @@ eegdb_api "$DB_API/studies/$STUDY_ID/channels/0/data?idx_start=0&idx_end=5"
 
 Study creation accepts an optional `acquisition_metadata` object and Study detail returns the same structure. Version 1 includes modalities, the FIF first sample, optional measurement time, sensors keyed by `channel_id`, the device-to-head transform, and digitization points. Channel type, unit, and sampling rate remain in `channels`. Magnetometers use FLOAT64 in T and gradiometers use FLOAT64 in T/m. Use `studies/search?acquisition_modality=meg` to find Studies containing MEG.
 
-## 信号区间和事件分析
+## 信号区间和分析迁移
 
-- 单通道及多通道 JSON 中的 `spans` 使用原始索引 `[start, end)`，与紧凑的 `samples` 顺序一致。重参考先按真实采样位置求交集，再对各通道标定后的物理值求差。PSD 拒绝跨缺口的窗口。
-- Epoch 的 `sample_rate` 是公共采样率，`pre_samples` 是事件在窗口内的样本位置。事件和前后窗分别对齐到最近的样本。时轴由 `(i - pre_samples) * 1000 / sample_rate` 计算。
-- Epoch 和 ERP 仅接受全部所选通道窗口完整、数值有限的事件。候选数 `candidate_count` 等于有效数 `count`、越界或不足长度的 `boundary_count`、缺口数 `gap_count`、无效数 `invalid_count` 及伪迹拒绝数 `rejected_count` 之和。没有有效窗口时，ERP 均值和时间轴均为空数组。
+单通道及多通道 JSON 中的 `spans` 使用原始索引 `[start, end)`，与紧凑的 `samples` 顺序一致。跨记录读取使用[批量窗口](windows.md)。
+
+旧的 `/trials`、`/epochs`、`/erp`、`/psd`、`/quality/scan`、`/quality/score`、`/quality/scores` 已移除。请使用 Studio 分析页。后台任务仅接受 `check`。

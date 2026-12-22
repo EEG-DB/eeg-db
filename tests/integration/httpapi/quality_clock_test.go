@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	domain "github.com/EEG-DB/eegdb-storage"
 	harness "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
 	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,26 +34,25 @@ func TestQualitySampleClock(t *testing.T) {
 		name, suffix string
 		want         int
 	}{
-		{"Index", "/channels/0/data?idx_start=1&idx_end=3&quality_filter=exclude_unusable", 409},
-		{"Time", "/channels/0/data?start=1000&end=3000&quality_filter=exclude_unusable", 409},
-		{"OpenFiltered", "/channels/0/data?idx_start=1&quality_filter=exclude_unusable", 409},
+		{"Index", "/channels/0/data?idx_start=1&idx_end=3&quality_filter=exclude_unusable", 400},
+		{"Time", "/channels/0/data?start=1000&end=3000&quality_filter=exclude_unusable", 400},
+		{"OpenFiltered", "/channels/0/data?idx_start=1&quality_filter=exclude_unusable", 400},
 		{"Open", "/channels/0/data?idx_start=1", 200},
 		{"Downsample", "/channels/0/data?idx_start=1&idx_end=3&quality_filter=exclude_unusable&downsample=2", 400},
-		{"OpenTime", "/channels/0/data?start=1000&quality_filter=exclude_unusable", 409},
-		{"NoOverlap", "/channels/0/data?start=3000&quality_filter=exclude_unusable", 200},
+		{"OpenTime", "/channels/0/data?start=1000&quality_filter=exclude_unusable", 400},
+		{"NoOverlap", "/quality?channel=0&start=3000", 200},
 		{"Reference", "/channels/0/data?reference=0&quality_filter=exclude_unusable", 400},
 		{"UnsupportedType", "/channels/1/data?quality_filter=exclude_unusable", 400},
-		{"Score", "/quality/score?channel=0&start=1000&end=3000", 200},
+		{"Marks", "/quality?channel=0&start=1000&end=3000", 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rr := h.Request(t, "GET", path+tc.suffix, nil)
 			require.Equal(t, tc.want, rr.Code, rr.Body.String())
 			require.True(t, json.Valid(rr.Body.Bytes()), "expected a JSON response")
-			if tc.name == "Score" {
-				var q domain.QualityScore
+			if tc.name == "Marks" || tc.name == "NoOverlap" {
+				var q struct{ Count int }
 				require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &q))
-				require.Equal(t, 1, q.AnnotationCount)
-				require.Less(t, q.Score, 100.0)
+				require.Equal(t, tc.name == "Marks", q.Count == 1)
 			}
 		})
 	}
@@ -62,6 +61,7 @@ func TestQualitySampleClock(t *testing.T) {
 		"type": domain.QualityTypeSpike, "severity": domain.QualitySeverityUnusable,
 	})
 	require.Equal(t, 201, rr.Code, rr.Body.String())
-	rr = h.Request(t, "GET", path+"/channels/0/data?idx_start=4&idx_end=5&quality_filter=exclude_unusable", nil)
-	require.Equal(t, 409, rr.Code, rr.Body.String())
+	rr = h.Request(t, "GET", path+"/quality?channel=0&idx_start=4&idx_end=5", nil)
+	require.Equal(t, 200, rr.Code, rr.Body.String())
+	require.Contains(t, rr.Body.String(), "spike")
 }

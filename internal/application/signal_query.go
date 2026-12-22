@@ -9,28 +9,24 @@ import (
 
 // SignalQuery describes one protocol-independent channel read.
 type SignalQuery struct {
-	StudyID          string
-	ChannelID        uint16
-	UseIndex         bool
-	StartIndex       uint64
-	EndIndex         uint64
-	StartTimeUS      int64
-	EndTimeUS        int64
-	Physical         bool
-	References       []uint16
-	Downsample       int
-	DownsampleMethod string
-	MaxSamples       int
-	MaxReadSamples   int
+	StudyID        string
+	ChannelID      uint16
+	UseIndex       bool
+	StartIndex     uint64
+	EndIndex       uint64
+	StartTimeUS    int64
+	EndTimeUS      int64
+	Physical       bool
+	MaxSamples     int
+	MaxReadSamples int
 }
 
 type SignalQueryResult struct {
 	domain.ChannelResult
-	DownsampleFactor    int     `json:"downsample_factor,omitempty"`
-	EffectiveSampleRate float64 `json:"effective_sample_rate,omitempty"`
+	SampleRate float64 `json:"-"`
 }
 
-// SignalQueryService resolves storage type, range, and transforms for a read.
+// SignalQueryService resolves storage type, range, and calibration for a read.
 type SignalQueryService interface {
 	QuerySignal(ctx context.Context, request SignalQuery) (SignalQueryResult, error)
 }
@@ -72,9 +68,6 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 	if end < start {
 		return SignalQueryResult{}, domain.InvalidArgument("invalid index interval")
 	}
-	if request.Downsample > 0 && (len(request.References) > 0 || channel.DataType != domain.DataTypeADC_RAW_INT16) {
-		return SignalQueryResult{}, domain.InvalidArgument("downsample supports only non-referenced int16 channels")
-	}
 	// Resolve an open interval against live coverage before budgeting it.
 	// Pin the read to that end so concurrent appends cannot escape the budget.
 	if end == ^uint64(0) && (request.MaxSamples > 0 || request.MaxReadSamples > 0) {
@@ -86,19 +79,8 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 	}
 	span := domain.IndexRange{Start: start, End: end}
 	ranges := map[uint16]domain.IndexRange{channel.ChannelID: span}
-	refs := make([]domain.ChannelDef, 0, len(request.References))
-	for _, id := range request.References {
-		ch, ok := FindChannel(study, id)
-		if !ok {
-			return SignalQueryResult{}, domain.NotFound("reference channel", fmt.Sprint(id))
-		}
-		refs = append(refs, ch)
-		ranges[id] = span
-	}
-	// Partial trailing groups do not produce an output sample.
 	width := end - start
-	output := width / uint64(max(1, request.Downsample))
-	if err := enforceSampleLimit(output, 1, request.MaxSamples); err != nil {
+	if err := enforceSampleLimit(width, 1, request.MaxSamples); err != nil {
 		return SignalQueryResult{}, err
 	}
 	if request.MaxReadSamples > 0 && width > uint64(request.MaxReadSamples)/uint64(len(ranges)) {
@@ -111,48 +93,17 @@ func (s *signalQueryService) QuerySignal(ctx context.Context, request SignalQuer
 			return SignalQueryResult{}, err
 		}
 	}
-	var result SignalQueryResult
-	if request.Downsample > 0 {
-		b := batches[channel.ChannelID]
-		if len(b.Spans) > 1 || len(b.Spans) == 1 && b.Spans[0].Start != start {
-			return result, domain.InvalidArgument("cannot downsample across signal gaps")
-		}
-		if request.DownsampleMethod == "" {
-			request.DownsampleMethod = "mean"
-		}
-		b.Int16, err = domain.DownsampleInt16(b.Int16, request.Downsample, request.DownsampleMethod)
-		if err != nil {
-			return result, domain.InvalidArgument(err.Error())
-		}
-		// Only complete groups contribute. Spans describe original input positions.
-		if len(b.Int16) == 0 {
-			b.Spans = nil
-		} else {
-			b.Spans = []domain.IndexRange{{Start: start, End: start + uint64(len(b.Int16)*request.Downsample)}}
-		}
-		batches = map[uint16]domain.SampleBatch{channel.ChannelID: b}
-		result.DownsampleFactor = request.Downsample
-		result.EffectiveSampleRate = channel.SampleRate / float64(request.Downsample)
-	}
-	result.ChannelResult, err = channelResult(channel, batches, request.Physical, refs, request.References, start)
+	result := SignalQueryResult{SampleRate: channel.SampleRate}
+	result.ChannelResult, err = channelResult(channel, batches, request.Physical)
 	if err == nil && request.MaxSamples > 0 && result.SampleCount > request.MaxSamples {
 		return SignalQueryResult{}, &QueryLimitError{Requested: result.SampleCount, Max: request.MaxSamples}
 	}
 	return result, err
 }
 
-func channelResult(channel domain.ChannelDef, batches map[uint16]domain.SampleBatch, physical bool, refs []domain.ChannelDef, ids []uint16, start uint64) (domain.ChannelResult, error) {
+func channelResult(channel domain.ChannelDef, batches map[uint16]domain.SampleBatch, physical bool) (domain.ChannelResult, error) {
 	batch := batches[channel.ChannelID]
 	result := domain.ChannelResult{ChannelID: channel.ChannelID, Unit: channel.Unit, Spans: batch.Spans}
-	if len(refs) > 0 {
-		v, spans, err := channel.Rereference(refs, batches, start)
-		if err != nil {
-			return result, domain.InvalidArgument(err.Error())
-		}
-		result.DataType, result.Unit, result.References = "rereferenced", channelUnit(channel, true), ids
-		result.Samples, result.SampleCount, result.Spans = domain.Float64Values(v), len(v), spans
-		return result, nil
-	}
 	if physical && (channel.DataType == domain.DataTypeADC_RAW_INT16 || channel.DataType == domain.DataTypeADC_RAW_INT24) {
 		v, err := channel.PhysicalValues(batch)
 		if err != nil {

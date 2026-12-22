@@ -395,7 +395,7 @@ const docTemplate = `{
         },
         "/api/v1/databases/{databaseID}/admin/jobs": {
             "get": {
-                "description": "List integrity-check and quality-scan jobs",
+                "description": "List integrity-check jobs",
                 "produces": [
                     "application/json"
                 ],
@@ -423,7 +423,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Submit an integrity check or quality scan",
+                "description": "Submit an integrity check",
                 "consumes": [
                     "application/json"
                 ],
@@ -649,7 +649,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Dataset name, version, members and split options",
+                        "description": "Dataset name, version, members with explicit splits and optional provenance",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -2969,12 +2969,6 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Comma-separated reference channel IDs",
-                        "name": "reference",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
                         "description": "Database ID",
                         "name": "databaseID",
                         "in": "path",
@@ -3076,7 +3070,7 @@ const docTemplate = `{
         },
         "/api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data": {
             "get": {
-                "description": "Read one channel by sample index or timestamp with optional conversion, reference, downsampling, and quality marks",
+                "description": "Read one channel by sample index or timestamp with optional physical calibration",
                 "produces": [
                     "application/json"
                 ],
@@ -3190,256 +3184,6 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/databases/{databaseID}/studies/{studyID}/epochs": {
-            "get": {
-                "description": "Read multi-channel windows around matching study events",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "analysis"
-                ],
-                "summary": "Query event-locked epochs",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Study ID",
-                        "name": "studyID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Milliseconds before each event",
-                        "name": "pre_ms",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Milliseconds after each event",
-                        "name": "post_ms",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Comma-separated channel IDs",
-                        "name": "channels",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Event type",
-                        "name": "type",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Event code prefix",
-                        "name": "code",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trial ID",
-                        "name": "trial_id",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Event source",
-                        "name": "source",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Return physical values",
-                        "name": "physical",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Comma-separated reference channel IDs",
-                        "name": "reference",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Reject epochs overlapping artifacts",
-                        "name": "reject_artifact",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Include overlapping artifact events",
-                        "name": "include_artifacts",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/application.EpochResult"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/databases/{databaseID}/studies/{studyID}/erp": {
-            "get": {
-                "description": "Aggregate event-locked epochs into mean, standard deviation, and SEM",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "analysis"
-                ],
-                "summary": "Query ERP aggregates",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Study ID",
-                        "name": "studyID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Milliseconds before each event",
-                        "name": "pre_ms",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Milliseconds after each event",
-                        "name": "post_ms",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Comma-separated channel IDs",
-                        "name": "channels",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Event type",
-                        "name": "type",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Event code prefix",
-                        "name": "code",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trial ID",
-                        "name": "trial_id",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Event source",
-                        "name": "source",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Return physical values",
-                        "name": "physical",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Comma-separated reference channel IDs",
-                        "name": "reference",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Reject epochs overlapping artifacts",
-                        "name": "reject_artifact",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Baseline start relative to event",
-                        "name": "baseline_start_ms",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Baseline end relative to event",
-                        "name": "baseline_end_ms",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/application.ERPResult"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3972,117 +3716,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/databases/{databaseID}/studies/{studyID}/psd": {
-            "get": {
-                "description": "Compute Welch PSD and EEG band-power summaries for one or more channels",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "analysis"
-                ],
-                "summary": "Query PSD and band power",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Study ID",
-                        "name": "studyID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Comma-separated channel IDs",
-                        "name": "channels",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Start sample index",
-                        "name": "idx_start",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "End sample index",
-                        "name": "idx_end",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Convert digital samples to physical values",
-                        "name": "physical",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Comma-separated reference channel IDs",
-                        "name": "reference",
-                        "in": "query"
-                    },
-                    {
-                        "type": "number",
-                        "default": 2,
-                        "description": "Welch window length in seconds",
-                        "name": "window_sec",
-                        "in": "query"
-                    },
-                    {
-                        "type": "number",
-                        "default": 0.5,
-                        "description": "Window overlap ratio",
-                        "name": "overlap",
-                        "in": "query"
-                    },
-                    {
-                        "type": "number",
-                        "description": "Minimum frequency",
-                        "name": "fmin",
-                        "in": "query"
-                    },
-                    {
-                        "type": "number",
-                        "description": "Maximum frequency",
-                        "name": "fmax",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/databases/{databaseID}/studies/{studyID}/quality": {
             "get": {
                 "description": "Query quality annotations and summaries for a study",
@@ -4220,221 +3853,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/databases/{databaseID}/studies/{studyID}/quality/scan": {
-            "post": {
-                "description": "Run the built-in artifact and signal-quality detector",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "quality"
-                ],
-                "summary": "Scan study quality",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Study ID",
-                        "name": "studyID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Submit as an asynchronous job",
-                        "name": "async",
-                        "in": "query"
-                    },
-                    {
-                        "description": "Detector thresholds",
-                        "name": "options",
-                        "in": "body",
-                        "schema": {
-                            "$ref": "#/definitions/storage.QualityDetectorOptions"
-                        }
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/domain.QualityScanReport"
-                        }
-                    },
-                    "202": {
-                        "description": "Accepted",
-                        "schema": {
-                            "$ref": "#/definitions/application.AdminJob"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/databases/{databaseID}/studies/{studyID}/quality/score": {
-            "get": {
-                "description": "Calculate one quality score for a study, channel, or index range",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "quality"
-                ],
-                "summary": "Calculate a quality score",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Study ID",
-                        "name": "studyID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Channel ID",
-                        "name": "channel",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Start sample index",
-                        "name": "idx_start",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "End sample index",
-                        "name": "idx_end",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/domain.QualityScore"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/databases/{databaseID}/studies/{studyID}/quality/scores": {
-            "get": {
-                "description": "Return study, channel, and optional fixed-range quality scores",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "quality"
-                ],
-                "summary": "Calculate quality scores",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Study ID",
-                        "name": "studyID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Comma-separated channel IDs",
-                        "name": "channels",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Start sample index",
-                        "name": "idx_start",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "End sample index",
-                        "name": "idx_end",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Samples per score window",
-                        "name": "range_samples",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Score window step",
-                        "name": "range_step",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/application.QualityScoresResult"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/databases/{databaseID}/studies/{studyID}/quality/{annotationID}": {
             "delete": {
                 "tags": [
@@ -4522,100 +3940,6 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/domain.QualityAnnotation"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/databases/{databaseID}/studies/{studyID}/trials": {
-            "get": {
-                "description": "Group study events by trial ID and filter the resulting trials",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "analysis"
-                ],
-                "summary": "Query trials",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Study ID",
-                        "name": "studyID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trial ID",
-                        "name": "trial_id",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Stimulus code",
-                        "name": "stimulus_code",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Response code",
-                        "name": "response_code",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trial condition",
-                        "name": "condition",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Start timestamp in microseconds",
-                        "name": "start",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "End timestamp in microseconds",
-                        "name": "end",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Correct response filter",
-                        "name": "correct",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Artifact presence filter",
-                        "name": "has_artifact",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Database ID",
-                        "name": "databaseID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
                         }
                     }
                 }
@@ -4913,14 +4237,8 @@ const docTemplate = `{
         "application.AdminJobParams": {
             "type": "object",
             "properties": {
-                "detector_options": {
-                    "$ref": "#/definitions/storage.QualityDetectorOptions"
-                },
                 "quick": {
                     "type": "boolean"
-                },
-                "study_id": {
-                    "type": "string"
                 }
             }
         },
@@ -4929,9 +4247,6 @@ const docTemplate = `{
             "properties": {
                 "check": {
                     "$ref": "#/definitions/storage.IntegrityCheckResult"
-                },
-                "quality_scan": {
-                    "$ref": "#/definitions/domain.QualityScanReport"
                 }
             }
         },
@@ -4955,12 +4270,10 @@ const docTemplate = `{
         "application.AdminJobType": {
             "type": "string",
             "enum": [
-                "check",
-                "quality_scan"
+                "check"
             ],
             "x-enum-varnames": [
-                "AdminJobTypeCheck",
-                "AdminJobTypeQualityScan"
+                "AdminJobTypeCheck"
             ]
         },
         "application.DuplicateGroup": {
@@ -5006,232 +4319,6 @@ const docTemplate = `{
                 }
             }
         },
-        "application.ERPChannel": {
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "type": "integer"
-                },
-                "count": {
-                    "type": "integer"
-                },
-                "data_type": {
-                    "type": "string"
-                },
-                "mean": {
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
-                },
-                "sample_count": {
-                    "type": "integer"
-                },
-                "sem": {
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
-                },
-                "std": {
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
-                },
-                "unit": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.ERPResult": {
-            "type": "object",
-            "properties": {
-                "baseline_end_ms": {
-                    "type": "integer"
-                },
-                "baseline_start_ms": {
-                    "type": "integer"
-                },
-                "boundary_count": {
-                    "type": "integer"
-                },
-                "candidate_count": {
-                    "type": "integer"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.ERPChannel"
-                    }
-                },
-                "count": {
-                    "type": "integer"
-                },
-                "gap_count": {
-                    "type": "integer"
-                },
-                "invalid_count": {
-                    "type": "integer"
-                },
-                "physical": {
-                    "type": "boolean"
-                },
-                "post_ms": {
-                    "type": "integer"
-                },
-                "pre_ms": {
-                    "type": "integer"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "rejected_count": {
-                    "type": "integer"
-                },
-                "sample_rate": {
-                    "type": "number"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "time_axis_ms": {
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
-                }
-            }
-        },
-        "application.EpochResult": {
-            "type": "object",
-            "properties": {
-                "artifact_aware": {
-                    "type": "boolean"
-                },
-                "boundary_count": {
-                    "type": "integer"
-                },
-                "candidate_count": {
-                    "type": "integer"
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "count": {
-                    "type": "integer"
-                },
-                "epochs": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.EpochWindow"
-                    }
-                },
-                "gap_count": {
-                    "type": "integer"
-                },
-                "invalid_count": {
-                    "type": "integer"
-                },
-                "physical": {
-                    "type": "boolean"
-                },
-                "post_ms": {
-                    "type": "integer"
-                },
-                "pre_ms": {
-                    "type": "integer"
-                },
-                "pre_samples": {
-                    "type": "integer"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "rejected_count": {
-                    "type": "integer"
-                },
-                "sample_rate": {
-                    "type": "number"
-                },
-                "study_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "application.EpochWindow": {
-            "type": "object",
-            "properties": {
-                "artifacts": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.Event"
-                    }
-                },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/storage.ChannelResult"
-                    }
-                },
-                "end_us": {
-                    "type": "integer"
-                },
-                "event": {
-                    "$ref": "#/definitions/domain.Event"
-                },
-                "has_artifact": {
-                    "type": "boolean"
-                },
-                "idx_end": {
-                    "type": "integer"
-                },
-                "idx_start": {
-                    "type": "integer"
-                },
-                "start_us": {
-                    "type": "integer"
-                }
-            }
-        },
-        "application.QualityScoresResult": {
-            "type": "object",
-            "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.QualityScore"
-                    }
-                },
-                "range_samples": {
-                    "type": "integer"
-                },
-                "range_step": {
-                    "type": "integer"
-                },
-                "ranges": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.QualityScore"
-                    }
-                },
-                "study": {
-                    "$ref": "#/definitions/domain.QualityScore"
-                },
-                "study_id": {
-                    "type": "string"
-                }
-            }
-        },
         "application.SignalQueryResult": {
             "type": "object",
             "properties": {
@@ -5240,18 +4327,6 @@ const docTemplate = `{
                 },
                 "data_type": {
                     "type": "string"
-                },
-                "downsample_factor": {
-                    "type": "integer"
-                },
-                "effective_sample_rate": {
-                    "type": "number"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
                 },
                 "sample_count": {
                     "type": "integer"
@@ -5290,12 +4365,6 @@ const docTemplate = `{
                 },
                 "physical": {
                     "type": "boolean"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
                 },
                 "start_us": {
                     "type": "integer"
@@ -5378,6 +4447,38 @@ const docTemplate = `{
                     "items": {
                         "type": "number"
                     }
+                }
+            }
+        },
+        "domain.AnnotationLayer": {
+            "type": "object",
+            "properties": {
+                "epoch_us": {
+                    "type": "integer"
+                },
+                "exclusive": {
+                    "type": "boolean"
+                },
+                "labels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.LabelDefinition"
+                    }
+                },
+                "layer_id": {
+                    "type": "string"
+                },
+                "modes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
                 }
             }
         },
@@ -5467,6 +4568,29 @@ const docTemplate = `{
                 }
             }
         },
+        "domain.Derivation": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "inputs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.SignalWeight"
+                    }
+                },
+                "montage_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "domain.DigitizationPoint": {
             "type": "object",
             "properties": {
@@ -5543,6 +4667,23 @@ const docTemplate = `{
                 }
             }
         },
+        "domain.LabelDefinition": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "domain.QualityAnnotation": {
             "type": "object",
             "properties": {
@@ -5603,122 +4744,14 @@ const docTemplate = `{
                 }
             }
         },
-        "domain.QualityScanReport": {
+        "domain.SignalWeight": {
             "type": "object",
             "properties": {
-                "algorithm": {
-                    "type": "string"
-                },
-                "algorithm_version": {
-                    "type": "string"
-                },
-                "annotations": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.QualityAnnotation"
-                    }
-                },
-                "detector_options": {},
-                "scanned_channels": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "summaries": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.QualitySummary"
-                    }
-                }
-            }
-        },
-        "domain.QualityScore": {
-            "type": "object",
-            "properties": {
-                "annotation_count": {
-                    "type": "integer"
-                },
-                "artifact_overlap_ratio": {
-                    "type": "number"
-                },
-                "bad_sample_ratio": {
-                    "type": "number"
-                },
                 "channel_id": {
                     "type": "integer"
                 },
-                "dominant_issues": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "end_index": {
-                    "type": "integer"
-                },
-                "grade": {
-                    "type": "string"
-                },
-                "issue_breakdown": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "number",
-                        "format": "float64"
-                    }
-                },
-                "score": {
+                "weight": {
                     "type": "number"
-                },
-                "start_index": {
-                    "type": "integer"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "unusable_sample_ratio": {
-                    "type": "number"
-                }
-            }
-        },
-        "domain.QualitySummary": {
-            "type": "object",
-            "properties": {
-                "algorithm": {
-                    "type": "string"
-                },
-                "algorithm_version": {
-                    "type": "string"
-                },
-                "annotation_count": {
-                    "type": "integer"
-                },
-                "bad_count": {
-                    "type": "integer"
-                },
-                "bad_sample_count": {
-                    "type": "integer"
-                },
-                "channel_id": {
-                    "type": "integer"
-                },
-                "last_quality_scan_at": {
-                    "type": "string"
-                },
-                "study_id": {
-                    "type": "string"
-                },
-                "unusable_count": {
-                    "type": "integer"
-                },
-                "unusable_sample_count": {
-                    "type": "integer"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "worst_severity": {
-                    "type": "string"
                 }
             }
         },
@@ -5976,10 +5009,28 @@ const docTemplate = `{
                 "channel_id": {
                     "type": "integer"
                 },
+                "channel_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "confidence": {
                     "type": "number",
                     "maximum": 1,
                     "minimum": 0
+                },
+                "definition_id": {
+                    "type": "string"
+                },
+                "derivations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.Derivation"
+                    }
+                },
+                "description": {
+                    "type": "string"
                 },
                 "end_us": {
                     "type": "integer",
@@ -5997,6 +5048,9 @@ const docTemplate = `{
                     "type": "integer",
                     "minimum": 0,
                     "example": 1000000
+                },
+                "time_kind": {
+                    "type": "string"
                 }
             }
         },
@@ -6089,6 +5143,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/httpapi.annotationLabel"
                     }
+                },
+                "layer": {
+                    "$ref": "#/definitions/domain.AnnotationLayer"
                 },
                 "name": {
                     "type": "string"
@@ -6490,7 +5547,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "weights": {
-                    "description": "Relative weights for train, validation, test (in that order).",
+                    "description": "Optional provenance supplied by Studio. The server never assigns members.",
                     "type": "array",
                     "items": {
                         "type": "integer"
@@ -6670,6 +5727,9 @@ const docTemplate = `{
                 "set_id": {
                     "type": "string"
                 },
+                "split": {
+                    "type": "string"
+                },
                 "study_id": {
                     "type": "string"
                 }
@@ -6712,38 +5772,6 @@ const docTemplate = `{
                         "type": "integer",
                         "format": "int64"
                     }
-                }
-            }
-        },
-        "storage.ChannelResult": {
-            "type": "object",
-            "properties": {
-                "channel_id": {
-                    "type": "integer"
-                },
-                "data_type": {
-                    "type": "string"
-                },
-                "references": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "sample_count": {
-                    "type": "integer"
-                },
-                "samples": {
-                    "$ref": "#/definitions/query.SampleValues"
-                },
-                "spans": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.IndexRange"
-                    }
-                },
-                "unit": {
-                    "type": "string"
                 }
             }
         },
@@ -6799,71 +5827,6 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "verified_checksum_blocks": {
-                    "type": "integer"
-                }
-            }
-        },
-        "storage.QualityDetectorOptions": {
-            "type": "object",
-            "properties": {
-                "bad_channel_ratio": {
-                    "type": "number"
-                },
-                "blink_amplitude_uv": {
-                    "type": "number"
-                },
-                "blink_channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "blink_low_freq_ratio": {
-                    "type": "number"
-                },
-                "flatline_max_delta": {
-                    "type": "integer"
-                },
-                "flatline_min_samples": {
-                    "type": "integer"
-                },
-                "high_amplitude_abs": {
-                    "type": "integer"
-                },
-                "high_freq_bad_ratio": {
-                    "type": "number"
-                },
-                "high_freq_max_hz": {
-                    "type": "number"
-                },
-                "high_freq_min_hz": {
-                    "type": "number"
-                },
-                "high_freq_warn_ratio": {
-                    "type": "number"
-                },
-                "line_frequency": {
-                    "type": "number"
-                },
-                "line_noise_bad_ratio": {
-                    "type": "number"
-                },
-                "line_noise_band_hz": {
-                    "type": "number"
-                },
-                "line_noise_warn_ratio": {
-                    "type": "number"
-                },
-                "saturation_margin": {
-                    "type": "integer"
-                },
-                "saturation_ratio": {
-                    "type": "number"
-                },
-                "spike_delta_abs": {
-                    "type": "integer"
-                },
-                "window_samples": {
                     "type": "integer"
                 }
             }

@@ -2,16 +2,13 @@ package httpapi
 
 import (
 	"encoding/json"
-	storageapi "github.com/EEG-DB/eegdb-storage"
 	"net/http"
 	"strings"
-
-	"github.com/EEG-DB/eeg-db/pkg/audit"
 )
 
 // listAdminJobs godoc
 // @Summary      List admin jobs
-// @Description  List integrity-check and quality-scan jobs
+// @Description  List integrity-check jobs
 // @Tags         admin
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}
@@ -27,7 +24,7 @@ func (s *databaseScope) listAdminJobs(w http.ResponseWriter, _ *http.Request) {
 
 // createAdminJob godoc
 // @Summary      Create an admin job
-// @Description  Submit an integrity check or quality scan
+// @Description  Submit an integrity check
 // @Tags         admin
 // @Accept       json
 // @Produce      json
@@ -38,10 +35,8 @@ func (s *databaseScope) listAdminJobs(w http.ResponseWriter, _ *http.Request) {
 // @Router       /api/v1/databases/{databaseID}/admin/jobs [post]
 func (s *databaseScope) createAdminJob(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Type            string                            `json:"type"`
-		Quick           bool                              `json:"quick"`
-		StudyID         string                            `json:"study_id"`
-		DetectorOptions storageapi.QualityDetectorOptions `json:"detector_options"`
+		Type  string `json:"type"`
+		Quick bool   `json:"quick"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
@@ -50,19 +45,8 @@ func (s *databaseScope) createAdminJob(w http.ResponseWriter, r *http.Request) {
 	switch strings.TrimSpace(req.Type) {
 	case "check":
 		writeJSON(w, http.StatusAccepted, s.adminJobs.SubmitCheck(req.Quick))
-	case "quality_scan":
-		studyID := strings.TrimSpace(req.StudyID)
-		if studyID == "" {
-			writeError(w, http.StatusBadRequest, "study_id is required for quality_scan")
-			return
-		}
-		job := s.adminJobs.SubmitQualityScan(studyID, req.DetectorOptions)
-		s.auditRequest(r, audit.ActionScanQuality, studyID, map[string]interface{}{
-			"async": true, "job_id": job.ID,
-		})
-		writeJSON(w, http.StatusAccepted, job)
 	default:
-		writeError(w, http.StatusBadRequest, "job type must be one of: check, quality_scan")
+		writeError(w, http.StatusBadRequest, "job type must be check")
 	}
 }
 

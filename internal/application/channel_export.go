@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"fmt"
 
 	domain "github.com/EEG-DB/eegdb-storage"
 )
@@ -55,7 +54,7 @@ func (s *channelExportService) QueryChannelExport(ctx context.Context, request C
 		}
 	}
 	if end <= request.StartIndex {
-		return ChannelExportResult{}, &AnalysisValidationError{Cause: fmt.Errorf("idx_end must be greater than idx_start")}
+		return ChannelExportResult{}, domain.InvalidArgument("idx_end must be greater than idx_start")
 	}
 	if request.MaxSamples > 0 && end-request.StartIndex > uint64(request.MaxSamples) {
 		return ChannelExportResult{}, &QueryLimitError{Requested: request.MaxSamples + 1, Max: request.MaxSamples}

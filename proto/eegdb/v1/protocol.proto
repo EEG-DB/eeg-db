@@ -352,6 +352,7 @@ message QueryChannelRequest {
   optional uint64 start_index = 5;
   optional uint64 end_index = 6;
   bool physical = 7;
+  // Legacy transform options are retained for explicit rejection.
   repeated uint32 reference_channel_ids = 8;
   optional uint32 downsample_factor = 9;
   string downsample_method = 10;
@@ -450,15 +451,26 @@ message ErrorResponse {
 }
 
 message PersonRequest {
+  // Preserve v1 symbolic operation names used by generated clients.
   enum Operation {
+    // buf:lint:ignore ENUM_VALUE_PREFIX
+    // buf:lint:ignore ENUM_ZERO_VALUE_SUFFIX
     UNSPECIFIED = 0;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     LOOKUP = 1;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     LINK = 2;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     UNLINK = 3;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     MERGE = 4;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     DISTINCT = 5;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     UNDO = 6;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     HISTORY = 7;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     STUDIES = 8;
   }
   Operation operation = 1;
@@ -539,18 +551,32 @@ message AnnotationLabel {
 }
 
 message AnnotationRequest {
+  // Preserve v1 symbolic operation names used by generated clients.
   enum Operation {
+    // buf:lint:ignore ENUM_VALUE_PREFIX
+    // buf:lint:ignore ENUM_ZERO_VALUE_SUFFIX
     UNSPECIFIED = 0;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     CREATE = 1;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     HISTORY = 2;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     GET = 3;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     REVISE = 4;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     PUBLISH = 5;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     CREATE_TASK = 6;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     LIST_TASKS = 7;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     GET_TASK = 8;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     SUBMIT = 9;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     REVIEW = 10;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     PUBLISH_CONSENSUS = 11;
   }
   Operation operation = 1;
@@ -634,14 +660,22 @@ message DatasetSelection {
   string study_id = 1;
   string set_id = 2;
   int64 revision = 3;
+  string split = 4;
 }
 
 message DatasetRequest {
+  // Preserve v1 symbolic operation names used by generated clients.
   enum Operation {
+    // buf:lint:ignore ENUM_VALUE_PREFIX
+    // buf:lint:ignore ENUM_ZERO_VALUE_SUFFIX
     UNSPECIFIED = 0;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     FREEZE = 1;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     LIST = 2;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     GET = 3;
+    // buf:lint:ignore ENUM_VALUE_PREFIX
     CHECK = 4;
   }
   Operation operation = 1;
@@ -701,6 +735,7 @@ message DatasetResponse {
 message SignalWindow {
   string study_id = 1;
   repeated uint32 channels = 2;
+  // Legacy field. Nonempty lists are rejected.
   repeated uint32 references = 3;
   bool physical = 4;
   optional uint64 idx_start = 5;

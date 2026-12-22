@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	storage "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
 	"github.com/EEG-DB/eeg-db/internal/platform"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
+	storage "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,7 +72,7 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	}
 	var people []string
 	call("reader", "POST", "default/studies/a/person", "{}", 403)
-	admin("datasets", `{"name":"set","version":"1","members":[{"study_id":"a"}]}`, 409)
+	admin("datasets", `{"name":"set","version":"1","members":[{"split":"train","study_id":"a"}]}`, 409)
 	require.NoError(t, live.CreateStudy(ctx, &storage.Study{StudyID: "unverified", PatientID: " Unknown "}))
 	admin("studies/unverified/person", `{"issuer":"clinic","use_patient_id":true}`, 400)
 	for i, id := range []string{"a", "b", "c", "duplicate"} {
@@ -87,11 +87,12 @@ func TestFrozenDatasetHTTP(t *testing.T) {
 	admin("studies/duplicate/person/unlink", fmt.Sprintf(`{"person_id":"%s","reason":"typo"}`, people[2]), 200)
 	admin("studies/duplicate/person", `{"issuer":"lab","identifier":"corrected"}`, 200)
 	call("admin", "GET", "default/persons/"+people[0]+"/studies", "", 200)
-	admin("datasets", `{"name":"set","version":"1","members":[{"study_id":"a"},{"study_id":"duplicate"}]}`, 409)
+	admin("datasets", `{"name":"set","version":"1","members":[{"split":"train","study_id":"a"},{"split":"train","study_id":"duplicate"}]}`, 409)
 	var revision platform.AnnotationVersion
 	raw := admin("studies/a/annotation-sets", `{"name":"marks","labels":[{"label":"ok","start_us":0,"end_us":100}]}`, 201)
 	require.NoError(t, json.Unmarshal([]byte(raw), &revision))
-	body := fmt.Sprintf(`{"name":"set","version":"1","weights":[1,0,1],"members":[{"study_id":"a","set_id":"%s","revision":1},{"study_id":"b"},{"study_id":"c"}]}`, revision.SetID)
+	body := fmt.Sprintf(`{"name":"set","version":"1","weights":[1,0,1],"members":[{"split":"train","study_id":"a","set_id":"%s","revision":1},{"split":"train","study_id":"b"},{"split":"test","study_id":"c"}]}`, revision.SetID)
+	admin("datasets", strings.Replace(body, `"split":"train","study_id":"b"`, `"split":"test","study_id":"b"`, 1), 409)
 	admin("datasets", body, 404)
 	admin("studies/a/annotation-sets/"+revision.SetID+"/publish", `{"revision":1}`, 200)
 	call("reader", "POST", "default/datasets", body, 403)

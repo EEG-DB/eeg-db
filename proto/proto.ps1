@@ -15,7 +15,7 @@ switch ($Command) {
     "generate" {
         & go run $BufPackage lint
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        & go run $BufPackage generate
+        & python generate.py
     }
 }
 

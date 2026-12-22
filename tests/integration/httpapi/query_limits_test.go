@@ -2,12 +2,11 @@ package httpapi_test
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
-	domain "github.com/EEG-DB/eegdb-storage"
 	harness "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
 	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
+	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,9 +23,6 @@ func TestChannelQueryLimits(t *testing.T) {
 		rr := h.Request(t, "GET", path+bounds, nil)
 		require.Equal(t, 413, rr.Code, rr.Body.String())
 		rr = h.Request(t, "GET", path+bounds+"&downsample=2", nil)
-		require.Equal(t, 200, rr.Code, rr.Body.String())
-		var result struct{ Samples []int16 }
-		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &result))
-		require.Len(t, result.Samples, 3)
+		require.Equal(t, 400, rr.Code, rr.Body.String())
 	}
 }

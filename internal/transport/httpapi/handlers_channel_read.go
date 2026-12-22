@@ -19,9 +19,9 @@ type ChannelDataResponse struct {
 }
 
 // handleQueryChannel parses HTTP query syntax and delegates all signal
-// selection and transformation rules to the application service.
+// selection and calibration rules to the application service.
 // @Summary      Query channel data
-// @Description  Read one channel by sample index or timestamp with optional conversion, reference, downsampling, and quality marks
+// @Description  Read one channel by sample index or timestamp with optional physical calibration
 // @Tags         channels
 // @Produce      json
 // @Param        databaseID  path   string  true   "Database ID"
@@ -48,12 +48,6 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	q := r.URL.Query()
-	qualityRequested := q.Get("quality_filter") != "" || q.Get("include_quality_marks") == "1" || strings.EqualFold(q.Get("include_quality_marks"), "true")
-	if qualityRequested && (request.Downsample != 0 || len(request.References) > 0) {
-		writeError(w, http.StatusBadRequest, "quality filtering and marks do not support downsampling or references")
-		return
-	}
 	request.MaxSamples = s.maxQuerySamples
 	request.MaxReadSamples = s.maxReadSamples
 	result, err := s.services.QuerySignal(r.Context(), request)
@@ -62,21 +56,6 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	var qualityMarks interface{}
-	if qualityRequested {
-		if result.DataType != "int16" && result.DataType != "physical" {
-			writeError(w, http.StatusBadRequest, "quality filtering and marks require int16 or physical data")
-			return
-		}
-		marks, blocked, qualityOK := s.qualityMarksForChannelQuery(
-			w, r, studyID, channelID, request.UseIndex, request.StartIndex, request.EndIndex,
-			request.StartTimeUS, request.EndTimeUS,
-		)
-		if !qualityOK || blocked {
-			return
-		}
-		qualityMarks = marks
-	}
 	response := map[string]interface{}{
 		"study_id": studyID, "channel_id": result.ChannelID,
 		"sample_count": result.SampleCount, "data_type": result.DataType,
@@ -88,16 +67,6 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 	if result.Unit != "" {
 		response["unit"] = result.Unit
 	}
-	if len(result.References) > 0 {
-		response["references"] = result.References
-	}
-	if result.DownsampleFactor > 0 {
-		response["downsample_factor"] = result.DownsampleFactor
-		response["effective_sample_rate"] = result.EffectiveSampleRate
-	}
-	if qualityMarks != nil {
-		response["quality_annotations"] = qualityMarks
-	}
 	s.auditRequest(r, audit.ActionQueryChannel, studyID, map[string]interface{}{
 		"channel_id": channelID, "idx_start": request.StartIndex, "idx_end": request.EndIndex,
 		"sample_count": result.SampleCount, "data_type": result.DataType,
@@ -107,10 +76,12 @@ func (s *databaseScope) handleQueryChannel(w http.ResponseWriter, r *http.Reques
 
 func signalQueryFromRequest(r *http.Request, studyID string, channelID uint16) (application.SignalQuery, error) {
 	values := r.URL.Query()
+	if err := validateReadOptions(values); err != nil {
+		return application.SignalQuery{}, err
+	}
 	request := application.SignalQuery{
 		StudyID: studyID, ChannelID: channelID,
-		Physical:         values.Get("physical") == "1" || strings.EqualFold(values.Get("physical"), "true"),
-		DownsampleMethod: values.Get("method"),
+		Physical: values.Get("physical") == "1" || strings.EqualFold(values.Get("physical"), "true"),
 	}
 	var err error
 	if value := values.Get("start"); value != "" {
@@ -141,16 +112,6 @@ func signalQueryFromRequest(r *http.Request, studyID string, channelID uint16) (
 	}
 	if request.UseIndex && (values.Has("start") || values.Has("end")) {
 		return request, fmt.Errorf("index and time ranges cannot be combined")
-	}
-	request.References, err = parseReferenceQuery(values)
-	if err != nil {
-		return request, err
-	}
-	if value := values.Get("downsample"); value != "" {
-		request.Downsample, err = strconv.Atoi(value)
-		if err != nil || request.Downsample < 1 {
-			return request, strconv.ErrSyntax
-		}
 	}
 	return request, nil
 }

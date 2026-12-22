@@ -6,12 +6,12 @@ import (
 	"math"
 	"net"
 
+	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/pkg/audit"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
 	"github.com/EEG-DB/eegdb-codec/pkg/wire"
 	domain "github.com/EEG-DB/eegdb-storage"
-	"github.com/EEG-DB/eeg-db/internal/application"
-	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
-	"github.com/EEG-DB/eeg-db/pkg/audit"
 )
 
 const maxReadBatchSamples = 65536
@@ -80,9 +80,8 @@ func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn n
 		return nil, invalidProtobufRequest("channel_id out of range: %d", request.GetChannelId())
 	}
 	channelID := uint16(request.GetChannelId())
-	references, err := protobufReferenceIDs(request.GetReferenceChannelIds())
-	if err != nil {
-		return nil, err
+	if len(request.ReferenceChannelIds) > 0 || request.DownsampleFactor != nil || request.DownsampleMethod != "" {
+		return nil, invalidProtobufRequest("signal transforms must be applied in Studio")
 	}
 	useIndex := request.StartIndex != nil || request.EndIndex != nil
 	useTime := request.StartTimeUs != nil || request.EndTimeUs != nil
@@ -94,16 +93,11 @@ func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn n
 		return nil, invalidProtobufRequest("end_index must be >= start_index")
 	}
 
-	factor := request.GetDownsampleFactor()
-	if request.DownsampleFactor != nil && (factor == 0 || factor > math.MaxInt32) {
-		return nil, invalidProtobufRequest("downsample_factor out of range: %d", factor)
-	}
 	result, err := s.services.QuerySignal(ctx, application.SignalQuery{
 		StudyID: request.GetStudyId(), ChannelID: channelID,
 		UseIndex: useIndex, StartIndex: startIndex, EndIndex: endIndex,
 		StartTimeUS: request.GetStartTimeUs(), EndTimeUS: request.GetEndTimeUs(),
-		Physical: request.GetPhysical(), References: references,
-		Downsample: int(factor), DownsampleMethod: request.GetDownsampleMethod(),
+		Physical: request.GetPhysical(),
 	})
 	if err != nil {
 		return nil, protobufServiceError(err)
@@ -114,14 +108,14 @@ func (s *protobufSession) handleProtobufQueryChannel(ctx context.Context, conn n
 	}
 	s.audit(audit.Event{Action: audit.ActionQueryChannel, StudyID: request.GetStudyId(), Detail: map[string]interface{}{
 		"protocol": "tcp", "database_id": s.databaseID, "remote_addr": conn.RemoteAddr().String(), "channel_id": channelID,
-		"sample_count": count, "data_type": result.DataType, "physical": request.GetPhysical(), "references": references,
+		"sample_count": count, "data_type": result.DataType, "physical": request.GetPhysical(),
 	}})
 	if len(result.Spans) > 0 {
 		startIndex = result.Spans[0].Start
 	}
 	return queryChannelEnvelope(
 		request, startIndex, raw, count, wireType, request.GetPhysical(), result.Unit,
-		request.GetReferenceChannelIds(), uint32(result.DownsampleFactor), result.EffectiveSampleRate, protoSpans(result.Spans),
+		result.SampleRate, protoSpans(result.Spans),
 	), nil
 }
 
@@ -195,23 +189,23 @@ func encodeCompressedSamples(samples any, codec eegcodec.BlockCodec, sampleRate 
 	}
 }
 
-func protobufReferenceIDs(raw []uint32) ([]uint16, error) {
+func protobufChannelIDs(raw []uint32) ([]uint16, error) {
 	out := make([]uint16, 0, len(raw))
 	for _, value := range raw {
 		if value > math.MaxUint16 {
-			return nil, invalidProtobufRequest("reference channel_id out of range: %d", value)
+			return nil, invalidProtobufRequest("channel_id out of range: %d", value)
 		}
 		out = append(out, uint16(value))
 	}
 	return out, nil
 }
 
-func queryChannelEnvelope(request *protocolv1.QueryChannelRequest, startIndex uint64, raw []byte, count uint32, dataType protocolv1.DataType, physical bool, unit string, refs []uint32, factor uint32, rate float64, spans []*protocolv1.SampleSpan) *protocolv1.Envelope {
+func queryChannelEnvelope(request *protocolv1.QueryChannelRequest, startIndex uint64, raw []byte, count uint32, dataType protocolv1.DataType, physical bool, unit string, rate float64, spans []*protocolv1.SampleSpan) *protocolv1.Envelope {
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_QueryChannelResponse{
 		QueryChannelResponse: &protocolv1.QueryChannelResponse{
 			StudyId: request.GetStudyId(), ChannelId: request.GetChannelId(), DataType: dataType,
 			StartIndex: startIndex, SampleCount: count, SamplesLe: raw, Physical: physical, Unit: unit,
-			Spans: spans, ReferenceChannelIds: refs, DownsampleFactor: factor, EffectiveSampleRate: rate,
+			Spans: spans, DownsampleFactor: 1, EffectiveSampleRate: rate,
 		},
 	}}
 }

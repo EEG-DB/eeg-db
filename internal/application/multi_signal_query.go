@@ -13,7 +13,6 @@ type MultiSignalQuery struct {
 	StartIndex uint64
 	EndIndex   uint64
 	Physical   bool
-	References []uint16
 	MaxSamples int
 }
 
@@ -65,21 +64,9 @@ func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request Mult
 		defs[ch.ChannelID] = ch
 	}
 	for _, id := range request.ChannelIDs {
-		ch, ok := defs[id]
+		_, ok := defs[id]
 		if !ok {
 			return MultiSignalQueryResult{}, storageapi.NotFound("channel", fmt.Sprintf("%s/%d", request.StudyID, id))
-		}
-		if len(request.References) > 0 && ch.DataType != storageapi.DataTypeADC_RAW_INT16 {
-			return MultiSignalQueryResult{}, storageapi.InvalidArgument("reference is only supported for int16 channels")
-		}
-	}
-	for _, id := range request.References {
-		ch, ok := defs[id]
-		if !ok {
-			return MultiSignalQueryResult{}, storageapi.NotFound("reference channel", fmt.Sprintf("%s/%d", request.StudyID, id))
-		}
-		if ch.DataType != storageapi.DataTypeADC_RAW_INT16 {
-			return MultiSignalQueryResult{}, storageapi.InvalidArgument(fmt.Sprintf("rereference requires int16 reference channel %d", id))
 		}
 	}
 	end := request.EndIndex
@@ -106,26 +93,19 @@ func (s *multiSignalQueryService) QuerySignals(ctx context.Context, request Mult
 	}
 
 	span := storageapi.IndexRange{Start: request.StartIndex, End: end}
-	ranges := make(map[uint16]storageapi.IndexRange, len(request.ChannelIDs)+len(request.References))
+	ranges := make(map[uint16]storageapi.IndexRange, len(request.ChannelIDs))
 	for _, id := range request.ChannelIDs {
-		ranges[id] = span
-	}
-	for _, id := range request.References {
 		ranges[id] = span
 	}
 	batches, err := s.signals.QueryChannelsByIndex(ctx, request.StudyID, ranges)
 	if err != nil {
 		return MultiSignalQueryResult{}, err
 	}
-	refs := make([]storageapi.ChannelDef, len(request.References))
-	for i, id := range request.References {
-		refs[i] = defs[id]
-	}
 	for _, id := range request.ChannelIDs {
 		if err := ctx.Err(); err != nil {
 			return MultiSignalQueryResult{}, err
 		}
-		signal, err := channelResult(defs[id], batches, request.Physical, refs, request.References, request.StartIndex)
+		signal, err := channelResult(defs[id], batches, request.Physical)
 		if err != nil {
 			return MultiSignalQueryResult{}, err
 		}

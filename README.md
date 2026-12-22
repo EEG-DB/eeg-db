@@ -16,9 +16,9 @@ TCP Protobuf and the optional HTTP API support administrator-reviewed identity l
 
 ## 快速开始 / Quick start
 
-以下命令在 Bash 中运行。需要 Go 1.25、C 编译器和 Make。构建使用 `go.mod` 中的版本化依赖。
+以下命令在 Bash 中运行。需要 Go 1.25、C 编译器和 Make。当前开发版本需要同级 `eegdb-storage` 工作副本。在父目录运行 `go work init ./eeg-db ./eegdb-storage`，已有工作区使用 `go work use ./eeg-db ./eegdb-storage`。
 
-Run these commands in Bash with Go 1.25, a C compiler, and Make installed. The build uses the dependency versions declared in `go.mod`.
+Run these commands in Bash with Go 1.25, a C compiler, and Make installed. Use a Go workspace with the sibling Storage checkout for this development version.
 
 ```bash
 make build
@@ -40,7 +40,7 @@ The first interactive startup prompts you to create a global administrator and c
 cmd/eegdb（CLI、进程生命周期）
   → pkg/config + internal/bootstrap（配置与依赖组装）
   → internal/transport/httpapi、tcpapi（路由、协议、认证入口）
-  → internal/application（用例、分析、传输文件、后台任务）
+  → internal/application（数据读写、查询限制、完整性检查）
   → pkg/server（数据库目录、句柄及租约）
   → eegdb-storage 公共 API（持久化）
 ```
@@ -83,7 +83,7 @@ A new data root includes a `default` database. `pkg/server/catalog.go` manages t
 1. **启动：** `cmd/eegdb` 读取配置并初始化日志；`internal/bootstrap` 组装服务、数据库和监听器。<br>**Launch:** `cmd/eegdb` Read and initialize the configuration log; `internal/bootstrap` assembly services, databases and listeners.
 2. **请求：** HTTP/TCP 入口解析协议与认证信息，校验目标数据库权限，取得数据库租约后调用 `internal/application`，最后编码响应并释放租约。<br>**requests:** HTTP/TCP Access Analysis Protocol and Authentication Information; Validation of Target Database Permissions; Called `internal/application` upon acquisition of the database lease, final coding to respond to and release the lease.
 3. **写入：** CLI、HTTP 或 TCP 用例校验文件或批次，再通过存储 API 创建 Study、写入采样和事件。存储模块负责 WAL、flush 和段文件。<br>**writes:** CLI, HTTP or TCP. Creates Study, write sampling and events by storing API using case-checking files or batches. The storage module is for WAL, flush and paragraph files.
-4. **查询：** 应用服务定位 Study，调用存储查询并执行需要的分析或导出。完整性检查和质量扫描等长任务由应用层管理取消和状态。<br>**Query:** Application Service Positioning Study, calling for storage queries and performing the analysis or export required. Long missions such as completeness check and quality scan are cancelled and conditioned by application layer management.
+4. **查询** 由服务端提供原始或标定样本、覆盖区间、事件和标注。Studio 执行信号处理、分析和数据集分组。服务端可异步运行完整性检查。
 
 配置字段见 [config.example.yaml](config.example.yaml)，接口详情见 [API.md](docs/API.md)。
 

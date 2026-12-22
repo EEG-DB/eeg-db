@@ -31,13 +31,6 @@ type TypedSignalReadService interface {
 	QueryChannelInt64Range(ctx context.Context, studyID string, channelID uint16, startTime, endTime int64) ([]int64, error)
 }
 
-// SignalTransformService provides downsampled and rereferenced queries.
-type SignalTransformService interface {
-	QueryChannelDownsample(ctx context.Context, studyID string, channelID uint16, startIndex, endIndex uint64, factor int, method string) ([]int16, float64, error)
-	QueryChannelRereferenceByIndex(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startIndex, endIndex uint64) ([]float64, string, error)
-	QueryChannelRereferenceRange(ctx context.Context, studyID string, channelID uint16, referenceIDs []uint16, startTime, endTime int64) ([]float64, string, error)
-}
-
 // SignalReadService is the complete database-facing signal read capability
 // used to compose higher-level application query services.
 type SignalReadService interface {
@@ -47,7 +40,6 @@ type SignalReadService interface {
 	SignalMetadataService
 	Int16SignalReadService
 	TypedSignalReadService
-	SignalTransformService
 }
 
 // SignalWriteService accepts HTTP streaming and batch signal writes.

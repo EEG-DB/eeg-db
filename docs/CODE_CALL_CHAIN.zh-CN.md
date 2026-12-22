@@ -154,11 +154,9 @@ Main handler to app service:
 studies CRUD   -> StudyService
 channel write  -> SignalWriteService
 channel read   -> SignalQueryService / MultiSignalQueryService
-events/trials  -> EventService
-epochs / ERP   -> AnalysisService
-PSD            -> AnalysisService.QueryPSD
-quality        -> QualityService / AnalysisService.QueryQualityScores
-check/scan job -> AdminJobService
+events         -> EventService
+quality        -> QualityService
+check job      -> AdminJobService
 ```
 
 handler 只负责参数、限制、权限、审计、错误映射和响应格式。
@@ -177,50 +175,21 @@ Handler is responsible only for parameters, limits, authority, audit, error mapp
 handleQueryChannel / handleExportChannelArrow
   -> SignalQueryService.QuerySignal
       -> StudyService.GetStudyMetadata
-      -> 校验 channel、范围、类型和重参考参数
+      -> 校验 channel、范围和类型
       -> SignalReadService 查询原生数据
-      -> 可选物理值转换 / 重参考 / 降采样
+      -> 可选物理值转换
       -> SignalQueryResult
 
 handleQueryMultiChannel
   -> MultiSignalQueryService.QuerySignals
       -> StudyMetadataReader.GetStudyMetadata
       -> 校验通道和查询限制 / Validate channels and query limits
-      -> Database.QueryChannelsByIndex (目标与参考通道 / targets and references)
-      -> 物理值转换或共享参考均值 / Physical conversion or a shared reference mean
+      -> Database.QueryChannelsByIndex
+      -> 可选物理量标定 / Optional calibration
       -> 按请求顺序返回结果 / Return channels in request order
 ```
 
-HTTP 多通道查询对所有通道使用相同的样本序号区间 `[idx_start, idx_end)`。采样率不同时，同一区间对应的时间长度不同。目标通道和参考通道在一次存储查询中读取。没有匹配样本的目标通道保留类型，返回空数组。重参考仅支持 INT16，逐个目标按与参考通道共有的最短数组长度计算。
-
-HTTP multi-channel reads use the same sample indices `[idx_start, idx_end)` for every channel. The duration varies with the sample rate. One storage query fetches both targets and references. Empty targets retain their type and return an empty array. Re-referencing supports INT16 only and clips each target to the shortest array among that target and its references.
-
-<a id="epocherppsd-和质量分数"></a>
-
-### Epoch、ERP、PSD 和质量分数 / Epoch, ERP, PSD and quality scores
-
-```text
-AnalysisService.QueryEpochs
-  -> EventService.QueryEvents（选择锚点）
-  -> MultiSignalQueryService.QuerySignals（读取各 epoch）
-  -> artifact 筛除、baseline correction
-
-AnalysisService.QueryERP
-  -> QueryEpochs
-  -> 按通道聚合 mean / std / sem / count
-
-AnalysisService.QueryPSD
-  -> MultiSignalQueryService.QuerySignals
-  -> Welch PSD 与频带汇总
-
-AnalysisService.QueryQualityScores
-  -> 解析通道和范围
-  -> QualityScoreService.QualityScore
-```
-
-这些链在应用层结束于注入的存储接口。
-
-These chains end in the application layer with an injection storage interface.
+HTTP 多通道查询对所有通道使用相同的样本序号区间 `[idx_start, idx_end)`。采样率不同时，同一区间对应的时间长度不同。仅取回请求的通道，保留各自的样本覆盖区间。Studio 从事件计算窗口位置，在 Python 中执行基线校正、频谱分析、伪迹排除、试次聚合和质量评分。
 
 <a id="6-客户端上传与文件导出"></a>
 

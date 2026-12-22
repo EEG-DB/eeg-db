@@ -25,19 +25,13 @@ definitions:
     type: object
   application.AdminJobParams:
     properties:
-      detector_options:
-        $ref: '#/definitions/storage.QualityDetectorOptions'
       quick:
         type: boolean
-      study_id:
-        type: string
     type: object
   application.AdminJobResult:
     properties:
       check:
         $ref: '#/definitions/storage.IntegrityCheckResult'
-      quality_scan:
-        $ref: '#/definitions/domain.QualityScanReport'
     type: object
   application.AdminJobStatus:
     enum:
@@ -56,11 +50,9 @@ definitions:
   application.AdminJobType:
     enum:
     - check
-    - quality_scan
     type: string
     x-enum-varnames:
     - AdminJobTypeCheck
-    - AdminJobTypeQualityScan
   application.DuplicateGroup:
     properties:
       sha256:
@@ -89,169 +81,12 @@ definitions:
           $ref: '#/definitions/application.DuplicateGroup'
         type: array
     type: object
-  application.ERPChannel:
-    properties:
-      channel_id:
-        type: integer
-      count:
-        type: integer
-      data_type:
-        type: string
-      mean:
-        items:
-          type: number
-        type: array
-      sample_count:
-        type: integer
-      sem:
-        items:
-          type: number
-        type: array
-      std:
-        items:
-          type: number
-        type: array
-      unit:
-        type: string
-    type: object
-  application.ERPResult:
-    properties:
-      baseline_end_ms:
-        type: integer
-      baseline_start_ms:
-        type: integer
-      boundary_count:
-        type: integer
-      candidate_count:
-        type: integer
-      channels:
-        items:
-          $ref: '#/definitions/application.ERPChannel'
-        type: array
-      count:
-        type: integer
-      gap_count:
-        type: integer
-      invalid_count:
-        type: integer
-      physical:
-        type: boolean
-      post_ms:
-        type: integer
-      pre_ms:
-        type: integer
-      references:
-        items:
-          type: integer
-        type: array
-      rejected_count:
-        type: integer
-      sample_rate:
-        type: number
-      study_id:
-        type: string
-      time_axis_ms:
-        items:
-          type: number
-        type: array
-    type: object
-  application.EpochResult:
-    properties:
-      artifact_aware:
-        type: boolean
-      boundary_count:
-        type: integer
-      candidate_count:
-        type: integer
-      channels:
-        items:
-          type: integer
-        type: array
-      count:
-        type: integer
-      epochs:
-        items:
-          $ref: '#/definitions/application.EpochWindow'
-        type: array
-      gap_count:
-        type: integer
-      invalid_count:
-        type: integer
-      physical:
-        type: boolean
-      post_ms:
-        type: integer
-      pre_ms:
-        type: integer
-      pre_samples:
-        type: integer
-      references:
-        items:
-          type: integer
-        type: array
-      rejected_count:
-        type: integer
-      sample_rate:
-        type: number
-      study_id:
-        type: string
-    type: object
-  application.EpochWindow:
-    properties:
-      artifacts:
-        items:
-          $ref: '#/definitions/domain.Event'
-        type: array
-      channels:
-        items:
-          $ref: '#/definitions/storage.ChannelResult'
-        type: array
-      end_us:
-        type: integer
-      event:
-        $ref: '#/definitions/domain.Event'
-      has_artifact:
-        type: boolean
-      idx_end:
-        type: integer
-      idx_start:
-        type: integer
-      start_us:
-        type: integer
-    type: object
-  application.QualityScoresResult:
-    properties:
-      channels:
-        items:
-          $ref: '#/definitions/domain.QualityScore'
-        type: array
-      range_samples:
-        type: integer
-      range_step:
-        type: integer
-      ranges:
-        items:
-          $ref: '#/definitions/domain.QualityScore'
-        type: array
-      study:
-        $ref: '#/definitions/domain.QualityScore'
-      study_id:
-        type: string
-    type: object
   application.SignalQueryResult:
     properties:
       channel_id:
         type: integer
       data_type:
         type: string
-      downsample_factor:
-        type: integer
-      effective_sample_rate:
-        type: number
-      references:
-        items:
-          type: integer
-        type: array
       sample_count:
         type: integer
       samples:
@@ -277,10 +112,6 @@ definitions:
         type: integer
       physical:
         type: boolean
-      references:
-        items:
-          type: integer
-        type: array
       start_us:
         type: integer
       study_id:
@@ -335,6 +166,27 @@ definitions:
         items:
           type: number
         type: array
+    type: object
+  domain.AnnotationLayer:
+    properties:
+      epoch_us:
+        type: integer
+      exclusive:
+        type: boolean
+      labels:
+        items:
+          $ref: '#/definitions/domain.LabelDefinition'
+        type: array
+      layer_id:
+        type: string
+      modes:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      scope:
+        type: string
     type: object
   domain.ChannelDef:
     properties:
@@ -398,6 +250,21 @@ definitions:
       to:
         type: integer
     type: object
+  domain.Derivation:
+    properties:
+      id:
+        type: string
+      inputs:
+        items:
+          $ref: '#/definitions/domain.SignalWeight'
+        type: array
+      montage_id:
+        type: string
+      name:
+        type: string
+      version:
+        type: integer
+    type: object
   domain.DigitizationPoint:
     properties:
       coordinate_frame:
@@ -449,6 +316,17 @@ definitions:
       start:
         type: integer
     type: object
+  domain.LabelDefinition:
+    properties:
+      color:
+        type: string
+      id:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+    type: object
   domain.QualityAnnotation:
     properties:
       algorithm:
@@ -489,84 +367,12 @@ definitions:
       updated_at:
         type: string
     type: object
-  domain.QualityScanReport:
+  domain.SignalWeight:
     properties:
-      algorithm:
-        type: string
-      algorithm_version:
-        type: string
-      annotations:
-        items:
-          $ref: '#/definitions/domain.QualityAnnotation'
-        type: array
-      detector_options: {}
-      scanned_channels:
-        type: integer
-      study_id:
-        type: string
-      summaries:
-        items:
-          $ref: '#/definitions/domain.QualitySummary'
-        type: array
-    type: object
-  domain.QualityScore:
-    properties:
-      annotation_count:
-        type: integer
-      artifact_overlap_ratio:
-        type: number
-      bad_sample_ratio:
-        type: number
       channel_id:
         type: integer
-      dominant_issues:
-        items:
-          type: string
-        type: array
-      end_index:
-        type: integer
-      grade:
-        type: string
-      issue_breakdown:
-        additionalProperties:
-          format: float64
-          type: number
-        type: object
-      score:
+      weight:
         type: number
-      start_index:
-        type: integer
-      study_id:
-        type: string
-      unusable_sample_ratio:
-        type: number
-    type: object
-  domain.QualitySummary:
-    properties:
-      algorithm:
-        type: string
-      algorithm_version:
-        type: string
-      annotation_count:
-        type: integer
-      bad_count:
-        type: integer
-      bad_sample_count:
-        type: integer
-      channel_id:
-        type: integer
-      last_quality_scan_at:
-        type: string
-      study_id:
-        type: string
-      unusable_count:
-        type: integer
-      unusable_sample_count:
-        type: integer
-      updated_at:
-        type: string
-      worst_severity:
-        type: string
     type: object
   domain.StudyAttrs:
     properties:
@@ -735,10 +541,22 @@ definitions:
         type: object
       channel_id:
         type: integer
+      channel_ids:
+        items:
+          type: integer
+        type: array
       confidence:
         maximum: 1
         minimum: 0
         type: number
+      definition_id:
+        type: string
+      derivations:
+        items:
+          $ref: '#/definitions/domain.Derivation'
+        type: array
+      description:
+        type: string
       end_us:
         example: 1200000
         minimum: 0
@@ -752,6 +570,8 @@ definitions:
         example: 1000000
         minimum: 0
         type: integer
+      time_kind:
+        type: string
     required:
     - end_us
     - label
@@ -817,6 +637,8 @@ definitions:
         items:
           $ref: '#/definitions/httpapi.annotationLabel'
         type: array
+      layer:
+        $ref: '#/definitions/domain.AnnotationLayer'
       name:
         type: string
       owner:
@@ -1082,7 +904,8 @@ definitions:
       version:
         type: string
       weights:
-        description: Relative weights for train, validation, test (in that order).
+        description: Optional provenance supplied by Studio. The server never assigns
+          members.
         items:
           type: integer
         type: array
@@ -1205,6 +1028,8 @@ definitions:
         type: integer
       set_id:
         type: string
+      split:
+        type: string
       study_id:
         type: string
     type: object
@@ -1235,27 +1060,6 @@ definitions:
           format: int64
           type: integer
         type: array
-    type: object
-  storage.ChannelResult:
-    properties:
-      channel_id:
-        type: integer
-      data_type:
-        type: string
-      references:
-        items:
-          type: integer
-        type: array
-      sample_count:
-        type: integer
-      samples:
-        $ref: '#/definitions/query.SampleValues'
-      spans:
-        items:
-          $ref: '#/definitions/domain.IndexRange'
-        type: array
-      unit:
-        type: string
     type: object
   storage.IntegrityCheckResult:
     properties:
@@ -1292,49 +1096,6 @@ definitions:
       studies:
         type: integer
       verified_checksum_blocks:
-        type: integer
-    type: object
-  storage.QualityDetectorOptions:
-    properties:
-      bad_channel_ratio:
-        type: number
-      blink_amplitude_uv:
-        type: number
-      blink_channels:
-        items:
-          type: string
-        type: array
-      blink_low_freq_ratio:
-        type: number
-      flatline_max_delta:
-        type: integer
-      flatline_min_samples:
-        type: integer
-      high_amplitude_abs:
-        type: integer
-      high_freq_bad_ratio:
-        type: number
-      high_freq_max_hz:
-        type: number
-      high_freq_min_hz:
-        type: number
-      high_freq_warn_ratio:
-        type: number
-      line_frequency:
-        type: number
-      line_noise_bad_ratio:
-        type: number
-      line_noise_band_hz:
-        type: number
-      line_noise_warn_ratio:
-        type: number
-      saturation_margin:
-        type: integer
-      saturation_ratio:
-        type: number
-      spike_delta_abs:
-        type: integer
-      window_samples:
         type: integer
     type: object
 host: localhost:8080
@@ -1583,7 +1344,7 @@ paths:
       - admin
   /api/v1/databases/{databaseID}/admin/jobs:
     get:
-      description: List integrity-check and quality-scan jobs
+      description: List integrity-check jobs
       parameters:
       - description: Database ID
         in: path
@@ -1604,7 +1365,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: Submit an integrity check or quality scan
+      description: Submit an integrity check
       parameters:
       - description: Job request
         in: body
@@ -1747,7 +1508,8 @@ paths:
         name: databaseID
         required: true
         type: string
-      - description: Dataset name, version, members and split options
+      - description: Dataset name, version, members with explicit splits and optional
+          provenance
         in: body
         name: request
         required: true
@@ -3264,8 +3026,8 @@ paths:
       - channels
   /api/v1/databases/{databaseID}/studies/{studyID}/channels/{channelID}/data:
     get:
-      description: Read one channel by sample index or timestamp with optional conversion,
-        reference, downsampling, and quality marks
+      description: Read one channel by sample index or timestamp with optional physical
+        calibration
       parameters:
       - description: Database ID
         in: path
@@ -3374,10 +3136,6 @@ paths:
         in: query
         name: physical
         type: boolean
-      - description: Comma-separated reference channel IDs
-        in: query
-        name: reference
-        type: string
       - description: Database ID
         in: path
         name: databaseID
@@ -3400,175 +3158,6 @@ paths:
       summary: Query multiple channels
       tags:
       - channels
-  /api/v1/databases/{databaseID}/studies/{studyID}/epochs:
-    get:
-      description: Read multi-channel windows around matching study events
-      parameters:
-      - description: Study ID
-        in: path
-        name: studyID
-        required: true
-        type: string
-      - description: Milliseconds before each event
-        in: query
-        name: pre_ms
-        required: true
-        type: integer
-      - description: Milliseconds after each event
-        in: query
-        name: post_ms
-        required: true
-        type: integer
-      - description: Comma-separated channel IDs
-        in: query
-        name: channels
-        type: string
-      - description: Event type
-        in: query
-        name: type
-        type: string
-      - description: Event code prefix
-        in: query
-        name: code
-        type: string
-      - description: Trial ID
-        in: query
-        name: trial_id
-        type: string
-      - description: Event source
-        in: query
-        name: source
-        type: string
-      - description: Return physical values
-        in: query
-        name: physical
-        type: boolean
-      - description: Comma-separated reference channel IDs
-        in: query
-        name: reference
-        type: string
-      - description: Reject epochs overlapping artifacts
-        in: query
-        name: reject_artifact
-        type: boolean
-      - description: Include overlapping artifact events
-        in: query
-        name: include_artifacts
-        type: boolean
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/application.EpochResult'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Query event-locked epochs
-      tags:
-      - analysis
-  /api/v1/databases/{databaseID}/studies/{studyID}/erp:
-    get:
-      description: Aggregate event-locked epochs into mean, standard deviation, and
-        SEM
-      parameters:
-      - description: Study ID
-        in: path
-        name: studyID
-        required: true
-        type: string
-      - description: Milliseconds before each event
-        in: query
-        name: pre_ms
-        required: true
-        type: integer
-      - description: Milliseconds after each event
-        in: query
-        name: post_ms
-        required: true
-        type: integer
-      - description: Comma-separated channel IDs
-        in: query
-        name: channels
-        type: string
-      - description: Event type
-        in: query
-        name: type
-        type: string
-      - description: Event code prefix
-        in: query
-        name: code
-        type: string
-      - description: Trial ID
-        in: query
-        name: trial_id
-        type: string
-      - description: Event source
-        in: query
-        name: source
-        type: string
-      - description: Return physical values
-        in: query
-        name: physical
-        type: boolean
-      - description: Comma-separated reference channel IDs
-        in: query
-        name: reference
-        type: string
-      - description: Reject epochs overlapping artifacts
-        in: query
-        name: reject_artifact
-        type: boolean
-      - description: Baseline start relative to event
-        in: query
-        name: baseline_start_ms
-        type: integer
-      - description: Baseline end relative to event
-        in: query
-        name: baseline_end_ms
-        type: integer
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/application.ERPResult'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Query ERP aggregates
-      tags:
-      - analysis
   /api/v1/databases/{databaseID}/studies/{studyID}/events:
     get:
       description: Query events by time, channel, code, type, trial, or source
@@ -3919,82 +3508,6 @@ paths:
       summary: Remove an incorrect study assignment
       tags:
       - people
-  /api/v1/databases/{databaseID}/studies/{studyID}/psd:
-    get:
-      description: Compute Welch PSD and EEG band-power summaries for one or more
-        channels
-      parameters:
-      - description: Study ID
-        in: path
-        name: studyID
-        required: true
-        type: string
-      - description: Comma-separated channel IDs
-        in: query
-        name: channels
-        type: string
-      - description: Start sample index
-        in: query
-        name: idx_start
-        type: integer
-      - description: End sample index
-        in: query
-        name: idx_end
-        type: integer
-      - description: Convert digital samples to physical values
-        in: query
-        name: physical
-        type: boolean
-      - description: Comma-separated reference channel IDs
-        in: query
-        name: reference
-        type: string
-      - default: 2
-        description: Welch window length in seconds
-        in: query
-        name: window_sec
-        type: number
-      - default: 0.5
-        description: Window overlap ratio
-        in: query
-        name: overlap
-        type: number
-      - description: Minimum frequency
-        in: query
-        name: fmin
-        type: number
-      - description: Maximum frequency
-        in: query
-        name: fmax
-        type: number
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Query PSD and band power
-      tags:
-      - analysis
   /api/v1/databases/{databaseID}/studies/{studyID}/quality:
     get:
       description: Query quality annotations and summaries for a study
@@ -4149,212 +3662,6 @@ paths:
       summary: Update a quality annotation
       tags:
       - quality
-  /api/v1/databases/{databaseID}/studies/{studyID}/quality/scan:
-    post:
-      consumes:
-      - application/json
-      description: Run the built-in artifact and signal-quality detector
-      parameters:
-      - description: Study ID
-        in: path
-        name: studyID
-        required: true
-        type: string
-      - description: Submit as an asynchronous job
-        in: query
-        name: async
-        type: boolean
-      - description: Detector thresholds
-        in: body
-        name: options
-        schema:
-          $ref: '#/definitions/storage.QualityDetectorOptions'
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/domain.QualityScanReport'
-        "202":
-          description: Accepted
-          schema:
-            $ref: '#/definitions/application.AdminJob'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Scan study quality
-      tags:
-      - quality
-  /api/v1/databases/{databaseID}/studies/{studyID}/quality/score:
-    get:
-      description: Calculate one quality score for a study, channel, or index range
-      parameters:
-      - description: Study ID
-        in: path
-        name: studyID
-        required: true
-        type: string
-      - description: Channel ID
-        in: query
-        name: channel
-        type: integer
-      - description: Start sample index
-        in: query
-        name: idx_start
-        type: integer
-      - description: End sample index
-        in: query
-        name: idx_end
-        type: integer
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/domain.QualityScore'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Calculate a quality score
-      tags:
-      - quality
-  /api/v1/databases/{databaseID}/studies/{studyID}/quality/scores:
-    get:
-      description: Return study, channel, and optional fixed-range quality scores
-      parameters:
-      - description: Study ID
-        in: path
-        name: studyID
-        required: true
-        type: string
-      - description: Comma-separated channel IDs
-        in: query
-        name: channels
-        type: string
-      - description: Start sample index
-        in: query
-        name: idx_start
-        type: integer
-      - description: End sample index
-        in: query
-        name: idx_end
-        type: integer
-      - description: Samples per score window
-        in: query
-        name: range_samples
-        type: integer
-      - description: Score window step
-        in: query
-        name: range_step
-        type: integer
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/application.QualityScoresResult'
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Calculate quality scores
-      tags:
-      - quality
-  /api/v1/databases/{databaseID}/studies/{studyID}/trials:
-    get:
-      description: Group study events by trial ID and filter the resulting trials
-      parameters:
-      - description: Study ID
-        in: path
-        name: studyID
-        required: true
-        type: string
-      - description: Trial ID
-        in: query
-        name: trial_id
-        type: string
-      - description: Stimulus code
-        in: query
-        name: stimulus_code
-        type: string
-      - description: Response code
-        in: query
-        name: response_code
-        type: string
-      - description: Trial condition
-        in: query
-        name: condition
-        type: string
-      - description: Start timestamp in microseconds
-        in: query
-        name: start
-        type: integer
-      - description: End timestamp in microseconds
-        in: query
-        name: end
-        type: integer
-      - description: Correct response filter
-        in: query
-        name: correct
-        type: boolean
-      - description: Artifact presence filter
-        in: query
-        name: has_artifact
-        type: boolean
-      - description: Database ID
-        in: path
-        name: databaseID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: Bad Request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Query trials
-      tags:
-      - analysis
   /api/v1/databases/{databaseID}/studies/search:
     get:
       consumes:

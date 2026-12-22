@@ -1,23 +1,21 @@
-.PHONY: all build generate swagger proto-lint proto-generate proto-fixtures sync-python-protocol check-python-protocol test-fixtures test test-unit test-integration test-protocol test-race e2e-uploader e2e-uploader-edf e2e-uploader-fif package-uploader package-uploader-linux package-uploader-windows bench clean fmt vet \
+.PHONY: all build generate swagger proto-lint proto-generate proto-fixtures sync-python-protocol check-python-protocol test-fixtures test test-unit test-integration test-protocol test-race test-studio bench clean fmt vet \
 	script-build script-package script-server script-test script-clean script-build-windows script-package-windows script-server-windows script-test-windows script-generate-windows script-test-protocol-windows script-clean-windows
 
 BINARY_NAME=eegdb
 BUILD_DIR=bin
 DATA_DIR=data
-PYTHON_CLIENT_DIR?=../eegdb_client_py
+PYTHON_CLIENT_DIR?=../eegdb-studio
 
 ifeq ($(OS),Windows_NT)
 PYTHON?=python
 BINARY_EXT=.exe
 PS=powershell -NoProfile -ExecutionPolicy Bypass
 CLEAN_CMD=$(PS) -Command "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue '$(BUILD_DIR)','$(DATA_DIR)','coverage.out'"
-PACKAGE_UPLOADER_TARGET=package-uploader-windows
 else
 PYTHON?=python3
 BINARY_EXT=
 PS=pwsh -NoProfile
 CLEAN_CMD=rm -rf $(BUILD_DIR) $(DATA_DIR) coverage.out
-PACKAGE_UPLOADER_TARGET=package-uploader-linux
 endif
 
 # swag version should match github.com/swaggo/swag in go.mod
@@ -35,12 +33,12 @@ proto-lint:
 	cd proto && go run github.com/bufbuild/buf/cmd/buf@v1.72.0 lint
 
 proto-generate: proto-lint
-	cd proto && go run github.com/bufbuild/buf/cmd/buf@v1.72.0 generate
+	$(PYTHON) proto/generate.py
 
 proto-fixtures:
 	go run ./tests/gentcpfixtures
 
-# Copy the generated Python binding and golden TCP frames to eegdb_client_py.
+# Copy the generated Python binding and golden TCP frames to eegdb-studio.
 sync-python-protocol: proto-generate proto-fixtures
 	$(PYTHON) proto/sync_python_protocol.py --client-dir "$(PYTHON_CLIENT_DIR)"
 
@@ -137,36 +135,9 @@ else
 	CGO_ENABLED=1 go test -race -v ./...
 endif
 
-# TCP uploader round-trip (Go server + Python client; EDF + FIF)
-e2e-uploader: test-fixtures
-ifeq ($(OS),Windows_NT)
-	$(PS) -File scripts/e2e_uploader.ps1 all
-else
-	./scripts/e2e_uploader.sh all
-endif
-
-e2e-uploader-edf: test-fixtures
-ifeq ($(OS),Windows_NT)
-	$(PS) -File scripts/e2e_uploader.ps1 edf
-else
-	./scripts/e2e_uploader.sh edf
-endif
-
-e2e-uploader-fif:
-ifeq ($(OS),Windows_NT)
-	$(PS) -File scripts/e2e_uploader.ps1 fif
-else
-	./scripts/e2e_uploader.sh fif
-endif
-
-# PyInstaller bundle (Linux/macOS)
-package-uploader-linux:
-	cd ../eegdb_client_py && chmod +x scripts/build_linux.sh && ./scripts/build_linux.sh
-
-package-uploader: $(PACKAGE_UPLOADER_TARGET)
-
-package-uploader-windows:
-	$(PS) -File ../eegdb_client_py/scripts/build_windows.ps1
+# Exercise Studio against native Storage and a temporary TCP server.
+test-studio: check-python-protocol
+	$(MAKE) -C "$(PYTHON_CLIENT_DIR)" test-core
 
 # Storage benchmarks belong to the standalone eegdb-storage repository.
 bench:

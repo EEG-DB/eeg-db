@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	domain "github.com/EEG-DB/eegdb-storage"
 	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/EEG-DB/eeg-db/pkg/server"
+	domain "github.com/EEG-DB/eegdb-storage"
 )
 
 // DatabaseServiceResolver composes and owns per-database application services.
@@ -183,13 +183,4 @@ func (o *databaseAdminOperations) CheckWithOptions(ctx context.Context, opts dom
 	}
 	defer lease.Release()
 	return lease.Database.Maintenance().CheckWithOptions(ctx, opts)
-}
-
-func (o *databaseAdminOperations) ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
-	lease, err := o.databases.AcquireDatabase(o.databaseID)
-	if err != nil {
-		return domain.QualityScanReport{}, err
-	}
-	defer lease.Release()
-	return application.NewQualityService(lease.Database, lease.Database.Quality()).ScanQuality(ctx, studyID, opts)
 }

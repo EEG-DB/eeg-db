@@ -3,7 +3,6 @@ package platform
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -11,7 +10,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +52,7 @@ func OpenArchive(db *sql.DB, root string) (*Archive, error) {
 func (a *Archive) Close() error { return a.signals.Close() }
 
 type Selection struct {
+	Split    string `json:"split"`
 	StudyID  string `json:"study_id"`
 	SetID    string `json:"set_id,omitempty"`
 	Revision int64  `json:"revision,omitempty"`
@@ -62,7 +61,7 @@ type DatasetRequest struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Seed    int64  `json:"seed"`
-	// Relative weights for train, validation, test (in that order).
+	// Optional provenance supplied by Studio. The server never assigns members.
 	Weights []int       `json:"weights"`
 	Members []Selection `json:"members"`
 }
@@ -86,7 +85,6 @@ type FrozenChannel struct {
 type Member struct {
 	Selection
 	SubjectID string          `json:"subject_id"`
-	Split     string          `json:"split"`
 	SignalSHA string          `json:"signal_sha256"`
 	SourceSHA string          `json:"source_sha256,omitempty"`
 	Channels  []FrozenChannel `json:"channels"`
@@ -99,10 +97,7 @@ func (r *DatasetRequest) validate() error {
 	if r.Name == "" || r.Version == "" || len(r.Name) > 128 || len(r.Version) > 64 || len(r.Members) == 0 {
 		return storage.InvalidArgument("dataset name (1-128 bytes), version (1-64 bytes) and members required")
 	}
-	if r.Weights == nil {
-		r.Weights = []int{80, 10, 10}
-	}
-	if len(r.Weights) != 3 || slices.Min(r.Weights) < 0 || slices.Max(r.Weights) > 10000 || slices.Max(r.Weights) == 0 {
+	if len(r.Weights) > 0 && (len(r.Weights) != 3 || slices.Min(r.Weights) < 0 || slices.Max(r.Weights) > 10000 || slices.Max(r.Weights) == 0) {
 		return storage.InvalidArgument("three integer weights in 0..10000 with positive sum required")
 	}
 	seen := map[string]bool{}
@@ -113,50 +108,19 @@ func (r *DatasetRequest) validate() error {
 		if (m.SetID == "") != (m.Revision == 0) || m.Revision < 0 {
 			return storage.InvalidArgument("set_id requires an exact positive revision")
 		}
+		switch m.Split {
+		case "train", "validation", "test":
+		default:
+			return storage.InvalidArgument("each member requires a split: train, validation or test")
+		}
 		seen[m.StudyID] = true
 	}
 	return nil
 }
 
-// Assign whole subjects in a reproducible order. Largest remainders account
-// for indivisible people without putting any in a zero-weight split.
-func splitPeople(people []string, seed int64, weights []int) map[string]string {
-	result := map[string]string{}
-	for _, person := range people {
-		result[person] = ""
-	}
-	keys := make([]string, 0, len(result))
-	order := map[string]string{}
-	for p := range result {
-		keys = append(keys, p)
-		h := sha256.Sum256([]byte(strconv.FormatInt(seed, 10) + "/" + p))
-		order[p] = hex.EncodeToString(h[:])
-	}
-	slices.SortFunc(keys, func(a, b string) int { return strings.Compare(order[a], order[b]) })
-	total := weights[0] + weights[1] + weights[2]
-	counts, remainders := make([]int, 3), make([]int, 3)
-	left := len(keys)
-	for i, w := range weights {
-		counts[i], remainders[i] = len(keys)*w/total, len(keys)*w%total
-		left -= counts[i]
-	}
-	for ; left > 0; left-- {
-		i := slices.Index(remainders, slices.Max(remainders))
-		counts[i]++
-		remainders[i] = -1
-	}
-	offset := 0
-	for i, name := range []string{"train", "validation", "test"} {
-		for _, p := range keys[offset : offset+counts[i]] {
-			result[p] = name
-		}
-		offset += counts[i]
-	}
-	return result
-}
-
 func checkAssignments(ctx context.Context, tx *sql.Tx, scope string, members []Selection) ([]string, error) {
 	people := make([]string, len(members))
+	splits := map[string]string{}
 	for i, m := range members {
 		link, err := personLink(ctx, tx, scope, m.StudyID)
 		if err != nil {
@@ -165,6 +129,10 @@ func checkAssignments(ctx context.Context, tx *sql.Tx, scope string, members []S
 		if link.State != "linked" {
 			return nil, storage.Conflict("resolve person assignment before freezing study " + m.StudyID)
 		}
+		if prior, ok := splits[link.PersonID]; ok && prior != m.Split {
+			return nil, storage.Conflict("a person cannot appear in multiple splits")
+		}
+		splits[link.PersonID] = m.Split
 		people[i] = link.PersonID
 	}
 	return people, nil
@@ -198,7 +166,6 @@ func (a *Archive) Freeze(ctx context.Context, scope, operator string, src applic
 	if err != nil {
 		return nil, err
 	}
-	splits := splitPeople(people, req.Seed, req.Weights)
 	dataset := &Dataset{DatasetSummary: DatasetSummary{SnapshotID: rand.Text(), Name: req.Name, Version: req.Version, Created: time.Now().UTC().Format(time.RFC3339Nano)}, Seed: req.Seed, Weights: req.Weights, FingerprintVersion: application.FingerprintVersion}
 	var key []byte
 	if err := a.db.QueryRowContext(ctx, "SELECT secret FROM registry_key WHERE id=1").Scan(&key); err != nil {
@@ -227,7 +194,7 @@ func (a *Archive) Freeze(ctx context.Context, scope, operator string, src applic
 		if err != nil {
 			return nil, err
 		}
-		m := Member{Selection: selection, Split: splits[people[i]], Labels: json.RawMessage("[]")}
+		m := Member{Selection: selection, Labels: json.RawMessage("[]")}
 		m.SubjectID = subjectKey(key, scope, req.Name, people[i])
 		if m.SetID != "" {
 			m.Labels, err = PublishedLabels(ctx, a.db, src.AnnotationService, scope, sid, m.SetID, m.Revision)

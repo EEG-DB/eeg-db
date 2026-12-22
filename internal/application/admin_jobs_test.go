@@ -14,15 +14,10 @@ import (
 
 type adminJobOperationsStub struct {
 	check func(context.Context, domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error)
-	scan  func(context.Context, string, domain.QualityDetectorOptions) (domain.QualityScanReport, error)
 }
 
 func (s adminJobOperationsStub) CheckWithOptions(ctx context.Context, opts domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 	return s.check(ctx, opts)
-}
-
-func (s adminJobOperationsStub) ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
-	return s.scan(ctx, studyID, opts)
 }
 
 func TestAdminJobServiceCompletesCheck(t *testing.T) {
@@ -31,7 +26,6 @@ func TestAdminJobServiceCompletesCheck(t *testing.T) {
 			assert.True(t, opts.Quick)
 			return &domain.IntegrityCheckResult{OK: true}, nil
 		},
-		scan: unexpectedQualityScan(t),
 	})
 
 	submitted := service.SubmitCheck(true)
@@ -56,7 +50,6 @@ func TestAdminJobServiceCancelsRunningWork(t *testing.T) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		},
-		scan: unexpectedQualityScan(t),
 	})
 
 	submitted := service.SubmitCheck(false)
@@ -76,7 +69,6 @@ func TestAdminJobServiceReportsFailureAndCloses(t *testing.T) {
 		check: func(context.Context, domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 			return nil, errors.New("check failed")
 		},
-		scan: unexpectedQualityScan(t),
 	})
 
 	submitted := service.SubmitCheck(false)
@@ -112,7 +104,6 @@ func TestAdminJobServiceBoundsConcurrentWork(t *testing.T) {
 			<-release
 			return &domain.IntegrityCheckResult{OK: true}, nil
 		},
-		scan: unexpectedQualityScan(t),
 	})
 	t.Cleanup(service.Close)
 
@@ -150,7 +141,6 @@ func TestAdminJobServiceCloseWaitsForCanceledWorker(t *testing.T) {
 			close(stopped)
 			return nil, ctx.Err()
 		},
-		scan: unexpectedQualityScan(t),
 	})
 	service.SubmitCheck(false)
 	<-started
@@ -186,7 +176,6 @@ func TestAdminJobServicePrunesOldTerminalJobs(t *testing.T) {
 		check: func(context.Context, domain.IntegrityCheckOptions) (*domain.IntegrityCheckResult, error) {
 			return &domain.IntegrityCheckResult{OK: true}, nil
 		},
-		scan: unexpectedQualityScan(t),
 	})
 	service.maxHistory = 2
 	t.Cleanup(service.Close)
@@ -210,12 +199,4 @@ func TestAdminJobServicePrunesOldTerminalJobs(t *testing.T) {
 	_, found := service.Get(first.ID)
 	assert.False(t, found)
 	assert.Len(t, service.List(), 2)
-}
-
-func unexpectedQualityScan(t *testing.T) func(context.Context, string, domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
-	t.Helper()
-	return func(context.Context, string, domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
-		t.Fatal("unexpected quality scan")
-		return domain.QualityScanReport{}, nil
-	}
 }

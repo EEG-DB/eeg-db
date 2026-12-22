@@ -20,22 +20,22 @@ func TestMissingSignalResources(t *testing.T) {
 	}{
 		{"MissingOpen", "/channels/data?ids=3", 404},
 		{"MissingBounded", "/channels/data?ids=3&idx_end=3", 404},
-		{"MissingReference", "/channels/data?ids=0&reference=3", 404},
-		{"MissingEpochChannel", "/epochs?channels=3&pre_ms=0&post_ms=5", 404},
-		{"MissingERPReference", "/erp?reference=3&pre_ms=0&post_ms=5", 404},
-		{"MissingPSDReference", "/psd?reference=3&idx_end=100", 404},
-		{"InsufficientSamples", "/psd?idx_end=1", 400},
+		{"OldReference", "/channels/data?ids=0&reference=3", 400},
+		{"OldSingleRef", "/channels/0/data?ref=0", 400},
+		{"OldMarks", "/channels/0/data?include_quality_marks=1", 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rr := h.Request(t, "GET", path+tc.suffix, nil)
 			require.Equal(t, tc.want, rr.Code, rr.Body.String())
 		})
 	}
-	for _, suffix := range []string{"/erp?pre_ms=0&post_ms=5", "/epochs?pre_ms=0&post_ms=5", "/psd?idx_end=100"} {
-		t.Run("Missing"+suffix, func(t *testing.T) {
-			rr := h.Request(t, "GET", "/api/v1/studies/90000001"+suffix, nil)
-			t.Logf("missing %s => %d %q", suffix, rr.Code, rr.Body.String())
-			require.Equal(t, 404, rr.Code)
-		})
+	for _, suffix := range []string{"/erp", "/epochs", "/trials", "/psd"} {
+		require.Equal(t, 404, h.Request(t, "GET", path+suffix, nil).Code, suffix)
 	}
+	// The quality/{annotationID} mutation route matches these paths but rejects the methods.
+	for _, suffix := range []string{"/quality/score", "/quality/scores"} {
+		require.Equal(t, 405, h.Request(t, "GET", path+suffix, nil).Code)
+	}
+	require.Equal(t, 405, h.Request(t, "POST", path+"/quality/scan", nil).Code)
+	require.Equal(t, 400, h.Request(t, "POST", "/api/v1/admin/jobs", map[string]any{"type": "quality_scan", "study_id": study.StudyID}).Code)
 }

@@ -26,7 +26,7 @@ BINARY_NAME="eegdb"
 BUILD_DIR="${BUILD_DIR:-$ROOT/bin}"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
 CONFIG_FILE="${EEGDB_CONFIG:-$ROOT/eegdb.yaml}"
-PYTHON_CLIENT_DIR="${PYTHON_CLIENT_DIR:-$ROOT/../eegdb_client_py}"
+PYTHON_CLIENT_DIR="${PYTHON_CLIENT_DIR:-$ROOT/../eegdb-studio}"
 
 MAIN_PKG="./cmd/eegdb"
 BINARY="$BUILD_DIR/$BINARY_NAME"
@@ -221,9 +221,9 @@ EEGDB build / package / run script
 Usage:
   $0 generate           Regenerate Swagger, Protobuf bindings, and TCP fixtures
   $0 sync-python-protocol
-                        Regenerate and copy v1 artifacts to eegdb_client_py
+                        Regenerate and copy v1 artifacts to eegdb-studio
   $0 check-python-protocol
-                        Verify eegdb_client_py v1 artifacts without changes
+                        Verify eegdb-studio v1 artifacts without changes
   $0 swagger            Regenerate docs/ (swag init)
   $0 build              Swagger + compile to $BINARY
   $0 package            Build + dist tarball under $DIST_DIR/

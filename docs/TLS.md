@@ -23,8 +23,6 @@ The Python client discovers a per-port public CA at `~/.eegdb/tls/localhost-<por
 ```bash
 # Optional HTTPS only (server.http_enabled: true)
 curl --cacert ./data/tls/ca.crt https://localhost:8080/health
-eegdb-client --host db.example.org --http-url https://db.example.org:8080 \
-  --ca-file /path/to/ca.crt --username admin --password "$EEGDB_PASSWORD" health
 ```
 
 ## 自定义证书 / Custom certificates

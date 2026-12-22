@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = (
     (
         Path("proto/eegdb/v1/protocol_pb2.py"),
-        Path("eegdb_client/protocol/v1/protocol_pb2.py"),
+        Path("studio/io/protocol/v1/protocol_pb2.py"),
     ),
     (
         Path("tests/testdata/tcp_protobuf_v1/frames.json"),
@@ -24,13 +24,13 @@ ARTIFACTS = (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Synchronize EEGDB Protobuf v1 artifacts to eegdb_client_py."
+        description="Synchronize EEGDB Protobuf v1 artifacts to eegdb-studio."
     )
     parser.add_argument(
         "--client-dir",
         type=Path,
-        default=ROOT.parent / "eegdb_client_py",
-        help="path to the Python client checkout (default: sibling eegdb_client_py)",
+        default=ROOT.parent / "eegdb-studio",
+        help="path to the Python client checkout (default: sibling eegdb-studio)",
     )
     parser.add_argument(
         "--check",

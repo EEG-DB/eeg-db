@@ -3,29 +3,9 @@ package application
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	domain "github.com/EEG-DB/eegdb-storage"
 )
-
-const (
-	QualityFilterAll             = "all"
-	QualityFilterClean           = "clean"
-	QualityFilterExcludeBad      = "exclude_bad"
-	QualityFilterExcludeUnusable = "exclude_unusable"
-)
-
-type SignalQualityReview struct {
-	Filter       domain.QueryQualityFilter
-	IncludeMarks bool
-	FilterMode   string
-}
-
-type SignalQualityDecision struct {
-	Annotations []domain.QualityAnnotation
-	Blocking    []domain.QualityAnnotation
-	FilterMode  string
-}
 
 type qualityService struct {
 	studies    StudyMetadataReader
@@ -39,7 +19,7 @@ func NewQualityService(studies StudyMetadataReader, operations QualityOperations
 func (s *qualityService) AddQualityAnnotationByOperator(ctx context.Context, annotation domain.QualityAnnotation, operator string) (domain.QualityAnnotation, error) {
 	annotation = domain.NormalizeQualityAnnotation(annotation)
 	if annotation.Source == domain.QualitySourceAuto {
-		return domain.QualityAnnotation{}, domain.InvalidArgument("automatic quality annotations are owned by detector scans")
+		return domain.QualityAnnotation{}, domain.InvalidArgument("use source imported for external quality annotations")
 	}
 	if annotation.ReviewedBy == "" {
 		annotation.ReviewedBy = operator
@@ -79,13 +59,6 @@ func (s *qualityService) QueryQualityAnnotations(ctx context.Context, filter dom
 	return s.operations.QueryQualityAnnotations(ctx, filter)
 }
 
-func (s *qualityService) QualityScore(ctx context.Context, filter domain.QueryQualityFilter) (domain.QualityScore, error) {
-	if err := s.validateFilter(ctx, &filter); err != nil {
-		return domain.QualityScore{}, err
-	}
-	return s.operations.QualityScore(ctx, filter)
-}
-
 func (s *qualityService) QualitySummaries(ctx context.Context, studyID string) ([]domain.QualitySummary, error) {
 	if _, err := s.studies.GetStudyMetadata(ctx, studyID); err != nil {
 		return nil, err
@@ -105,42 +78,6 @@ func (s *qualityService) QueryQualityOverview(ctx context.Context, filter domain
 		StudyID: filter.StudyID, Count: len(annotations),
 		Annotations: annotations, Summaries: summaries,
 	}, nil
-}
-
-func (s *qualityService) ScanQuality(ctx context.Context, studyID string, opts domain.QualityDetectorOptions) (domain.QualityScanReport, error) {
-	if _, err := s.studies.GetStudyMetadata(ctx, studyID); err != nil {
-		return domain.QualityScanReport{}, err
-	}
-	opts = opts.Normalize()
-	if err := opts.Validate(); err != nil {
-		return domain.QualityScanReport{}, domain.InvalidArgument(err.Error())
-	}
-	return s.operations.ScanQuality(ctx, studyID, opts)
-}
-
-func (s *qualityService) ReviewSignalQuality(ctx context.Context, request SignalQualityReview) (SignalQualityDecision, error) {
-	mode := strings.TrimSpace(request.FilterMode)
-	if mode == "" {
-		mode = QualityFilterAll
-	}
-	if !validQualityFilterMode(mode) {
-		return SignalQualityDecision{}, domain.InvalidArgument(
-			"quality_filter must be one of: all, clean, exclude_bad, exclude_unusable",
-		)
-	}
-	decision := SignalQualityDecision{FilterMode: mode}
-	if mode == QualityFilterAll && !request.IncludeMarks {
-		return decision, nil
-	}
-	annotations, err := s.QueryQualityAnnotations(ctx, request.Filter)
-	if err != nil {
-		return SignalQualityDecision{}, err
-	}
-	decision.Blocking = blockingQualityAnnotations(annotations, mode)
-	if request.IncludeMarks {
-		decision.Annotations = annotations
-	}
-	return decision, nil
 }
 
 func (s *qualityService) validateAnnotation(ctx context.Context, annotation *domain.QualityAnnotation) error {
@@ -222,7 +159,7 @@ func qualityClock(study *domain.StudyMetadata, id *uint16) (domain.ChannelDef, e
 	return first, nil
 }
 
-// Use the same relative half-open boundaries for annotations, scores and signal reads.
+// Use the same relative half-open boundaries for annotations and signal reads.
 func normalizeQualityRange(study *domain.StudyMetadata, filter *domain.QueryQualityFilter) error {
 	hasTime := filter.StartTimeUS != nil || filter.EndTimeUS != nil
 	if !hasTime && filter.ChannelID == nil {
@@ -255,34 +192,4 @@ func normalizeQualityRange(study *domain.StudyMetadata, filter *domain.QueryQual
 		return domain.InvalidArgument(err.Error())
 	}
 	return nil
-}
-
-func blockingQualityAnnotations(annotations []domain.QualityAnnotation, mode string) []domain.QualityAnnotation {
-	var out []domain.QualityAnnotation
-	for _, annotation := range annotations {
-		switch mode {
-		case QualityFilterClean:
-			if annotation.Severity != domain.QualitySeverityInfo {
-				out = append(out, annotation)
-			}
-		case QualityFilterExcludeBad:
-			if annotation.Severity == domain.QualitySeverityBad || annotation.Severity == domain.QualitySeverityUnusable {
-				out = append(out, annotation)
-			}
-		case QualityFilterExcludeUnusable:
-			if annotation.Severity == domain.QualitySeverityUnusable {
-				out = append(out, annotation)
-			}
-		}
-	}
-	return out
-}
-
-func validQualityFilterMode(mode string) bool {
-	switch mode {
-	case QualityFilterAll, QualityFilterClean, QualityFilterExcludeBad, QualityFilterExcludeUnusable:
-		return true
-	default:
-		return false
-	}
 }
