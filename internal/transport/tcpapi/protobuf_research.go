@@ -2,12 +2,15 @@ package tcpapi
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 
 	"github.com/EEG-DB/eeg-db/internal/application"
+	"github.com/EEG-DB/eeg-db/pkg/auth"
 
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
@@ -153,6 +156,11 @@ func (s *protobufSession) person(ctx context.Context, q *pb.PersonRequest, out *
 		}
 		if err != nil {
 			return err
+		}
+		if q.Operation == pb.PersonRequest_LOOKUP && s.role != auth.RoleAdmin && link.PersonID != "" {
+			digest := sha256.Sum256([]byte(s.databaseID + ":" + link.PersonID))
+			link.PersonID = fmt.Sprintf("subject-%x", digest[:12])
+			link.Candidates = nil
 		}
 		return researchMetadata(link, out)
 	case pb.PersonRequest_MERGE, pb.PersonRequest_DISTINCT:

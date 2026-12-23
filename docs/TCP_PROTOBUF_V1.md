@@ -45,7 +45,8 @@ Choose one pair of bounds in `QueryChannelRequest`, either sample indices or rel
 
 | 字段 / Fields | 请求 / Request | 操作 / Operations | 权限 / Permission |
 |---|---|---|---|
-| 80 / 81 | PersonRequest | LOOKUP, LINK, UNLINK, MERGE, DISTINCT, UNDO, HISTORY, STUDIES | admin |
+| 80 / 81 | PersonRequest | LOOKUP | read |
+| 80 / 81 | PersonRequest | LINK, UNLINK, MERGE, DISTINCT, UNDO, HISTORY, STUDIES | admin |
 | 82 / 83 | AnnotationRequest | HISTORY, GET, LIST_TASKS, GET_TASK | read |
 | 82 / 83 | AnnotationRequest | CREATE, REVISE, PUBLISH, CREATE_TASK, SUBMIT, REVIEW, PUBLISH_CONSENSUS | write |
 | 84 / 85 | DatasetRequest | LIST, GET, CHECK | read |
@@ -116,4 +117,4 @@ Handshake over TLS within five seconds. Repeat the database ID on every request.
 
 Use the returned study ID and send contiguous typed little-endian batches. Check every sample and event acknowledgement before retrying. Request coverage first. Read each channel with indexed half-open bounds and unpack by span. Advance with `next_index` even across empty pages until `done`. Compressed requests and responses require payload version 1. Decode the returned algorithm, type and count independently of decoder ABI. Page through events from offset zero with 1–4096 events per page. Echo the event transfer token and advance by `next_offset` until it is zero. Request the transfer token again and repeat the download if it changed.
 
-TCP supports layer definitions for annotation sets and requires explicit dataset splits. Refer to the linked research guides for visibility and validation rules. See [testing](TESTING.md) for schema generation and Studio interoperability.
+TCP supports layer definitions for annotation sets and requires explicit dataset splits. `Study.ingest_state` is updated through `UpdateStudyRequest` and accepts `importing`, `ready` or `failed` with an optional error detail. `AnnotationVersion.signal_revision` reports the signal revision used when saving labels. `Study` exposes import state through TCP, while signal revision is available in the Storage metadata API. Refer to the linked research guides for visibility and validation rules. See [testing](TESTING.md) for schema generation and Studio interoperability.

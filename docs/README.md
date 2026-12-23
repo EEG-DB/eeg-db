@@ -1,5 +1,6 @@
 # 服务端文档 / Server documentation
 
+当前实现使用 Storage schema 8。服务端负责账户、库权限、TCP/HTTP 授权和审计。Storage 负责 Study、导入状态、信号修订、人员登记、标注、盲标任务和冻结快照。读写用户可以读取匿名化人员归属，身份变更仍需管理员权限。
 [安装与启动 / Installation and startup](../README.md)
 
 - [TCP 帧、会话与传输 / TCP framing, sessions and transfers](TCP_PROTOBUF_V1.md)

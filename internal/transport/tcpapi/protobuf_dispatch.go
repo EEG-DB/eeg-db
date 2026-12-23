@@ -142,7 +142,10 @@ func allowsProtobufMessage(role auth.Role, envelope *protocolv1.Envelope) bool {
 }
 
 func protobufPermission(envelope *protocolv1.Envelope) auth.Permission {
-	if envelope.GetPersonRequest() != nil {
+	if person := envelope.GetPersonRequest(); person != nil {
+		if person.Operation == protocolv1.PersonRequest_LOOKUP {
+			return auth.PermissionRead
+		}
 		return auth.PermissionAdmin
 	}
 	if a := envelope.GetAnnotationRequest(); a != nil {

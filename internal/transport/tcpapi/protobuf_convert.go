@@ -155,7 +155,7 @@ func studyToProto(study *domain.StudyMetadata) *protocolv1.Study {
 		us := study.RecordStartTime.UnixMicro()
 		start = &us
 	}
-	return &protocolv1.Study{RecordStartUnixUs: start, DataRecordDurSec: study.DataRecordDurSec,
+	return &protocolv1.Study{RecordStartUnixUs: start, DataRecordDurSec: study.DataRecordDurSec, IngestState: study.IngestState,
 		AcquisitionMetadata: acquisitionToProto(study.AcquisitionMetadata),
 		StudyId:             study.StudyID,
 		Name:                study.Name,

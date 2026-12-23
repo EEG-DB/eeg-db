@@ -48,7 +48,7 @@ unset token
 
 ## 数据契约
 
-- Study 包含通道定义、属性及可选 `acquisition_metadata` 和 `source_file`。按创建响应的 `study_id` 访问。单点写入 `{"sample_index":4,"value":10}`，JSON 单点和批次均为 INT16。批量写入需指定 `channel`。样本请求体上限 64 MiB。发送 `application/protobuf` 或 `application/x-protobuf` 时直接序列化 `WriteSampleRequest` 或 `WriteBatchRequest`，批次按通道类型传输小端样本。
+- Study 包含通道定义、属性及可选 `acquisition_metadata` 和 `source_file`。按创建响应的 `study_id` 访问。单点写入 `{"sample_index":4,"value":10}`，JSON 单点和批次均为 INT16。批量写入需指定 `channel`。样本请求体上限 64 MiB。发送 `application/protobuf` 或 `application/x-protobuf` 时直接序列化 `WriteSampleRequest` 或 `WriteBatchRequest`，批次按通道类型传输小端样本。Studio 通过 TCP `UpdateStudyRequest.ingest_state` 设置 `importing`、`ready` 或 `failed`。HTTP Study 更新接口当前不接受该字段。
 - 单通道读使用半开索引范围或相对微秒 `start`、`end`。多通道使用逗号分隔的 `ids` 和索引边界。`physical=true` 请求标定值。Arrow 接口输出单通道数据。跨记录或要固定快照时用[批量窗口](windows.md)。
 - 事件写入使用 `{"events":[...]}`。POST 追加，PUT 替换。事件时间按采集时钟解释，转换为相对时间需扣除录制原点。独立[标注集](ANNOTATIONS.md)和[质量标记](QUALITY.md)各有接口。
 - [人员登记](PEOPLE.md)、[查重](DUPLICATES.md)和[冻结数据集](DATASETS.md)分别处理身份、重复信号和版本发布。冻结必须随每个成员提交 `split`。
@@ -130,7 +130,7 @@ Append these paths to `/api/v1/databases/{databaseID}` and substitute the actual
 | PUT | `/studies/{studyID}/events` | write | — |
 | POST | `/studies/{studyID}/events` | write | — |
 | POST | `/studies/{studyID}/flush` | write | — |
-| GET | `/studies/{studyID}/person` | admin | — |
+| GET | `/studies/{studyID}/person` | read | — |
 | POST | `/studies/{studyID}/person` | admin | — |
 | POST | `/studies/{studyID}/person/unlink` | admin | — |
 | GET | `/studies/{studyID}/quality` | read | type, severity, source, channel, idx_start, idx_end, start, end |

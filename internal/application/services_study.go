@@ -20,6 +20,7 @@ type StudyService interface {
 // ResearchService is pinned to the same lease as StudyService. Scopes are
 // derived by Storage from the persisted instance rather than transport input.
 type ResearchService interface {
+	SetIngestState(context.Context, string, string, string) error
 	People() *domain.People
 	Reviews(study, actor string) domain.Reviews
 	Freeze(context.Context, string, domain.DatasetRequest, int) (*domain.Dataset, error)

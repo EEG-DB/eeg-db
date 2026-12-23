@@ -207,6 +207,7 @@ message Study {
   AcquisitionMetadata acquisition_metadata = 14;
   optional int64 record_start_unix_us = 12;
   double data_record_dur_sec = 13;
+  string ingest_state = 15;
 }
 
 message CreateStudyRequest {
@@ -255,6 +256,8 @@ message UpdateStudyRequest {
   optional string name = 2;
   StudyAttributes attributes = 3;
   repeated ChannelDefinition channels = 4;
+  string ingest_state = 5;
+  string ingest_error = 6;
 }
 
 message UpdateStudyResponse {
@@ -601,6 +604,7 @@ message AnnotationVersion {
   string published_at = 6;
   repeated AnnotationLabel labels = 7;
   AnnotationLayer layer = 8;
+  int64 signal_revision = 9;
 }
 
 message Submission {

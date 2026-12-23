@@ -9,8 +9,8 @@ import (
 	"sort"
 	"time"
 
-	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	domain "github.com/EEG-DB/eegdb-storage"
 	"google.golang.org/protobuf/proto"
 )
@@ -150,6 +150,15 @@ func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, conn ne
 	}
 	if request.GetChannels() != nil {
 		return nil, invalidProtobufRequest("channel definitions are immutable after study creation")
+	}
+	if request.GetIngestState() != "" && request.GetIngestState() != "importing" && request.GetIngestState() != "ready" && request.GetIngestState() != "failed" {
+		return nil, invalidProtobufRequest("invalid ingest_state")
+	}
+
+	if request.GetIngestState() != "" {
+		if err := s.services.ResearchService.SetIngestState(ctx, request.GetStudyId(), request.GetIngestState(), request.GetIngestError()); err != nil {
+			return nil, protobufServiceError(err)
+		}
 	}
 	study, err := s.services.UpdateStudyMetadata(ctx, request.GetStudyId(), update)
 	if err != nil {

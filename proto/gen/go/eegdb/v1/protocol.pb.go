@@ -2125,6 +2125,7 @@ type Study struct {
 	AcquisitionMetadata *AcquisitionMetadata   `protobuf:"bytes,14,opt,name=acquisition_metadata,json=acquisitionMetadata,proto3" json:"acquisition_metadata,omitempty"`
 	RecordStartUnixUs   *int64                 `protobuf:"varint,12,opt,name=record_start_unix_us,json=recordStartUnixUs,proto3,oneof" json:"record_start_unix_us,omitempty"`
 	DataRecordDurSec    float64                `protobuf:"fixed64,13,opt,name=data_record_dur_sec,json=dataRecordDurSec,proto3" json:"data_record_dur_sec,omitempty"`
+	IngestState         string                 `protobuf:"bytes,15,opt,name=ingest_state,json=ingestState,proto3" json:"ingest_state,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -2248,6 +2249,13 @@ func (x *Study) GetDataRecordDurSec() float64 {
 		return x.DataRecordDurSec
 	}
 	return 0
+}
+
+func (x *Study) GetIngestState() string {
+	if x != nil {
+		return x.IngestState
+	}
+	return ""
 }
 
 type CreateStudyRequest struct {
@@ -2673,6 +2681,8 @@ type UpdateStudyRequest struct {
 	Name          *string                `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
 	Attributes    *StudyAttributes       `protobuf:"bytes,3,opt,name=attributes,proto3" json:"attributes,omitempty"`
 	Channels      []*ChannelDefinition   `protobuf:"bytes,4,rep,name=channels,proto3" json:"channels,omitempty"`
+	IngestState   string                 `protobuf:"bytes,5,opt,name=ingest_state,json=ingestState,proto3" json:"ingest_state,omitempty"`
+	IngestError   string                 `protobuf:"bytes,6,opt,name=ingest_error,json=ingestError,proto3" json:"ingest_error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2733,6 +2743,20 @@ func (x *UpdateStudyRequest) GetChannels() []*ChannelDefinition {
 		return x.Channels
 	}
 	return nil
+}
+
+func (x *UpdateStudyRequest) GetIngestState() string {
+	if x != nil {
+		return x.IngestState
+	}
+	return ""
+}
+
+func (x *UpdateStudyRequest) GetIngestError() string {
+	if x != nil {
+		return x.IngestError
+	}
+	return ""
 }
 
 type UpdateStudyResponse struct {
@@ -5397,17 +5421,18 @@ func (x *AnnotationRequest) GetLayer() *AnnotationLayer {
 }
 
 type AnnotationVersion struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SetId         string                 `protobuf:"bytes,1,opt,name=set_id,json=setId,proto3" json:"set_id,omitempty"`
-	Revision      int64                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Owner         string                 `protobuf:"bytes,4,opt,name=owner,proto3" json:"owner,omitempty"`
-	CreatedAt     string                 `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	PublishedAt   string                 `protobuf:"bytes,6,opt,name=published_at,json=publishedAt,proto3" json:"published_at,omitempty"`
-	Labels        []*AnnotationLabel     `protobuf:"bytes,7,rep,name=labels,proto3" json:"labels,omitempty"`
-	Layer         *AnnotationLayer       `protobuf:"bytes,8,opt,name=layer,proto3" json:"layer,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SetId          string                 `protobuf:"bytes,1,opt,name=set_id,json=setId,proto3" json:"set_id,omitempty"`
+	Revision       int64                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	Name           string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Owner          string                 `protobuf:"bytes,4,opt,name=owner,proto3" json:"owner,omitempty"`
+	CreatedAt      string                 `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	PublishedAt    string                 `protobuf:"bytes,6,opt,name=published_at,json=publishedAt,proto3" json:"published_at,omitempty"`
+	Labels         []*AnnotationLabel     `protobuf:"bytes,7,rep,name=labels,proto3" json:"labels,omitempty"`
+	Layer          *AnnotationLayer       `protobuf:"bytes,8,opt,name=layer,proto3" json:"layer,omitempty"`
+	SignalRevision int64                  `protobuf:"varint,9,opt,name=signal_revision,json=signalRevision,proto3" json:"signal_revision,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AnnotationVersion) Reset() {
@@ -5494,6 +5519,13 @@ func (x *AnnotationVersion) GetLayer() *AnnotationLayer {
 		return x.Layer
 	}
 	return nil
+}
+
+func (x *AnnotationVersion) GetSignalRevision() int64 {
+	if x != nil {
+		return x.SignalRevision
+	}
+	return 0
 }
 
 type Submission struct {
@@ -7435,7 +7467,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x10software_version\x18\a \x01(\tR\x0fsoftwareVersion\x12-\n" +
 	"\x13imported_at_unix_ms\x18\b \x01(\x03R\x10importedAtUnixMs\x12-\n" +
 	"\x13modified_at_unix_ms\x18\n" +
-	" \x01(\x03R\x10modifiedAtUnixMs\"\xf8\x04\n" +
+	" \x01(\x03R\x10modifiedAtUnixMs\"\x9b\x05\n" +
 	"\x05Study\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
@@ -7455,7 +7487,8 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	" \x01(\x03R\x0fupdatedAtUnixMs\x12P\n" +
 	"\x14acquisition_metadata\x18\x0e \x01(\v2\x1d.eegdb.v1.AcquisitionMetadataR\x13acquisitionMetadata\x124\n" +
 	"\x14record_start_unix_us\x18\f \x01(\x03H\x00R\x11recordStartUnixUs\x88\x01\x01\x12-\n" +
-	"\x13data_record_dur_sec\x18\r \x01(\x01R\x10dataRecordDurSecB\x17\n" +
+	"\x13data_record_dur_sec\x18\r \x01(\x01R\x10dataRecordDurSec\x12!\n" +
+	"\fingest_state\x18\x0f \x01(\tR\vingestStateB\x17\n" +
 	"\x15_record_start_unix_usJ\x04\b\v\x10\f\"\xb1\x03\n" +
 	"\x12CreateStudyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x129\n" +
@@ -7489,14 +7522,16 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"B\n" +
 	"\x15SearchStudiesResponse\x12)\n" +
-	"\astudies\x18\x01 \x03(\v2\x0f.eegdb.v1.StudyR\astudies\"\xc5\x01\n" +
+	"\astudies\x18\x01 \x03(\v2\x0f.eegdb.v1.StudyR\astudies\"\x8b\x02\n" +
 	"\x12UpdateStudyRequest\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x129\n" +
 	"\n" +
 	"attributes\x18\x03 \x01(\v2\x19.eegdb.v1.StudyAttributesR\n" +
 	"attributes\x127\n" +
-	"\bchannels\x18\x04 \x03(\v2\x1b.eegdb.v1.ChannelDefinitionR\bchannelsB\a\n" +
+	"\bchannels\x18\x04 \x03(\v2\x1b.eegdb.v1.ChannelDefinitionR\bchannels\x12!\n" +
+	"\fingest_state\x18\x05 \x01(\tR\vingestState\x12!\n" +
+	"\fingest_error\x18\x06 \x01(\tR\vingestErrorB\a\n" +
 	"\x05_name\"<\n" +
 	"\x13UpdateStudyResponse\x12%\n" +
 	"\x05study\x18\x01 \x01(\v2\x0f.eegdb.v1.StudyR\x05study\"/\n" +
@@ -7818,7 +7853,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x06REVIEW\x10\n" +
 	"\x12\x15\n" +
 	"\x11PUBLISH_CONSENSUS\x10\vB\v\n" +
-	"\t_revision\"\x96\x02\n" +
+	"\t_revision\"\xbf\x02\n" +
 	"\x11AnnotationVersion\x12\x15\n" +
 	"\x06set_id\x18\x01 \x01(\tR\x05setId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x12\n" +
@@ -7828,7 +7863,8 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"created_at\x18\x05 \x01(\tR\tcreatedAt\x12!\n" +
 	"\fpublished_at\x18\x06 \x01(\tR\vpublishedAt\x121\n" +
 	"\x06labels\x18\a \x03(\v2\x19.eegdb.v1.AnnotationLabelR\x06labels\x12/\n" +
-	"\x05layer\x18\b \x01(\v2\x19.eegdb.v1.AnnotationLayerR\x05layer\"\x80\x01\n" +
+	"\x05layer\x18\b \x01(\v2\x19.eegdb.v1.AnnotationLayerR\x05layer\x12'\n" +
+	"\x0fsignal_revision\x18\t \x01(\x03R\x0esignalRevision\"\x80\x01\n" +
 	"\n" +
 	"Submission\x12\x1c\n" +
 	"\tannotator\x18\x01 \x01(\tR\tannotator\x12!\n" +

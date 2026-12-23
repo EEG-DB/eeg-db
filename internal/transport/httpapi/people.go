@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"github.com/EEG-DB/eeg-db/internal/application"
 	"io"
 	"net/http"
@@ -15,8 +17,8 @@ import (
 func (s *HTTPServer) registerPersonRoutes(mux *http.ServeMux) {
 
 	const root = "/api/v1/databases/{databaseID}"
+	mux.HandleFunc("GET "+root+"/studies/{studyID}/person", s.platformHandler(auth.PermissionRead, (*databaseScope).handlePerson))
 	for _, route := range []string{
-		"GET " + root + "/studies/{studyID}/person",
 		"POST " + root + "/studies/{studyID}/person",
 		"POST " + root + "/studies/{studyID}/person/unlink",
 		"POST " + root + "/persons/merge",
@@ -40,7 +42,7 @@ func platformBody(w http.ResponseWriter, r *http.Request, dst any) error {
 
 func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 	actor, ok := auth.PrincipalFromContext(r.Context())
-	if !ok || actor.Role != auth.RoleAdmin {
+	if !ok || (actor.Role != auth.RoleAdmin && r.Method != http.MethodGet) {
 		writeError(w, http.StatusForbidden, "identity registry requires an authenticated administrator")
 		return
 	}
@@ -57,7 +59,14 @@ func (s *databaseScope) handlePerson(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.Method == http.MethodGet {
-			result, err = db.LookupPerson(ctx, study)
+			var link storage.PersonLink
+			link, err = db.LookupPerson(ctx, study)
+			if err == nil && actor.Role != auth.RoleAdmin && link.PersonID != "" {
+				digest := sha256.Sum256([]byte(r.PathValue("databaseID") + ":" + link.PersonID))
+				link.PersonID = fmt.Sprintf("subject-%x", digest[:12])
+				link.Candidates = nil
+			}
+			result = link
 		} else if strings.HasSuffix(r.Pattern, "/unlink") {
 			var input struct {
 				Person string `json:"person_id"`

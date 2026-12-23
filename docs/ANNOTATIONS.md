@@ -1,6 +1,6 @@
 # 标注版本与盲标 / Annotation revisions and blinded review
 
-每条记录可以有多个标注集，名称可以重复。标注集、工作标签和不可变版本保存在所属数据库的 `meta/meta.db`，与采集事件、质量标记、原始采样分别保存。Studio 的 ERP 分析以采集事件为依据。服务端从 Storage 读取指定版本。冻结数据集时会把该已发布版本的标签复制入快照。
+每条记录可以有多个标注集，名称可以重复。标注集、工作标签和不可变版本保存在所属数据库的 `meta/meta.db`，与采集事件、质量标记、原始采样分别保存。每个版本绑定创建时的 `signal_revision`。信号追加后，旧版本仍可读取，但冻结会拒绝并要求重新复核。Studio 的 ERP 分析以采集事件为依据。服务端从 Storage 读取指定版本。冻结数据集时会把该已发布版本的标签复制入快照。
 
 Storage 在 `meta/meta.db` 内以同一事务写入首版和归属。发布共识时，结果集、发布记录与任务状态同时生效。
 
@@ -44,7 +44,7 @@ Storage 在 `meta/meta.db` 内以同一事务写入首版和归属。发布共�
 
 ## English
 
-Use the study-relative routes with authenticated accounts. Only owners can edit drafts. Other readers, including administrators, see only published revisions. Storage commits ownership with the first revision and consensus with task status in `meta/meta.db`. Protect files and backups against unauthorized access.
+Use the study-relative routes with authenticated accounts. Only owners can edit drafts. Other readers, including administrators, see only published revisions. Each saved revision stores its source `signal_revision`. A later signal write leaves the annotation readable but blocks freezing until it is reviewed and saved against the current signal. Storage commits ownership with the first revision and consensus with task status in `meta/meta.db`. Protect files and backups against unauthorized access.
 
 Create with `name` and a `labels` array. HTTP and TCP accept a layer defining scope, modes and vocabulary. Use a nonempty label and nonnegative relative microseconds with equal endpoints for a point or a half-open interval. Choose at most one of `channel_id`, `channel_ids` and `derivations`. Derived leads carry versioned inputs and weights. Preserve unique label IDs on edits. Confidence ranges from zero to one. Notes use `attributes.description`. An empty array records a review with no labels.
 
