@@ -18,7 +18,7 @@ import (
 	httpapitest "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
 	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"

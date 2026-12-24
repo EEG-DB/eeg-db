@@ -8,8 +8,8 @@ import (
 	"github.com/EEG-DB/eeg-db/pkg/config"
 	"github.com/EEG-DB/eeg-db/pkg/server"
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
-	db "github.com/EEG-DB/eegdb-storage"
-	domain "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 // DBOptions converts validated configuration into database runtime options.

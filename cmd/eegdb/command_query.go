@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/EEG-DB/eeg-db/pkg/logging"
 )

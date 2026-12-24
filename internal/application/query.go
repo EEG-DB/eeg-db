@@ -1,6 +1,6 @@
 package application
 
-import storage "github.com/EEG-DB/eegdb-storage"
+import storage "github.com/EEG-DB/eegdb-storage/pkg/storage"
 
 const MaxWindows = storage.MaxWindows
 const FingerprintVersion = storage.FingerprintVersion

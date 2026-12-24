@@ -13,7 +13,7 @@ import (
 
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
-	storage "github.com/EEG-DB/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/stretchr/testify/require"
 )
 

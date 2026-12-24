@@ -17,7 +17,7 @@
 - 一个窗口内的通道需同频。不同窗口之间允许不同的采样率。默认返回原始采样值，`physical: true` 将 INT16/INT24 的数字值按标定转换成物理量。需要重参考时一并请求所有输入通道，在 Studio 按实际采样位置对齐。
 - 响应包含原顺序的 `windows`，如指定快照还会返回 `snapshot_id`。每个窗口的 `idx_start`、`idx_end` 是解析后的请求边界，`sample_count` 是实际返回的各通道样本数之和。通道名称 `labels` 与 `channels` 按请求顺序对应。
 
-下面是单窗响应示例。索引 2 缺失，索引 3 是真实的零值。
+以下演示另一次单窗请求的响应，该请求只读通道 2 的 `[1,4)`，开启物理量转换，省略快照 ID。索引 2 缺失，索引 3 是真实的零值。
 
 ```json
 {
@@ -43,3 +43,8 @@ Send JSON to `POST /api/v1/databases/{databaseID}/windows` with read access. Omi
 The result preserves window and channel order. `physical: true` calibrates digital INT16/INT24 samples. Check `data_type` for calibration status. Channel `spans` are absolute sample ranges on the original grid. Consume `end - start` values per span from the packed samples. In the response example index 2 is absent and index 3 contains a real zero. Empty channels can omit spans. The window count sums returned samples across channels.
 
 One request uses one concurrency slot and allows 1–256 windows within 1 MiB. Both sample budgets charge requested width times channel count, including gaps and repeated windows. A failing window fails the batch. Handle 400 for invalid ranges, 404 for missing data sources, 413 for excessive budgets, 422 for nonfinite JSON values and 429 for query saturation.
+
+
+[还原缺口与有效掩码 / Sparse read example](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/engine/queries.md)
+
+[HTTP](../API.md) · [TCP](../TCP_PROTOBUF_V1.md#research) · [文档目录 / Guides](../README.md)

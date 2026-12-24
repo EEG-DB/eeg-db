@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 const (

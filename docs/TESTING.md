@@ -16,6 +16,10 @@
 
 [测试布局 / Test layout](../tests/README.md) · [Studio](https://github.com/EEG-DB/eegdb-studio)
 
+协议变更后同时核对 [Envelope 表](TCP_PROTOBUF_V1.md)、[黄金帧](../tests/testdata/tcp_protobuf_v1/README.md)和客户端绑定。HTTP 变更请核对 [API 路由与权限](API.md)、生成的 OpenAPI 以及[认证请求测试](../internal/testutil/httpapi/README.md)。
+
 ## English
 
 Use Go 1.25, a CGO toolchain, Make and the sibling Go workspace. Select commands from the table at the server root. The full suite generates synthetic files and runs package and integration tests in temporary databases. The protocol check compares Studio bindings and golden frames without modifying them. For generation, install `grpcio-tools==1.73.1` and run `make sync-python-protocol` to lint with Buf, generate and synchronize both artifacts. `make swagger` generates OpenAPI. Install Studio dependencies before running its core tests.
+
+[请求路径 / Architecture](ARCHITECTURE.md) · [文档目录 / Guides](README.md)

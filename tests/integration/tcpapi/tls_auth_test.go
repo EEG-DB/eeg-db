@@ -22,7 +22,7 @@ import (
 	"github.com/EEG-DB/eeg-db/internal/transport/tcpapi"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
-	db "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/stretchr/testify/require"
 )
 

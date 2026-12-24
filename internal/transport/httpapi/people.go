@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	storage "github.com/EEG-DB/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage/pkg/storage"
 
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 )

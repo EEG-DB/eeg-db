@@ -8,7 +8,7 @@ import (
 
 	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/EEG-DB/eeg-db/pkg/server"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 // DatabaseServiceResolver composes and owns per-database application services.

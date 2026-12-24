@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/EEG-DB/eeg-db/pkg/ipallow"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"gopkg.in/yaml.v3"
 )
 

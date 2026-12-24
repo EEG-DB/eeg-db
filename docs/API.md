@@ -2,13 +2,9 @@
 
 在 [配置](../config.example.yaml) 中启用 `server.http_enabled: true`，重启后访问 HTTPS 8080。`GET /health` 返回 `{"status":"ok"}`，`/swagger/` 提供交互文档。示例使用 Bash、curl、Python 3 和自动签发的 CA，在测试库中创建一条记录。先按 [TLS 部署](TLS.md) 配置证书。
 
-## 账户和权限
+## 先准备一个测试账户 / Prerequisites
 
-首次运行可交互创建管理员。无人值守时在服务启动前通过标准输入向 `./bin/eegdb --config eegdb.yaml user create admin --password-stdin` 提供密码。停服后可用 `user reset-password USERNAME` 重设密码。`database create NAME` 和 `database list` 管理库目录。
-
-用户名由 3–64 个 ASCII 字母、数字、点、下划线或短横线组成。密码为 12–1024 个 UTF-8 字节，不能全为空白或重复的同一字符。
-
-登录提交 `username` 和 `password`。后续请求发送 `Authorization: Bearer <access_token>`。`auth.session_idle_timeout: 0s` 关闭空闲过期。退出调用 `POST /api/v1/auth/logout`。修改本人密码使用 `current_password` 和 `new_password`。全局管理员以 `username`、`password` 和 `is_admin` 创建账户，通过 `{"permission":"read"}` 或 `{"permission":"write"}` 按库授权。删除用户接口停用账户。人员登记、账户和管理操作要求全局管理员。平台标注还验证所有者和任务角色。
+使用有 `default` 库写权限的账户。下面的示例创建一条 Study 并留下四个样本，建议使用独立测试库。认证与授权见[账户指南](operations/access.md)。登录后的请求使用 `Authorization: Bearer <access_token>`，完成操作后注销。
 
 ## 查询限制 / Query limits
 
@@ -46,13 +42,15 @@ api -X POST "$base/auth/logout"
 unset token
 ```
 
+成功时写入响应确认 4 个点。最后一次读取启用 `physical=true`，返回标定后的物理量。去掉该参数可核对原始的 `[12, 0, -8, 9]`。继续阅读[上传和重试](api/signals.md)。
+
 ## 数据契约
 
 - Study 包含通道定义、属性及可选 `acquisition_metadata` 和 `source_file`。按创建响应的 `study_id` 访问。单点写入 `{"sample_index":4,"value":10}`，JSON 单点和批次均为 INT16。批量写入需指定 `channel`。样本请求体上限 64 MiB。发送 `application/protobuf` 或 `application/x-protobuf` 时直接序列化 `WriteSampleRequest` 或 `WriteBatchRequest`，批次按通道类型传输小端样本。Studio 通过 TCP `UpdateStudyRequest.ingest_state` 设置 `importing`、`ready` 或 `failed`。HTTP Study 更新接口当前不接受该字段。
-- 单通道读使用半开索引范围或相对微秒 `start`、`end`。多通道使用逗号分隔的 `ids` 和索引边界。`physical=true` 请求标定值。Arrow 接口输出单通道数据。跨记录或要固定快照时用[批量窗口](windows.md)。
-- 事件写入使用 `{"events":[...]}`。POST 追加，PUT 替换。事件时间按采集时钟解释，转换为相对时间需扣除录制原点。独立[标注集](ANNOTATIONS.md)和[质量标记](QUALITY.md)各有接口。
-- [人员登记](PEOPLE.md)、[查重](DUPLICATES.md)和[冻结数据集](DATASETS.md)分别处理身份、重复信号和版本发布。冻结必须随每个成员提交 `split`。
-- `POST /admin/jobs` 使用 `{"type":"check","quick":true}`，返回 202。用任务 ID 查询或请求取消。`/admin/compact` 触发合并。`/metrics` 和 `/api/v1/process/admin/debug/pprof/` 受[诊断配置](OBSERVABILITY.zh-CN.md)控制。
+- 单通道读使用半开索引范围或相对微秒 `start`、`end`。多通道使用逗号分隔的 `ids` 和索引边界。`physical=true` 请求标定值。Arrow 接口输出单通道数据。跨记录或要固定快照时用[批量窗口](api/windows.md)。
+- 事件写入使用 `{"events":[...]}`。POST 追加，PUT 替换。事件时间按采集时钟解释，转换为相对时间需扣除录制原点。独立[标注集](api/annotations.md)和[质量标记](api/quality.md)各有接口。
+- [人员登记](api/people.md)、[查重](api/duplicates.md)和[冻结数据集](api/datasets.md)分别处理身份、重复信号和版本发布。冻结必须随每个成员提交 `split`。
+- `POST /admin/jobs` 使用 `{"type":"check","quick":true}`，返回 202。用任务 ID 查询或请求取消。`/admin/compact` 触发合并。`/metrics` 和 `/api/v1/process/admin/debug/pprof/` 受[诊断配置](operations/observability.md)控制。
 
 ## 进程接口 / Process endpoints
 
@@ -150,3 +148,5 @@ A study contains channels, attributes and optional acquisition and source metada
 POST appends events and PUT replaces them using an `events` array. Convert acquisition times to relative times using the recording origin. Quality marks and versioned labels are separate resources. Freeze datasets with explicit splits. Background jobs accept `check` with optional `quick`, returning 202. Poll or cancel by job ID. Use the compact route for compaction.
 
 Handle 400 for invalid input, 401 for missing or invalid credentials, 403 for denied access, 404 for unavailable resources and 409 for conflicts. Reduce large batches on 413 and back off on 429. Use `X-Request-ID` to correlate errors with access logs.
+
+[权限与会话 / Access](operations/access.md) · [文档目录 / Guides](README.md)

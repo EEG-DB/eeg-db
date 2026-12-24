@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 )
 

@@ -1,5 +1,7 @@
 # TLS 部署 / TLS deployment
 
+同一台机器上的首次连接可直接使用自动 TLS。已有证书时配置证书链和私钥。由反向代理负责 TLS 时，先限制代理到后端的访问范围。
+
 ## 默认启动 / Automatic TLS
 
 省略证书配置即可启动。首次运行 `eegdb serve` 在 `<storage.data_dir>/tls/` 创建以下文件，重启时继续使用。离线命令不会生成证书。
@@ -16,7 +18,7 @@ With certificate settings omitted, the first `eegdb serve` creates these files i
 
 Automatic certificates last five years and cover localhost, both loopback addresses, the hostname and assigned global unicast addresses at issuance. The CA signing key stays in memory only during issuance. Missing, corrupt or expired identities block startup. Restore the set from a trusted backup or stop the server, securely move the old directory aside, start again and redistribute the new CA. Use a custom certificate for public DNS names or changing addresses.
 
-本机同一系统用户通过 Studio连接 `localhost`、`127.0.0.1` 或 `::1`，可自动读取 `~/.eegdb/tls/localhost-<端口>.crt`。这里只保存公开 CA，不修改系统信任库。跨用户或远程访问时，通过可信渠道复制 `ca.crt`。连接地址必须匹配证书，同时检查 `server.allowed_ips` 是否允许客户端连接。示例配置仅允许本机。
+本机同一系统用户通过 Studio 连接 `localhost`、`127.0.0.1` 或 `::1`，可自动读取 `~/.eegdb/tls/localhost-<端口>.crt`。这里只保存公开 CA，不修改系统信任库。跨用户或远程访问时，通过可信渠道复制 `ca.crt`。连接地址必须匹配证书，同时检查 `server.allowed_ips` 是否允许客户端连接。示例配置仅允许本机。
 
 Studio discovers a per-port public CA at `~/.eegdb/tls/localhost-<port>.crt` for loopback connections under the same OS account. System trust settings stay unchanged. For another account or host, obtain `ca.crt` through a trusted channel, use a name or IP covered by the certificate, and check `server.allowed_ips`. The example allows local clients only.
 
@@ -82,3 +84,5 @@ Studio 连接 `db.example.org` 的 TCP 8443 端口，HTTP 调用方访问 `https
 Connect Studio to `db.example.org` on TCP port 8443. Use `https://db.example.org` for HTTP clients. For separate hosts, use an isolated trusted network, bind a specific private IP and list the proxy's actual source IP in both lists. Address checks cannot distinguish processes on the same host. Restrict backend access to trusted hosts and users.
 
 [Nginx HTTP headers](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) · [Nginx stream TLS](https://nginx.org/en/docs/stream/ngx_stream_ssl_module.html)
+
+[部署 / Deployment](operations/deploy.md) · [文档目录 / Guides](README.md)

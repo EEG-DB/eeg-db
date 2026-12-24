@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 type qualityOperationsStub struct {

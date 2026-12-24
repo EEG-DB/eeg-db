@@ -11,7 +11,7 @@ import (
 
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -35,6 +35,8 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn ne
 	study := &domain.StudyMetadata{
 		AcquisitionMetadata: acquisition,
 		Name:                request.GetName(),
+		SubjectID:           request.GetSubjectId(),
+		PatientID:           request.GetPatientId(),
 		Attributes:          attrsFromProto(request.GetAttributes()),
 		Channels:            channels,
 		SourceFile:          provenance,
@@ -140,9 +142,8 @@ func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, conn ne
 	if request.GetStudyId() == "" {
 		return nil, invalidProtobufRequest("study_id is required")
 	}
-	update := domain.StudyMetadataUpdate{}
-	if request.Name != nil {
-		update.Name = request.Name
+	update := domain.StudyMetadataUpdate{
+		Name: request.Name, SubjectID: request.SubjectId, PatientID: request.PatientId,
 	}
 	if request.GetAttributes() != nil {
 		attrs := attrsFromProto(request.GetAttributes())
@@ -165,6 +166,7 @@ func (s *protobufSession) handleProtobufUpdateStudy(ctx context.Context, conn ne
 		return nil, protobufServiceError(err)
 	}
 	s.auditMutation(conn, audit.ActionUpdateStudy, request.GetStudyId(), map[string]interface{}{
+		"subject_id_changed": request.SubjectId != nil, "patient_id_changed": request.PatientId != nil,
 		"name_changed": request.Name != nil, "attributes_changed": request.GetAttributes() != nil,
 	})
 	return &protocolv1.Envelope{Body: &protocolv1.Envelope_UpdateStudyResponse{

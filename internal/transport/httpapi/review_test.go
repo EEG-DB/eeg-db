@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"

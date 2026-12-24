@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	db "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/EEG-DB/eeg-db/pkg/server"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

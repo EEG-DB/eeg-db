@@ -15,7 +15,7 @@ import (
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/server"
 	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
-	storage "github.com/EEG-DB/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 )

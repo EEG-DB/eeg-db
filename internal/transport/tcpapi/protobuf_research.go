@@ -14,7 +14,7 @@ import (
 
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
-	storage "github.com/EEG-DB/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )

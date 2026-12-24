@@ -15,7 +15,7 @@ import (
 	"github.com/EEG-DB/eeg-db/pkg/config"
 	"github.com/EEG-DB/eeg-db/pkg/logging"
 	"github.com/EEG-DB/eeg-db/pkg/server"
-	db "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
 
 	_ "github.com/EEG-DB/eeg-db/docs"
 )

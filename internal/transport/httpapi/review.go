@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"net/http"
 
 	"github.com/EEG-DB/eeg-db/internal/application"

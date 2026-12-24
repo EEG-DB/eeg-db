@@ -7,7 +7,7 @@ import (
 
 	harness "github.com/EEG-DB/eeg-db/internal/testutil/httpapi"
 	"github.com/EEG-DB/eeg-db/internal/transport/httpapi"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/stretchr/testify/require"
 )
 

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 type statsResponse struct {

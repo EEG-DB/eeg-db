@@ -6,7 +6,7 @@ import (
 	"net"
 	"testing"
 
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/EEG-DB/eeg-db/internal/application"
 	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/stretchr/testify/require"

@@ -10,7 +10,7 @@ import (
 
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 const annotationRoot = "/api/v1/databases/{databaseID}/studies/{studyID}/"

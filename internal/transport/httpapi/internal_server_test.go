@@ -11,8 +11,8 @@ import (
 	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
 	dbserver "github.com/EEG-DB/eeg-db/pkg/server"
-	db "github.com/EEG-DB/eegdb-storage"
-	domain "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

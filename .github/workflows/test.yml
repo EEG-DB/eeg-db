@@ -42,13 +42,17 @@ jobs:
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y gcc
 
-      - name: Enforce storage module-root dependency boundary
+      - name: Enforce Storage public API boundary
         working-directory: eeg-db
         run: |
-          if rg -n 'github\.com/EEG-DB/eegdb-storage/pkg/' --glob '*.go' .; then
-            echo "EEGDB must consume eegdb-storage through its module-root API" >&2
-            exit 1
-          fi
+          imports=$(go list -f '{{range .Imports}}{{println .}}{{end}}{{range .TestImports}}{{println .}}{{end}}{{range .XTestImports}}{{println .}}{{end}}' ./...)
+          printf '%s\n' "$imports" | awk '
+            /^github[.]com\/EEG-DB\/eegdb-storage(\/|$)/ && $0 != "github.com/EEG-DB/eegdb-storage/pkg/storage" {
+              print "Use eegdb-storage/pkg/storage instead of " $0
+              bad = 1
+            }
+            END { exit bad }
+          '
 
       - name: Generate test fixtures
         working-directory: eeg-db

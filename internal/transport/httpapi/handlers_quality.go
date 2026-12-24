@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/EEG-DB/eeg-db/pkg/audit"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 // handleQueryQuality godoc

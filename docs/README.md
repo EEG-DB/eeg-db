@@ -1,21 +1,26 @@
-# 服务端文档 / Server documentation
+# EEGDB Server 使用指南 / Server guides
 
-当前实现使用 Storage schema 8。服务端负责账户、库权限、TCP/HTTP 授权和审计。Storage 负责 Study、导入状态、信号修订、人员登记、标注、盲标任务和冻结快照。读写用户可以读取匿名化人员归属，身份变更仍需管理员权限。
-[安装与启动 / Installation and startup](../README.md)
+## 部署和维护 / Run a service
 
-- [TCP 帧、会话与传输 / TCP framing, sessions and transfers](TCP_PROTOBUF_V1.md)
-- [HTTP 接口与授权 / HTTP API and permissions](API.md)
-- [证书与代理部署 / Certificates and proxies](TLS.md)
-- [人员登记与身份复核 / Identity review](PEOPLE.md)
-- [文件与信号查重 / Duplicate checks](DUPLICATES.md)
-- [标注版本、盲标与共识 / Revisions, blinding and consensus](ANNOTATIONS.md)
-- [质量标注 / Quality marks](QUALITY.md)
-- [数据集冻结 / Frozen datasets](DATASETS.md)
-- [批量信号窗口 / Batch signal windows](windows.md)
-- [服务架构 / Server architecture](ARCHITECTURE.md)
-- [代码调用链 / Call paths](CODE_CALL_CHAIN.zh-CN.md)
-- [写入、刷盘与合并 / Writes, flushing and compaction](DATA_WRITE_TO_LSM.zh-CN.md)
-- [日志与诊断 / Logs and diagnostics](OBSERVABILITY.zh-CN.md)
-- [测试与协议验证 / Testing and protocol checks](TESTING.md)
+| 目标 / Task | 入口 / Guide |
+| --- | --- |
+| 启动第一个实例 / Start | [构建与首次连接](../README.md#快速开始) → [部署和配置](operations/deploy.md) → [TLS 与代理](TLS.md) |
+| 为团队分配权限 / Grant access | [账户、库权限、会话与操作人](operations/access.md) |
+| 管理数据库 / Administer | [命令行与多库管理](operations/cli.md) · [备份与恢复](operations/backup.md) |
+| 排查故障 / Diagnose | [常见故障](operations/troubleshooting.md) → [日志、审计和指标](operations/observability.md) |
 
-OpenAPI · [JSON](swagger.json) · [YAML](swagger.yaml)
+## 编写客户端 / Build a client
+
+从 [TCP Protobuf v1](TCP_PROTOBUF_V1.md) 的握手和分批传输开始，或用 [HTTP API](API.md) 的 Bash 示例完成创建、写入、读取和退出。HTTP 接口定义可下载 [JSON](swagger.json) 或 [YAML](swagger.yaml)。
+
+| 阶段 / Step | 接口 / Requests |
+| --- | --- |
+| 传入记录 / Upload | [信号、事件和断点核对](api/signals.md) · [质量标记](api/quality.md) |
+| 准备研究 / Prepare | [人员登记和权限](api/people.md) · [查重](api/duplicates.md) |
+| 交付结果 / Publish | [标注与盲标](api/annotations.md) → [发布数据集](api/datasets.md) → [批量读窗](api/windows.md) |
+
+## 开发服务端 / Contribute
+
+[请求如何进入 Storage](ARCHITECTURE.md) · [测试与协议生成](TESTING.md) · [Storage 数据模型](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/data-model.md)
+
+[返回项目 / Server](../README.md)

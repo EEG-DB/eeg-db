@@ -1,6 +1,6 @@
 # 质量标注 / Quality annotations
 
-数据库保存标注、审核信息和基于标注的计数汇总，信号读取不依据质量等级拒绝或修改样本。
+读取标记和汇总需要 `read`，创建、修改与删除需要 `write`。质量等级不会自动过滤样本。[质量标记、采集事件和研究标注](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/data-model.md)有独立用途。
 
 在 `/api/v1/databases/{databaseID}/studies/{studyID}` 下使用以下接口。
 
@@ -25,4 +25,6 @@
 
 Use the study routes above to create, edit, delete or query stored quality marks and counts. Filter by `type`, `source` or `severity`. Specify a half-open sample range or relative microseconds (`start` and `end`). Mixed rates require a channel for time queries. Write `manual` or `imported` marks. The example marks samples 0 through 511 on channel 0.
 
-Quality edits leave acquisition events and samples intact. Studio performs detection, scoring and selection. Saving a Studio report creates a separate [versioned annotation set](ANNOTATIONS.md).
+Quality edits leave acquisition events and samples intact. Studio performs detection, scoring and selection. Saving a Studio report creates a separate [versioned annotation set](annotations.md).
+
+[HTTP](../API.md) · [TCP](../TCP_PROTOBUF_V1.md#research) · [文档目录 / Guides](../README.md)

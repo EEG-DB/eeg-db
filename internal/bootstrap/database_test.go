@@ -6,7 +6,7 @@ import (
 
 	"github.com/EEG-DB/eeg-db/pkg/config"
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

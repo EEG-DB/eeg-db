@@ -6,7 +6,7 @@ import (
 	"io"
 	"path/filepath"
 
-	db "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
 	"github.com/EEG-DB/eeg-db/pkg/config"
 	"github.com/EEG-DB/eeg-db/pkg/logging"

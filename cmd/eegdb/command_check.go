@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	storageapi "github.com/EEG-DB/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 type checkCommandService interface {

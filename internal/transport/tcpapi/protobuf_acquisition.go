@@ -2,7 +2,7 @@ package tcpapi
 
 import (
 	pb "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"google.golang.org/protobuf/proto"
 )
 

@@ -1,31 +1,37 @@
-# 服务架构 / Server architecture
+# 从客户端到数据库 / Request lifecycle
 
-服务进程管理数据库实例、账户、权限与请求生命周期。每个数据库独立保存 Study、通道、采集事件、质量标记和标注版本。Storage 管理导入状态、信号修订、标注归属、盲标任务和冻结快照。各库共用人员登记 Catalog。Studio 负责读写外部格式、信号处理、分析、盲标操作与分组。
+例如分析程序需要读取 `default` 库中 C3 通道的第 2 秒。客户端选择记录、通道和范围，服务端确定谁在读、可访问哪个库以及本次能读多少。Storage 从该库读取样本和有效区间，服务端将它们编码回传。
 
-## 访问方式
-
-- TCP 在握手和授权后持有库租约。HTTP 每个请求独立解析目标库并释放租约。进程级账户和日志接口无需选择库。
-- `internal/application` 校验类型、查询范围和读取预算。数字值可按通道标定为物理量。缺口以 `spans` 表达。服务端的查重、完整性检查、标注计数和人员交叉检查都用于数据管理。
-- Storage 通过 `meta/meta.db` 识别库实例，并在数据目录加锁。同名重建的库具有独立身份。Storage 在冻结时核对每个成员的显式划分、导入状态和标注信号修订，将信号副本与所选已发布标注固定到版本。
-- [Storage](https://github.com/EEG-DB/eegdb-storage) 管理 WAL、MemTable、SQLite 和 EDB 段。[Codec](https://github.com/EEG-DB/eegdb-codec) 编解码样本和事件载荷。Studio 本地模式直接使用 Storage，支持本地登记、发布、冻结和恢复。
-
-## 备份范围
-
-`backup DEST` 和 `restore SOURCE` 面向选定的单库，保留原 Catalog 关联。完整科研部署使用 `backup-all DEST` 和 `restore-all SOURCE`。请停服后执行命令，避免两个进程同时持有相同目录。备份时锁定库列表和租约，Storage 按实例顺序阻止写入，生成 Catalog 副本并据此计算人员映射。恢复要求配置中的数据根目录为空，所有库通过校验后才交付。账户、配置、证书与外部冷存储需另行保护和恢复。
-
-```text
-Studio ── TLS TCP ─┐
-HTTP clients ──────┴─ transport → application → Storage → Codec
-                                        └────→ catalog/ + per-store snapshots/
-Studio local ────────────────────────────────→ Storage → Codec
+```mermaid
+flowchart LR
+  H[HTTPS request] --> A[Account and database grant]
+  T[TLS TCP session] --> A
+  A --> L[Database lease]
+  L --> S[Application services]
+  S --> D[Storage]
+  D --> R[Samples and spans]
+  R --> E[Response encoding]
 ```
 
-[调用路径 / Call paths](CODE_CALL_CHAIN.zh-CN.md) · [写入 / Writes](DATA_WRITE_TO_LSM.zh-CN.md)
+## 实例和租约 / Instances and leases
 
-## English
+[命令行](../cmd/eegdb/cli.go)选择配置与运行方式，[bootstrap](../internal/bootstrap)组装协议服务，[运行时](../pkg/server)管理数据库。租约让请求在使用某个实例期间持有对它的引用。不同入口的释放时机有所不同。
 
-The process owns database lifetimes, credentials and grants. TCP holds a lease per authorized connection. HTTP acquires and releases one per database request. Application services validate writes, bound reads and expose raw or calibrated values with coverage spans. Integrity checks, duplicate fingerprints, quality counts and subject overlap checks support data management.
+| 入口 | 取得和释放 | 定位代码 |
+| --- | --- | --- |
+| HTTPS | 每个数据库请求解析目标库和权限，`AcquireHTTP` 提供服务和任务控制器，处理结束即释放。进程级账户和日志接口独立于库选择 | [路由](../internal/transport/httpapi/routes.go) |
+| TLS TCP | 握手授权后持有库租约，后续请求重复相同的 `database_id`，连接关闭时释放。仅获取库列表的 `catalog_only` 连接不持有库租约 | [会话与分派](../internal/transport/tcpapi) |
+| 离线命令 | 在当前进程打开数据库，任务结束后释放。运行前先停掉占用相同目录的服务 | [命令入口](../cmd/eegdb/command_database.go) |
 
-Each database owns studies, channels, events, quality marks and annotation revisions. Storage persists import state and signal revision bindings, uses instance IDs to associate people, ownership, blinded tasks and snapshots, and locks each data directory to one owner process. Freezing validates readiness, explicit assignments and annotation signal revisions before pinning signal copies and selected published labels. Storage handles persistence and Codec handles binary payloads. Studio runs import, export, signal analysis, blind review and splitting. Embedded Studio opens Storage directly for local registration and publication.
+## 追踪一次操作 / Trace an operation
 
-Run `backup-all DEST` offline for all databases and the shared registry. Run `restore-all SOURCE` against an empty configured data root. A single-store backup retains its original Catalog binding. Keep accounts, TLS, configuration and external cold storage separately. Protect private drafts and identity data.
+1. **读取信号**。在[应用层](../internal/application)核对通道、请求边界、并发与样本预算。`QuerySignal` 接收索引或相对时间，返回原始或标定样本和有效区间。混合采样率的窗口按频率分开请求。
+2. **写入信号**。[HTTP](../internal/transport/httpapi/handlers_channel_write.go) 和 [TCP](../internal/transport/tcpapi/protobuf_handlers.go) 解析类型、起点和点数。客户端按[写入确认](api/signals.md)保存进度。数据在库内的生命周期见 [Storage 写入路径](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/engine/lsm.md)。
+3. **提交标注**。[科研服务](../internal/application/services_study.go)通过 `ReviewScope` 把已认证的操作人与 Study 绑定。Storage 执行归属、发布和任务规则。用户从 HTTP 与 TCP 进入同一套科研操作。
+4. **查询人员**。多个数据库使用共享 Catalog，记录关联按持久化实例限定。同名重建的数据库具有独立身份。服务端根据[账户权限](operations/access.md)过滤响应。
+
+排查时先按 `request_id` 找到对应日志，再检查库名、Study、通道、范围和预算。HTTP 与 TCP 使用各自的协议错误表示。
+
+HTTP leases last one request. A TCP lease lasts one authorized session. Both use shared application services and pass trusted actors to Storage. Refer to the [engine architecture](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/architecture.md) for directory layout and persistence.
+
+[开发验证 / Testing](TESTING.md) · [文档目录 / Guides](README.md)

@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 
-	db "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 type backupCommandService interface {

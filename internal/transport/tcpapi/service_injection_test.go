@@ -3,7 +3,7 @@ package tcpapi
 import (
 	"testing"
 
-	db "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/EEG-DB/eeg-db/internal/application"
 	"github.com/EEG-DB/eeg-db/internal/bootstrap"
 	"github.com/EEG-DB/eeg-db/pkg/audit"

@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"bytes"
-	storageapi "github.com/EEG-DB/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"testing"
 
 	"github.com/apache/arrow-go/v18/arrow"

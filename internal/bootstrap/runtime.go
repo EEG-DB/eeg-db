@@ -1,7 +1,7 @@
 package bootstrap
 
 import (
-	storageapi "github.com/EEG-DB/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/EEG-DB/eeg-db/pkg/config"
 	"github.com/EEG-DB/eeg-db/pkg/logging"
 )

@@ -1,37 +1,49 @@
-# EEGDB 服务端 / EEGDB Server
+# EEGDB Server
 
-EEGDB 管理多数据库、账户、信号、采集事件和科研数据。Studio 通过 TLS TCP 连接，也可以为其他应用启用 HTTPS。服务端提供原始或标定样本、真实覆盖区间、事件和标注。文件转换、滤波、重参考、频谱、ERP、质检和按人分组由 [Studio](https://github.com/EEG-DB/eegdb-studio) 执行。
+在一台机器上运行 `eeg-db`，让不同成员用自己的账户访问同一批 EEG/MEG 记录。管理员可以把写入权限授给标注人，把读取权限授给分析人员。客户端通过 TLS TCP 或 HTTPS 查询真实覆盖区间、保存标注并读取冻结版本。
+
+EEGDB Server shares recordings across a team. It authenticates users, grants access per database, limits queries and audits operations. [EEGDB Storage](https://github.com/EEG-DB/eegdb-storage) manages the underlying data and can also run inside a local application.
+
+[部署与配置 / Deploy](docs/operations/deploy.md) · [TCP](docs/TCP_PROTOBUF_V1.md) · [HTTP](docs/API.md) · [运维与开发 / Guides](docs/README.md)
 
 <a id="快速开始"></a>
 
-## 快速开始 / Quick start
+## 在本机启动 / Run locally
 
-将三个 Go 仓库置于同一父目录，使用 Go 1.25、C 编译器和 Make。在父目录初始化工作区。已有 `go.work` 时将第一行换成 `go work use ./eeg-db ./eegdb-storage ./eegdb-codec`。配置文件已存在时直接使用。
+需要 Go 1.25、支持 CGO 的 C 编译器、Make 和 Git。首次从空目录取源码。已经有三个同级仓库时从第二段开始。示例使用本机回环地址，保留已有配置。
 
-Place the three Go checkouts under one parent and install Go 1.25, a C compiler and Make. Start in that parent. With an existing workspace replace the first command with `go work use ./eeg-db ./eegdb-storage ./eegdb-codec`. Skip the copy if you already have a configuration.
+Start in an empty directory or skip the clone commands if the three source checkouts already share a parent. Use Go 1.25, a C compiler and Make.
 
 ```bash
-go work init ./eeg-db ./eegdb-storage ./eegdb-codec
+git clone https://github.com/EEG-DB/eeg-db.git
+git clone https://github.com/EEG-DB/eegdb-storage.git
+git clone https://github.com/EEG-DB/eegdb-codec.git
+```
+
+```bash
+if [ -f go.work ]; then
+    go work use ./eeg-db ./eegdb-storage ./eegdb-codec
+else
+    go work init ./eeg-db ./eegdb-storage ./eegdb-codec
+fi
 cd eeg-db
 make build
-cp config.example.yaml eegdb.yaml
+test -e eegdb.yaml || cp config.example.yaml eegdb.yaml
 ./bin/eegdb --config eegdb.yaml serve
 ```
 
-首次交互启动按提示创建全局管理员。选择 `default` 库，使用本机 TCP 8081 连接。示例配置只允许回环地址。需要 HTTPS 时设置 `server.http_enabled: true` 并重启，默认端口 8080。配置路径按 `--config`、`EEGDB_CONFIG`、`./eegdb.yaml` 的顺序选择。
+1. 首次交互启动按提示创建全局管理员。保持进程运行。
+2. 在同一系统用户的 [Studio](https://github.com/EEG-DB/eegdb-studio) 连接 `localhost:8081`，选择 `default`，登录后导入一条测试记录。
+3. 如需 HTTP，将 `eegdb.yaml` 的 `server.http_enabled` 改为 `true` 并重启。在 `eeg-db` 目录的另一终端执行下方命令，预期得到 `{"status":"ok"}`。
 
-## 使用路径
+```bash
+curl --cacert ./data/tls/ca.crt https://localhost:8080/health
+```
 
-1. 通过 Studio 导入记录或使用 [TCP](docs/TCP_PROTOBUF_V1.md) 写入通道和事件。使用 [HTTP](docs/API.md) 管理账户、授权和运维。
-2. [登记受试者](docs/PEOPLE.md)，[核对重复信号](docs/DUPLICATES.md)，[提交和发布标注](docs/ANNOTATIONS.md)。
-3. 提交含明确分组的[数据集版本](docs/DATASETS.md)。指定快照 ID [批量读窗](docs/windows.md)，在客户端执行分析。
+On first launch, create the global administrator. Connect Studio to `default` over TLS TCP on localhost port 8081. For the health check above, enable HTTPS and restart. For later starts, run the final serve command from the same directory.
 
-## English
+## 让团队加入 / Invite a team
 
-EEGDB serves multiple databases with account and permission management, raw or calibrated samples, sparse coverage, acquisition events and research records. Studio handles file conversion, filtering, referencing, spectrum and ERP calculations, quality detection and subject assignment.
+先检查[证书与客户端地址](docs/TLS.md)，再[创建独立账户并按库授权](docs/operations/access.md)。用普通账户完成[第一轮写入和查询](docs/API.md)，最后演练[备份与恢复](docs/operations/backup.md)。服务运行时由它独占库目录，客户端通过协议访问。
 
-Follow the quick start above. The first interactive launch prompts for a global administrator. Connect to `default` on TLS TCP port 8081. The example allows loopback only. Enable `server.http_enabled` and restart for HTTPS on port 8080. Configuration precedence is `--config`, `EEGDB_CONFIG`, then `./eegdb.yaml`.
-
-Import in Studio or write channels and events over TCP. Use HTTP for account administration. Register verified people, check duplicates and publish reviewed labels. Submit explicit splits to freeze a dataset. Read its windows by snapshot ID for reproducible analysis.
-
-[文档 / Documentation](docs/README.md) · [配置 / Configuration](config.example.yaml) · [TLS](docs/TLS.md) · [PolyForm Noncommercial 1.0.0](LICENSE) · [商业授权 / Commercial license](COMMERCIAL_LICENSE.md)
+[示例配置 / Configuration](config.example.yaml) · [许可 / License](LICENSE) · [商业授权 / Commercial license](COMMERCIAL_LICENSE.md)

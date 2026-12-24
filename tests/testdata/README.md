@@ -1,5 +1,7 @@
 # 合成测试文件 / Synthetic fixtures
 
+选择输入时，先用标准扩展名检查正常导入，再用扩展名与内容不一致的样本检查格式探测。
+
 在仓库根目录运行 `make test-fixtures` 生成以下文件。可在 Studio 中导入，核对采样类型、通道数和时长。TCP 字节验证使用独立的[协议样本](tcp_protobuf_v1/README.md)。
 
 | 文件 / File | 内容 / Content |

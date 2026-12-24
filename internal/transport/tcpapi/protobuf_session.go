@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/EEG-DB/eeg-db/internal/application"
-	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
 	"github.com/EEG-DB/eeg-db/pkg/logging"
-	domain "github.com/EEG-DB/eegdb-storage"
+	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -89,9 +89,10 @@ func (s *TCPServer) handleProtobufConnection(ctx context.Context, conn net.Conn)
 	}
 	if err := s.writeProtobufEnvelope(conn, protobufResponse(handshakeEnvelope.GetRequestId(), databaseID, &protocolv1.Envelope{
 		Body: &protocolv1.Envelope_HandshakeResponse{HandshakeResponse: &protocolv1.HandshakeResponse{
-			ServerVersion: domain.EEGDBVersion,
-			AuthRequired:  authRequired,
-			Databases:     names,
+			ServerVersion:    domain.EEGDBVersion,
+			StudyIdentifiers: true,
+			AuthRequired:     authRequired,
+			Databases:        names,
 		}},
 	})); err != nil {
 		return

@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 func ValidateAnnotators(ctx context.Context, resolver DatabaseServiceResolver, database string, annotators []string) error {

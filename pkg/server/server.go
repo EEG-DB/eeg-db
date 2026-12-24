@@ -13,7 +13,7 @@ import (
 	"github.com/EEG-DB/eeg-db/pkg/accountstore"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	"github.com/EEG-DB/eeg-db/pkg/auth"
-	db "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 const (

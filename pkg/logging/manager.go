@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 
-	storage "github.com/EEG-DB/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 )
 

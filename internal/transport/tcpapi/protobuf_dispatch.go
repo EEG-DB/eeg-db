@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	storageapi "github.com/EEG-DB/eegdb-storage"
+	storageapi "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"net"
 	"time"
 

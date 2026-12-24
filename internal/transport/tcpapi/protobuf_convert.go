@@ -8,7 +8,7 @@ import (
 
 	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 func channelToProto(channel domain.ChannelDef) *protocolv1.ChannelDefinition {
@@ -158,6 +158,8 @@ func studyToProto(study *domain.StudyMetadata) *protocolv1.Study {
 	return &protocolv1.Study{RecordStartUnixUs: start, DataRecordDurSec: study.DataRecordDurSec, IngestState: study.IngestState,
 		AcquisitionMetadata: acquisitionToProto(study.AcquisitionMetadata),
 		StudyId:             study.StudyID,
+		SubjectId:           study.SubjectID,
+		PatientId:           study.PatientID,
 		Name:                study.Name,
 		Attributes:          attrsToProto(study.Attributes),
 		Channels:            channels,

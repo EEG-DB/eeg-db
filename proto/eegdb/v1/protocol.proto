@@ -114,6 +114,7 @@ message HandshakeResponse {
   string server_version = 1;
   bool auth_required = 2;
   repeated string databases = 3;
+  bool study_identifiers = 4;
 }
 
 message AuthRequest {
@@ -208,6 +209,8 @@ message Study {
   optional int64 record_start_unix_us = 12;
   double data_record_dur_sec = 13;
   string ingest_state = 15;
+  string subject_id = 16;
+  string patient_id = 17;
 }
 
 message CreateStudyRequest {
@@ -219,6 +222,8 @@ message CreateStudyRequest {
   AcquisitionMetadata acquisition_metadata = 8;
   optional int64 record_start_unix_us = 6;
   double data_record_dur_sec = 7;
+  string subject_id = 9;
+  string patient_id = 10;
 }
 
 message CreateStudyResponse {
@@ -258,6 +263,8 @@ message UpdateStudyRequest {
   repeated ChannelDefinition channels = 4;
   string ingest_state = 5;
   string ingest_error = 6;
+  optional string subject_id = 7;
+  optional string patient_id = 8;
 }
 
 message UpdateStudyResponse {

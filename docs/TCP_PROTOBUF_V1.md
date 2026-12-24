@@ -18,6 +18,10 @@ CRC32C = Castagnoli(magic || encoded_length || serialized_envelope)
 
 ## 上传与下载
 
+分批导入请用 `UpdateStudyRequest.ingest_state` 标明 `importing`、`ready` 或 `failed`。错误详情使用 `ingest_error`。读取 `Study.ingest_state` 核对进度，`AnnotationVersion.signal_revision` 标记保存标签时对应的信号版本。参见[上传和中断处理](api/signals.md)。
+
+`CreateStudyRequest` 和 `Study` 包含 `subject_id`、`patient_id` 和 `attributes`。握手响应中的 `study_identifiers` 表示支持读写这两个编号。编号是库内可读的描述字段，不会自动登记人员。`UpdateStudyRequest` 中省略编号会保留原值，显式传空字符串会清空。传入 `attributes` 时整体替换研究属性。创建后不可修改通道定义。
+
 创建 Study 后使用响应中的 `study.study_id`。`WriteBatchRequest` 按通道指定类型、起点、点数和 `samples_le`。每批核对 `written`。事件以 `WriteEvents` 分批提交，连接中断后先核对，避免重复追加。`FlushStudy` 可显式刷盘。
 
 | 类型 / Type | 小端容器 / LE container | 字节 / Bytes |
@@ -54,7 +58,7 @@ Choose one pair of bounds in `QueryChannelRequest`, either sample indices or rel
 | 86 / 87 | DuplicatesRequest | mode = file, signal, both | read |
 | 88 / 89 | WindowsRequest | windows, snapshot_id | read |
 
-[身份 / People](PEOPLE.md) · [标注 / Labels](ANNOTATIONS.md) · [划分 / Splits](DATASETS.md) · [查重 / Duplicates](DUPLICATES.md) · [窗口 / Windows](windows.md)
+[身份 / People](api/people.md) · [标注 / Labels](api/annotations.md) · [划分 / Splits](api/datasets.md) · [查重 / Duplicates](api/duplicates.md) · [窗口 / Windows](api/windows.md)
 
 ## Envelope.body
 
@@ -117,4 +121,8 @@ Handshake over TLS within five seconds. Repeat the database ID on every request.
 
 Use the returned study ID and send contiguous typed little-endian batches. Check every sample and event acknowledgement before retrying. Request coverage first. Read each channel with indexed half-open bounds and unpack by span. Advance with `next_index` even across empty pages until `done`. Compressed requests and responses require payload version 1. Decode the returned algorithm, type and count independently of decoder ABI. Page through events from offset zero with 1–4096 events per page. Echo the event transfer token and advance by `next_offset` until it is zero. Request the transfer token again and repeat the download if it changed.
 
+Study creation and retrieval include `subject_id` and `patient_id`. Omit either identifier on update to preserve it or send an empty string to clear it. Attributes replace the entire attribute set. These fields are visible to database readers and do not establish person assignments.
+
 TCP supports layer definitions for annotation sets and requires explicit dataset splits. `Study.ingest_state` is updated through `UpdateStudyRequest` and accepts `importing`, `ready` or `failed` with an optional error detail. `AnnotationVersion.signal_revision` reports the signal revision used when saving labels. `Study` exposes import state through TCP, while signal revision is available in the Storage metadata API. Refer to the linked research guides for visibility and validation rules. See [testing](TESTING.md) for schema generation and Studio interoperability.
+
+[上传流程 / Upload](api/signals.md) · [文档目录 / Guides](README.md)

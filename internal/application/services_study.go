@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 
-	domain "github.com/EEG-DB/eegdb-storage"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 // StudyService manages study metadata.

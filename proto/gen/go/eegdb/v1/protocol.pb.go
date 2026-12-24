@@ -1341,12 +1341,13 @@ func (x *HandshakeRequest) GetCatalogOnly() bool {
 }
 
 type HandshakeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ServerVersion string                 `protobuf:"bytes,1,opt,name=server_version,json=serverVersion,proto3" json:"server_version,omitempty"`
-	AuthRequired  bool                   `protobuf:"varint,2,opt,name=auth_required,json=authRequired,proto3" json:"auth_required,omitempty"`
-	Databases     []string               `protobuf:"bytes,3,rep,name=databases,proto3" json:"databases,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	ServerVersion    string                 `protobuf:"bytes,1,opt,name=server_version,json=serverVersion,proto3" json:"server_version,omitempty"`
+	AuthRequired     bool                   `protobuf:"varint,2,opt,name=auth_required,json=authRequired,proto3" json:"auth_required,omitempty"`
+	Databases        []string               `protobuf:"bytes,3,rep,name=databases,proto3" json:"databases,omitempty"`
+	StudyIdentifiers bool                   `protobuf:"varint,4,opt,name=study_identifiers,json=studyIdentifiers,proto3" json:"study_identifiers,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *HandshakeResponse) Reset() {
@@ -1398,6 +1399,13 @@ func (x *HandshakeResponse) GetDatabases() []string {
 		return x.Databases
 	}
 	return nil
+}
+
+func (x *HandshakeResponse) GetStudyIdentifiers() bool {
+	if x != nil {
+		return x.StudyIdentifiers
+	}
+	return false
 }
 
 type AuthRequest struct {
@@ -2126,6 +2134,8 @@ type Study struct {
 	RecordStartUnixUs   *int64                 `protobuf:"varint,12,opt,name=record_start_unix_us,json=recordStartUnixUs,proto3,oneof" json:"record_start_unix_us,omitempty"`
 	DataRecordDurSec    float64                `protobuf:"fixed64,13,opt,name=data_record_dur_sec,json=dataRecordDurSec,proto3" json:"data_record_dur_sec,omitempty"`
 	IngestState         string                 `protobuf:"bytes,15,opt,name=ingest_state,json=ingestState,proto3" json:"ingest_state,omitempty"`
+	SubjectId           string                 `protobuf:"bytes,16,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	PatientId           string                 `protobuf:"bytes,17,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -2258,6 +2268,20 @@ func (x *Study) GetIngestState() string {
 	return ""
 }
 
+func (x *Study) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *Study) GetPatientId() string {
+	if x != nil {
+		return x.PatientId
+	}
+	return ""
+}
+
 type CreateStudyRequest struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	Name                string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -2267,6 +2291,8 @@ type CreateStudyRequest struct {
 	AcquisitionMetadata *AcquisitionMetadata   `protobuf:"bytes,8,opt,name=acquisition_metadata,json=acquisitionMetadata,proto3" json:"acquisition_metadata,omitempty"`
 	RecordStartUnixUs   *int64                 `protobuf:"varint,6,opt,name=record_start_unix_us,json=recordStartUnixUs,proto3,oneof" json:"record_start_unix_us,omitempty"`
 	DataRecordDurSec    float64                `protobuf:"fixed64,7,opt,name=data_record_dur_sec,json=dataRecordDurSec,proto3" json:"data_record_dur_sec,omitempty"`
+	SubjectId           string                 `protobuf:"bytes,9,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	PatientId           string                 `protobuf:"bytes,10,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -2348,6 +2374,20 @@ func (x *CreateStudyRequest) GetDataRecordDurSec() float64 {
 		return x.DataRecordDurSec
 	}
 	return 0
+}
+
+func (x *CreateStudyRequest) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *CreateStudyRequest) GetPatientId() string {
+	if x != nil {
+		return x.PatientId
+	}
+	return ""
 }
 
 type CreateStudyResponse struct {
@@ -2683,6 +2723,8 @@ type UpdateStudyRequest struct {
 	Channels      []*ChannelDefinition   `protobuf:"bytes,4,rep,name=channels,proto3" json:"channels,omitempty"`
 	IngestState   string                 `protobuf:"bytes,5,opt,name=ingest_state,json=ingestState,proto3" json:"ingest_state,omitempty"`
 	IngestError   string                 `protobuf:"bytes,6,opt,name=ingest_error,json=ingestError,proto3" json:"ingest_error,omitempty"`
+	SubjectId     *string                `protobuf:"bytes,7,opt,name=subject_id,json=subjectId,proto3,oneof" json:"subject_id,omitempty"`
+	PatientId     *string                `protobuf:"bytes,8,opt,name=patient_id,json=patientId,proto3,oneof" json:"patient_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2755,6 +2797,20 @@ func (x *UpdateStudyRequest) GetIngestState() string {
 func (x *UpdateStudyRequest) GetIngestError() string {
 	if x != nil {
 		return x.IngestError
+	}
+	return ""
+}
+
+func (x *UpdateStudyRequest) GetSubjectId() string {
+	if x != nil && x.SubjectId != nil {
+		return *x.SubjectId
+	}
+	return ""
+}
+
+func (x *UpdateStudyRequest) GetPatientId() string {
+	if x != nil && x.PatientId != nil {
+		return *x.PatientId
 	}
 	return ""
 }
@@ -7382,11 +7438,12 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x10HandshakeRequest\x12\x1f\n" +
 	"\vclient_name\x18\x01 \x01(\tR\n" +
 	"clientName\x12!\n" +
-	"\fcatalog_only\x18\x02 \x01(\bR\vcatalogOnly\"}\n" +
+	"\fcatalog_only\x18\x02 \x01(\bR\vcatalogOnly\"\xaa\x01\n" +
 	"\x11HandshakeResponse\x12%\n" +
 	"\x0eserver_version\x18\x01 \x01(\tR\rserverVersion\x12#\n" +
 	"\rauth_required\x18\x02 \x01(\bR\fauthRequired\x12\x1c\n" +
-	"\tdatabases\x18\x03 \x03(\tR\tdatabases\"h\n" +
+	"\tdatabases\x18\x03 \x03(\tR\tdatabases\x12+\n" +
+	"\x11study_identifiers\x18\x04 \x01(\bR\x10studyIdentifiers\"h\n" +
 	"\vAuthRequest\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
@@ -7467,7 +7524,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x10software_version\x18\a \x01(\tR\x0fsoftwareVersion\x12-\n" +
 	"\x13imported_at_unix_ms\x18\b \x01(\x03R\x10importedAtUnixMs\x12-\n" +
 	"\x13modified_at_unix_ms\x18\n" +
-	" \x01(\x03R\x10modifiedAtUnixMs\"\x9b\x05\n" +
+	" \x01(\x03R\x10modifiedAtUnixMs\"\xd9\x05\n" +
 	"\x05Study\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
@@ -7488,8 +7545,12 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x14acquisition_metadata\x18\x0e \x01(\v2\x1d.eegdb.v1.AcquisitionMetadataR\x13acquisitionMetadata\x124\n" +
 	"\x14record_start_unix_us\x18\f \x01(\x03H\x00R\x11recordStartUnixUs\x88\x01\x01\x12-\n" +
 	"\x13data_record_dur_sec\x18\r \x01(\x01R\x10dataRecordDurSec\x12!\n" +
-	"\fingest_state\x18\x0f \x01(\tR\vingestStateB\x17\n" +
-	"\x15_record_start_unix_usJ\x04\b\v\x10\f\"\xb1\x03\n" +
+	"\fingest_state\x18\x0f \x01(\tR\vingestState\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\x10 \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"patient_id\x18\x11 \x01(\tR\tpatientIdB\x17\n" +
+	"\x15_record_start_unix_usJ\x04\b\v\x10\f\"\xef\x03\n" +
 	"\x12CreateStudyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x129\n" +
 	"\n" +
@@ -7500,7 +7561,12 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"sourceFile\x12P\n" +
 	"\x14acquisition_metadata\x18\b \x01(\v2\x1d.eegdb.v1.AcquisitionMetadataR\x13acquisitionMetadata\x124\n" +
 	"\x14record_start_unix_us\x18\x06 \x01(\x03H\x00R\x11recordStartUnixUs\x88\x01\x01\x12-\n" +
-	"\x13data_record_dur_sec\x18\a \x01(\x01R\x10dataRecordDurSecB\x17\n" +
+	"\x13data_record_dur_sec\x18\a \x01(\x01R\x10dataRecordDurSec\x12\x1d\n" +
+	"\n" +
+	"subject_id\x18\t \x01(\tR\tsubjectId\x12\x1d\n" +
+	"\n" +
+	"patient_id\x18\n" +
+	" \x01(\tR\tpatientIdB\x17\n" +
 	"\x15_record_start_unix_usJ\x04\b\x05\x10\x06\"<\n" +
 	"\x13CreateStudyResponse\x12%\n" +
 	"\x05study\x18\x01 \x01(\v2\x0f.eegdb.v1.StudyR\x05study\"\x14\n" +
@@ -7522,7 +7588,7 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"B\n" +
 	"\x15SearchStudiesResponse\x12)\n" +
-	"\astudies\x18\x01 \x03(\v2\x0f.eegdb.v1.StudyR\astudies\"\x8b\x02\n" +
+	"\astudies\x18\x01 \x03(\v2\x0f.eegdb.v1.StudyR\astudies\"\xf1\x02\n" +
 	"\x12UpdateStudyRequest\x12\x19\n" +
 	"\bstudy_id\x18\x01 \x01(\tR\astudyId\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x129\n" +
@@ -7531,8 +7597,14 @@ const file_eegdb_v1_protocol_proto_rawDesc = "" +
 	"attributes\x127\n" +
 	"\bchannels\x18\x04 \x03(\v2\x1b.eegdb.v1.ChannelDefinitionR\bchannels\x12!\n" +
 	"\fingest_state\x18\x05 \x01(\tR\vingestState\x12!\n" +
-	"\fingest_error\x18\x06 \x01(\tR\vingestErrorB\a\n" +
-	"\x05_name\"<\n" +
+	"\fingest_error\x18\x06 \x01(\tR\vingestError\x12\"\n" +
+	"\n" +
+	"subject_id\x18\a \x01(\tH\x01R\tsubjectId\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"patient_id\x18\b \x01(\tH\x02R\tpatientId\x88\x01\x01B\a\n" +
+	"\x05_nameB\r\n" +
+	"\v_subject_idB\r\n" +
+	"\v_patient_id\"<\n" +
 	"\x13UpdateStudyResponse\x12%\n" +
 	"\x05study\x18\x01 \x01(\v2\x0f.eegdb.v1.StudyR\x05study\"/\n" +
 	"\x12DeleteStudyRequest\x12\x19\n" +

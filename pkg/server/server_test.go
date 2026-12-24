@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/EEG-DB/eeg-db/pkg/auth"
-	db "github.com/EEG-DB/eegdb-storage"
+	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

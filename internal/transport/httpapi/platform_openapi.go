@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"github.com/EEG-DB/eeg-db/internal/application"
-	storage "github.com/EEG-DB/eegdb-storage"
+	storage "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 type mergeHistoryEntry = application.Merge
