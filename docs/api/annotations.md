@@ -1,6 +1,6 @@
 # 标注版本与盲标 / Annotation revisions and blinded review
 
-使用写权限创建个人标注集，或发起至少两名其他写入者参加的盲标任务。保存成功后记录 `set_id` 与 `revision`，发布指定版本后即可在[冻结请求](datasets.md)中引用。标注与信号修订的关系见 [Storage 标注模型](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/ANNOTATIONS.md)。直接读取目录和备份可见私人草稿，请限制文件访问。
+使用写权限创建个人标注集，或发起至少两名其他写入者参加的盲标任务。保存成功后记录 `set_id` 与 `revision`，发布指定版本后即可在[冻结请求](datasets.md)中引用。标注与信号修订的关系见 [Storage 标注模型](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/research/annotations.md)。直接读取目录和备份可见私人草稿，请限制文件访问。
 
 ## 创建和发布个人标注 / Personal revisions
 
@@ -33,7 +33,7 @@ HTTP 和 TCP 创建标注集时均可在 `name` 和 `labels` 之外指定 `layer
 | POST | `/annotation-tasks/{taskID}/review` | 由复核人提交 `{"note":"对照两份标注，未发现符合条件的区间","labels":[]}`。须提供理由和完整共识标注 |
 | POST | `/annotation-tasks/{taskID}/publish` | 无需请求体。返回仅含共识标签的已发布版本，`revision` 固定为 1 |
 
-按 `collecting` → `ready` → `reviewed` → `published` 检查任务进度。公布共识后，其他标注人仍无权读取彼此的原始提交。已有公开标签和事件仍可见。完整的[状态与可见性规则](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/research/reviews.md)由 Storage 维护。
+按 `collecting` → `ready` → `reviewed` → `published` 检查任务进度。公布共识后，其他标注人仍无权读取彼此的原始提交。已有公开标签和事件仍可见。完整的[状态与可见性规则](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/research/reviews.md)由 Storage 维护。
 
 ## English
 

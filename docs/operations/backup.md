@@ -25,7 +25,7 @@
 
 ## 单库 / One database
 
-例如备份 `sleep` 使用 `./bin/eegdb --database sleep backup ../sleep-backup`。恢复时使用 `./bin/eegdb --config recovery.yaml --database sleep restore ../sleep-backup`。目标配置应对应原共享 Catalog，目标库目录须可用于恢复。单库备份无法单独重建整个共享登记。需要恢复为私人副本时，阅读 [Storage 的恢复条件](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/operations/backup.md)。
+例如备份 `sleep` 使用 `./bin/eegdb --database sleep backup ../sleep-backup`。恢复时使用 `./bin/eegdb --config recovery.yaml --database sleep restore ../sleep-backup`。目标配置应对应原共享 Catalog，目标库目录须可用于恢复。单库备份无法单独重建整个共享登记。需要恢复为私人副本时，阅读 [Storage 的恢复条件](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/manage/backup-restore.md)。
 
 Stop the service before offline commands. Use an empty, isolated data root for a deployment restore. Verify every database, the shared registry and a frozen read. Restore accounts, TLS, configuration, audit history and external cold data separately.
 

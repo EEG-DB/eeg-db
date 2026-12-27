@@ -1,6 +1,6 @@
 # 人员登记与身份复核 / Identity registration and review
 
-读取单条记录的匿名归属需要本库读取权限。管理身份、查询历史和反查记录需要经过认证的全局管理员。跨库复核前请先理解 [Catalog 作用范围](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/PEOPLE.md)。
+读取单条记录的匿名归属需要本库读取权限。管理身份、查询历史和反查记录需要经过认证的全局管理员。跨库复核前请先理解 [Catalog 作用范围](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/research/people.md)。
 
 ## 关联与查询 / Link and look up
 

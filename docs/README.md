@@ -21,6 +21,6 @@
 
 ## 开发服务端 / Contribute
 
-[请求如何进入 Storage](ARCHITECTURE.md) · [测试与协议生成](TESTING.md) · [Storage 数据模型](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/data-model.md)
+[请求如何进入 Storage](ARCHITECTURE.md) · [测试与协议生成](TESTING.md) · [Storage 数据模型](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/concepts/data-model.md)
 
 [返回项目 / Server](../README.md)

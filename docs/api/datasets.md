@@ -36,7 +36,7 @@
 
 ## 读取错误与快照保护 / Read errors and recovery
 
-冻结只接受 `ready` 记录及与当前信号匹配的已发布标签。只读用户可查看本库全部已发布清单。详见[冻结模型](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/research/datasets.md)和[整库备份](../operations/backup.md)。冻结窗口按请求宽度计费，包含缺口。超限返回 HTTP 413 或 TCP `LIMIT_EXCEEDED`。快照或成员不存在时返回 HTTP 404 或 TCP `NOT_FOUND`。已有快照的清单校验失败、归档丢失或归档标识不符时返回 HTTP 409 或 TCP `CONFLICT`。请保留现场并核对备份，不能用实时数据替换。
+冻结只接受 `ready` 记录及与当前信号匹配的已发布标签。只读用户可查看本库全部已发布清单。详见[冻结模型](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/research/datasets.md)和[整库备份](../operations/backup.md)。冻结窗口按请求宽度计费，包含缺口。超限返回 HTTP 413 或 TCP `LIMIT_EXCEEDED`。快照或成员不存在时返回 HTTP 404 或 TCP `NOT_FOUND`。已有快照的清单校验失败、归档丢失或归档标识不符时返回 HTTP 409 或 TCP `CONFLICT`。请保留现场并核对备份，不能用实时数据替换。
 
 ## English
 

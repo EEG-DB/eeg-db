@@ -45,6 +45,6 @@ The result preserves window and channel order. `physical: true` calibrates digit
 One request uses one concurrency slot and allows 1–256 windows within 1 MiB. Both sample budgets charge requested width times channel count, including gaps and repeated windows. A failing window fails the batch. Handle 400 for invalid ranges, 404 for missing data sources, 413 for excessive budgets, 422 for nonfinite JSON values and 429 for query saturation.
 
 
-[还原缺口与有效掩码 / Sparse read example](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/engine/queries.md)
+[还原缺口与有效掩码 / Sparse read example](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/query-data/README.md)
 
 [HTTP](../API.md) · [TCP](../TCP_PROTOBUF_V1.md#research) · [文档目录 / Guides](../README.md)

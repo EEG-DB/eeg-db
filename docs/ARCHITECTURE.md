@@ -26,12 +26,12 @@ flowchart LR
 ## 追踪一次操作 / Trace an operation
 
 1. **读取信号**。在[应用层](../internal/application)核对通道、请求边界、并发与样本预算。`QuerySignal` 接收索引或相对时间，返回原始或标定样本和有效区间。混合采样率的窗口按频率分开请求。
-2. **写入信号**。[HTTP](../internal/transport/httpapi/handlers_channel_write.go) 和 [TCP](../internal/transport/tcpapi/protobuf_handlers.go) 解析类型、起点和点数。客户端按[写入确认](api/signals.md)保存进度。数据在库内的生命周期见 [Storage 写入路径](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/engine/lsm.md)。
+2. **写入信号**。[HTTP](../internal/transport/httpapi/handlers_channel_write.go) 和 [TCP](../internal/transport/tcpapi/protobuf_handlers.go) 解析类型、起点和点数。客户端按[写入确认](api/signals.md)保存进度。数据在库内的生命周期见 [Storage 写入路径](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/internals/write-path.md)。
 3. **提交标注**。[科研服务](../internal/application/services_study.go)通过 `ReviewScope` 把已认证的操作人与 Study 绑定。Storage 执行归属、发布和任务规则。用户从 HTTP 与 TCP 进入同一套科研操作。
 4. **查询人员**。多个数据库使用共享 Catalog，记录关联按持久化实例限定。同名重建的数据库具有独立身份。服务端根据[账户权限](operations/access.md)过滤响应。
 
 排查时先按 `request_id` 找到对应日志，再检查库名、Study、通道、范围和预算。HTTP 与 TCP 使用各自的协议错误表示。
 
-HTTP leases last one request. A TCP lease lasts one authorized session. Both use shared application services and pass trusted actors to Storage. Refer to the [engine architecture](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/architecture.md) for directory layout and persistence.
+HTTP leases last one request. A TCP lease lasts one authorized session. Both use shared application services and pass trusted actors to Storage. Refer to the [engine architecture](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/en/internals/architecture.md) for directory layout and persistence.
 
 [开发验证 / Testing](TESTING.md) · [文档目录 / Guides](README.md)

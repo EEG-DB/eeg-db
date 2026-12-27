@@ -1,6 +1,6 @@
 # 质量标注 / Quality annotations
 
-读取标记和汇总需要 `read`，创建、修改与删除需要 `write`。质量等级不会自动过滤样本。[质量标记、采集事件和研究标注](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/data-model.md)有独立用途。
+读取标记和汇总需要 `read`，创建、修改与删除需要 `write`。质量等级不会自动过滤样本。[质量标记、采集事件和研究标注](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/concepts/data-model.md)有独立用途。
 
 在 `/api/v1/databases/{databaseID}/studies/{studyID}` 下使用以下接口。
 

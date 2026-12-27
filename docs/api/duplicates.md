@@ -34,6 +34,6 @@ The read-only request above compares 1–32 distinct study IDs in one database (
 
 A source change during reading returns 409, unknown studies return 404 and exceeding `query.max_read_samples` returns 413. Smaller requests do not share a snapshot. Compare only matching fingerprint versions.
 
-[信号指纹规范 / Fingerprint specification](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/research/fingerprint.md) · [冻结 / Freeze](datasets.md)
+[信号指纹规范 / Fingerprint specification](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/research/duplicates.md) · [冻结 / Freeze](datasets.md)
 
 [HTTP](../API.md) · [TCP](../TCP_PROTOBUF_V1.md#research) · [文档目录 / Guides](../README.md)

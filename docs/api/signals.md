@@ -24,4 +24,4 @@ TCP 分批导入在写入前发送 `UpdateStudyRequest` 将状态设为 `importi
 
 Keep the server-issued study ID and per-channel progress. On reconnect inspect coverage before retrying and check appended events separately. Use TCP for explicit ingest-state transitions. Verify both the visible samples and their positions.
 
-[数据与时间 / Model](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/data-model.md) · [文档目录 / Guides](../README.md)
+[数据与时间 / Model](https://github.com/EEG-DB/eegdb-storage/blob/main/docs/zh-CN/concepts/data-model.md) · [文档目录 / Guides](../README.md)
