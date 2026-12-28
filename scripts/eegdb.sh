@@ -119,8 +119,11 @@ cmd_package() {
   mkdir -p "$DIST_DIR/$name/THIRD_PARTY_LICENSES"
 
   cp "$BINARY" "$DIST_DIR/$name/"
-  cp README.md config.example.yaml LICENSE NOTICE COMMERCIAL_LICENSE.md "$DIST_DIR/$name/"
-  cp docs/API.md "$DIST_DIR/$name/API.md"
+  cp README.md README.en.md config.example.yaml LICENSE NOTICE COMMERCIAL_LICENSE.md "$DIST_DIR/$name/"
+  # Rebase the standalone API guide from docs/zh-CN/reference to the package root.
+  sed -e 's|](README.md)|](docs/zh-CN/reference/README.md)|g' \
+      -e 's|](\.\./\.\./\.\./|](|g' -e 's|](\.\./\.\./|](docs/|g' \
+      -e 's|](\.\./|](docs/zh-CN/|g' docs/zh-CN/reference/http-api.md > "$DIST_DIR/$name/API.md"
   cp -R docs "$DIST_DIR/$name/docs"
   cp THIRD_PARTY_LICENSES/*-LICENSE "$DIST_DIR/$name/THIRD_PARTY_LICENSES/"
   cat >"$DIST_DIR/$name/run-server.sh" <<'EOF'

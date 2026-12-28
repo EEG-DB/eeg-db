@@ -68,6 +68,12 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Verify bilingual documentation
+        working-directory: eeg-db
+        run: |
+          python -m pip install -r examples/tcp/python/requirements.txt grpcio-tools==1.73.1
+          python scripts/check_docs.py --examples
+
       - name: Verify Protobuf schema and generated bindings
         working-directory: eeg-db
         run: |

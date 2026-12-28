@@ -649,6 +649,8 @@ definitions:
         type: integer
       set_id:
         type: string
+      signal_revision:
+        type: integer
     type: object
   httpapi.annotationVersions:
     properties:

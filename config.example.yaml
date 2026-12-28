@@ -6,7 +6,7 @@ server:
   tcp_port: 8081
   read_timeout: 30s
   write_timeout: 30s
-  # TLS is automatic. See docs/TLS.md for custom certificates and proxy mode.
+  # TLS is automatic. See docs/en/security/tls.md for custom certificates and proxy mode.
   # Local quickstart. Applies to HTTP and TCP; an empty list allows all IPs.
   allowed_ips:
     - 127.0.0.1

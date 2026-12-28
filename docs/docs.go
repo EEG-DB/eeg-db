@@ -5161,6 +5161,9 @@ const docTemplate = `{
                 },
                 "set_id": {
                     "type": "string"
+                },
+                "signal_revision": {
+                    "type": "integer"
                 }
             }
         },

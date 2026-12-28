@@ -121,8 +121,12 @@ function Invoke-Package {
     New-Item -ItemType Directory -Force -Path $thirdPartyDir | Out-Null
 
     Copy-Item -Force $Binary $pkgDir
-    Copy-Item -Force README.md,config.example.yaml,LICENSE,NOTICE,COMMERCIAL_LICENSE.md $pkgDir -ErrorAction Stop
-    Copy-Item -Force "docs/API.md" (Join-Path $pkgDir "API.md")
+    Copy-Item -Force README.md,README.en.md,config.example.yaml,LICENSE,NOTICE,COMMERCIAL_LICENSE.md $pkgDir -ErrorAction Stop
+    # Rebase the standalone API guide from docs/zh-CN/reference to the package root.
+    $api = Get-Content -Raw -Encoding UTF8 "docs/zh-CN/reference/http-api.md"
+    $api = $api.Replace("](README.md)", "](docs/zh-CN/reference/README.md)")
+    $api = $api.Replace("](../../../", "](").Replace("](../../", "](docs/").Replace("](../", "](docs/zh-CN/")
+    Set-Content -Encoding UTF8 -Path (Join-Path $pkgDir "API.md") -Value $api
     Copy-Item -Recurse -Force "docs" (Join-Path $pkgDir "docs")
     Copy-Item -Force "THIRD_PARTY_LICENSES/*-LICENSE" $thirdPartyDir -ErrorAction Stop
 
