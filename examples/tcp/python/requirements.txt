@@ -1,2 +1,2 @@
-protobuf>=5.29
+protobuf>=6.31.0
 google-crc32c>=1.5

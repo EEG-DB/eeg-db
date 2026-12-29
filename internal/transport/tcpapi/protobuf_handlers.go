@@ -23,7 +23,7 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn ne
 	if err != nil {
 		return nil, invalidProtobufRequest("%v", err)
 	}
-	acquisition, err := acquisitionFromProto(request.AcquisitionMetadata)
+	geometry, err := geometryFromProto(request.Geometry)
 	if err != nil {
 		return nil, err
 	}
@@ -33,13 +33,13 @@ func (s *protobufSession) handleProtobufCreateStudy(ctx context.Context, conn ne
 		provenance = (&domain.Study{SourceFile: source}).Metadata().SourceFile
 	}
 	study := &domain.StudyMetadata{
-		AcquisitionMetadata: acquisition,
-		Name:                request.GetName(),
-		SubjectID:           request.GetSubjectId(),
-		PatientID:           request.GetPatientId(),
-		Attributes:          attrsFromProto(request.GetAttributes()),
-		Channels:            channels,
-		SourceFile:          provenance,
+		Modalities: request.Modalities, FirstSample: request.FirstSample, MeasurementTime: request.MeasurementTime, Geometry: geometry,
+		Name:       request.GetName(),
+		SubjectID:  request.GetSubjectId(),
+		PatientID:  request.GetPatientId(),
+		Attributes: attrsFromProto(request.GetAttributes()),
+		Channels:   channels,
+		SourceFile: provenance,
 	}
 	if request.RecordStartUnixUs != nil {
 		study.RecordStartTime = time.UnixMicro(request.GetRecordStartUnixUs()).UTC()

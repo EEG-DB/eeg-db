@@ -4391,65 +4391,6 @@ const docTemplate = `{
                 }
             }
         },
-        "domain.AcquisitionMetadata": {
-            "type": "object",
-            "properties": {
-                "device_to_head": {
-                    "$ref": "#/definitions/domain.CoordinateTransform"
-                },
-                "digitization": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.DigitizationPoint"
-                    }
-                },
-                "first_sample": {
-                    "type": "integer"
-                },
-                "measurement_time": {
-                    "type": "string"
-                },
-                "modalities": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "sensors": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/domain.AcquisitionSensor"
-                    }
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
-        "domain.AcquisitionSensor": {
-            "type": "object",
-            "properties": {
-                "bad": {
-                    "type": "boolean"
-                },
-                "channel_id": {
-                    "type": "integer"
-                },
-                "coil_type": {
-                    "type": "integer"
-                },
-                "coordinate_frame": {
-                    "type": "integer"
-                },
-                "location": {
-                    "description": "FIFF loc in meters, with null for undefined entries",
-                    "type": "array",
-                    "items": {
-                        "type": "number"
-                    }
-                }
-            }
-        },
         "domain.AnnotationLayer": {
             "type": "object",
             "properties": {
@@ -4485,8 +4426,14 @@ const docTemplate = `{
         "domain.ChannelDef": {
             "type": "object",
             "properties": {
+                "bad": {
+                    "type": "boolean"
+                },
                 "channel_id": {
                     "description": "2 bytes",
+                    "type": "integer"
+                },
+                "coil_type": {
                     "type": "integer"
                 },
                 "data_type": {
@@ -4504,6 +4451,9 @@ const docTemplate = `{
                 "label": {
                     "description": "16 bytes",
                     "type": "string"
+                },
+                "location": {
+                    "$ref": "#/definitions/domain.ChannelLocation"
                 },
                 "offset": {
                     "description": "8 bytes",
@@ -4544,6 +4494,32 @@ const docTemplate = `{
                 "unit": {
                     "description": "8 bytes",
                     "type": "string"
+                }
+            }
+        },
+        "domain.ChannelLocation": {
+            "type": "object",
+            "properties": {
+                "coordinate_frame": {
+                    "type": "integer"
+                },
+                "orientation": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "position": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "reference": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
                 }
             }
         },
@@ -4653,6 +4629,20 @@ const docTemplate = `{
                 },
                 "type": {
                     "type": "string"
+                }
+            }
+        },
+        "domain.Geometry": {
+            "type": "object",
+            "properties": {
+                "device_to_head": {
+                    "$ref": "#/definitions/domain.CoordinateTransform"
+                },
+                "digitization": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.DigitizationPoint"
+                    }
                 }
             }
         },
@@ -4800,9 +4790,6 @@ const docTemplate = `{
             "description": "Request body for creating a new study",
             "type": "object",
             "properties": {
-                "acquisition_metadata": {
-                    "$ref": "#/definitions/domain.AcquisitionMetadata"
-                },
                 "attributes": {
                     "$ref": "#/definitions/domain.StudyAttrs"
                 },
@@ -4810,6 +4797,21 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/domain.ChannelDef"
+                    }
+                },
+                "first_sample": {
+                    "type": "integer"
+                },
+                "geometry": {
+                    "$ref": "#/definitions/domain.Geometry"
+                },
+                "measurement_time": {
+                    "type": "string"
+                },
+                "modalities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 },
                 "name": {
@@ -4876,9 +4878,6 @@ const docTemplate = `{
         "httpapi.StudyResponse": {
             "type": "object",
             "properties": {
-                "acquisition_metadata": {
-                    "$ref": "#/definitions/domain.AcquisitionMetadata"
-                },
                 "attributes": {
                     "$ref": "#/definitions/domain.StudyAttrs"
                 },
@@ -4896,6 +4895,21 @@ const docTemplate = `{
                 },
                 "end_index": {
                     "type": "integer"
+                },
+                "first_sample": {
+                    "type": "integer"
+                },
+                "geometry": {
+                    "$ref": "#/definitions/domain.Geometry"
+                },
+                "measurement_time": {
+                    "type": "string"
+                },
+                "modalities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "name": {
                     "type": "string"
@@ -5569,8 +5583,14 @@ const docTemplate = `{
         "meta.FrozenChannel": {
             "type": "object",
             "properties": {
+                "bad": {
+                    "type": "boolean"
+                },
                 "channel_id": {
                     "description": "2 bytes",
+                    "type": "integer"
+                },
+                "coil_type": {
                     "type": "integer"
                 },
                 "data_type": {
@@ -5591,6 +5611,9 @@ const docTemplate = `{
                 "label": {
                     "description": "16 bytes",
                     "type": "string"
+                },
+                "location": {
+                    "$ref": "#/definitions/domain.ChannelLocation"
                 },
                 "offset": {
                     "description": "8 bytes",

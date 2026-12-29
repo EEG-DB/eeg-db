@@ -13,6 +13,8 @@ The tables below describe wire types and message tags. Use the [golden frames](.
 CRC32C = Castagnoli(magic || encoded_length || serialized_envelope)
 ```
 
+Create and read studies with `modalities`, `first_sample`, `measurement_time` and `geometry` directly on the study. Each `ChannelDefinition` carries `location`, `coil_type` and `bad`. Represent undefined coordinates with a `Coordinate` whose `value` is unset. The previous nested field numbers are reserved. Upgrade clients and servers together to avoid losing spatial information.
+
 ## Frame and session
 
 Validate the envelope length (1 byte to 64 MiB) before allocation. Compute CRC32C over the exact incoming header and payload. Set protocol version 1, correlate requests by ID and select one body from the table.

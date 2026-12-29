@@ -128,45 +128,6 @@ definitions:
       study_id:
         type: string
     type: object
-  domain.AcquisitionMetadata:
-    properties:
-      device_to_head:
-        $ref: '#/definitions/domain.CoordinateTransform'
-      digitization:
-        items:
-          $ref: '#/definitions/domain.DigitizationPoint'
-        type: array
-      first_sample:
-        type: integer
-      measurement_time:
-        type: string
-      modalities:
-        items:
-          type: string
-        type: array
-      sensors:
-        items:
-          $ref: '#/definitions/domain.AcquisitionSensor'
-        type: array
-      version:
-        type: integer
-    type: object
-  domain.AcquisitionSensor:
-    properties:
-      bad:
-        type: boolean
-      channel_id:
-        type: integer
-      coil_type:
-        type: integer
-      coordinate_frame:
-        type: integer
-      location:
-        description: FIFF loc in meters, with null for undefined entries
-        items:
-          type: number
-        type: array
-    type: object
   domain.AnnotationLayer:
     properties:
       epoch_us:
@@ -190,8 +151,12 @@ definitions:
     type: object
   domain.ChannelDef:
     properties:
+      bad:
+        type: boolean
       channel_id:
         description: 2 bytes
+        type: integer
+      coil_type:
         type: integer
       data_type:
         description: 1 byte
@@ -205,6 +170,8 @@ definitions:
       label:
         description: 16 bytes
         type: string
+      location:
+        $ref: '#/definitions/domain.ChannelLocation'
       offset:
         description: 8 bytes
         type: number
@@ -235,6 +202,23 @@ definitions:
       unit:
         description: 8 bytes
         type: string
+    type: object
+  domain.ChannelLocation:
+    properties:
+      coordinate_frame:
+        type: integer
+      orientation:
+        items:
+          type: number
+        type: array
+      position:
+        items:
+          type: number
+        type: array
+      reference:
+        items:
+          type: number
+        type: array
     type: object
   domain.CoordinateTransform:
     properties:
@@ -308,6 +292,15 @@ definitions:
         type: string
       type:
         type: string
+    type: object
+  domain.Geometry:
+    properties:
+      device_to_head:
+        $ref: '#/definitions/domain.CoordinateTransform'
+      digitization:
+        items:
+          $ref: '#/definitions/domain.DigitizationPoint'
+        type: array
     type: object
   domain.IndexRange:
     properties:
@@ -404,13 +397,21 @@ definitions:
   httpapi.CreateStudyRequest:
     description: Request body for creating a new study
     properties:
-      acquisition_metadata:
-        $ref: '#/definitions/domain.AcquisitionMetadata'
       attributes:
         $ref: '#/definitions/domain.StudyAttrs'
       channels:
         items:
           $ref: '#/definitions/domain.ChannelDef'
+        type: array
+      first_sample:
+        type: integer
+      geometry:
+        $ref: '#/definitions/domain.Geometry'
+      measurement_time:
+        type: string
+      modalities:
+        items:
+          type: string
         type: array
       name:
         example: Baseline Recording
@@ -454,8 +455,6 @@ definitions:
     type: object
   httpapi.StudyResponse:
     properties:
-      acquisition_metadata:
-        $ref: '#/definitions/domain.AcquisitionMetadata'
       attributes:
         $ref: '#/definitions/domain.StudyAttrs'
       channels:
@@ -468,6 +467,16 @@ definitions:
         type: number
       end_index:
         type: integer
+      first_sample:
+        type: integer
+      geometry:
+        $ref: '#/definitions/domain.Geometry'
+      measurement_time:
+        type: string
+      modalities:
+        items:
+          type: string
+        type: array
       name:
         type: string
       num_samples:
@@ -918,8 +927,12 @@ definitions:
     type: object
   meta.FrozenChannel:
     properties:
+      bad:
+        type: boolean
       channel_id:
         description: 2 bytes
+        type: integer
+      coil_type:
         type: integer
       data_type:
         description: 1 byte
@@ -935,6 +948,8 @@ definitions:
       label:
         description: 16 bytes
         type: string
+      location:
+        $ref: '#/definitions/domain.ChannelLocation'
       offset:
         description: 8 bytes
         type: number

@@ -52,7 +52,7 @@ unset token
 
 ## Data contracts
 
-A study contains channels, attributes and optional acquisition and source metadata. JSON writes accept INT16 values with `sample_index` and `value` or `start_index` and `values`. Specify the batch channel in the query. The 64 MiB sample endpoints also accept raw Protobuf write messages with little-endian typed batches. Single-channel reads accept half-open indices or relative microseconds. Multi-channel reads take comma-separated IDs and indices. Use Arrow for one channel or windows for multiple studies and frozen reads.
+A study contains channels, attributes and optional `geometry`, `modalities`, `first_sample`, `measurement_time` and `source_file`. Channel definitions carry `location`, `coil_type` and `bad`. JSON writes accept INT16 values with `sample_index` and `value` or `start_index` and `values`. Specify the batch channel in the query. The 64 MiB sample endpoints also accept raw Protobuf write messages with little-endian typed batches. Single-channel reads accept half-open indices or relative microseconds. Multi-channel reads take comma-separated IDs and indices. Use Arrow for one channel or windows for multiple studies and frozen reads.
 
 POST appends events and PUT replaces them using an `events` array. Convert acquisition times to relative times using the recording origin. Quality marks and versioned labels are separate resources. Freeze datasets with explicit splits. Background jobs accept `check` with optional `quick`, returning 202. Poll or cancel by job ID. Use the compact route for compaction.
 

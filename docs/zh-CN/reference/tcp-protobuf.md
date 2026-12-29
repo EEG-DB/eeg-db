@@ -6,6 +6,8 @@
 
 [协议定义](../../../proto/eegdb/v1/protocol.proto) · [帧样本](../../../tests/testdata/tcp_protobuf_v1/frames.json)
 
+创建和读取 Study 时直接使用 `modalities`、`first_sample`、`measurement_time` 和 `geometry`。每个 `ChannelDefinition` 保存 `location`、`coil_type` 和 `bad`。未定义坐标用未设置 `value` 的 `Coordinate` 表示。旧版嵌套字段的编号已保留。客户端和服务端需要同步更新，混用版本可能丢失空间信息。
+
 ## 帧与会话
 
 ```text

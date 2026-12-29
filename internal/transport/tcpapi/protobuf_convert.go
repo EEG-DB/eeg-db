@@ -13,7 +13,7 @@ import (
 
 func channelToProto(channel domain.ChannelDef) *protocolv1.ChannelDefinition {
 	return &protocolv1.ChannelDefinition{
-		SamplesPerRecord: uint32(channel.SamplesPerRecord), ChannelId: uint32(channel.ChannelID),
+		CoilType: int32(channel.CoilType), Bad: channel.Bad, Location: locationToProto(channel.Location), SamplesPerRecord: uint32(channel.SamplesPerRecord), ChannelId: uint32(channel.ChannelID),
 		Label:       channel.Label,
 		Type:        channel.Type,
 		Unit:        channel.Unit,
@@ -46,7 +46,7 @@ func channelFromProto(channel *protocolv1.ChannelDefinition) (domain.ChannelDef,
 		return domain.ChannelDef{}, err
 	}
 	return domain.ChannelDef{
-		SamplesPerRecord: int(channel.GetSamplesPerRecord()), ChannelID: uint16(channel.GetChannelId()),
+		CoilType: int(channel.CoilType), Bad: channel.Bad, Location: locationFromProto(channel.Location), SamplesPerRecord: int(channel.GetSamplesPerRecord()), ChannelID: uint16(channel.GetChannelId()),
 		Label:       channel.GetLabel(),
 		Type:        channel.GetType(),
 		Unit:        channel.GetUnit(),
@@ -156,18 +156,18 @@ func studyToProto(study *domain.StudyMetadata) *protocolv1.Study {
 		start = &us
 	}
 	return &protocolv1.Study{RecordStartUnixUs: start, DataRecordDurSec: study.DataRecordDurSec, IngestState: study.IngestState,
-		AcquisitionMetadata: acquisitionToProto(study.AcquisitionMetadata),
-		StudyId:             study.StudyID,
-		SubjectId:           study.SubjectID,
-		PatientId:           study.PatientID,
-		Name:                study.Name,
-		Attributes:          attrsToProto(study.Attributes),
-		Channels:            channels,
-		SourceFile:          sourceFileToProto(study.SourceFile),
-		StartIndex:          study.StartIndex,
-		EndIndex:            study.EndIndex,
-		NumSamples:          uint64(maxInt64(study.NumSamples, 0)),
-		CreatedAtUnixMs:     unixMilli(study.CreatedAt),
+		Modalities: study.Modalities, FirstSample: study.FirstSample, MeasurementTime: study.MeasurementTime, Geometry: geometryToProto(study.Geometry),
+		StudyId:         study.StudyID,
+		SubjectId:       study.SubjectID,
+		PatientId:       study.PatientID,
+		Name:            study.Name,
+		Attributes:      attrsToProto(study.Attributes),
+		Channels:        channels,
+		SourceFile:      sourceFileToProto(study.SourceFile),
+		StartIndex:      study.StartIndex,
+		EndIndex:        study.EndIndex,
+		NumSamples:      uint64(maxInt64(study.NumSamples, 0)),
+		CreatedAtUnixMs: unixMilli(study.CreatedAt),
 	}
 }
 

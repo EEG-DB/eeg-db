@@ -6,18 +6,21 @@ import (
 	"strings"
 	"time"
 
-	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 	"github.com/EEG-DB/eeg-db/pkg/audit"
+	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 // CreateStudyRequest represents the request body for creating a study.
 // @Description Request body for creating a new study
 type CreateStudyRequest struct {
-	AcquisitionMetadata *domain.AcquisitionMetadata `json:"acquisition_metadata,omitempty"`
-	Name                string                      `json:"name" example:"Baseline Recording"`
-	Attributes          domain.StudyAttrs           `json:"attributes"`
-	Channels            []domain.ChannelDef         `json:"channels"`
-	SourceFile          *SourceFileMetadataRequest  `json:"source_file,omitempty"`
+	Modalities      []string                   `json:"modalities,omitempty"`
+	FirstSample     int64                      `json:"first_sample,omitempty"`
+	MeasurementTime string                     `json:"measurement_time,omitempty"`
+	Geometry        *domain.Geometry           `json:"geometry,omitempty"`
+	Name            string                     `json:"name" example:"Baseline Recording"`
+	Attributes      domain.StudyAttrs          `json:"attributes"`
+	Channels        []domain.ChannelDef        `json:"channels"`
+	SourceFile      *SourceFileMetadataRequest `json:"source_file,omitempty"`
 }
 
 type SourceFileMetadataRequest struct {
@@ -32,7 +35,10 @@ type SourceFileMetadataRequest struct {
 // references, event collections, and server-local source paths are exposed
 // only through their dedicated APIs.
 type StudyResponse struct {
-	AcquisitionMetadata *domain.AcquisitionMetadata `json:"acquisition_metadata,omitempty"`
+	Modalities          []string                    `json:"modalities,omitempty"`
+	FirstSample         int64                       `json:"first_sample,omitempty"`
+	MeasurementTime     string                      `json:"measurement_time,omitempty"`
+	Geometry            *domain.Geometry            `json:"geometry,omitempty"`
 	StudyID             string                      `json:"study_id"`
 	Name                string                      `json:"name"`
 	CreatedAt           time.Time                   `json:"created_at"`
@@ -64,7 +70,7 @@ type SourceFileMetadataResponse struct {
 
 func newStudyResponse(study *domain.StudyMetadata) StudyResponse {
 	response := StudyResponse{
-		AcquisitionMetadata: study.AcquisitionMetadata,
+		Modalities: study.Modalities, FirstSample: study.FirstSample, MeasurementTime: study.MeasurementTime, Geometry: study.Geometry,
 		StudyID:             study.StudyID,
 		Name:                study.Name,
 		CreatedAt:           study.CreatedAt,
@@ -123,11 +129,11 @@ func (s *databaseScope) handleCreateStudy(w http.ResponseWriter, r *http.Request
 	}
 
 	study := &domain.StudyMetadata{
-		AcquisitionMetadata: req.AcquisitionMetadata,
-		Name:                req.CreateStudyRequest.Name,
-		Attributes:          req.CreateStudyRequest.Attributes,
-		Channels:            req.CreateStudyRequest.Channels,
-		CreatedAt:           time.Now().UTC(),
+		Modalities: req.Modalities, FirstSample: req.FirstSample, MeasurementTime: req.MeasurementTime, Geometry: req.Geometry,
+		Name:       req.CreateStudyRequest.Name,
+		Attributes: req.CreateStudyRequest.Attributes,
+		Channels:   req.CreateStudyRequest.Channels,
+		CreatedAt:  time.Now().UTC(),
 	}
 	if source := req.CreateStudyRequest.SourceFile; source != nil {
 		study.SourceFile = &domain.SourceFileProvenance{
