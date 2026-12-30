@@ -18,10 +18,8 @@ storage:
   memtable_size: 67108864
   # Total MemTables per study: one active plus immutable flush buffers (default 2)
   memtable_count: 2
-  # Maximum signal duration per SSTable block written during Flush (ms).
-  max_block_duration_ms: 60000
-  flush_auto_window_duration: false   # signal-driven blocks up to max_block_duration_ms
-  segment_duration_sec: 1.0            # delta+bitpack window; segment_samples = rate × this
+  # Maximum block duration in seconds (millisecond precision). The codec chooses segment lengths.
+  max_block_duration_sec: 60
   flush_interval: 5m                  # periodic MemTable flush interval
   # Background L0→L1 compaction (0 disables)
   compaction_interval: 1h

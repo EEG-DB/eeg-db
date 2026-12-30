@@ -10,7 +10,6 @@ import (
 	"github.com/EEG-DB/eeg-db/pkg/audit"
 	protocolv1 "github.com/EEG-DB/eeg-db/proto/gen/go/eegdb/v1"
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
-	"github.com/EEG-DB/eegdb-codec/pkg/wire"
 	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
@@ -170,10 +169,10 @@ func (s *protobufSession) indexedPage(ctx context.Context, studyID string, id ui
 func encodeCompressedSamples(samples any, codec eegcodec.BlockCodec, sampleRate float64) ([]byte, uint8, uint32, error) {
 	switch values := samples.(type) {
 	case []int16:
-		data, algorithm, err := eegcodec.EncodeInt16SamplesWithCodec(values, codec, sampleRate, wire.DefaultSegmentDurationSec)
+		data, algorithm, err := eegcodec.EncodeInt16SamplesWithCodec(values, codec, sampleRate)
 		return data, uint8(algorithm), uint32(len(values)), err
 	case []int32:
-		data, algorithm, err := eegcodec.EncodeInt32SamplesWithCodec(values, codec, sampleRate, wire.DefaultSegmentDurationSec)
+		data, algorithm, err := eegcodec.EncodeInt32SamplesWithCodec(values, codec, sampleRate)
 		return data, uint8(algorithm), uint32(len(values)), err
 	case []float32:
 		data, algorithm, err := eegcodec.EncodeFloat32SamplesWithCodec(values, codec)

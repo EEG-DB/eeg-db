@@ -9,7 +9,6 @@ import (
 	"github.com/EEG-DB/eeg-db/pkg/server"
 	eegcodec "github.com/EEG-DB/eegdb-codec/pkg/codec"
 	db "github.com/EEG-DB/eegdb-storage/pkg/storage"
-	domain "github.com/EEG-DB/eegdb-storage/pkg/storage"
 )
 
 // DBOptions converts validated configuration into database runtime options.
@@ -42,10 +41,6 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 	if err != nil {
 		return db.Options{}, err
 	}
-	segmentDuration := cfg.Storage.SegmentDurationSec
-	if segmentDuration <= 0 {
-		segmentDuration = domain.DefaultSegmentDurationSec
-	}
 	localDir := cfg.ColdStorage.LocalDir
 	if localDir == "" {
 		localDir = cfg.Storage.DataDir + "/cold"
@@ -58,8 +53,7 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		DataDir:                  cfg.Storage.DataDir,
 		MemTableSize:             cfg.Storage.MemTableSize,
 		MemTableCount:            cfg.Storage.MemTableCount,
-		WindowDurationMs:         cfg.Storage.MaxBlockDurationMs,
-		FlushAutoWindowDuration:  cfg.Storage.FlushAutoWindowDuration,
+		MaxBlockDurationSec:      cfg.Storage.MaxBlockDurationSec,
 		FlushInterval:            flush,
 		GCInterval:               gcInterval,
 		GCGracePeriod:            gcGrace,
@@ -69,7 +63,6 @@ func DBOptions(cfg config.Config) (db.Options, error) {
 		CompactBlockCodec:        compactCodec,
 		CompactL2BlockCodec:      compactL2Codec,
 		CompactionTargetFileSize: cfg.Storage.CompactionTargetFileSize,
-		SegmentDurationSec:       segmentDuration,
 		ColdStorage: db.ColdStorageOptions{
 			Enabled:      cfg.ColdStorage.Enabled,
 			Provider:     cfg.ColdStorage.Provider,

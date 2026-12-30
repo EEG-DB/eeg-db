@@ -45,16 +45,15 @@ type StorageConfig struct {
 	MemTableSize  int64  `yaml:"memtable_size"`
 	MemTableCount int    `yaml:"memtable_count"`
 	// Block durations bound the signal time span of SSTable blocks.
-	MaxBlockDurationMs       uint32 `yaml:"max_block_duration_ms"`      // maximum block duration during flush (ms)
-	FlushAutoWindowDuration  bool   `yaml:"flush_auto_window_duration"` // adapt block durations within the flush cap
+	MaxBlockDurationSec float64 `yaml:"max_block_duration_sec"`
+
 	FlushInterval            string `yaml:"flush_interval"`
 	CompactionInterval       string `yaml:"compaction_interval"`
 	CompactionTargetFileSize int64  `yaml:"compaction_target_file_size"`
 	// Secondary block codecs: lz4 | zstd | flac | wavpack | fast | balanced | smallest
-	FlushBlockCodec     string  `yaml:"flush_block_codec"`
-	CompactBlockCodec   string  `yaml:"compact_block_codec"`
-	CompactL2BlockCodec string  `yaml:"compact_l2_block_codec"`
-	SegmentDurationSec  float64 `yaml:"segment_duration_sec"` // delta+bitpack window (seconds)
+	FlushBlockCodec     string `yaml:"flush_block_codec"`
+	CompactBlockCodec   string `yaml:"compact_block_codec"`
+	CompactL2BlockCodec string `yaml:"compact_l2_block_codec"`
 }
 
 type QueryConfig struct {
@@ -161,8 +160,7 @@ func defaultStorageConfig() StorageConfig {
 		DataDir:                  "./data",
 		MemTableSize:             64 * 1024 * 1024,
 		MemTableCount:            2,
-		MaxBlockDurationMs:       domain.DefaultWindowDurationMs,
-		SegmentDurationSec:       domain.DefaultSegmentDurationSec,
+		MaxBlockDurationSec:      domain.DefaultMaxBlockDurationSec,
 		FlushInterval:            "5m",
 		CompactionInterval:       "1h",
 		CompactionTargetFileSize: domain.DefaultCompactionTargetFileSize,
@@ -239,8 +237,8 @@ func (c *Config) validate() error {
 	if c.Query.MaxConcurrent < 0 {
 		return fmt.Errorf("query.max_concurrent must be non-negative")
 	}
-	if c.Storage.MaxBlockDurationMs == 0 {
-		c.Storage.MaxBlockDurationMs = domain.DefaultWindowDurationMs
+	if err := domain.ValidateBlockDuration(c.Storage.MaxBlockDurationSec); err != nil {
+		return fmt.Errorf("storage: %w", err)
 	}
 	if c.Storage.CompactionTargetFileSize == 0 {
 		c.Storage.CompactionTargetFileSize = domain.DefaultCompactionTargetFileSize

@@ -15,19 +15,16 @@ func TestDBOptionsMapsValidatedConfiguration(t *testing.T) {
 	options, err := DBOptions(config.Default())
 	require.NoError(t, err)
 	assert.Equal(t, "./data", options.DataDir)
-	assert.Equal(t, uint32(1000), options.WindowDurationMs)
+	assert.Equal(t, 60.0, options.MaxBlockDurationSec)
 	assert.Equal(t, domain.DefaultCompactionTargetFileSize, options.CompactionTargetFileSize)
 	assert.Equal(t, 5*time.Minute, options.FlushInterval)
 	assert.Equal(t, time.Hour, options.GCInterval)
 	assert.Equal(t, 24*time.Hour, options.GCGracePeriod)
-	assert.False(t, options.FlushAutoWindowDuration)
 	cfg := config.Default()
-	cfg.Storage.FlushAutoWindowDuration = true
-	cfg.Storage.MaxBlockDurationMs = 30000
+	cfg.Storage.MaxBlockDurationSec = 30.5
 	adaptive, err := DBOptions(cfg)
 	require.NoError(t, err)
-	assert.True(t, adaptive.FlushAutoWindowDuration)
-	assert.Equal(t, uint32(30000), adaptive.WindowDurationMs)
+	assert.Equal(t, 30.5, adaptive.MaxBlockDurationSec)
 	serverOptions, err := ServerOptions(config.Default())
 	require.NoError(t, err)
 	assert.Equal(t, time.Duration(0), serverOptions.SessionIdleTimeout)

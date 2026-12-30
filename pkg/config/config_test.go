@@ -21,8 +21,7 @@ func TestDefaultMatchesDBDefaults(t *testing.T) {
 	assert.Equal(t, "./data", cfg.Storage.DataDir)
 	assert.Equal(t, int64(64*1024*1024), cfg.Storage.MemTableSize)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
-	assert.Equal(t, uint32(1000), cfg.Storage.MaxBlockDurationMs)
-	assert.Equal(t, 1.0, cfg.Storage.SegmentDurationSec)
+	assert.Equal(t, 60.0, cfg.Storage.MaxBlockDurationSec)
 	assert.Equal(t, "5m", cfg.Storage.FlushInterval)
 }
 
@@ -38,7 +37,7 @@ func TestLoadExampleYAML(t *testing.T) {
 	assert.Equal(t, 8080, cfg.Server.HTTPPort)
 	assert.Equal(t, 8081, cfg.Server.TCPPort)
 	assert.Equal(t, int64(67108864), cfg.Storage.MemTableSize)
-	assert.Equal(t, uint32(60000), cfg.Storage.MaxBlockDurationMs)
+	assert.Equal(t, 60.0, cfg.Storage.MaxBlockDurationSec)
 	assert.Equal(t, 2, cfg.Storage.MemTableCount)
 	assert.Equal(t, "1h", cfg.Storage.CompactionInterval)
 	assert.Equal(t, domain.DefaultCompactionTargetFileSize, cfg.Storage.CompactionTargetFileSize)
@@ -125,5 +124,29 @@ func TestSessionIdleTimeoutConfiguration(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tc.expected, cfg.Auth.SessionIdleTimeout)
 		})
+	}
+}
+
+func TestAdaptiveDurationSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "storage.yaml")
+	load := func(settings string) (Config, error) {
+		require.NoError(t, os.WriteFile(path, []byte("storage:\n  "+settings+"\n"), 0600))
+		return Load(path)
+	}
+	cfg, err := load("max_block_duration_sec: 1.125")
+	require.NoError(t, err)
+	require.Equal(t, 1.125, cfg.Storage.MaxBlockDurationSec)
+	for _, setting := range []string{
+		"max_block_duration_sec: 0",
+		"max_block_duration_sec: 0.0009",
+		"max_block_duration_sec: 4294967.296",
+		"max_block_duration_sec: .nan",
+		"max_segment_duration_sec: 4",
+		"max_block_duration_ms: 1000",
+		"segment_duration_sec: 1",
+		"flush_auto_window_duration: true",
+	} {
+		_, err = load(setting)
+		require.Error(t, err, setting)
 	}
 }
